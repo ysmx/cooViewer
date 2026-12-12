@@ -212,8 +212,17 @@ static const int DIALOG_CANCEL	= 129;
 	}
 }
 
+- (void)cancelViewerActivation
+{
+	pendingViewerActivation = NO;
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(bringViewerToFront) object:nil];
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(restoreViewerDeactivateBehavior) object:nil];
+	[self restoreViewerDeactivateBehavior];
+}
+
 - (void)scheduleBringViewerToFront
 {
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(restoreViewerDeactivateBehavior) object:nil];
 	pendingViewerActivation = YES;
 	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(bringViewerToFront) object:nil];
 	[self performSelector:@selector(bringViewerToFront) withObject:nil afterDelay:0.0];
@@ -222,7 +231,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)bringViewerToFront
 {
-	if (window == nil) {
+	if (!pendingViewerActivation || window == nil) {
 		return;
 	}
 	if ([window isFullScreen] && [window hidesOnDeactivate]) {
@@ -239,9 +248,11 @@ static const int DIALOG_CANCEL	= 129;
 	[window makeKeyAndOrderFront:self];
 	[window makeMainWindow];
 	[window makeKeyWindow];
-	if ([NSApp isActive]) {
+	if (pendingViewerActivation && [NSApp isActive]) {
 		pendingViewerActivation = NO;
 		[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(bringViewerToFront) object:nil];
+	}
+	if (restoreFullscreenDeactivateState) {
 		[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(restoreViewerDeactivateBehavior) object:nil];
 		[self performSelector:@selector(restoreViewerDeactivateBehavior) withObject:nil afterDelay:0.2];
 	}
@@ -3127,6 +3138,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
 	@synchronized (self) { ++openPageLoadSequence; }
+	[self cancelViewerActivation];
 	[self cancelWheelMove];
 	[archiveNavigationStack removeAllObjects];
 	[progressIndicator stopAnimation:self];
