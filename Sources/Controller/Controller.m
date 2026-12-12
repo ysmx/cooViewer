@@ -983,6 +983,11 @@ static const int DIALOG_CANCEL	= 129;
 #pragma mark openning
 - (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last
 {
+	[self openBookAtPath:path page:page last:last parents:@[]];
+}
+
+- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last parents:(NSArray *)parents
+{
 	if (![path length]) return;
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
 	unsigned long sequence;
@@ -1003,6 +1008,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSNumber *readSubFolderNumber = [NSNumber numberWithBool:readSubFolder];
 	NSNumber *startTimeNumber = [NSNumber numberWithDouble:openPageStartTime];
 	NSMutableDictionary *loadInfo = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
+									  parents, @"parents",
 									  loadSequenceNumber, @"sequence",
 									  path, @"path",
 									  pageNumber, @"page",
@@ -1082,6 +1088,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSString *oldBookPath = currentBookPath;
 	NSString *oldBookName = currentBookName;
 	NSData *oldBookAlias = currentBookAlias;
+	[archiveNavigationStack setArray:[loadInfo objectForKey:@"parents"]];
 	[self setCurrentBookPath:[loadInfo objectForKey:@"path"]];
 	if (imageLoader) {
 		/*clear cache*/
@@ -1472,19 +1479,6 @@ static const int DIALOG_CANCEL	= 129;
 	return [completeMutableArray objectAtIndex:index];
 }
 
-- (void)pushArchiveNavigationPath:(NSString*)path page:(int)page
-{
-	if (path == nil) return;
-	if (archiveNavigationStack == nil) {
-		archiveNavigationStack = [[NSMutableArray alloc] init];
-	}
-	NSDictionary *entry = [NSDictionary dictionaryWithObjectsAndKeys:
-						   path, @"path",
-						   [NSNumber numberWithInt:page], @"page",
-						   nil];
-	[archiveNavigationStack addObject:entry];
-}
-
 - (BOOL)isOpenableArchiveItemPath:(NSString*)path
 {
 	if (path == nil) return NO;
@@ -1548,27 +1542,21 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (![self isOpenableArchiveItemPath:path]) return NO;
 	NSLog(@"cooViewer open displayed archive item: path=%@", path);
-	[self pushArchiveNavigationPath:currentBookPath page:restorePage];
-	[self openBookAtPath:path page:0 last:NO];
+	if (!currentBookPath) return NO;
+	NSDictionary *parent = @{@"path": currentBookPath, @"page": @(restorePage)};
+	[self openBookAtPath:path page:0 last:NO parents:[archiveNavigationStack arrayByAddingObject:parent]];
 	return YES;
 }
 
 - (BOOL)restorePreviousArchiveNavigation
 {
-	while ([archiveNavigationStack count] > 0) {
-		NSDictionary *entry = [[archiveNavigationStack lastObject] retain];
-		[archiveNavigationStack removeLastObject];
+	for (NSUInteger depth = [archiveNavigationStack count]; depth > 0; --depth) {
+		NSDictionary *entry = [archiveNavigationStack objectAtIndex:depth - 1];
 		NSString *path = [entry objectForKey:@"path"];
-		int page = [[entry objectForKey:@"page"] intValue];
-		BOOL isDirectory = NO;
-		BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDirectory];
-		if (exists) {
-			NSLog(@"cooViewer restore archive navigation: path=%@ page=%d", path, page);
-			[self openBookAtPath:path page:page last:NO];
-			[entry release];
-			return YES;
-		}
-		[entry release];
+		if (![[NSFileManager defaultManager] fileExistsAtPath:path]) continue;
+		NSArray *parents = [archiveNavigationStack subarrayWithRange:NSMakeRange(0, depth - 1)];
+		[self openBookAtPath:path page:[[entry objectForKey:@"page"] intValue] last:NO parents:parents];
+		return YES;
 	}
 	return NO;
 }
@@ -3219,6 +3207,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
 	@synchronized (self) { ++openPageLoadSequence; }
+	[archiveNavigationStack removeAllObjects];
 	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];
 	[self co_removeSecondaryDisplayCoverWindows];

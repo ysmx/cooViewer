@@ -35,6 +35,19 @@
 
 @implementation ControllerMenuActionTests
 
+- (void)testFailedReturnPreservesArchiveParentAndPage
+{
+	ControlledBookViewer *viewer = [ControlledBookViewer new];
+	[viewer setValue:@"/child" forKey:@"currentBookPath"];
+	NSDictionary *parent = @{@"path": NSTemporaryDirectory(), @"page": @7};
+	NSMutableArray *parents = [NSMutableArray arrayWithObject:parent];
+	[viewer setValue:parents forKey:@"archiveNavigationStack"];
+	XCTAssertTrue([viewer restorePreviousArchiveNavigation]);
+	[viewer openPageLoadDidFinish:@{@"sequence": @1, @"path": NSTemporaryDirectory()}];
+	XCTAssertEqualObjects(parents.lastObject, parent);
+	XCTAssertTrue([viewer restorePreviousArchiveNavigation]);
+}
+
 - (void)testSupersededAndFailedOpensKeepTheDisplayedBook
 {
 	ControlledBookViewer *viewer = [ControlledBookViewer new];
