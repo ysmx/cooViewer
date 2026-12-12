@@ -28,7 +28,10 @@ extension NSString {
 
 		var order: Int32 = 0
 		UCCompareTextDefault(NSString.finderCompareOptions, &buffer1, length1, &buffer2, length2, nil, &order)
-		return ComparisonResult(rawValue: Int(order)) ?? .orderedSame
+		// UCCompareTextDefault guarantees the sign, not a magnitude of one.
+		if order < 0 { return .orderedAscending }
+		if order > 0 { return .orderedDescending }
+		return .orderedSame
 	}
 
 	// The original compared NSDate?s returned by -attributesOfItemAtPath: via
