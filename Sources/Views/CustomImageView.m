@@ -61,8 +61,6 @@
 		dragScrollDic = [[NSMutableDictionary alloc] init];
 		fitScreenMode = 0;
 		setting = 0;
-		inDragScroll = NO;
-		didDragScroll = NO;
 		startFromEnd = NO;
 		
 		rotateMode = 0;
@@ -166,8 +164,20 @@
 	pendingDoubleClickArchivePath = [path retain];
 }
 
+- (void)cancelPointerInteraction
+{
+	pointerPhase = COPointerIdle;
+	[self setPendingDoubleClickArchivePath:nil];
+	pendingDoubleClickRestorePage = -1;
+	cursorMoved = NSZeroPoint;
+}
+
 -(void)mouseDown:(NSEvent *)event
 {
+	if (event.buttonNumber != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle)
+		[self cancelPointerInteraction];
+	pressedButton = event.buttonNumber;
+	pointerPhase = COPointerPressed;
 	time = [event timestamp];
 	cursorMoved = NSMakePoint(0,0);
 	oldPoint=[event locationInWindow];
@@ -196,7 +206,7 @@
 	id object;
 	while (object = [enu nextObject]) {
 		if (button == [[object objectForKey:@"button"] intValue] && cMod == [[object objectForKey:@"modifier"] intValue]){
-			inDragScroll = YES;
+			pointerPhase = COPointerScrollArmed;
 			if (!lensWindow && ![accessoryView isMouseInPageBar]) {
 				[[NSCursor closedHandCursor] set];
 			} 
@@ -206,9 +216,10 @@
 
 - (void)mouseDragged:(NSEvent *)event
 {	
-	if (inDragScroll) {
+	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	if (pointerPhase == COPointerScrollArmed || pointerPhase == COPointerScrolling) {
+		pointerPhase = COPointerScrolling;
 		[self dragScroll:event];
-		didDragScroll = YES;
 		return;
 	}
 	float newY = [event locationInWindow].y - oldPoint.y;
@@ -218,26 +229,23 @@
 
 -(void)mouseUp:(NSEvent *)event
 {	
-	if (inDragScroll) {
-		if (!lensWindow && !NSContainsRect([[[self window] contentView] frame],[self frame]) && ![accessoryView isMouseInPageBar]) {
-			[NSCursor pop];
-		} 
-		inDragScroll = NO;
-		if (didDragScroll) {
-			didDragScroll = NO;
-			return;
-		}
-	}
-	if ([event timestamp] - time > 1){
+	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	COPointerPhase phase = pointerPhase;
+	pointerPhase = COPointerIdle;
+	if (phase == COPointerScrollArmed || phase == COPointerScrolling)
+		[[self window] invalidateCursorRectsForView:self];
+	if (phase == COPointerScrolling || event.timestamp - time > 1) {
+		[self cancelPointerInteraction];
 		return;
 	}
-	
-	
+
 	int gestureCode = [ViewerMouseGesture gestureCodeWithMovedX:cursorMoved.x movedY:cursorMoved.y];
 	if (gestureCode >= 0) {
+		[self cancelPointerInteraction];
 		[target gestureAction:event moved:gestureCode];
 	} else {
 		if (NSPointInRect([event locationInWindow], [accessoryView pageBarRect])){
+			[self cancelPointerInteraction];
 			if ([target indicator] && ![lensWindow isVisible]) {
 				[target goToPar:[ViewerMouseGesture pageBarFractionWithPointX:[event locationInWindow].x
 																	  barRect:[accessoryView pageBarRect]
@@ -249,6 +257,7 @@
 			if ([event buttonNumber]==0) {
 				NSURL *url = [self urlWithPoint:[event locationInWindow]];
 				if (url!=nil) {
+					[self cancelPointerInteraction];
 					[target openLink:url];
 					cursorMoved = NSMakePoint(0,0);
 					return;
@@ -1369,7 +1378,7 @@
 		[crossCursor set];
 		[self addCursorRect:[self visibleRect] cursor:crossCursor];
 	} else {
-		if (inDragScroll) {
+		if (pointerPhase == COPointerScrollArmed || pointerPhase == COPointerScrolling) {
 			[self addCursorRect:[self visibleRect] cursor:[NSCursor closedHandCursor]];
 		} else {
 			if (!lensWindow && !NSContainsRect([[[self window] contentView] frame],[self frame])) {

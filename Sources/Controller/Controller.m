@@ -1066,6 +1066,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	// Only the winning request may replace the displayed book.
+	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[self cancelInFlightLoad];
@@ -3140,6 +3141,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	@synchronized (self) { ++openPageLoadSequence; }
 	[self cancelViewerActivation];
+	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[archiveNavigationStack removeAllObjects];

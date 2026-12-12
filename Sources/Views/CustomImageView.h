@@ -9,6 +9,10 @@
 @class AccessoryView;
 @class AccessoryWindow;
 
+typedef NS_ENUM(NSUInteger, COPointerPhase) {
+	COPointerIdle, COPointerPressed, COPointerScrollArmed, COPointerScrolling
+};
+
 @interface CustomImageView : NSImageView
 {
 	IBOutlet AccessoryWindow *accessoryWindow;
@@ -59,8 +63,8 @@
 	
 	NSMutableDictionary *dragScrollDic;
 	
-	BOOL inDragScroll;
-	BOOL didDragScroll;
+	COPointerPhase pointerPhase;
+	NSInteger pressedButton;
 	
 	BOOL startFromEnd;
     
@@ -88,6 +92,7 @@
 - (void)appendPageDigit:(int)digit;
 - (void)deletePageDigit;
 - (void)cancelPageEntry;
+- (void)cancelPointerInteraction;
 
 -(void)drawImages:(NSImage*)image1 and:(NSImage*)image2;
 -(void)drawImage:(NSImage*)image;
