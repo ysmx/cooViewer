@@ -30,10 +30,36 @@
 - (void)openPageLoadThread:(NSDictionary *)info {} // Completions are driven by the test.
 @end
 
+@interface RemoteEventRecorder : NSObject
+@property NSUInteger events;
+@end
+@implementation RemoteEventRecorder
+- (void)remoteButton:(RemoteControlEventIdentifier)button pressedDown:(BOOL)down clickCount:(unsigned int)count
+{
+	self.events++;
+}
+@end
+
 @interface ControllerMenuActionTests : XCTestCase
 @end
 
 @implementation ControllerMenuActionTests
+
+- (void)testCancelledRemotePressDoesNotBecomeAClickOnRelease
+{
+	RemoteEventRecorder *recorder = [RemoteEventRecorder new];
+	MultiClickRemoteBehavior *remote = [MultiClickRemoteBehavior new];
+	[remote setDelegate:recorder];
+	[remote setSimulateHoldEvent:YES];
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:YES remoteControl:nil];
+	[remote cancelPendingEvents];
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:NO remoteControl:nil];
+	XCTAssertEqual(recorder.events, 0U);
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:YES remoteControl:nil];
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:NO remoteControl:nil];
+	XCTAssertEqual(recorder.events, 2U);
+	[remote cancelPendingEvents];
+}
 
 - (void)testMissingDecodeDoesNotAdvanceOrWaitForAnotherImage
 {

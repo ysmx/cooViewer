@@ -92,45 +92,35 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 	maxClickTimeDifference = timeDiff;
 }
 
-- (void) sendPressedDownEventToMainThread: (NSNumber*) event {
-	[delegate remoteButton:[event intValue] pressedDown:YES clickCount:1];
+- (void)cancelPendingEvents
+{
+	[NSObject cancelPreviousPerformRequestsWithTarget:self];
+	lastHoldEvent = 0;
+	lastHoldEventTime = 0;
+	lastEventSimulatedHold = NO;
+	lastClickCountEvent = 0;
+	lastClickCountEventTime = 0;
+	eventClickCount = 0;
 }
 
-- (void) sendSimulatedHoldEvent: (id) time {
-	BOOL startSimulateHold = NO;
-	RemoteControlEventIdentifier event = lastHoldEvent;
-	@synchronized(self) {
-		startSimulateHold = (lastHoldEvent>0 && lastHoldEventTime == [time doubleValue]);
-	}
-	if (startSimulateHold) {
-		lastEventSimulatedHold = YES;
-		event = (event << EVENT_TO_HOLD_EVENT_OFFSET);
-		[self performSelectorOnMainThread:@selector(sendPressedDownEventToMainThread:) withObject:[NSNumber numberWithInt:event] waitUntilDone:NO];
-	}
+// HID callbacks and their delayed recognizers share the listening run loop.
+- (void)sendSimulatedHoldEvent:(NSNumber *)time
+{
+	if (!lastHoldEvent || lastHoldEventTime != time.doubleValue || lastEventSimulatedHold) return;
+	lastEventSimulatedHold = YES;
+	[delegate remoteButton:(lastHoldEvent << EVENT_TO_HOLD_EVENT_OFFSET) pressedDown:YES clickCount:1];
 }
 
-- (void) executeClickCountEvent: (NSArray*) values {
-	RemoteControlEventIdentifier event = [[values objectAtIndex: 0] unsignedIntValue]; 
-	NSTimeInterval eventTimePoint = [[values objectAtIndex: 1] doubleValue];
-	
-	BOOL finishedClicking = NO;
-	int finalClickCount = eventClickCount;	
-	
-	@synchronized(self) {
-		finishedClicking = (event != lastClickCountEvent || eventTimePoint == lastClickCountEventTime);
-		if (finishedClicking) {
-			eventClickCount = 0;		
-			lastClickCountEvent = 0;
-			lastClickCountEventTime = 0;
-		}
-	}
-	
-	if (finishedClicking) {	
-		[delegate remoteButton:event pressedDown: YES clickCount:finalClickCount];		
-		// trigger a button release event, too
-		[NSThread sleepUntilDate: [NSDate dateWithTimeIntervalSinceNow:0.1]];
-		[delegate remoteButton:event pressedDown: NO clickCount:finalClickCount];
-	}
+- (void)executeClickCountEvent:(NSArray *)values
+{
+	RemoteControlEventIdentifier event = [values[0] unsignedIntValue];
+	if (event != lastClickCountEvent || [values[1] doubleValue] != lastClickCountEventTime) return;
+	unsigned int count = eventClickCount;
+	eventClickCount = 0;
+	lastClickCountEvent = 0;
+	lastClickCountEventTime = 0;
+	[delegate remoteButton:event pressedDown:YES clickCount:count];
+	[delegate remoteButton:event pressedDown:NO clickCount:count];
 }
 
 - (void) sendRemoteButtonEvent: (RemoteControlEventIdentifier) event pressedDown: (BOOL) pressedDown remoteControl: (RemoteControl*) remoteControl {	
@@ -140,7 +130,8 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 
 	if ([self simulatesHoldForButtonIdentifier: event remoteControl: remoteControl] && lastClickCountEvent==0) {
 		if (pressedDown) {
-			// wait to see if it is a hold
+			if (lastHoldEvent == event) return;
+			lastEventSimulatedHold = NO;
 			lastHoldEvent = event;
 			lastHoldEventTime = [NSDate timeIntervalSinceReferenceDate];
 			[self performSelector:@selector(sendSimulatedHoldEvent:) 
@@ -148,6 +139,7 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 					   afterDelay:HOLD_RECOGNITION_TIME_INTERVAL];
 			return;
 		} else {
+			if (event != lastHoldEvent) return;
 			if (lastEventSimulatedHold) {
 				// it was a hold
 				// send an event for "hold release"

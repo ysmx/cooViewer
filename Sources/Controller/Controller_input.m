@@ -19,7 +19,6 @@
 
 @implementation Controller (Input)
 
-static BOOL appleRemoteHoldDown = NO;
 
 + (void)co_performMenuActionInMenu:(NSMenu*)rootMenu parentTitle:(NSString*)parentTitle itemTitle:(NSString*)itemTitle
 {
@@ -288,9 +287,18 @@ static BOOL appleRemoteHoldDown = NO;
 }
 
 #pragma mark action
+- (void)cancelRemoteInput
+{
+	[remoteControlBehavior cancelPendingEvents];
+	[remoteRepeatTimer invalidate];
+	remoteRepeatTimer = nil;
+}
+
 - (void)remoteButton:(RemoteControlEventIdentifier)buttonIdentifier pressedDown: (BOOL) pressedDown clickCount: (unsigned int)clickCount
 {
-	appleRemoteHoldDown = NO;
+	if (!pressedDown && [remoteRepeatTimer.userInfo unsignedIntValue] != buttonIdentifier) return;
+	[remoteRepeatTimer invalidate];
+	remoteRepeatTimer = nil;
 	if (!pressedDown) {
 		return;
 	}
@@ -300,27 +308,21 @@ static BOOL appleRemoteHoldDown = NO;
     unichar character = buttonIdentifier;
 	switch(buttonIdentifier) {
 		case kRemoteButtonRight_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonRight;
 			break;	
 		case kRemoteButtonLeft_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonLeft;
 			break;			
 		case kRemoteButtonPlus_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonPlus;
 			break;				
 		case kRemoteButtonMinus_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonMinus;
 			break;				
 		case kRemoteButtonPlay_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonPlay;
 			break;			
 		case kRemoteButtonMenu_Hold:
-			appleRemoteHoldDown = YES;
 			character = kRemoteButtonMenu;
 			break;
 		default:
@@ -331,15 +333,24 @@ static BOOL appleRemoteHoldDown = NO;
 	if (![window isVisible] || ![window isKeyWindow]) {
 		if ([prefController inKeyEdit]) {
 			[prefController setKeyCharacters:characters];
-			appleRemoteHoldDown = NO;
 			return;
 		}
 		if (![thumController isVisible]) {
-			appleRemoteHoldDown = NO;
 			return;
 		}
 	}
+	if (character != buttonIdentifier) {
+		remoteRepeatTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 target:self
+			selector:@selector(repeatRemoteButton:) userInfo:@(buttonIdentifier) repeats:YES];
+	}
 	[self timeredRemoteButtonEvent:characters];
+}
+
+- (void)repeatRemoteButton:(NSTimer *)timer
+{
+	if (timer != remoteRepeatTimer) return;
+	unichar key = [timer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
+	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1]];
 }
 - (void)timeredRemoteButtonEvent:(NSString*)characters;
 {	
@@ -362,8 +373,7 @@ static BOOL appleRemoteHoldDown = NO;
 			}
 		}
 	}
-	if (!appleRemoteHoldDown) return;
-	[self performSelector:@selector(timeredRemoteButtonEvent:) withObject:characters afterDelay:0.1];
+
 }
 
 - (void)keyAction:(NSEvent*)sender

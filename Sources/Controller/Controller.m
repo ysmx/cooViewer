@@ -862,6 +862,7 @@ static const int DIALOG_CANCEL	= 129;
     [remoteControl startListening: self];
 }
 - (void)applicationWillResignActive:(NSNotification *)aNotification {
+	[self cancelRemoteInput];
 	[remoteControl stopListening: self];
 	[self co_removeSecondaryDisplayCoverWindows];
 }
@@ -1067,6 +1068,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	// Only the winning request may replace the displayed book.
+	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
@@ -3143,6 +3145,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	@synchronized (self) { ++openPageLoadSequence; }
 	[self cancelViewerActivation];
+	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];

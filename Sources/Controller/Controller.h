@@ -30,6 +30,7 @@
 {
 	RemoteControl *remoteControl;
 	MultiClickRemoteBehavior* remoteControlBehavior;
+	NSTimer *remoteRepeatTimer;
 	
 	NSMutableDictionary *currentBookSetting;
 	//NSMutableArray *recentItems;
@@ -293,6 +294,7 @@
 @end
 
 @interface Controller (Input)
+- (void)cancelRemoteInput;
 - (void)timeredRemoteButtonEvent:(NSString*)characters;
 - (void)keyAction:(NSEvent*)sender;
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow;

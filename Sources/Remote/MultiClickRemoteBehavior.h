@@ -51,6 +51,7 @@
 }
 
 - (id) init;
+- (void)cancelPendingEvents;
 
 // Delegates are not retained
 - (void) setDelegate: (id) delegate;
