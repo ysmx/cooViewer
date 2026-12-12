@@ -45,6 +45,7 @@ static BOOL COPathsEqualForHistoryLookup(NSString *a, NSString *b)
 {
 	NSMutableArray *secondaryDisplayCoverWindows;
 }
+- (void)setCurrentBookPath:(NSString *)path;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
 - (void)co_installSortMenuIfNeeded;
 - (BOOL)co_syncSecondaryDisplayBackground;
@@ -911,9 +912,7 @@ static const int DIALOG_CANCEL	= 129;
 	} else {
 		if ([[defaults arrayForKey:@"RecentItems"] count]>0) {
 			NSArray *array = [defaults arrayForKey:@"RecentItems"];
-			[self setCurrentBookPath:[self pathFromAliasData:[[array objectAtIndex:0] objectForKey:@"alias"]]];
-			
-			[self openPage:[[[array objectAtIndex:0] objectForKey:@"page"] intValue] last:NO];
+			[self openBookAtPath:[self pathFromAliasData:[[array objectAtIndex:0] objectForKey:@"alias"]] page:[[[array objectAtIndex:0] objectForKey:@"page"] intValue] last:NO];
 		}
 	}
 }
@@ -923,9 +922,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	[self stopSlideshow];
 	
-	[self setCurrentBookPathAndOldBookPath:filename];	
-	
-	[self openPage:0 last:NO];
+	[self openBookAtPath:filename page:0 last:NO];
 	[self scheduleBringViewerToFront];
 	return YES;
 }
@@ -947,9 +944,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	if (openPanelResult == NSModalResponseOK) {
 		[self stopSlideshow];
-		[self setCurrentBookPathAndOldBookPath:[[openPanel URL] path]];
-		
-		[self openPage:0 last:NO];
+		[self openBookAtPath:[[openPanel URL] path] page:0 last:NO];
 	}
 }
 
@@ -974,76 +969,42 @@ static const int DIALOG_CANCEL	= 129;
 		  path,
 		  [sender title],
 		  isLast);
-	[self setCurrentBookPathAndOldBookPath:path];
-	
-	[self openPage:0 last:isLast];
+	[self openBookAtPath:path page:0 last:isLast];
 }
 
 
 -(void)openFromOpenRecent:(id)sender
 {	
-	[self setCurrentBookPathAndOldBookPath:[self pathFromAliasData:[[sender representedObject] objectForKey:@"alias"]]];
-	
-	[self openPage:[[[sender representedObject] objectForKey:@"page"] intValue] last:NO];
+	[self openBookAtPath:[self pathFromAliasData:[[sender representedObject] objectForKey:@"alias"]] page:[[[sender representedObject] objectForKey:@"page"] intValue] last:NO];
 }
 
 
 
 #pragma mark openning
-- (void)openPage:(int)page last:(BOOL)last;
-{	
+- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last
+{
+	if (![path length]) return;
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
+	unsigned long sequence;
+	@synchronized (self) { sequence = ++openPageLoadSequence; }
 	[window makeKeyAndOrderFront:self];
-	
 	[progressIndicator startAnimation:self];
 	[progressIndicator displayIfNeeded];
-	
-    /*
-	[imageView lockFocus];
-	NSRect rect = [[window contentView] convertRect:[progressIndicator frame] toView:imageView];
-	rect = NSMakeRect(rect.origin.x-2,rect.origin.y-2,rect.size.width+4,rect.size.height+4);
-	NSBezierPath *bezier = [NSBezierPath bezierPath];
-	float rad = 10.0;
-	[bezier appendBezierPathWithArcWithCenter:NSMakePoint(rect.origin.x+rad,rect.origin.y+rect.size.height-rad)
-									   radius:rad startAngle:90 endAngle:180];
-	[bezier appendBezierPathWithArcWithCenter:NSMakePoint(rect.origin.x+rad,rect.origin.y+rad)
-									   radius:rad startAngle:180 endAngle:270];
-	[bezier appendBezierPathWithArcWithCenter:NSMakePoint(rect.origin.x+rect.size.width-rad,rect.origin.y+rad)
-									   radius:rad startAngle:270  endAngle:0];
-	[bezier appendBezierPathWithArcWithCenter:NSMakePoint(rect.origin.x+rect.size.width-rad,rect.origin.y+rect.size.height-rad)
-									   radius:rad startAngle:0 endAngle:90];
-	[bezier closePath];
-	[[[NSColor grayColor] colorWithAlphaComponent:0.8] set];
-	[bezier fill];
-	[imageView unlockFocus];
-	[imageView displayIfNeeded];
-    */
-	
 
 	NSString *fromFileName = nil;
-	if ([[NSImage imageFileTypes] containsObject:[[currentBookPath pathExtension] lowercaseString]]) {
-		if ([[currentBookPath pathExtension] compare:@"pdf" options:NSCaseInsensitiveSearch] != NSOrderedSame) {
-			fromFileName = currentBookPath;
-			[currentBookName release];
-			[currentBookAlias release];
-			[self setCurrentBookPath:[currentBookPath stringByDeletingLastPathComponent]];
-		}
+	NSString *extension = [[path pathExtension] lowercaseString];
+	if ([[NSImage imageFileTypes] containsObject:extension] && ![extension isEqualToString:@"pdf"]) {
+		fromFileName = path;
+		path = [path stringByDeletingLastPathComponent];
 	}
-	
-	NSLog(@"cooViewer openPage begin: path=%@ page=%d last=%d readSubFolder=%d",
-		  currentBookPath,
-		  page,
-		  last,
-		  readSubFolder);
-	openPageLoadSequence++;
-	NSNumber *loadSequenceNumber = [NSNumber numberWithUnsignedLong:openPageLoadSequence];
+	NSNumber *loadSequenceNumber = [NSNumber numberWithUnsignedLong:sequence];
 	NSNumber *pageNumber = [NSNumber numberWithInt:page];
 	NSNumber *lastNumber = [NSNumber numberWithBool:last];
 	NSNumber *readSubFolderNumber = [NSNumber numberWithBool:readSubFolder];
 	NSNumber *startTimeNumber = [NSNumber numberWithDouble:openPageStartTime];
 	NSMutableDictionary *loadInfo = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
 									  loadSequenceNumber, @"sequence",
-									  currentBookPath, @"path",
+									  path, @"path",
 									  pageNumber, @"page",
 									  lastNumber, @"last",
 									  readSubFolderNumber, @"readSubFolder",
@@ -1051,7 +1012,6 @@ static const int DIALOG_CANCEL	= 129;
 									  nil];
 	if (fromFileName) {
 		[loadInfo setObject:fromFileName forKey:@"fromFileName"];
-		[fromFileName release];
 	}
 	[NSThread detachNewThreadSelector:@selector(openPageLoadThread:) toTarget:self withObject:loadInfo];
 	[loadInfo release];
@@ -1077,7 +1037,7 @@ static const int DIALOG_CANCEL	= 129;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber
 {
 	if (!sequenceNumber) return YES;
-	return [sequenceNumber unsignedLongValue] == openPageLoadSequence;
+	@synchronized (self) { return [sequenceNumber unsignedLongValue] == openPageLoadSequence; }
 }
 
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo
@@ -1098,7 +1058,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSTimeInterval openPageElapsed = [NSDate timeIntervalSinceReferenceDate] - openPageStartTime;
 	if (openPageElapsed >= 1.0) {
 		NSLog(@"cooViewer openPage slow loader: path=%@ elapsed=%.3f mode=%d count=%d",
-			  currentBookPath,
+			  [loadInfo objectForKey:@"path"],
 			  openPageElapsed,
 			  newImageLoader ? [newImageLoader mode] : -1,
 			  newImageLoader ? [newImageLoader itemCount] : 0);
@@ -1107,39 +1067,23 @@ static const int DIALOG_CANCEL	= 129;
 	//NSLog(@"controller mode=%i count=%i",[newImageLoader mode],[newImageLoader itemCount]);
 	if (!newImageLoader || ![newImageLoader checkPassword] || [newImageLoader mode] < 0 || [newImageLoader itemCount] < 1) {
 		NSLog(@"cooViewer openPage failed loader: path=%@ mode=%d count=%d hasImage=%d",
-			  currentBookPath,
+			  [loadInfo objectForKey:@"path"],
 			  newImageLoader ? [newImageLoader mode] : -1,
 			  newImageLoader ? [newImageLoader itemCount] : 0,
 			  [imageView image] ? 1 : 0);
-		/*表示出来ない時は元に戻す*/
 		[newImageLoader release];
-		if ([imageView image]) {
-			/*ウィンドウを開いているとき*/
-			[currentBookPath release];
-			[currentBookName release];
-			[currentBookAlias release];
-			currentBookPath = oldBookPath;
-			currentBookName = oldBookName;
-			currentBookAlias = oldBookAlias;
-			[self setSameFolderMenu];
-		} else {
-			[currentBookPath release];
-			[currentBookName release];
-			[currentBookAlias release];
-			currentBookPath = nil;
-			currentBookName = nil;
-			currentBookAlias = nil;
-			[window performClose:self];
-		}
 		[progressIndicator stopAnimation:self];
-		//[imageView displayRect:rect];
+		if (!currentBookPath) [window performClose:self];
 		return;
-	} else if ([imageView image]) {
-		/*ウィンドウを開いてたら準備する*/
-		//currentBookPathではなくoldBookPath
-		//currentBookNameではなくoldBookName
-		//なことに注意する事！
-		
+	}
+
+	// Only the winning request may replace the displayed book.
+	[self cancelInFlightLoad];
+	NSString *oldBookPath = currentBookPath;
+	NSString *oldBookName = currentBookName;
+	NSData *oldBookAlias = currentBookAlias;
+	[self setCurrentBookPath:[loadInfo objectForKey:@"path"]];
+	if (imageLoader) {
 		/*clear cache*/
 		[cacheArray removeAll];
 		[screenCacheArray removeAll];
@@ -1233,9 +1177,6 @@ static const int DIALOG_CANCEL	= 129;
 		[oldBookPath release];
 		[oldBookName release];
 		[oldBookAlias release];
-		oldBookPath = nil;
-		oldBookName = nil;
-		oldBookAlias = nil;
 	}
 	
 	
@@ -1608,8 +1549,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (![self isOpenableArchiveItemPath:path]) return NO;
 	NSLog(@"cooViewer open displayed archive item: path=%@", path);
 	[self pushArchiveNavigationPath:currentBookPath page:restorePage];
-	[self setCurrentBookPathAndOldBookPath:path];
-	[self openPage:0 last:NO];
+	[self openBookAtPath:path page:0 last:NO];
 	return YES;
 }
 
@@ -1624,8 +1564,7 @@ static const int DIALOG_CANCEL	= 129;
 		BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDirectory];
 		if (exists) {
 			NSLog(@"cooViewer restore archive navigation: path=%@ page=%d", path, page);
-			[self setCurrentBookPathAndOldBookPath:path];
-			[self openPage:page last:NO];
+			[self openBookAtPath:path page:page last:NO];
 			[entry release];
 			return YES;
 		}
@@ -2834,9 +2773,6 @@ static const int DIALOG_CANCEL	= 129;
 		[lastSameFolderMenuUpdate release];
 		lastSameFolderMenuUpdate = [[NSDate date] retain];
 	} else {
-		if (oldBookPath==nil) {
-			return;
-		}		
 		//NSMenu *menu = [[[NSMenu alloc] init] autorelease];
 		NSEnumerator *enumerator = [[[openSameFolderMenuItem submenu] itemArray] objectEnumerator];
 		id object;
@@ -3282,6 +3218,8 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
+	@synchronized (self) { ++openPageLoadSequence; }
+	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];
 	[self co_removeSecondaryDisplayCoverWindows];
 	[lock lock];
@@ -3415,9 +3353,9 @@ static const int DIALOG_CANCEL	= 129;
 		
 		[completeMutableArray release];
 		completeMutableArray = nil;
-		oldBookPath = currentBookPath;
-		oldBookName = currentBookName;
-		oldBookAlias = currentBookAlias;
+		[currentBookPath release];
+		[currentBookName release];
+		[currentBookAlias release];
 		currentBookPath = nil;
 		currentBookName = nil;
 		currentBookAlias = nil;
@@ -4002,19 +3940,6 @@ static const int DIALOG_CANCEL	= 129;
 	currentBookPath = [new retain];
 	currentBookName = [[currentBookPath lastPathComponent] retain];
 	currentBookAlias = [[self aliasDataFromPath:currentBookPath] retain];
-}
--(void)setOldBookPath
-{	
-	oldBookPath = currentBookPath;
-	oldBookName = currentBookName;
-	oldBookAlias = currentBookAlias;
-}
--(void)setCurrentBookPathAndOldBookPath:(NSString *)new 
-{
-	if (currentBookPath!=nil) {
-		[self setOldBookPath];
-	}
-	[self setCurrentBookPath:new];
 }
 - (void)checkCurrentFolderUpdated
 {

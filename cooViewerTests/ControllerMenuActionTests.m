@@ -20,10 +20,34 @@
 - (void)trigger:(id)sender { self.called = YES; }
 @end
 
+@interface Controller (OpenCompletionTesting)
+- (void)openPageLoadDidFinish:(NSDictionary *)info;
+@end
+
+@interface ControlledBookViewer : Controller
+@end
+@implementation ControlledBookViewer
+- (void)openPageLoadThread:(NSDictionary *)info {} // Completions are driven by the test.
+@end
+
 @interface ControllerMenuActionTests : XCTestCase
 @end
 
 @implementation ControllerMenuActionTests
+
+- (void)testSupersededAndFailedOpensKeepTheDisplayedBook
+{
+	ControlledBookViewer *viewer = [ControlledBookViewer new];
+	[viewer setValue:@"/A" forKey:@"currentBookPath"];
+	[viewer openBookAtPath:@"/B" page:0 last:NO];
+	[viewer openBookAtPath:@"/C" page:0 last:NO];
+	XCTAssertEqualObjects([viewer valueForKey:@"currentBookPath"], @"/A");
+	[viewer openPageLoadDidFinish:@{@"sequence": @1, @"path": @"/B"}];
+	[viewer openPageLoadDidFinish:@{@"sequence": @2, @"path": @"/C"}];
+	XCTAssertEqualObjects([viewer valueForKey:@"currentBookPath"], @"/A");
+	[viewer windowWillClose:nil];
+	XCTAssertFalse([viewer isCurrentOpenPageLoadSequence:@2]);
+}
 
 - (void)testStoppingSlideshowReleasesBothTimersAndIsIdempotent
 {

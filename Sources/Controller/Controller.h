@@ -143,9 +143,6 @@
 	NSString *currentBookPath;
 	NSString *currentBookName;
 	
-	NSData *oldBookAlias;
-	NSString *oldBookPath;
-	NSString *oldBookName;
 	
 	NSMutableArray *completeMutableArray;
 	NSMutableArray *imageMutableArray;
@@ -185,7 +182,7 @@
 - (void)openFromSameDir:(id)sender;
 - (void)openFromSameDir:(id)sender last:(BOOL)isLast;
 - (void)openFromOpenRecent:(id)sender;
-- (void)openPage:(int)page last:(BOOL)last;
+- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
@@ -434,8 +431,5 @@
 @end
 
 @interface Controller(private)
--(void)setCurrentBookPath:(NSString *)new;
--(void)setOldBookPath;
--(void)setCurrentBookPathAndOldBookPath:(NSString *)new;
 -(void)checkCurrentFolderUpdated;
 @end

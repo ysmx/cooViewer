@@ -303,11 +303,10 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		if (selectedBookmarkRow > -1) {
 			// Bookmark "page" values are the 1-based page shown to the user
 			// (same convention -goBookmark: converts with "-1" when jumping
-			// within the already-open book); -openPage:last: takes the
+			// within the already-open book); -openBookAtPath:page:last: takes the
 			// 0-based internal page number.
 			int page = [[[[bookDic objectForKey:@"bookmarks"] objectAtIndex:selectedBookmarkRow] objectForKey:@"page"] intValue] - 1;
-			[controller setCurrentBookPathAndOldBookPath:path];
-			[controller openPage:page last:NO];
+			[controller openBookAtPath:path page:page last:NO];
 		} else {
 			[controller application:NSApp openFile:path];
 		}
