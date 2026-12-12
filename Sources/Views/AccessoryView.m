@@ -74,6 +74,8 @@
 	
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	
+	[accessoryTimer invalidate];
+	accessoryTimer = nil;
 	autoHidePageBar = [defaults boolForKey:@"PageBarAutoHide"];
 	autoHidePageString = [defaults boolForKey:@"PageNumAutoHide"];
 	pageBarShowThumbnail = (int)[defaults integerForKey:@"PageBarShowThumbnail"];
@@ -231,7 +233,7 @@
 		if (shouldDisplayPageString) {
 			NSRect rect = [self pageStringRect];
 			updateRect = NSIsEmptyRect(updateRect) ? rect : NSUnionRect(updateRect,rect);
-			[self setInfoString:[infoString string]];
+			[self setNeedsDisplayInRect:infoStringRect];
 		}
 		if (!NSIsEmptyRect(updateRect)) {
 			[self displayRect:updateRect];
@@ -239,11 +241,9 @@
         
         if (autoHidePageBar || autoHidePageString) {
             [accessoryTimer invalidate];
-            accessoryTimer = [NSTimer scheduledTimerWithTimeInterval:2
-                                                               target:self
-                                                             selector:@selector(hideAccessory)
-                                                             userInfo:nil
-                                                              repeats:NO];
+            accessoryTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
+                if (timer == accessoryTimer) [self hideAccessory];
+            }];
         }
         
 		if ([controller indicator]) {
@@ -614,30 +614,24 @@
 		//pageStringRect = NSZeroRect;
 	}
 	if (infoString && [imageView image]) {
-		if (![[infoString string] isEqualToString:@""]) {
-			infoStringRect = [self infoStringRect];
-			[infoString drawAtPoint:infoStringRect.origin bg:textBGColor border:textBorderColor];
-			
-			if (![[infoString string] isEqualToString:[infoStringTimer userInfo]]) {
-				[infoStringTimer invalidate];
-				infoStringTimer = [NSTimer scheduledTimerWithTimeInterval:2
-																   target:self
-																 selector:@selector(setZeroInfoString)
-																 userInfo:[infoString string]
-																  repeats:NO];
-			}
-		}
-	} else {
-		//infoStringRect = NSZeroRect;
+		infoStringRect = [self infoStringRect];
+		[infoString drawAtPoint:infoStringRect.origin bg:textBGColor border:textBorderColor];
 	}
-    
+
     [self drawPageBarBubble];
     
 }
 
 #pragma mark infoString
+- (void)resetTransientAccessories
+{
+	[self hideAccessory];
+	[self setZeroInfoString];
+}
+
 -(void)setZeroInfoString
 {
+	[infoStringTimer invalidate];
 	infoStringTimer = nil;
 	NSRect oldRect=NSUnionRect(infoStringRect,pageStringRect);
 	[infoString release];
@@ -669,20 +663,19 @@
 	if (!string) {
 		return;
 	}
-	// -hideAccessory and the mouse-moved auto-hide-wake handler both call
-	// this with the *same* string just to force a redraw when
-	// autoHidedPageString flips - not to show new content. Only re-snapshot
-	// the bar anchor below on a genuine content change, so that flip (which
-	// changes what -pageBarRect itself returns) can't jerk an
-	// already-visible notice out from under itself.
-	BOOL isNewContent = !infoString || ![[infoString string] isEqualToString:string];
-	NSRect oldRect=NSUnionRect(infoStringRect,pageStringRect);
-
-	if (!infoString) {
-		infoString = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
-	} else {
-		[infoString initWithString:string attributes:pageStringAttr];
+	if (!string.length) {
+		[self setZeroInfoString];
+		return;
 	}
+	BOOL isNewContent = ![[infoString string] isEqualToString:string];
+	NSRect oldRect = NSUnionRect(infoStringRect, pageStringRect);
+	NSAttributedString *notice = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
+	[infoString release];
+	infoString = notice;
+	[infoStringTimer invalidate];
+	infoStringTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
+		if (timer == infoStringTimer) [self setZeroInfoString];
+	}];
 
 	if (isNewContent) {
 		// Snapshot where the status bar actually renders right now
@@ -751,6 +744,7 @@
 #pragma mark accessory
 -(void)hideAccessory
 {
+	[accessoryTimer invalidate];
 	accessoryTimer = nil;
 	
 	NSRect updateRect = NSZeroRect;
@@ -766,7 +760,7 @@
 	}
 	if (autoHidePageString) {
 		autoHidedPageString = YES;
-		[self setInfoString:[infoString string]];
+		[self setNeedsDisplayInRect:infoStringRect];
 		if (NSEqualRects(updateRect,NSZeroRect)) {
 			updateRect = NSIsEmptyRect(oldPageStringRect) ? [self pageStringRect] : oldPageStringRect;
 		} else {

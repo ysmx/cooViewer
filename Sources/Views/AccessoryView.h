@@ -78,6 +78,7 @@
 -(void)setInfoString:(NSString*)string;
 -(NSRect)infoStringRect;
 
+- (void)resetTransientAccessories;
 -(void)hideAccessory;
 
 -(void)setPageString:(NSString*)string;

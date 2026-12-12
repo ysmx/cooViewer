@@ -3,6 +3,7 @@
 #import "CustomWindow.h"
 #import "BookmarkController.h"
 #import "CustomImageView.h"
+#import "AccessoryView.h"
 #import "FullImagePanel.h"
 #import "FullImageView.h"
 #import "ThumbnailController.h"
@@ -1069,6 +1070,7 @@ static const int DIALOG_CANCEL	= 129;
 	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
+	[[imageView accessoryView] resetTransientAccessories];
 	[self cancelInFlightLoad];
 	NSString *oldBookPath = currentBookPath;
 	NSString *oldBookName = currentBookName;
@@ -3147,6 +3149,7 @@ static const int DIALOG_CANCEL	= 129;
 	[archiveNavigationStack removeAllObjects];
 	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];
+	[[imageView accessoryView] resetTransientAccessories];
 	[self co_removeSecondaryDisplayCoverWindows];
 	[self cancelInFlightLoad];
 	if ([window isVisible]) {
