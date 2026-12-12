@@ -8,12 +8,15 @@
 - (BOOL)isFlipped { return YES; }
 @end
 
+typedef NS_ENUM(NSUInteger, COThumbnailState) {
+    COThumbnailIdle, COThumbnailPending, COThumbnailReady, COThumbnailFailed
+};
+
 @interface COPreviewViewController : NSViewController <QLPreviewingController>
 @property NSImageView *imageView;
 @property NSScrollView *sidebar;
 @property COThumbnailListView *pageList;
-@property NSMutableIndexSet *pendingThumbnails;
-@property NSMutableIndexSet *completedThumbnails;
+@property NSMutableDictionary<NSNumber *, NSNumber *> *thumbnailStates;
 @property NSURL *previewURL;
 @property BOOL previewReady;
 @property BOOL thumbnailsVisible;
@@ -81,9 +84,9 @@
     NSUInteger firstVisible = (NSUInteger)MAX(0, floor(NSMinY(rect) / 142.0));
     NSUInteger endVisible = MIN(self.pageButtons.count, (NSUInteger)ceil(NSMaxY(rect) / 142.0));
     for (NSUInteger i=firstVisible;i<endVisible;i++) {
-        if (![self.completedThumbnails containsIndex:i] && ![self.pendingThumbnails containsIndex:i]) {
+        if (self.thumbnailStates[@(i)].unsignedIntegerValue == COThumbnailIdle) {
             [visible addObject:@(i)];
-            [self.pendingThumbnails addIndex:i];
+            self.thumbnailStates[@(i)] = @(COThumbnailPending);
         }
     }
     if (!visible.count) return;
@@ -93,17 +96,24 @@
     dispatch_async(self.thumbnailQueue, ^{
         @autoreleasepool {
             if (self.generation != generation) return;
-            COComicArchive *reader = self.thumbnailsVisible ? [[COComicArchive alloc] initWithURL:url error:NULL] : nil;
+            BOOL started = self.thumbnailsVisible;
+            COComicArchive *reader = started ? [[COComicArchive alloc] initWithURL:url error:NULL] : nil;
             for (NSNumber *number in visible) {
                 @autoreleasepool {
                     NSUInteger index = number.unsignedIntegerValue;
                     NSImage *thumbnail = nil;
-                    if (self.generation == generation && self.thumbnailsVisible)
+                    BOOL cancelled = !started || self.generation != generation || !self.thumbnailsVisible;
+                    if (!cancelled)
                         thumbnail = [reader imageAtPage:pages[index].unsignedIntegerValue maxPixelSize:160 error:NULL];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (self.generation != generation) return;
-                        [self.pendingThumbnails removeIndex:index];
-                        if (thumbnail) { self.pageButtons[index].image = thumbnail; [self.completedThumbnails addIndex:index]; }
+                        if (cancelled) {
+                            [self.thumbnailStates removeObjectForKey:number];
+                            [self loadVisibleThumbnails];
+                            return;
+                        }
+                        self.thumbnailStates[number] = @(thumbnail ? COThumbnailReady : COThumbnailFailed);
+                        if (thumbnail) self.pageButtons[index].image = thumbnail;
                     });
                 }
             }
@@ -128,6 +138,7 @@
     dispatch_async(self.readerQueue, ^{
         @autoreleasepool {
             NSError *error = nil;
+            if (generation != self.generation || selection != self.selectionGeneration) return;
             NSImage *image = [comic imageAtPage:page.unsignedIntegerValue maxPixelSize:1600 error:&error];
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (generation != self.generation) return;
@@ -151,8 +162,7 @@
     [self.imageCache removeAllObjects];
     self.previewReady = NO;
     self.previewURL = url;
-    self.pendingThumbnails = [NSMutableIndexSet indexSet];
-    self.completedThumbnails = [NSMutableIndexSet indexSet];
+    self.thumbnailStates = [NSMutableDictionary dictionary];
     self.imageView.image = nil;
     self.comic = nil;
     self.pageIndexes = @[];
@@ -185,7 +195,7 @@
                     button.imageScaling = NSImageScaleProportionallyDown;
                     button.tag = (NSInteger)i;
                     [button setAccessibilityLabel:[NSString stringWithFormat:@"ページ%lu",(unsigned long)i+1]];
-                    if (i==0) { button.image = image; [self.completedThumbnails addIndex:0]; }
+                    if (i==0) { button.image = image; self.thumbnailStates[@0] = @(COThumbnailReady); }
                     [self.pageList addSubview:button];
                     [self.pageButtons addObject:button];
                 }
@@ -193,6 +203,7 @@
                 [self viewDidLayout];
                 os_log(OS_LOG_DEFAULT,"cooViewer lazy view preview pages=%lu candidates=%lu initialDecoded=1 readyMs=%.3f",(unsigned long)pages.count,(unsigned long)comic.pageNames.count,(NSProcessInfo.processInfo.systemUptime-start)*1000);
                 handler(nil);
+                if (generation != self.generation) return;
                 self.previewReady = YES;
                 [self.sidebar.contentView scrollToPoint:NSZeroPoint];
                 [self.sidebar reflectScrolledClipView:self.sidebar.contentView];
