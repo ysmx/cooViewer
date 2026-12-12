@@ -272,7 +272,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (BOOL)isSlideshowRunning
 {
-	return timerSwitch;
+	return timer != nil;
 }
 
 - (void)refreshSecondaryDisplayCoverWindows
@@ -921,10 +921,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	
 	[self setCurrentBookPathAndOldBookPath:filename];	
 	
@@ -936,10 +933,7 @@ static const int DIALOG_CANCEL	= 129;
 
 -(IBAction)open:(id)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	NSOpenPanel *openPanel = [NSOpenPanel openPanel];
 	NSModalResponse openPanelResult;
 	
@@ -952,10 +946,7 @@ static const int DIALOG_CANCEL	= 129;
 		return;
 	}
 	if (openPanelResult == NSModalResponseOK) {
-		if (timerSwitch) {
-			[timer invalidate];
-			timerSwitch=NO;
-		}
+		[self stopSlideshow];
 		[self setCurrentBookPathAndOldBookPath:[[openPanel URL] path]];
 		
 		[self openPage:0 last:NO];
@@ -2110,10 +2101,7 @@ static const int DIALOG_CANCEL	= 129;
 			} else if (loopCheck == 2) {
 				[self nextFolder];
 			} else {
-				if (timerSwitch) {
-					[timer invalidate];
-					timerSwitch=NO;
-				}
+				[self stopSlideshow];
 			}
 		} else if (nowPage < [completeMutableArray count]) {
 			[self co_waitForImageBufferCount:1 sleepInterval:0.0001 context:@"lockedImageDisplay single"];
@@ -2204,10 +2192,7 @@ static const int DIALOG_CANCEL	= 129;
 				[self nextFolder];
 				return;
 			} else {
-				if (timerSwitch) {
-					[timer invalidate];
-					timerSwitch=NO;
-				}
+				[self stopSlideshow];
 			}
 		}
 	}
@@ -2730,9 +2715,9 @@ static const int DIALOG_CANCEL	= 129;
 			}
 		}
 		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Start Slideshow", @"")]) {
-			if (timerSwitch) [anItem setTitle:NSLocalizedString(@"Stop Slideshow", @"")];
+			if (timer) [anItem setTitle:NSLocalizedString(@"Stop Slideshow", @"")];
 		} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Stop Slideshow", @"")]) {
-			if (!timerSwitch) [anItem setTitle:NSLocalizedString(@"Start Slideshow", @"")];
+			if (!timer) [anItem setTitle:NSLocalizedString(@"Start Slideshow", @"")];
 		}
 		return YES;
 	}
@@ -2945,7 +2930,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)setPageTextField
 {
 	/*
-	if (timerSwitch) {
+	if (timer) {
 		[imageView setSlideshow:YES];
 	} else {
 		[imageView setSlideshow:NO];
@@ -3067,10 +3052,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)editBookmark:(id)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	// The all-bookmarks screen covers both cases: with no book open it starts
 	// with nothing selected, and with one open it pre-selects that book so
 	// its bookmarks show immediately -- a single-book-only editor sheet is no
@@ -3300,15 +3282,12 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
+	[self stopSlideshow];
 	[self co_removeSecondaryDisplayCoverWindows];
 	[lock lock];
 	[lock unlock];
 	if ([window isVisible]) {
 		[thumController setImageLoader:nil];
-		if (timerSwitch) {
-			[timer invalidate];
-			timerSwitch=NO;
-		}
 		if ([bookmarkMenuItem numberOfItems] > 2) {
 			while ([bookmarkMenuItem numberOfItems] > 2) {
 				[bookmarkMenuItem removeItemAtIndex:2];

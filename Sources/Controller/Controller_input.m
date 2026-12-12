@@ -357,13 +357,7 @@ static BOOL appleRemoteHoldDown = NO;
 	if ([thumController isVisible]) {
 		[thumController appleRemoteAction:characters];
 	} else {
-		BOOL slideshow = NO;
-		if (timerSwitch) {
-			[timer invalidate];
-			timerSwitch = NO;
-			slideshow = YES;
-			[imageView setSlideshow:NO];
-		}
+		BOOL slideshow = [self stopSlideshow];
 		useComposedImage = NO;
 		threadStop = NO;
 		unichar character = [characters characterAtIndex:0];
@@ -386,14 +380,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)keyAction:(NSEvent*)sender
 {	
-	BOOL slideshow = NO;
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch = NO;
-		slideshow = YES;
-		[imageView setSlideshow:NO];
-		//return;
-	}
+	BOOL slideshow = [self stopSlideshow];
 	useComposedImage = NO;
 	threadStop = NO;
 	NSString *characters = [sender charactersIgnoringModifiers];
@@ -799,11 +786,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)mouseAction:(NSEvent*)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-		[imageView setSlideshow:NO];
-	}
+	[self stopSlideshow];
 	
 	int button = (int)[sender buttonNumber];
 	unsigned int cMod = 0;
@@ -1404,10 +1387,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (IBAction)contextAction:(id)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	[lock lock];
 	[lock unlock];
 	if ([[sender title] isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]){
@@ -1464,10 +1444,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)wheelAction:(NSEvent*)event
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 
 	threadStop = NO;
 	if (fitScreenMode > 0) {
@@ -1593,10 +1570,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (IBAction)viewAtOriginalSizeFirst:(id)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	id scrollView = [fullImageView enclosingScrollView];
 	
 	[fullImageView setImage:nil];
@@ -1647,10 +1621,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (IBAction)viewAtOriginalSizeSecond:(id)sender
 {
-	if (timerSwitch) {
-		[timer invalidate];
-		timerSwitch=NO;
-	}
+	[self stopSlideshow];
 	id scrollView = [fullImageView enclosingScrollView];
 	[fullImageView setImage:nil];
 	[fullImageView setImageScaling:NSImageScaleNone];
@@ -2528,25 +2499,30 @@ static BOOL appleRemoteHoldDown = NO;
 }
 
 
-static NSTimer* dontSleepTimer = nil;
+- (BOOL)stopSlideshow
+{
+	if (!timer) return NO;
+	[timer invalidate];
+	timer = nil;
+	[dontSleepTimer invalidate];
+	dontSleepTimer = nil;
+	[imageView setSlideshow:NO];
+	if ([window respondsToSelector:@selector(refreshCursorAutoHide)]) {
+		[(CustomWindow *)window refreshCursorAutoHide];
+	}
+	return YES;
+}
 
 -(IBAction)slideshow:(id)sender
 {
 	if ([window isVisible]) {		
 		[NSCursor setHiddenUntilMouseMoves:YES];
-		if (timerSwitch) {
-			[dontSleepTimer invalidate];
-			dontSleepTimer = nil;
-			[timer invalidate];
-			timerSwitch=NO;
-			[imageView setSlideshow:NO];
-		} else {
+		if (![self stopSlideshow]) {
 			timer = [NSTimer scheduledTimerWithTimeInterval:sliderValue
 													 target:self
 												   selector:@selector(doSlideshow)
 												   userInfo:NULL
 													repeats:YES];
-			timerSwitch=YES;
 			if (dontSleepTimer == nil) {
 				dontSleepTimer = [NSTimer scheduledTimerWithTimeInterval:25.0
 																  target:self

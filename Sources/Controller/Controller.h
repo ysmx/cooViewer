@@ -123,7 +123,7 @@
 	
 	
 	NSUserDefaults *defaults;
-	BOOL timerSwitch;
+	NSTimer *dontSleepTimer;
 	//BOOL loopSwitch;
 	BOOL numberSwitch;
 	BOOL fitMode;
@@ -426,6 +426,7 @@
 - (IBAction)showThumbnail:(id)sender;
 */
 
+- (BOOL)stopSlideshow;
 - (IBAction)slideshow:(id)sender;
 
 - (void)nextOriginal;

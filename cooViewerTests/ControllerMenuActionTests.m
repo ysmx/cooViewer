@@ -25,6 +25,21 @@
 
 @implementation ControllerMenuActionTests
 
+- (void)testStoppingSlideshowReleasesBothTimersAndIsIdempotent
+{
+	Controller *viewer = [[Controller alloc] init];
+	NSTimer *advance = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *t) {}];
+	NSTimer *activity = [NSTimer scheduledTimerWithTimeInterval:25 repeats:YES block:^(NSTimer *t) {}];
+	[viewer setValue:advance forKey:@"timer"];
+	[viewer setValue:activity forKey:@"dontSleepTimer"];
+	XCTAssertTrue([viewer isSlideshowRunning]);
+	XCTAssertTrue([viewer stopSlideshow]);
+	XCTAssertFalse(advance.valid);
+	XCTAssertFalse(activity.valid);
+	XCTAssertFalse([viewer isSlideshowRunning]);
+	XCTAssertFalse([viewer stopSlideshow]);
+}
+
 - (NSMenu *)menuWithItemEnabled:(BOOL)enabled tracker:(ControllerMenuActionTracker **)outTracker
 {
 	ControllerMenuActionTracker *tracker = [[ControllerMenuActionTracker alloc] init];
