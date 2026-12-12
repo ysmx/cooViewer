@@ -9,7 +9,7 @@ https://coo-ona.github.io/cooViewer/
 
 ## 動作環境
 
-macOS 10.14 Mojave 以降
+macOS 10.14 Mojave 以降（macOS 27 SDK でビルドした場合は macOS 12 以降）
 
 ## 主な改善点
 

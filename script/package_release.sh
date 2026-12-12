@@ -239,7 +239,8 @@ zip_sha256() {
 
 write_cask() {
   local sha="$1"
-  local cask_dir
+  local cask_dir minimum_os
+  minimum_os="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$STAGING_APP_REL/Contents/Info.plist")"
   cask_dir="$(dirname "$CASK_OUT")"
   mkdir -p "$cask_dir"
   cat > "$CASK_OUT" <<EOF
@@ -249,7 +250,7 @@ cask "$CASK_TOKEN" do
 
   url "https://github.com/$GITHUB_REPO/releases/download/v#{version}/$APP_NAME.zip"
   name "$APP_NAME"
-  desc "macOS image viewer for comics/manga. macOS 10.14+ Universal binary. Supports ZIP, RAR, CBZ, CBR, 7Z, PDF, etc."
+  desc "macOS image viewer for comics/manga. macOS ${minimum_os}+ Universal binary. Supports ZIP, RAR, CBZ, CBR, 7Z, PDF, etc."
   homepage "https://github.com/$GITHUB_REPO"
 
   app "$APP_NAME.app"

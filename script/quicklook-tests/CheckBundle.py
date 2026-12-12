@@ -4,6 +4,7 @@ app = pathlib.Path(sys.argv[1])
 def info(bundle):
     return plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
 main = info(app)
+sdk27 = main['DTSDKName'].startswith('macosx27')
 imports = {d['UTTypeIdentifier']: d for d in main['UTImportedTypeDeclarations']}
 for ext, uti in [('cbz','cx.c3.cbz-archive'), ('cbr','cx.c3.cbr-archive'), ('rar','com.rarlab.rar-archive')]:
     assert ext in imports[uti]['UTTypeTagSpecification']['public.filename-extension'], (ext, uti)
@@ -18,14 +19,14 @@ for name, point in [('cooViewerThumbnail','thumbnail'),('cooViewerPreview','prev
     d = info(bundle); e = d['NSExtension']
     assert d['CFBundleShortVersionString'] == main['CFBundleShortVersionString']
     assert d['CFBundleVersion'] == main['CFBundleVersion']
-    assert d['LSMinimumSystemVersion'] == '10.15'
+    assert d['LSMinimumSystemVersion'] == ('12.0' if sdk27 else '10.15')
     if point == 'preview': assert not e['NSExtensionAttributes'].get('QLIsDataBasedPreview', False)
     assert e['NSExtensionPointIdentifier'] == 'com.apple.quicklook.'+point
     types = set(e['NSExtensionAttributes']['QLSupportedContentTypes'])
     assert required <= types
     assert not types.intersection({'public.archive','public.data','public.image','com.adobe.pdf'})
     print('PASS:', name, 'extended archive UTType declarations and OS boundary')
-assert main['LSMinimumSystemVersion'] == '10.14'
+assert main['LSMinimumSystemVersion'] == ('12.0' if sdk27 else '10.14')
 for bundle in [app] + sorted((app/'Contents/PlugIns').glob('*.appex')):
     d = info(bundle)
     arches = subprocess.check_output(['lipo','-archs',str(bundle/'Contents/MacOS'/d['CFBundleExecutable'])], text=True).split()
@@ -34,4 +35,4 @@ for bundle in [app] + sorted((app/'Contents/PlugIns').glob('*.appex')):
     signature = subprocess.run(['codesign','-dvv',str(bundle)], capture_output=True, text=True, check=True).stderr
     assert 'Signature=adhoc' in signature and 'TeamIdentifier=not set' in signature
     print('PASS:', bundle.name, 'Universal binary and strict ad hoc signature')
-print('PASS: app document icons, Alternate rank, imported types and 10.14 minimum preserved')
+print('PASS: app document icons, Alternate rank, imported types and minimum macOS', main['LSMinimumSystemVersion'])

@@ -9,7 +9,7 @@ https://coo-ona.github.io/cooViewer/
 
 ## Requirements
 
-macOS 10.14 Mojave or later
+macOS 10.14 Mojave or later (builds using the macOS 27 SDK require macOS 12 or later)
 
 ## Key improvements
 
