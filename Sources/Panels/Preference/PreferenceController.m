@@ -31,6 +31,7 @@
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	}
 @property (retain) COSettingsCleanup *cleanup;
+@property (retain) NSDictionary *bindingBeingEdited;
 - (void)co_updateSortDescendingControl;
 - (void)co_installAppearanceLayoutIfNeeded;
 - (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
@@ -2648,10 +2649,26 @@ static const int DIALOG_CANCEL	= 129;
 	
 	return NSFontPanelStandardModesMask;
 }
+- (BOOL)commitInputToBindings:(NSMutableArray *)bindings
+{
+	if (!self.bindingBeingEdited) {
+		[bindings addObject:lastInput];
+	} else {
+		NSUInteger index = [bindings indexOfObjectIdenticalTo:self.bindingBeingEdited];
+		if (index == NSNotFound) {
+			NSBeep();
+			return NO;
+		}
+		[bindings replaceObjectAtIndex:index withObject:lastInput];
+		self.bindingBeingEdited = nil;
+	}
+	return YES;
+}
+
 #pragma mark mouseConfig
 - (IBAction)mouseConfig:(id)sender
 {
-	editMode = NO;
+	self.bindingBeingEdited = nil;
 	NSArray *menuArray = [[mousePanelActionPopUpButton menu] itemArray];
 	NSArray *subMenuArray;
 	int i,ii;
@@ -2698,10 +2715,6 @@ static const int DIALOG_CANCEL	= 129;
 	if (!lastInput) {
 		NSBeep();
 		return;
-	}
-	if (editMode) {
-		[currentMouseArray removeObjectAtIndex:editedInputIndex];
-		editMode = NO;
 	}
 	
 	NSMutableDictionary *mouse = lastInput;
@@ -2776,7 +2789,7 @@ static const int DIALOG_CANCEL	= 129;
 		[mouse removeObjectForKey:@"switchAction"];
 	}
 	
-	[currentMouseArray addObject:mouse];
+	if (![self commitInputToBindings:currentMouseArray]) return;
 	[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
 	[mouseTableView reloadData];
     [mouseTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:[currentMouseArray indexOfObject:mouse]] byExtendingSelection:NO];
@@ -2788,6 +2801,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)mousePanelCancel:(id)sender
 {
+	self.bindingBeingEdited = nil;
 	if (lastInput) {
 		[lastInput release];
 		lastInput = nil;
@@ -2976,7 +2990,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)keyConfig:(id)sender
 {		
-	editMode = NO;
+	self.bindingBeingEdited = nil;
 	NSArray *menuArray = [[keyPanelPopUpButton menu] itemArray];
 	NSArray *subMenuArray;
 	int i,ii;
@@ -3131,10 +3145,6 @@ static const int DIALOG_CANCEL	= 129;
 		NSBeep();
 		return;
 	}
-	if (editMode) {
-		[currentKeyArray removeObjectAtIndex:editedInputIndex];
-		editMode = NO;
-	}
 	int action = [[lastInput objectForKey:@"action"] intValue];
 	if (action < 0) {
 		NSBeep();
@@ -3157,7 +3167,7 @@ static const int DIALOG_CANCEL	= 129;
 		[lastInput removeObjectForKey:@"switchAction"];
 	}
 	
-	[currentKeyArray addObject:lastInput];
+	if (![self commitInputToBindings:currentKeyArray]) return;
 	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
 	[inputTableView reloadData];
     [inputTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:[currentKeyArray indexOfObject:lastInput]] byExtendingSelection:NO];
@@ -3169,6 +3179,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)keyPanelCancel:(id)sender
 {
+	self.bindingBeingEdited = nil;
 	if (lastInput) {
 		[lastInput release];
 		lastInput = nil;
@@ -3280,8 +3291,8 @@ static const int DIALOG_CANCEL	= 129;
 - (BOOL)tableView:(NSTableView *)aTableView shouldEditTableColumn:(NSTableColumn *)aTableColumn row:(int)rowIndex
 {
 	if (aTableView == inputTableView) {
-		editMode = YES;
-		editedInputIndex = rowIndex;
+		if (rowIndex < 0 || rowIndex >= currentKeyArray.count) return NO;
+		self.bindingBeingEdited = currentKeyArray[rowIndex];
 
 		lastInput = [[NSMutableDictionary dictionaryWithDictionary:[currentKeyArray objectAtIndex:rowIndex]] retain];
 
@@ -3302,8 +3313,8 @@ static const int DIALOG_CANCEL	= 129;
 									   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
 										  contextInfo:nil];
 	} else if (aTableView == mouseTableView) {
-		editMode = YES;
-		editedInputIndex = rowIndex;
+		if (rowIndex < 0 || rowIndex >= currentMouseArray.count) return NO;
+		self.bindingBeingEdited = currentMouseArray[rowIndex];
 
 		lastInput = [[NSMutableDictionary dictionaryWithDictionary:[currentMouseArray objectAtIndex:rowIndex]] retain];
 		int tag = [[lastInput objectForKey:@"action"] intValue];

@@ -6,6 +6,21 @@
 
 @implementation PreferenceDefaultKeyBindingsTests
 
+- (void)testInvalidBindingEditPreservesOriginalEntry
+{
+	PreferenceController *preferences = [PreferenceController new];
+	NSDictionary *original = @{@"action": @49};
+	NSMutableArray *bindings = [NSMutableArray arrayWithObject:original];
+	[preferences setValue:original forKey:@"bindingBeingEdited"];
+	[preferences setValue:[@{@"action": @(-1)} mutableCopy] forKey:@"lastInput"];
+	[preferences setValue:bindings forKey:@"currentKeyArray"];
+	[preferences keyPanelOk:nil];
+	XCTAssertEqualObjects(bindings, (@[original]));
+	[preferences setValue:bindings forKey:@"currentMouseArray"];
+	[preferences mousePanelOk:nil];
+	XCTAssertEqualObjects(bindings, (@[original]));
+}
+
 - (void)testDefaultBindingsContainFullscreenToggleOnF
 {
 	NSArray *bindings = [PreferenceController defaultKeyArray];

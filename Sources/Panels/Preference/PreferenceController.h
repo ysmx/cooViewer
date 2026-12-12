@@ -9,8 +9,6 @@
 
 @interface PreferenceController : NSObject
 {
-	int editedInputIndex;
-	BOOL editMode;
 
 	NSMutableDictionary *lastInput;
 	NSMutableArray *currentKeyArray;
