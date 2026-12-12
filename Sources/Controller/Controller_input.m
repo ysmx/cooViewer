@@ -375,16 +375,13 @@ static BOOL appleRemoteHoldDown = NO;
 	
 	if ([[NSCharacterSet decimalDigitCharacterSet] characterIsMember:character]){
 		if ([imageView pageMover]) {
-			if ([imageView tempPageNum] > 99999) {
-				return;
-			}
-			[imageView drawPageMover:[characters intValue]];
+			[imageView appendPageDigit:[characters intValue]];
 			return;
 		}
 	} else if (character == 0x1B) {
 		//esc
 		if ([imageView pageMover]) {
-			[imageView drawPageMover:-1];
+			[imageView cancelPageEntry];
 			return;
 		} else {
 			[self cancelInFlightLoad];
@@ -393,12 +390,8 @@ static BOOL appleRemoteHoldDown = NO;
 		}
 	} else if (character == NSDeleteCharacter) {
 		if ([imageView pageMover]) {
-			if ([imageView tempPageNum]<=0) {
-				return;
-			} else {
-				[imageView drawPageMover:-2];
-				return;
-			}
+			[imageView deletePageDigit];
+			return;
 		}
 	} 
 	
@@ -607,26 +600,12 @@ static BOOL appleRemoteHoldDown = NO;
 					[self co_performShowPageBar];
 					break;
 				case 21:
-					//showPageMover - key-only, no mouse equivalent, so there's
-					//no key/mouse duplication to remove here. Considered a
-					//ViewerPageMoverHost protocol (see #58) but decided against
-					//it: only one call site, and the only branching is two
-					//boolean checks on imageView's own (already strongly-typed)
-					//pageMover/tempPageNum state - not enough to justify a new
-					//protocol + fake.
 					if (![imageView pageMover]) {
-						[imageView drawPageMover:0];
+						[imageView beginPageEntry];
 					} else {
-						if ([imageView tempPageNum]<=0) {
-							[imageView drawPageMover:-1];
-							break;
-						} else {
-							[self waitForInFlightLoad];
-							int tempPageNum = [imageView tempPageNum];
-							tempPageNum--;
-							[self goTo:tempPageNum array:nil];
-							[imageView drawPageMover:-1];
-						}
+						int page = [imageView tempPageNum];
+						[imageView cancelPageEntry];
+						if (page > 0) [self goTo:page - 1 array:nil];
 					}
 					break;
 				case 22:

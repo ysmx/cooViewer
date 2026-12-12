@@ -37,7 +37,6 @@
 	NSPoint pageMargin;
 	NSPoint pageBarMargin;
 	BOOL pageMover;
-	int pageMoverNum;
 	
 	BOOL drawPageBar;
 	NSPoint mouseOldPoint;
@@ -91,7 +90,10 @@
 -(NSRect)pageBarRect;
 -(NSRect)pageBarLayoutRectForContentFrame:(NSRect)contentFrame avoidPageString:(BOOL)avoidPageString;
 -(NSRect)pageMoverRect;
--(void)drawPageMover:(int)page;
+- (void)beginPageEntry;
+- (void)appendPageDigit:(int)digit;
+- (void)deletePageDigit;
+- (void)cancelPageEntry;
 -(BOOL)pageMover;
 -(int)tempPageNum;
 

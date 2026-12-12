@@ -65,7 +65,6 @@
 		didDragScroll = NO;
 		startFromEnd = NO;
 		
-		tempPageNum = 0;
 		rotateMode = 0;
 		
 		urlRectArray = [[NSMutableArray alloc] init];
@@ -1393,10 +1392,10 @@
 {
 	return [accessoryView pageMover];
 }
--(void)drawPageMover:(int)page
-{
-	[accessoryView drawPageMover:page];
-}
+- (void)beginPageEntry { [accessoryView beginPageEntry]; }
+- (void)appendPageDigit:(int)digit { [accessoryView appendPageDigit:digit]; }
+- (void)deletePageDigit { [accessoryView deletePageDigit]; }
+- (void)cancelPageEntry { [accessoryView cancelPageEntry]; }
 
 -(id)accessoryView
 {

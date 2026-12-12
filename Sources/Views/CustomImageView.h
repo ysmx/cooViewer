@@ -54,7 +54,6 @@
 	int fitScreenMode;
 	BOOL images;
 	
-	int tempPageNum;
 	
 	
 	
@@ -85,7 +84,10 @@
 
 -(BOOL)pageMover;
 -(int)tempPageNum;
--(void)drawPageMover:(int)page;
+- (void)beginPageEntry;
+- (void)appendPageDigit:(int)digit;
+- (void)deletePageDigit;
+- (void)cancelPageEntry;
 
 -(void)drawImages:(NSImage*)image1 and:(NSImage*)image2;
 -(void)drawImage:(NSImage*)image;

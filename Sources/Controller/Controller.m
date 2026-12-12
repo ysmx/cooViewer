@@ -1066,6 +1066,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	// Only the winning request may replace the displayed book.
+	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[self cancelInFlightLoad];
 	NSString *oldBookPath = currentBookPath;
@@ -3139,6 +3140,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	@synchronized (self) { ++openPageLoadSequence; }
 	[self cancelViewerActivation];
+	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[archiveNavigationStack removeAllObjects];
 	[progressIndicator stopAnimation:self];

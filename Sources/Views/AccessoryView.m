@@ -899,20 +899,28 @@
 	
 }
 
--(void)drawPageMover:(int)page
+- (void)updatePageEntry:(int)value active:(BOOL)active
 {
-	if (page >= 0) {
-		pageMover = YES;
-		tempPageNum = tempPageNum*10;
-		tempPageNum = tempPageNum+page;
-		pageMoverRect = [self pageMoverRect];
-	} else if (page == -1) {
-		pageMover = NO;
-		tempPageNum = 0;
-	} else if (page == -2) {
-		tempPageNum = tempPageNum/10;
-	}
-	[self displayRect:pageMoverRect];
+	NSRect previous = pageMoverRect;
+	pageMover = active;
+	tempPageNum = value;
+	pageMoverRect = [self pageMoverRect];
+	[self setNeedsDisplayInRect:NSUnionRect(previous, pageMoverRect)];
+}
+
+- (void)beginPageEntry { [self updatePageEntry:0 active:YES]; }
+- (void)appendPageDigit:(int)digit
+{
+	if (pageMover && digit >= 0 && digit <= 9 && tempPageNum <= 99999)
+		[self updatePageEntry:tempPageNum * 10 + digit active:YES];
+}
+- (void)deletePageDigit
+{
+	if (pageMover) [self updatePageEntry:tempPageNum / 10 active:YES];
+}
+- (void)cancelPageEntry
+{
+	if (pageMover) [self updatePageEntry:0 active:NO];
 }
 -(BOOL)pageMover
 {
