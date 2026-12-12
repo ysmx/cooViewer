@@ -52,7 +52,6 @@ static BOOL COPathsEqualForHistoryLookup(NSString *a, NSString *b)
 - (NSColor *)co_viewBackgroundColor;
 - (NSColor *)co_effectiveSecondaryDisplayColor;
 - (BOOL)co_shouldShowSecondaryDisplayCover;
-- (void)co_waitForImageBufferCount:(NSUInteger)minimumCount sleepInterval:(NSTimeInterval)sleepInterval context:(NSString *)context;
 - (void)co_removeSecondaryDisplayCoverWindows;
 - (void)co_updateSecondaryDisplayCoverWindows;
 - (void)co_applicationDidChangeScreenParameters:(NSNotification *)notification;
@@ -123,30 +122,7 @@ static const int DIALOG_CANCEL	= 129;
 	return ([[NSScreen screens] count] > 1);
 }
 
-- (void)co_waitForImageBufferCount:(NSUInteger)minimumCount sleepInterval:(NSTimeInterval)sleepInterval context:(NSString *)context
-{
-	NSTimeInterval startTime = [NSDate timeIntervalSinceReferenceDate];
-	NSTimeInterval nextLogTime = 1.0;
 
-	while ([imageMutableArray count] < minimumCount) {
-		NSTimeInterval elapsed = [NSDate timeIntervalSinceReferenceDate] - startTime;
-		if (elapsed >= nextLogTime) {
-			NSLog(@"cooViewer image buffer wait: context=%@ required=%lu current=%lu elapsed=%.3f nowPage=%d total=%lu threadCount=%d threadStop=%d readMode=%d fitScreenMode=%d",
-				  context,
-				  (unsigned long)minimumCount,
-				  (unsigned long)[imageMutableArray count],
-				  elapsed,
-				  nowPage,
-				  (unsigned long)[completeMutableArray count],
-				  threadCount,
-				  threadStop,
-				  readMode,
-				  fitScreenMode);
-			nextLogTime += 5.0;
-		}
-		[NSThread sleepUntilDate:[NSDate dateWithTimeIntervalSinceNow:sleepInterval]];
-	}
-}
 
 - (void)co_removeSecondaryDisplayCoverWindows
 {
@@ -285,9 +261,7 @@ static const int DIALOG_CANCEL	= 129;
 
 /*
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	[lock lock];
-	
-	[lock unlock];
+	[self waitForInFlightLoad];
 	[pool release];
 	[NSThread exit];
  
@@ -306,15 +280,14 @@ static const int DIALOG_CANCEL	= 129;
 
 -(void)awakeFromNib
 {	
-	threadCount = 0;
 	imageLoader = nil;
 	wheelUpTimer = nil;
 	wheelDownTimer = nil;
 	openPageLoadSequence = 0;
 	archiveNavigationStack = [[NSMutableArray alloc] init];
 	
-	lock = [[NSLock allocWithZone:NULL] init];
-	//lock = [[NSConditionLock allocWithZone:NULL] initWithCondition:0];
+	lookaheadQueue = [NSOperationQueue new];
+	lookaheadQueue.maxConcurrentOperationCount = 1;
 	//composeLock = [[NSLock allocWithZone:NULL] init];
 	
 	[imageView setTarget:self];
@@ -1579,12 +1552,13 @@ static const int DIALOG_CANCEL	= 129;
  */
 - (void)co_insertImageCacheEntryForIndex:(int)index image:(NSImage *)image
 {
-	if (cacheSize == 0) return;
+	if (!image || cacheSize == 0) return;
 	[cacheArray insert:image forKey:[completeMutableArray objectAtIndex:index]];
 }
 
 - (NSImage*)loadImage:(int)index
 {
+	if (index < 0 || index >= completeMutableArray.count) return nil;
 	NSImage *cached = [self co_cachedImageForIndex:index];
 	if (cached) return cached;
 
@@ -1611,12 +1585,6 @@ static const int DIALOG_CANCEL	= 129;
 		}
 	}
 
-	if (index < 0 || index >= [completeMutableArray count]) {
-		NSLog(@"cooViewer loadImage out of range: index=%d total=%lu nowPage=%d",
-			  index,
-			  (unsigned long)[completeMutableArray count],
-			  nowPage);
-	}
 	NSImage *image = [imageLoader itemAtIndex:index];
 	if (image == nil) {
 		NSLog(@"cooViewer loadImage returned nil: index=%d total=%lu path=%@",
@@ -1679,94 +1647,28 @@ static const int DIALOG_CANCEL	= 129;
 	[screenCacheArray trimToCapacity:screenCache+2];
 }
 
-/*
- Fills imageMutableArray with lookahead images starting at nowPage, up to a
- buffer of 2, shared by -lookahead and -lookaheadAndCompose. Must be called
- with `lock` already held. Returns YES if threadStop fired mid-fill (caller
- must bail out without touching anything buffer-fill hasn't already set up),
- NO if the fill ran to completion normally.
- */
-- (BOOL)co_bufferLookaheadImagesLogTag:(NSString *)logTag
+// Queue ownership covers pending work as well as a running decode. Navigation
+// joins the queue before changing the book, page cursor or buffer.
+- (void)fillLookahead:(NSOperation *)request compose:(BOOL)compose
 {
-	int i = nowPage;
-	i += [imageMutableArray count];
-
-	if (i < [completeMutableArray count]) {
-		while ([imageMutableArray count] < 2) {
-			if (threadStop) {
-				return YES;
-			}
-			NSImage *image = [self loadImage:i];
-			if (image == nil) {
-				NSLog(@"cooViewer %@ nil image before buffering: index=%d nowPage=%d current=%lu total=%lu",
-					  logTag,
-					  i,
-					  nowPage,
-					  (unsigned long)[imageMutableArray count],
-					  (unsigned long)[completeMutableArray count]);
-			}
-			[imageMutableArray addObject:image];
-			i = nowPage;
-			i += [imageMutableArray count];
-			if (i == [completeMutableArray count]) {
-				break;
-			}
-		}
-	} else if (nowPage == [completeMutableArray count]) {
-	} else if (nowPage > [completeMutableArray count]) {
-		nowPage = (int)[completeMutableArray count];
+	if (compose) {
+		[composedImage release];
+		composedImage = nil;
 	}
-	return NO;
-}
-
--(void)lookahead
-{
-	[lock lock];
-	threadCount++;
-	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-	[self co_bufferLookaheadImagesLogTag:@"lookahead"];
-
-	threadStop = NO;
-	threadCount--;
-	[lock unlock];
-	[pool release];
-}
-
--(void)lookaheadAndCompose
-{
-	[lock lock];
-	threadCount++;
-	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-	if ([self co_bufferLookaheadImagesLogTag:@"lookaheadAndCompose"]) {
-		threadCount--;
-		threadStop = NO;
-		[lock unlock];
-		[pool release];
-		return;
+	while (imageMutableArray.count < 2 && !request.cancelled) {
+		NSUInteger index = nowPage + imageMutableArray.count;
+		if (index >= completeMutableArray.count) break;
+		NSImage *image = [self loadImage:(int)index];
+		if (!image || request.cancelled) return;
+		[imageMutableArray addObject:image];
 	}
-
-	[composedImage autorelease];
-	composedImage = nil;
-	if (threadStop) {
-		threadCount--;
-		threadStop = NO;
-		[lock unlock];
-		[pool release];
-		return;
-	}
-	
+	if (!compose || request.cancelled) return;
 	if ([imageMutableArray count]>1 && readMode<2 && bufferingMode == 0) {
 		int tempPage = nowPage+2;
 		if (screenCache>0) {
 			NSImage *cached = [self co_screenCacheEntryForPage:tempPage];
 			if (cached) {
 				composedImage = [cached retain];
-				threadCount--;
-				threadStop = NO;
-				[lock unlock];
-				[pool release];
 				return;
 			}
 		}
@@ -1779,12 +1681,36 @@ static const int DIALOG_CANCEL	= 129;
 			[image1 release];
 			[image2 release];
 		}
+		if (request.cancelled) {
+			[composedImage release];
+			composedImage = nil;
+			return;
+		}
 		[self co_insertScreenCacheEntryForPage:tempPage composedImage:composedImage];
 	}
-	threadStop = NO;
-	threadCount--;
-	[lock unlock];
-	[pool release];
+}
+
+- (void)scheduleLookaheadComposing:(BOOL)compose
+{
+	NSBlockOperation *request = [NSBlockOperation new];
+	__block NSBlockOperation *operation = request; // MRC: avoid retaining its own block.
+	[request addExecutionBlock:^{
+		@autoreleasepool { [self fillLookahead:operation compose:compose]; }
+	}];
+	[lookaheadQueue addOperation:request];
+	[request release];
+}
+
+- (void)lookahead
+{
+	[self waitForInFlightLoad];
+	[self fillLookahead:nil compose:NO];
+}
+
+- (void)lookaheadAndCompose
+{
+	[self waitForInFlightLoad];
+	[self fillLookahead:nil compose:YES];
 }
 
 #pragma mark image
@@ -2010,6 +1936,12 @@ static const int DIALOG_CANCEL	= 129;
 
 -(void)lockedImageDisplay
 {
+	[self waitForInFlightLoad];
+	if (!completeMutableArray.count || nowPage < 0 ||
+		(nowPage < completeMutableArray.count && !imageMutableArray.count)) {
+		[self stopSlideshow];
+		return;
+	}
 	if (readMode > 1) {
 		if (nowPage == [completeMutableArray count]) {
 			if (loopCheck == 0) {
@@ -2024,7 +1956,6 @@ static const int DIALOG_CANCEL	= 129;
 				[self stopSlideshow];
 			}
 		} else if (nowPage < [completeMutableArray count]) {
-			[self co_waitForImageBufferCount:1 sleepInterval:0.0001 context:@"lockedImageDisplay single"];
 			//[self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1];
 			[imageView setImage:nil];
 			[firstImage release];
@@ -2039,7 +1970,7 @@ static const int DIALOG_CANCEL	= 129;
 			[imageView setImage:firstImage];
 			//[imageView setImage:[imageMutableArray objectAtIndex:0]];
 			[imageMutableArray removeObjectAtIndex:0];
-			[NSThread detachNewThreadSelector:@selector(lookahead) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:NO];
 		}
 	} else {
 		if (nowPage < [completeMutableArray count]) {			
@@ -2048,12 +1979,8 @@ static const int DIALOG_CANCEL	= 129;
 			firstImage = nil;
 			[secondImage release];
 			secondImage = nil;
-			[self co_waitForImageBufferCount:1 sleepInterval:0.0001 context:@"lockedImageDisplay spread first"];
 			
 			if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == YES) {
-				if (nowPage+1 != [completeMutableArray count] && threadCount > 0) {
-					[self co_waitForImageBufferCount:2 sleepInterval:0.001 context:@"lockedImageDisplay spread second"];
-				}
 				if ([imageMutableArray count] > 1) {
 					if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == YES) {
 						firstImage = [[imageMutableArray objectAtIndex:0] retain];
@@ -2099,7 +2026,7 @@ static const int DIALOG_CANCEL	= 129;
 				//[imageView setImage:[imageMutableArray objectAtIndex:0]];
 				[imageMutableArray removeObjectAtIndex:0];
 			}
-			[NSThread detachNewThreadSelector:@selector(lookaheadAndCompose) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:YES];
 		} else if (nowPage == [completeMutableArray count]) {
 			if (loopCheck == 0) {
 				nowPage = 0;
@@ -2959,6 +2886,7 @@ static const int DIALOG_CANCEL	= 129;
 	//BookmarkMenuItem's action
 	//NSLog(@"%d",[sender tag]);
 	[imageView setPageString:[NSString stringWithFormat:@"%@",[sender title]]];
+	[self cancelInFlightLoad];
 	nowPage = [[sender representedObject] intValue] - 1;
 	[imageMutableArray removeAllObjects];
 	[self lookahead];
@@ -3204,8 +3132,7 @@ static const int DIALOG_CANCEL	= 129;
 	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];
 	[self co_removeSecondaryDisplayCoverWindows];
-	[lock lock];
-	[lock unlock];
+	[self cancelInFlightLoad];
 	if ([window isVisible]) {
 		[thumController setImageLoader:nil];
 		if ([bookmarkMenuItem numberOfItems] > 2) {

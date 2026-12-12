@@ -18,18 +18,10 @@ import AppKit
 	var pageCount: Int32 { get }
 	var bufferedImageCount: Int32 { get }
 
-	/// threadStop=YES; lock/unlock to let any in-flight background load
-	/// finish; threadStop=NO; then discard the current image buffer.
+	/// Cancel queued and active prefetches before discarding the buffer.
 	func cancelInFlightLoadAndClearBuffer()
-
-	/// lock/unlock only, with no threadStop/buffer-clear - waits for an
-	/// in-flight background load without cancelling it.
 	func waitForInFlightLoad()
 
-	/// Discards the current image buffer without the threadStop/lock dance
-	/// cancelInFlightLoadAndClearBuffer() does - matches -co_jumpToBookmarkPage:,
-	/// which never cancelled an in-flight load (its callers already wait on
-	/// the lock themselves before invoking it).
 	func clearBuffer()
 
 	func clearComposedImage()

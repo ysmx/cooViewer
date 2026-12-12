@@ -35,6 +35,18 @@
 
 @implementation ControllerMenuActionTests
 
+- (void)testMissingDecodeDoesNotAdvanceOrWaitForAnotherImage
+{
+	Controller *viewer = [Controller new];
+	[viewer setValue:[@[@"missing"] mutableCopy] forKey:@"completeMutableArray"];
+	[viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];
+	[viewer setValue:[NSOperationQueue new] forKey:@"lookaheadQueue"];
+	[viewer scheduleLookaheadComposing:YES];
+	[viewer imageDisplay];
+	XCTAssertEqual([viewer bufferedImageCount], 0);
+	XCTAssertEqualObjects([viewer valueForKey:@"nowPage"], @0);
+}
+
 - (void)testFailedReturnPreservesArchiveParentAndPage
 {
 	ControlledBookViewer *viewer = [ControlledBookViewer new];

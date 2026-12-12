@@ -51,8 +51,7 @@ static BOOL appleRemoteHoldDown = NO;
 - (void)co_performPageDownAndNextPage
 {
 	if ([imageView next] == YES) {
-		[lock lock];
-		[lock unlock];
+		[self waitForInFlightLoad];
 		useComposedImage = YES;
 		[self imageDisplay];
 	}
@@ -110,8 +109,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)co_performSwitchSingle
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	[self switchSingle:nil];
 }
 
@@ -141,8 +139,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)co_performChangeReadMode
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	[self changeReadMode:[ViewerReadMode nextWithCurrent:readMode]];
 }
 
@@ -210,16 +207,10 @@ static BOOL appleRemoteHoldDown = NO;
 	return (int)[imageMutableArray count];
 }
 
-// Requests the in-flight background lookahead thread to stop (if any),
-// then blocks until it has actually exited. See #78: this used to be
-// duplicated inline at every call site that needed to mutate state the
-// lookahead thread reads/writes before doing so.
 - (void)cancelInFlightLoad
 {
-	threadStop = YES;
-	[lock lock];
-	[lock unlock];
-	threadStop = NO;
+	[lookaheadQueue cancelAllOperations];
+	[self waitForInFlightLoad];
 }
 
 - (void)cancelInFlightLoadAndClearBuffer
@@ -230,8 +221,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)waitForInFlightLoad
 {
-	[lock lock];
-	[lock unlock];
+	[lookaheadQueue waitUntilAllOperationsAreFinished];
 }
 
 - (void)clearBuffer
@@ -272,8 +262,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)co_performNextPage
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	useComposedImage = YES;
 	[self imageDisplay];
 }
@@ -359,7 +348,6 @@ static BOOL appleRemoteHoldDown = NO;
 	} else {
 		BOOL slideshow = [self stopSlideshow];
 		useComposedImage = NO;
-		threadStop = NO;
 		unichar character = [characters characterAtIndex:0];
 		unsigned int cMod = 100;
 		if (fitScreenMode == 0) {
@@ -382,7 +370,6 @@ static BOOL appleRemoteHoldDown = NO;
 {	
 	BOOL slideshow = [self stopSlideshow];
 	useComposedImage = NO;
-	threadStop = NO;
 	NSString *characters = [sender charactersIgnoringModifiers];
     unichar character = [characters characterAtIndex: 0];
 	
@@ -492,8 +479,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 				case 3:
 					//halfprev
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self halfprevPage];
 					break;
 
@@ -515,16 +501,14 @@ static BOOL appleRemoteHoldDown = NO;
 
 				case 6:
 					//nextbookmark
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self nextBookmark];
 					break;
 					
 					
 				case 7:
 					//prevbookmark
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self backBookmark];	
 					break;
 					
@@ -532,8 +516,7 @@ static BOOL appleRemoteHoldDown = NO;
 					
 				case 8:
 					//nextfolder
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self nextFolder];
 					break;
 					
@@ -541,8 +524,7 @@ static BOOL appleRemoteHoldDown = NO;
 					
 				case 9:
 					//prevfolder
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self backFolder];
 					break;
 					
@@ -639,8 +621,7 @@ static BOOL appleRemoteHoldDown = NO;
 							[imageView drawPageMover:-1];
 							break;
 						} else {
-							[lock lock];
-							[lock unlock];
+							[self waitForInFlightLoad];
 							int tempPageNum = [imageView tempPageNum];
 							tempPageNum--;
 							[self goTo:tempPageNum array:nil];
@@ -806,7 +787,6 @@ static BOOL appleRemoteHoldDown = NO;
 	
 	
 	useComposedImage = NO;
-	threadStop = NO;
 	NSRect left,right;
 	switch (readMode) {
 		case 0:
@@ -895,7 +875,6 @@ static BOOL appleRemoteHoldDown = NO;
 	
 	
 	useComposedImage = NO;
-	threadStop = NO;
 	NSRect left,right;
 	switch (readMode) {
 		case 0:
@@ -968,7 +947,6 @@ static BOOL appleRemoteHoldDown = NO;
 	
 	
 	useComposedImage = NO;
-	threadStop = NO;
 	NSRect left,right;
 	switch (readMode) {
 		case 0:
@@ -1052,8 +1030,7 @@ static BOOL appleRemoteHoldDown = NO;
 					if (left) {
 						[self co_performHalfNext];
 					} else {
-						[lock lock];
-						[lock unlock];
+						[self waitForInFlightLoad];
 						[self halfprevPage];
 					}
 						break;
@@ -1067,8 +1044,7 @@ static BOOL appleRemoteHoldDown = NO;
 					break;
 				case 3:
 					//next/prevbookmark
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					if (left) {
 						[self nextBookmark];
 					} else {
@@ -1077,8 +1053,7 @@ static BOOL appleRemoteHoldDown = NO;
 						break;
 				case 4:
 					//next/prevfolder
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					if (left) {
 						[self nextFolder];
 					} else {
@@ -1109,8 +1084,7 @@ static BOOL appleRemoteHoldDown = NO;
 					break;
 				case 9:
 					//halfprev
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self halfprevPage];
 					break;
 				case 10:
@@ -1123,26 +1097,22 @@ static BOOL appleRemoteHoldDown = NO;
 					break;
 				case 12:
 					//nextbookmark	
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self nextBookmark];
 					break;
 				case 13:
 					//prevbookmark
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self backBookmark];		
 					break;
 				case 14:
 					//nextfolder	
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self nextFolder];
 					break;
 				case 15:
 					//prevfolder
-					[lock lock];
-					[lock unlock];
+					[self waitForInFlightLoad];
 					[self backFolder];
 					break;
 				case 16:
@@ -1388,8 +1358,7 @@ static BOOL appleRemoteHoldDown = NO;
 - (IBAction)contextAction:(id)sender
 {
 	[self stopSlideshow];
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	if ([[sender title] isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]){
 		[self addBookmark];
 	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]){
@@ -1446,7 +1415,6 @@ static BOOL appleRemoteHoldDown = NO;
 {
 	[self stopSlideshow];
 
-	threadStop = NO;
 	if (fitScreenMode > 0) {
 		switch (canScrollMode) {
 			case 0:
@@ -1814,6 +1782,7 @@ static BOOL appleRemoteHoldDown = NO;
 }
 -(void)goToFirst
 {
+	[self cancelInFlightLoad];
 	useComposedImage = NO;
 	[imageMutableArray removeAllObjects];
 	nowPage = 0;
@@ -1989,16 +1958,14 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)nextSubFolder
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	int nextNow = [imageLoader nextFolder:nowPage];
 	[self goTo:nextNow array:nil];
 }
 
 - (void)prevSubFolder
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	int prevNow;
 	if (secondImage) {
 		prevNow = [imageLoader prevFolder:nowPage-1];
@@ -2083,6 +2050,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (void)goTo:(int)page array:(NSArray*)array
 {
+	[self cancelInFlightLoad];
 	//[completeMutableArray autorelease];
 	if (array == nil) {
 		//[completeMutableArray retain];
@@ -2147,6 +2115,8 @@ static BOOL appleRemoteHoldDown = NO;
 
 - (IBAction)switchSingle:(id)sender
 {
+	[self waitForInFlightLoad];
+	if (!secondImage && nowPage < [self pageCount] && !imageMutableArray.count) return;
 	NSString *string;
 	if (secondImage) {
 		[imageMutableArray insertObject:secondImage atIndex:0];
@@ -2172,9 +2142,9 @@ static BOOL appleRemoteHoldDown = NO;
 		[marksArray addObject:string];
 		
 		if (readMode > 1) {
-			[NSThread detachNewThreadSelector:@selector(lookahead) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:NO];
 		} else {
-			[NSThread detachNewThreadSelector:@selector(lookaheadAndCompose) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:YES];
 		}
 	} else {
 		if (nowPage == [completeMutableArray count]) {
@@ -2231,9 +2201,9 @@ static BOOL appleRemoteHoldDown = NO;
 		string = [NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage];
 		[marksArray addObject:string];
 		if (readMode > 1) {
-			[NSThread detachNewThreadSelector:@selector(lookahead) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:NO];
 		} else {
-			[NSThread detachNewThreadSelector:@selector(lookaheadAndCompose) toTarget:self withObject:nil];
+			[self scheduleLookaheadComposing:YES];
 		}
 	}
 	[self setPageTextField];
@@ -2286,8 +2256,7 @@ static BOOL appleRemoteHoldDown = NO;
 
 -(void)doSlideshow
 {
-	[lock lock];
-	[lock unlock];
+	[self waitForInFlightLoad];
 	useComposedImage = YES;
 	[self imageDisplay];
 }

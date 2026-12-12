@@ -32,7 +32,6 @@
 	MultiClickRemoteBehavior* remoteControlBehavior;
 	
 	NSMutableDictionary *currentBookSetting;
-	int threadCount;
 	//NSMutableArray *recentItems;
 	//NSMutableDictionary *bookSettings;
 	
@@ -40,7 +39,6 @@
 	int sortMode;
 	int preShuffleSortMode;  // sort mode to restore when shuffle is deactivated
 	BOOL sortDescending;
-	BOOL threadStop;
 	int cacheSize;
 	ImageBufferCache *cacheArray;
 	int screenCache;
@@ -152,8 +150,7 @@
 
 	
 	
-	//NSConditionLock *lock;
-	NSLock *lock;
+	NSOperationQueue *lookaheadQueue;
 	
 	NSImage *composedImage;
 	BOOL useComposedImage;
@@ -192,6 +189,7 @@
 
 - (NSImage*)loadThumbnailImage:(int)index;
 - (NSImage*)loadImage:(int)index;
+- (void)scheduleLookaheadComposing:(BOOL)compose;
 - (void)lookahead;
 - (void)lookaheadAndCompose;
 
