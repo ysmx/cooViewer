@@ -15,7 +15,7 @@
 	if (mangaMode) [comicModeButton setState:NSControlStateValueOn];
 	
 	
-	doCount = 0;
+	fillState = COGridIdle;
 	keyArray = nil;
 	cellCount = 0;
 	sortMode = 0;
@@ -68,6 +68,22 @@
 
 }
 
+- (void)cancelGridFill
+{
+	[NSObject cancelPreviousPerformRequestsWithTarget:self];
+	fillState = COGridIdle;
+	pendingMove = COGridStay;
+}
+
+- (void)finishGridFill
+{
+	COGridMove move = pendingMove;
+	fillState = COGridIdle;
+	pendingMove = COGridStay;
+	if (move == COGridForward) [self next:nil];
+	else if (move == COGridBackward) [self mangaModePrev];
+}
+
 -(void)setImageLoader:(COImageLoader*)loader
 {
 	[sortPopUpButton setEnabled:YES];
@@ -76,12 +92,7 @@
 	[sortPopUpButton selectItemAtIndex:0];
 	[sortDescendingButton setState:NSControlStateValueOff];
 	if (loader != imageLoader) {
-		// Switching books: hard-cancel any in-flight cell-fill chain
-		// outright (rather than the doCount/stop soft-cancel mechanism)
-		// and reset the bookkeeping from scratch. See #117.
-		[NSObject cancelPreviousPerformRequestsWithTarget:self];
-		doCount = 0;
-		stop = NO;
+		[self cancelGridFill];
 		cellCount = 0;
 		[thumImageArray removeAllObjects];
 	}
@@ -281,22 +292,19 @@
 	[self setBookmarkImageCells:NO];
 }
 
-// Bookmark-mode twin of -setImageCells:/-setImageCellsMethod:/
-// -setImageCellWithInfo: below; same doCount/stop semantics, see the doc
-// comment above -setImageCellWithInfo:.
 -(void)setBookmarkImageCells:(BOOL)back
 {
-	doCount++;
+	[self cancelGridFill];
+	fillState = COGridBookmarks;
 	[self performSelector:@selector(setBookmarkImageCellsMethod:) withObject:[NSNumber numberWithBool:back] afterDelay:0.001];
 }
 
 -(void)setBookmarkImageCellsMethod:(NSNumber*)backValue
 {
 	if (now < 0) now = 0;
-	if (doCount == 1) stop = NO;
 	NSArray *bookmarkArray = [controller bookmarkArray];
 	if ([bookmarkArray count] == 0) {
-		doCount--;
+		[self finishGridFill];
 		[stateTextField setStringValue:@"no bookmark"];
 		[self setThumbnailControlsVisible:YES];
 		return;
@@ -312,7 +320,7 @@
 		[object setRepresentedObject:nil];
 	}
 	[matrix resetBookMarkIcon];
-	if (![panel isVisible]) [panel makeKeyAndOrderFront:self];
+	if (![panel isVisible]) { [self cancelGridFill]; return; }
 	
 	int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
 	int maxPage = (int)[bookmarkArray count]/all;
@@ -336,20 +344,10 @@
 	[self setBookmarkImageCellWithInfo:info];	
 }
 
-// Bookmark-mode twin of -setImageCellWithInfo:; same doCount/stop
-// semantics, see the doc comment there.
 -(void)setBookmarkImageCellWithInfo:(id)infoDic
 {
 
-	if (doCount > 1) {
-		doCount--;
-		return;
-	}
-	if (stop) {
-		doCount--;
-		stop = NO;
-		return;
-	}
+	if (fillState != COGridBookmarks) return;
 	
 	int colCount = [[infoDic objectForKey:@"colCount"] intValue];
 	int rowCount = [[infoDic objectForKey:@"rowCount"] intValue];
@@ -375,7 +373,7 @@
 																		back:NO
 																readFromLeft:[controller readFromLeft]];
 	if ([step done]) {
-		doCount--;
+		[self finishGridFill];
 		return;
 	}
 	colCount = [step column];
@@ -388,7 +386,7 @@
 		[self performSelector:@selector(setBookmarkImageCellWithInfo:) withObject:info afterDelay:0.001];
 		return;
 	} else {
-		doCount--;
+		[self finishGridFill];
 		return;
 	}
 }
@@ -397,11 +395,7 @@
 #pragma mark -
 -(void)showThumbnail:(int)nowPage
 {
-	// Opening/reopening the panel: same hard-cancel + reset as
-	// -setImageLoader:'s book-switch case. See #117.
-	[NSObject cancelPreviousPerformRequestsWithTarget:self];
-	doCount = 0;
-	stop = NO;
+	[self cancelGridFill];
 	cellCount = 0;
 	[self setThumbnailControlsVisible:NO];
 	if ([controller sortMode] == 0) {
@@ -451,24 +445,16 @@
 }
 
 
-// Entry point for filling the grid: bumps doCount (this chain now counts as
-// "in flight") and hands off to -setImageCellsMethod: on the next run-loop
-// tick. See -setImageCellWithInfo:'s doc comment for how doCount/stop are
-// consumed once the chain is running. See #117.
 -(void)setImageCells:(BOOL)back
 {
-	doCount++;
+	[self cancelGridFill];
+	fillState = COGridPages;
 	[self performSelector:@selector(setImageCellsMethod:) withObject:[NSNumber numberWithBool:back] afterDelay:0.001];
 }
 
 -(void)setImageCellsMethod:(NSNumber*)backValue
 {
 	if (now < 0) now = 0;
-	// doCount==1 means no other chain is queued behind this one, so any
-	// stop request from before this chain started is stale - clear it so
-	// it doesn't cancel *this* fresh chain on its first tick.
-	if (doCount == 1) stop = NO;
-
 	BOOL back = [backValue boolValue];
 	cellCount = 0;
 	NSArray *cells = [matrix cells];
@@ -480,7 +466,7 @@
 		[object setRepresentedObject:nil];
 	}
 	[matrix resetBookMarkIcon];
-	if (![panel isVisible]) [panel makeKeyAndOrderFront:self];
+	if (![panel isVisible]) { [self cancelGridFill]; return; }
 	
     int rowCount = 0;
 	int colCount = 0;
@@ -543,34 +529,9 @@
 	}
 }
 
-// Fills one cell per call, then reschedules itself via -performSelector:
-// ...afterDelay:0.001 for the next cell until the grid (or the source
-// array) is exhausted. Called once synchronously from
-// -setImageCellsMethod: to kick off a chain, then recursively via the
-// reschedule for every subsequent cell. See #117 for the full writeup;
-// the two checks below are the chain's only two ways to stop early:
-//
-// - doCount>1: a *newer* -setImageCells: call has already bumped doCount
-//   while this chain's previous tick was still queued, meaning a fresher
-//   chain has since started. Rather than let two chains race and draw
-//   into the same cells, this stale chain just gives up its doCount unit
-//   and returns without doing any cell work - "last writer wins".
-// - stop: an explicit cancel request (ESC, or clicking a cell to jump to
-//   its page - see -imageSelected: and the ESC case in -action:). Unlike
-//   the doCount>1 case this can fire on a chain that's still the newest
-//   one; it's consumed (reset to NO) here so it doesn't also cancel the
-//   *next* chain.
 -(void)setImageCellWithInfo:(id)infoDic
 {
-	if (doCount > 1) {
-		doCount--;
-		return;
-	}
-	if (stop) {
-		doCount--;
-		stop = NO;
-		return;
-	}
+	if (fillState != COGridPages) return;
 	int all = [[infoDic objectForKey:@"all"] intValue];
 	int last = [[infoDic objectForKey:@"last"] intValue];
 	int colCount = [[infoDic objectForKey:@"colCount"] intValue];
@@ -588,7 +549,7 @@
 		cellCount++;
 		if (now == [pathArray count]) {
 			if (mangaMode) [stateTextField setStringValue:[NSString stringWithFormat:@"%@%i/%i",[stateTextField stringValue],now,(int)[pathArray count]]];
-			doCount--;
+			[self finishGridFill];
 			return;
 		}
 		ViewerThumbnailGridStep *step = [ViewerThumbnailGridStep stepAfterColumn:colCount
@@ -599,7 +560,7 @@
 																	readFromLeft:[controller readFromLeft]];
 		if ([step done]) {
 			if (mangaMode) [stateTextField setStringValue:[NSString stringWithFormat:@"%@%i/%i",[stateTextField stringValue],now,(int)[pathArray count]]];
-			doCount--;
+			[self finishGridFill];
 			return;
 		}
 		colCount = [step column];
@@ -622,8 +583,8 @@
 		cellCount++;
 		if (now == 0) {
 			[stateTextField setStringValue:[NSString stringWithFormat:@"%i%@",now+1,[stateTextField stringValue]]];
-			doCount--;
 			now = oldNow;
+			[self finishGridFill];
 			return;
 		}
 		ViewerThumbnailGridStep *step = [ViewerThumbnailGridStep stepAfterColumn:colCount
@@ -634,8 +595,8 @@
 																	readFromLeft:[controller readFromLeft]];
 		if ([step done]) {
 			[stateTextField setStringValue:[NSString stringWithFormat:@"%i%@",now+1,[stateTextField stringValue]]];
-			doCount--;
 			now = oldNow;
+			[self finishGridFill];
 			return;
 		}
 		colCount = [step column];
@@ -653,6 +614,8 @@
 			return;
 		}
 	}
+	if (back) now = [[infoDic objectForKey:@"oldNow"] intValue];
+	[self finishGridFill];
 }
 
 #pragma mark -
@@ -810,6 +773,7 @@
 #pragma mark -
 -(void)clearCell
 {
+	[self cancelGridFill];
 	NSArray *cells = [matrix cells];
 	NSEnumerator *enu = [cells objectEnumerator];
 	id object;
@@ -947,7 +911,8 @@
 			if ([object image]) [mArray addObject:[object alternateTitle]];
 		}
 		
-		[mArray sortUsingSelector:@selector(finderCompareS:)];
+		if (![mArray count]) return;
+	[mArray sortUsingSelector:@selector(finderCompareS:)];
 		page = [[mArray objectAtIndex:0] intValue]+1;
 		
 		
@@ -983,16 +948,8 @@
 	if ([pathArray count] <= all) return;
 	
 	if (mangaMode) {
-		// Unlike non-mangaMode below, this busy-waits for the in-flight
-		// chain to fully drain (doCount==0) before computing the next
-		// page: mangaMode's `now` is mutated cell-by-cell as the chain
-		// runs (see -setImageCellWithInfo:'s back/mangaMode branch), so
-		// the next page's start index isn't known until that chain has
-		// finished. Non-mangaMode's `now` is a plain arithmetic offset
-		// that doesn't depend on chain completion, so it can rely on
-		// -setImageCellWithInfo:'s doCount>1 coalescing instead.
-		if (doCount > 0) {
-			[self performSelector:@selector(next:) withObject:sender afterDelay:0.001];
+		if (fillState != COGridIdle) {
+			pendingMove = COGridForward;
 			return;
 		}
 	} else {
@@ -1048,13 +1005,10 @@
 -(void)mangaModePrev
 {
 	if (![panel isVisible]) return;
-	// Same doCount busy-wait as -next:'s mangaMode branch, and for the
-	// same reason: `now` needs the in-flight chain to have finished.
-	if (doCount > 0) {
-		[self performSelector:@selector(mangaModePrev) withObject:nil afterDelay:0.001];
+	if (fillState != COGridIdle) {
+		pendingMove = COGridBackward;
 		return;
 	}
-	
 	NSMutableArray *mArray = [NSMutableArray array];
 	NSArray *cells = [matrix cells];
 	NSEnumerator *enu = [cells objectEnumerator];
@@ -1071,6 +1025,7 @@
 		}
 	}
 	
+	if (![mArray count]) return;
 	[mArray sortUsingSelector:@selector(finderCompareS:)];
 	now = [[mArray objectAtIndex:0] intValue];
 	[self setImageCells:YES];
@@ -1083,9 +1038,6 @@
 	if (![[sender keyCell] image]) {
 		return;
 	}
-	// Request cancellation of any in-flight cell-fill chain; consumed by
-	// -setImageCellWithInfo:'s `if (stop)` check on its next tick.
-	stop = YES;
 	int temp = now;
 	temp -= cellCount;
 	[controller goTo:[[[sender keyCell] alternateTitle] intValue] array:pathArray];
@@ -1189,9 +1141,6 @@
 
 	if (character == 0x1B) {
 		/*esc*/
-		// Same cancellation request as -imageSelected:; see the comment there.
-		stop = YES;
-
 		now -= cellCount;
 		[panel performClose:self];
 
