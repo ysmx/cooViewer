@@ -4,11 +4,33 @@
 #import "AccessorySettingView.h"
 #import "cooViewer-Swift.h"
 
+@interface COSettingsCleanup : NSObject
+@property (copy) NSDictionary *books;
+@property (retain) NSEnumerator *keys;
+@property (copy) NSArray *pages;
+@property (retain) NSMutableDictionary *keptBooks;
+@property (retain) NSMutableArray *keptPages;
+@property NSUInteger processed;
+@end
+
+@implementation COSettingsCleanup
+- (void)dealloc
+{
+	[_books release];
+	[_keys release];
+	[_pages release];
+	[_keptBooks release];
+	[_keptPages release];
+	[super dealloc];
+}
+@end
+
 @interface PreferenceController ()
 {
 	BOOL didInstallAppearanceLayout;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	}
+@property (retain) COSettingsCleanup *cleanup;
 - (void)co_updateSortDescendingControl;
 - (void)co_installAppearanceLayoutIfNeeded;
 - (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
@@ -2416,86 +2438,54 @@ static const int DIALOG_CANCEL	= 129;
 									   didEndSelector:@selector(disposeSettingSheetDidEnd:returnCode:contextInfo:) 
 										  contextInfo:nil];
 		
-		NSDictionary *currentBookSettingDic;
-		if ([defaults dictionaryForKey:@"BookSettings"]) {
-			currentBookSettingDic = [defaults dictionaryForKey:@"BookSettings"];
-		} else {
-			currentBookSettingDic = [NSDictionary dictionary];
-		}
-		NSEnumerator *currnetBookSettingEnu = [currentBookSettingDic keyEnumerator];
-		NSMutableDictionary *newtBookSettingDic = [NSMutableDictionary dictionary];
-		
-		
-		NSArray *currentLastPageArray;
-		if ([defaults arrayForKey:@"LastPages"]) {
-			currentLastPageArray = [defaults arrayForKey:@"LastPages"];
-		} else {
-			currentLastPageArray = [NSArray array];
-		}
-		NSEnumerator *currentLastPageEnu = [currentLastPageArray objectEnumerator];
-		NSMutableArray *newtLastPageArray = [NSMutableArray array];
-		
-		[disposeSettingProgress setMaxValue: (double)([currentBookSettingDic count]+[currentLastPageArray count]+1)];
-		[disposeSettingProgress setDoubleValue: (double)0];
-		[disposeSettingProgress displayIfNeeded];
-		[self performSelectorOnMainThread:@selector(disposeSettingMethod:) withObject:[NSArray arrayWithObjects:currentBookSettingDic,currnetBookSettingEnu,newtBookSettingDic,currentLastPageArray,currentLastPageEnu,newtLastPageArray,[NSNumber numberWithInt:0],nil] waitUntilDone:NO];
-    }
+		COSettingsCleanup *job = [[[COSettingsCleanup alloc] init] autorelease];
+		job.books = [defaults dictionaryForKey:@"BookSettings"];
+		job.keys = job.books.keyEnumerator;
+		job.pages = [defaults arrayForKey:@"LastPages"];
+		job.keptBooks = [NSMutableDictionary dictionary];
+		job.keptPages = [NSMutableArray array];
+		self.cleanup = job;
+		[disposeSettingProgress setMaxValue:job.books.count + job.pages.count];
+		[disposeSettingProgress setDoubleValue:0];
+		[self performSelector:@selector(disposeSettingMethod:) withObject:job afterDelay:0];
+	}
 }
 
-- (void)disposeSettingMethod:(NSArray *)array
+- (void)disposeSettingMethod:(COSettingsCleanup *)job
 {
-	NSString *temp;
-	
-	NSDictionary *currentBookSettingDic = [array objectAtIndex:0];
-	NSEnumerator *currnetBookSettingEnu = [array objectAtIndex:1];
-	NSMutableDictionary *newtBookSettingDic = [array objectAtIndex:2];
-	NSArray *currentLastPageArray = [array objectAtIndex:3];
-	NSEnumerator *currentLastPageEnu = [array objectAtIndex:4];
-	NSMutableArray *newtLastPageArray = [array objectAtIndex:5];
-	int i = [[array objectAtIndex:6] intValue];
-	
-	if (i<[currentBookSettingDic count]) {
-		id tempKey;
-		
-		if (tempKey = [currnetBookSettingEnu nextObject]) {
-			temp = [controller pathFromAliasData:[[currentBookSettingDic objectForKey:tempKey] objectForKey:@"alias"]];
-			if ([[NSFileManager defaultManager] fileExistsAtPath:temp]) {
-				[newtBookSettingDic setObject:[currentBookSettingDic objectForKey:tempKey] forKey:tempKey];
-			}
+	if (job != self.cleanup) return;
+	NSUInteger total = job.books.count + job.pages.count;
+	if (job.processed < total) {
+		id key = [job.keys nextObject];
+		NSDictionary *entry = key ? job.books[key] : job.pages[job.processed - job.books.count];
+		NSString *path = [controller pathFromAliasData:entry[@"alias"]];
+		if (path && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
+			if (key) job.keptBooks[key] = entry;
+			else [job.keptPages addObject:entry];
 		}
-	} else {
-		id object;
-		if (object = [currentLastPageEnu nextObject]) {
-			temp = [controller pathFromAliasData:[object objectForKey:@"alias"]];
-			if ([[NSFileManager defaultManager] fileExistsAtPath:temp]) {
-				[newtLastPageArray addObject:object];
-			}
-		}
-		
+		job.processed++;
+		[disposeSettingProgress setDoubleValue:job.processed];
+		if (job != self.cleanup) return;
+		[self performSelector:@selector(disposeSettingMethod:) withObject:job afterDelay:0];
+		return;
 	}
-	
-	i++;
-	[disposeSettingProgress setDoubleValue: (double)i];
-	[disposeSettingProgress displayIfNeeded];
-	if ([disposeSettingPanel isVisible]) {
-		if (i<([currentBookSettingDic count]+[currentLastPageArray count])) {
-			[self performSelectorOnMainThread:@selector(disposeSettingMethod:) withObject:[NSArray arrayWithObjects:currentBookSettingDic,currnetBookSettingEnu,newtBookSettingDic,currentLastPageArray,currentLastPageEnu,newtLastPageArray,[NSNumber numberWithInt:i],nil] waitUntilDone:NO];
-		} else {
-			[defaults setObject:newtBookSettingDic forKey:@"BookSettings"];
-			[defaults setObject:newtLastPageArray forKey:@"LastPages"];
-			[defaults synchronize];
-			[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_OK];
-		}
-	}
+	self.cleanup = nil;
+	[defaults setObject:job.keptBooks forKey:@"BookSettings"];
+	[defaults setObject:job.keptPages forKey:@"LastPages"];
+	[defaults synchronize];
+	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_OK];
 }
 
 - (IBAction)disposeSettingsCancel:(id)sender
 {
+	if (!self.cleanup) return;
+	self.cleanup = nil;
 	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_CANCEL];
 }
 
 - (void)disposeSettingSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
 {
+	self.cleanup = nil;
 	[disposeSettingPanel orderOut:self];
 	
 	NSString *message;
