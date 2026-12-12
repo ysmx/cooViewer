@@ -281,8 +281,6 @@ static const int DIALOG_CANCEL	= 129;
 -(void)awakeFromNib
 {	
 	imageLoader = nil;
-	wheelUpTimer = nil;
-	wheelDownTimer = nil;
 	openPageLoadSequence = 0;
 	archiveNavigationStack = [[NSMutableArray alloc] init];
 	
@@ -1057,6 +1055,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	// Only the winning request may replace the displayed book.
+	[self cancelWheelMove];
 	[self cancelInFlightLoad];
 	NSString *oldBookPath = currentBookPath;
 	NSString *oldBookName = currentBookName;
@@ -3128,6 +3127,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
 	@synchronized (self) { ++openPageLoadSequence; }
+	[self cancelWheelMove];
 	[archiveNavigationStack removeAllObjects];
 	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];

@@ -1459,36 +1459,14 @@ static BOOL appleRemoteHoldDown = NO;
 		}
 	}
 	
-	if (wheelSensitivity == 0.0) {
-		return;
-	}
-	float wheelCount = [event deltaY];
-	
-	float temp = wheelSensitivity;
-	if (wheelCount < 0) {
-		temp = -1*wheelSensitivity;
-		if (wheelCount <= temp) {
-			if (wheelUpTimer) {
-				return;
-			} else {
-				wheelDownTimer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self
-																selector:@selector(wheelDown)
-																userInfo:NULL
-																 repeats:NO];
-			}
-		}
-	} else {
-		if (wheelCount >= temp) {
-			if (wheelDownTimer) {
-				return;
-			} else {
-				wheelUpTimer = [NSTimer scheduledTimerWithTimeInterval:0.0 target:self
-															  selector:@selector(wheelUp)
-															  userInfo:NULL
-															   repeats:NO];
-			}
-		}
-	}
+	CGFloat delta = event.deltaY;
+	if (wheelTimer || delta == 0 || fabs(delta) < wheelSensitivity || wheelSensitivity == 0) return;
+	wheelTimer = [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
+		wheelTimer = nil;
+		useComposedImage = delta < 0;
+		if (delta < 0) [self imageDisplay];
+		else [self prevPage];
+	}];
 }
 
 
@@ -2035,17 +2013,10 @@ static BOOL appleRemoteHoldDown = NO;
 
 
 
-- (void)wheelUp
+- (void)cancelWheelMove
 {
-	useComposedImage = NO;
-	[self prevPage];
-	wheelUpTimer = nil;
-}
-- (void)wheelDown
-{
-	useComposedImage = YES;
-	[self imageDisplay];
-	wheelDownTimer = nil;
+	[wheelTimer invalidate];
+	wheelTimer = nil;
 }
 
 - (void)goTo:(int)page array:(NSArray*)array

@@ -50,7 +50,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	int maxCacheCount;
 	
 	float wheelSensitivity;
-	NSTimer *wheelUpTimer,*wheelDownTimer;	
+	NSTimer *wheelTimer;
 }
 -(void)setmaxCacheCount:(int)size;
 -(void)setImageLoader:(COImageLoader*)loader;
@@ -84,8 +84,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)action:(NSEvent*)event;
 -(void)wheelAction:(NSEvent*)event;
 -(void)wheelSetting:(float)set;
--(void)wheelUp;
--(void)wheelDown;
+
 -(void)setPageKey:(NSArray*)array;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;

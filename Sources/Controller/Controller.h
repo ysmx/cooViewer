@@ -93,8 +93,7 @@
 	
 	int singleSetting;
 	
-	NSTimer *wheelUpTimer;
-	NSTimer *wheelDownTimer;
+	NSTimer *wheelTimer;
 	IBOutlet BookmarkController *bookmarkController;
 	BOOL readSubFolder;
 
@@ -350,6 +349,7 @@
 - (void)setNowPage:(int)page;
 - (BOOL)hasSecondImage;
 - (int)bufferedImageCount;
+- (void)cancelWheelMove;
 - (void)cancelInFlightLoad;
 - (void)cancelInFlightLoadAndClearBuffer;
 - (void)waitForInFlightLoad;

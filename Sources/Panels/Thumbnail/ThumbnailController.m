@@ -773,6 +773,8 @@
 #pragma mark -
 -(void)clearCell
 {
+	[wheelTimer invalidate];
+	wheelTimer = nil;
 	[self cancelGridFill];
 	NSArray *cells = [matrix cells];
 	NSEnumerator *enu = [cells objectEnumerator];
@@ -1180,44 +1182,13 @@
 
 - (void)wheelAction:(NSEvent*)event
 {
-	float wheelCount = [event deltaY];
-	
-	float temp = wheelSensitivity;
-	if (wheelCount < 0) {
-		temp = -1*wheelSensitivity;
-		if (wheelCount <= temp) {
-			if (wheelUpTimer) {
-				return;
-			} else {
-				wheelDownTimer = [NSTimer scheduledTimerWithTimeInterval:0.05 target:self
-																selector:@selector(wheelDown)
-																userInfo:NULL
-																 repeats:NO];
-			}
-		}
-	} else {
-		if (wheelCount >= temp) {
-			if (wheelDownTimer) {
-				return;
-			} else {
-				wheelUpTimer = [NSTimer scheduledTimerWithTimeInterval:0.05 target:self
-															  selector:@selector(wheelUp)
-															  userInfo:NULL
-															   repeats:NO];
-			}
-		}
-	}
-}
-
-- (void)wheelUp
-{
-	[self prev:nil];
-	wheelUpTimer = nil;
-}
-- (void)wheelDown
-{
-	[self next:nil];
-	wheelDownTimer = nil;
+	CGFloat delta = event.deltaY;
+	if (wheelTimer || delta == 0 || fabs(delta) < wheelSensitivity) return;
+	wheelTimer = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:NO block:^(NSTimer *timer) {
+		wheelTimer = nil;
+		if (delta < 0) [self next:nil];
+		else [self prev:nil];
+	}];
 }
 
 - (void)setPageKey:(NSArray*)array
