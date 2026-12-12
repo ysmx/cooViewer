@@ -89,6 +89,8 @@
 	XCTAssertFalse([loader checkAndSetPassword:@"wrong-password"]);
 	XCTAssertTrue([loader checkAndSetPassword:@"testpassword123"]);
 	XCTAssertTrue([loader checkPassword]);
+	[loader setPassword:nil];
+	XCTAssertFalse([loader checkPassword]);
 }
 
 #pragma mark - PDF mode

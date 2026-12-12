@@ -1428,28 +1428,21 @@ static const int DIALOG_CANCEL	= 129;
 	
 	[self co_updateSecondaryDisplayCoverWindows];
 }
-- (void)askInArchivePassword:(COImageLoader*)loader
+- (void)askInArchivePassword:(COImageLoader *)loader
 {
-	if (![NSThread isMainThread]) {
-		[self performSelectorOnMainThread:@selector(askInArchivePassword:) withObject:loader waitUntilDone:YES];
-		return;
-	}
-	int passPanelResult;
-	[passPanel setTitle:[[loader displayPath] lastPathComponent]];
-	passPanelResult = (int)[NSApp runModalForWindow:passPanel];
-	[passPanel orderOut:self];
-	if (passPanelResult == DIALOG_CANCEL) {
-		[passPanel setTitle:@"Password"];
-		return;
-	}
-	if (passPanelResult == DIALOG_OK) {
-		[passPanel setTitle:@"Password"];
-		if (![loader checkAndSetPassword:[passTextField stringValue]]) {
-			//NSLog(@"dialog_ok wrongPass");
-			[self askInArchivePassword:loader];
-			return;
+	NSNumber *sequence = [[[NSThread currentThread] threadDictionary] objectForKey:@"COOpenPageLoadSequence"];
+	void (^prompt)(void) = ^{
+		while ([self isCurrentOpenPageLoadSequence:sequence]) {
+			[passPanel setTitle:[[loader displayPath] lastPathComponent]];
+			NSInteger result = [NSApp runModalForWindow:passPanel];
+			[passPanel orderOut:self];
+			[passPanel setTitle:@"Password"];
+			if (result != DIALOG_OK || ![self isCurrentOpenPageLoadSequence:sequence]) break;
+			if ([loader checkAndSetPassword:[passTextField stringValue]]) break;
 		}
-	}
+	};
+	if ([NSThread isMainThread]) prompt();
+	else dispatch_sync(dispatch_get_main_queue(), prompt);
 }
 - (IBAction)sheetOk:(id)sender{[NSApp stopModalWithCode:DIALOG_OK];}
 - (IBAction)sheetCancel:(id)sender{[NSApp stopModalWithCode:DIALOG_CANCEL];}

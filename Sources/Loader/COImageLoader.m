@@ -329,10 +329,11 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 - (void)setPassword:(NSString *)inStr
 {
 	if (mode==COImageLoaderModeArchive) {
-		if(password)[password release];
-		password=nil;
-		if(inStr){
-			password=[inStr retain];
+		rightPassward = NO;
+		NSString *candidate = [inStr copy];
+		[password release];
+		password = candidate;
+		if (password) {
 			[archiveContainer setPassword:password];
 		}
 	}
@@ -341,7 +342,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 - (BOOL)checkPassword
 {
 	if (rightPassward || !(mode==COImageLoaderModeArchive) || ![self crypted]) return YES;
-	if (password==nil) return NO;
+	if (password == nil || ![[archiveContainer contents] count]) return NO;
 	
 	NSData *tempData = [[[archiveContainer contents] objectAtIndex:0] data];
 	//tempData = nil;
