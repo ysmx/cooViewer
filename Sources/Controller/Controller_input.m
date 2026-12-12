@@ -1771,300 +1771,46 @@ static BOOL appleRemoteHoldDown = NO;
 
 
 
-- (void)prevPage
+- (void)displayPreviousRange:(NSRange)range
 {
-	if (readMode > 1) {
-		if (nowPage < 2) {
-			if (loopCheck == 0) {
-				[self cancelInFlightLoadAndClearBuffer];
-				nowPage = (int)[completeMutableArray count];
-				nowPage --;
-				[self lookahead];
-			} else if (loopCheck == 1) {
-				[lock lock];
-				[lock unlock];
-				[self backFolder];
-				return;
-			} else if (loopCheck == 2) {
-				[lock lock];
-				[lock unlock];
-				[self backFolderLast];
-				return;
-			} else {
-				return;
-			}
-		} else {
-			[self cancelInFlightLoadAndClearBuffer];
-			nowPage -= 2;
-			[self lookahead];
-		}
-		[self imageDisplay];
-	} else {
-		if (!secondImage) {
-			if (nowPage < 2) {
-				if (loopCheck == 0) {
-					[self cancelInFlightLoadAndClearBuffer];
-					nowPage = (int)[completeMutableArray count];
-					nowPage -= 2;
-					if (bufferingMode == 0 && screenCache>0) [self imageDisplayIfHasScreenCache];
-					[self lookahead];
-					if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					}
-					[self imageDisplay];
-					return;
-				} else if (loopCheck == 1) {
-					[lock lock];
-					[lock unlock];
-					[self backFolder];
-					return;
-				} else if (loopCheck == 2) {
-					[lock lock];
-					[lock unlock];
-					[self backFolderLast];
-					return;
-				} else {
-					return;
-				}
-			} else if (nowPage == 2) {
-				[lock lock];
-				[lock unlock];
-				nowPage = 0;
-				[imageMutableArray insertObject:[self loadImage:nowPage] atIndex:0];
-				//[imageMutableArray insertObject:[imageView image] atIndex:1];
-				//[imageMutableArray insertObject:[self loadImage:nowPage+1] atIndex:1];
-				nowPage += 2;
-				[imageMutableArray insertObject:[self loadImage:nowPage-1] atIndex:1];
-				nowPage -= 2;
-			} else if (nowPage > 2) {
-				[self cancelInFlightLoadAndClearBuffer];
-				nowPage -= 3;
-				if (bufferingMode == 0 && screenCache>0) [self imageDisplayIfHasScreenCache];
-				[self lookahead];
-				//NSLog(@"1 %@",imageMutableArray);
-				//[imageMutableArray addObject:[imageView image]];
-				//[imageMutableArray addObject:[self loadImage:nowPage+2]];
-				nowPage += 3;
-				[imageMutableArray addObject:[self loadImage:nowPage-1]];
-				nowPage -= 3;
-				//NSLog(@"2 %@",imageMutableArray);
-				if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO){
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				}
-				[self imageDisplay];
-				return;
-			}
-		} else {
-			if (nowPage < 3) {
-				if (loopCheck == 0) {
-					[self cancelInFlightLoadAndClearBuffer];
-					nowPage = (int)[completeMutableArray count];
-					nowPage -= 2;
-					if (bufferingMode == 0 && screenCache>0) [self imageDisplayIfHasScreenCache];
-					[self lookahead];
-					if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					}
-					[self imageDisplay];
-					return;
-				} else if (loopCheck == 1) {
-					[lock lock];
-					[lock unlock];
-					[self backFolder];
-					return;
-				} else if (loopCheck == 2) {
-					[lock lock];
-					[lock unlock];
-					[self backFolderLast];
-					return;
-				} else {
-					return;
-				}
-			} else if (nowPage < 4) {
-				[self cancelInFlightLoadAndClearBuffer];
-				nowPage -= 3;
-				if (bufferingMode == 0 && screenCache>0) [self imageDisplayIfHasScreenCache];
-				[imageMutableArray addObject:[self loadImage:nowPage]];
-				//[imageMutableArray addObject:firstImage];
-				//[imageMutableArray addObject:secondImage];
-				//[imageMutableArray addObject:[self loadImage:nowPage+1]];
-				//[imageMutableArray addObject:[self loadImage:nowPage+2]];
-				nowPage += 3;
-				[imageMutableArray addObject:[self loadImage:nowPage-2]];
-				[imageMutableArray addObject:[self loadImage:nowPage-1]];
-				nowPage -= 3;
-				[self imageDisplay];
-				return;
-			} else if (nowPage > 3) {
-				[self cancelInFlightLoadAndClearBuffer];
-				nowPage -= 4;
-				if (bufferingMode == 0 && screenCache>0) [self imageDisplayIfHasScreenCache];				
-				[self lookahead];
-				//[imageMutableArray addObject:firstImage];
-				//[imageMutableArray addObject:secondImage];
-				//[imageMutableArray addObject:[self loadImage:nowPage+2]];
-				//[imageMutableArray addObject:[self loadImage:nowPage+3]];
-				nowPage += 4;
-				[imageMutableArray addObject:[self loadImage:nowPage-2]];
-				[imageMutableArray addObject:[self loadImage:nowPage-1]];
-				nowPage -= 4;
-				
-				if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO){
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				}
-				[self imageDisplay];
-				return;
-			}
-		}
-		[self imageDisplay];
+	[self cancelInFlightLoadAndClearBuffer];
+	nowPage = (int)range.location;
+	if (range.length == 2 && bufferingMode == 0 && screenCache > 0) [self imageDisplayIfHasScreenCache];
+	[self lookahead];
+	if (range.length == 2 && [imageMutableArray count] >= 2 &&
+		(![self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] ||
+		 ![self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2])) {
+		[imageMutableArray removeObjectAtIndex:0];
+		nowPage++;
+		[self lookahead];
+	}
+	[self imageDisplay];
+}
+
+- (void)moveBackwardHalfStep:(BOOL)half
+{
+	if (![self pageCount]) return;
+	NSRange range = [ViewerPageNavigation previousRangeForEnd:nowPage count:[self pageCount]
+		paired:secondImage != nil spread:readMode <= 1 half:half wrap:loopCheck == 0];
+	if (range.length) {
+		[self displayPreviousRange:range];
+	} else if (loopCheck == 1 || loopCheck == 2) {
+		[self waitForInFlightLoad];
+		if (loopCheck == 1) [self backFolder];
+		else [self backFolderLast];
 	}
 }
 
-- (void)halfprevPage
-{
-	if (readMode > 1) {
-		if (nowPage <2) {
-			if (loopCheck == 0) {
-				[imageMutableArray removeAllObjects];
-				nowPage = (int)[completeMutableArray count];
-				nowPage --;
-				[self lookahead];
-			} else if (loopCheck == 1) {
-				[self backFolder];
-				return;
-			} else if (loopCheck == 2) {
-				[self backFolderLast];
-				return;
-			} else {
-				return;
-			}
-		} else {
-			[imageMutableArray removeAllObjects];
-			nowPage -= 2;
-			[self lookahead];
-		}
-		[self imageDisplay];
-	} else {
-		if (!secondImage) {
-			if (nowPage <2) {
-				if (loopCheck == 0) {
-					[imageMutableArray removeAllObjects];
-					nowPage = (int)[completeMutableArray count];
-					nowPage --;
-					[self lookahead];
-				} else if (loopCheck == 1) {
-					[self backFolder];
-					return;
-				} else if (loopCheck == 2) {
-					[self backFolderLast];
-					return;
-				} else {
-					return;
-				}
-			} else if (nowPage == 2) {
-				nowPage = 0;
-				[imageMutableArray insertObject:[self loadImage:nowPage] atIndex:0];
-				//[imageMutableArray insertObject:[imageView image] atIndex:1];
-				//[imageMutableArray insertObject:[self loadImage:nowPage+1] atIndex:1];
-				nowPage += 2;
-				[imageMutableArray insertObject:[self loadImage:nowPage-1] atIndex:1];
-				nowPage -= 2;
-			} else if (nowPage > 2) {
-				[imageMutableArray removeAllObjects];
-				nowPage -= 3;
-				[self lookahead];
-				//[imageMutableArray addObject:[imageView image]];
-				//[imageMutableArray addObject:[self loadImage:nowPage+2]];
-				nowPage += 3;
-				[imageMutableArray addObject:[self loadImage:nowPage-1]];
-				nowPage -= 3;
-				if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO){
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-					nowPage++;
-					[imageMutableArray removeObjectAtIndex:0];
-				} else {
-				}
-				
-			}
-		} else {
-			if (nowPage < 3) {
-				if (loopCheck == 0) {
-					[imageMutableArray removeAllObjects];
-					nowPage = (int)[completeMutableArray count];
-					nowPage -= 2;
-					[self lookahead];
-					if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-						[imageMutableArray removeObjectAtIndex:0];
-						nowPage++;
-					}
-				} else if (loopCheck == 1) {
-					[self backFolder];
-					return;
-				} else if (loopCheck == 2) {
-					[self backFolderLast];
-					return;
-				} else {
-					return;
-				}
-			} else if (nowPage > 2) {
-				[imageMutableArray removeAllObjects];
-				nowPage -= 3;
-				
-				[imageMutableArray addObject:[self loadImage:nowPage]];
-				//[imageMutableArray addObject:firstImage];
-				//[imageMutableArray addObject:[self loadImage:nowPage+1]];
-				nowPage += 3;
-				[imageMutableArray addObject:[self loadImage:nowPage-2]];
-				nowPage -= 3;
-			}
-		}	
-		[self imageDisplay];
-	}
-}
+- (void)prevPage { [self moveBackwardHalfStep:NO]; }
+- (void)halfprevPage { [self moveBackwardHalfStep:YES]; }
 
--(void)goToLast
+- (void)goToLast
 {
-	if (nowPage < [completeMutableArray count]) {
-		useComposedImage = NO;
-		[imageMutableArray removeAllObjects];
-		nowPage = (int)[completeMutableArray count];
-		if (readMode > 1) {
-			nowPage--;
-			[self lookahead];
-		} else {
-			nowPage -= 2;
-			[self lookahead];
-			if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == NO) {
-				[imageMutableArray removeObjectAtIndex:0];
-				nowPage++;
-			} else if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == NO) {
-				[imageMutableArray removeObjectAtIndex:0];
-				nowPage++;
-			}
-		}
-		[self imageDisplay];
-	}
+	if (nowPage >= [self pageCount]) return;
+	useComposedImage = NO;
+	NSUInteger count = [self pageCount];
+	NSUInteger width = MIN(count, readMode > 1 ? 1 : 2);
+	[self displayPreviousRange:NSMakeRange(count - width, width)];
 }
 -(void)goToFirst
 {

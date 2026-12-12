@@ -7,6 +7,24 @@ import XCTest
 
 final class ViewerPageNavigationTests: XCTestCase {
 
+	func testPreviousRangeAtBookBoundaries() {
+		for count in 0...3 {
+			for half in [false, true] {
+				let wrap = ViewerPageNavigation.previousRange(end: 1, count: count, paired: false, spread: true, half: half, wrap: true)
+				XCTAssertEqual(NSMaxRange(wrap), count)
+				XCTAssertEqual(wrap.length, min(count, half ? 1 : 2))
+				XCTAssertEqual(ViewerPageNavigation.previousRange(end: 1, count: count, paired: false, spread: true, half: half, wrap: false).length, 0)
+			}
+		}
+	}
+
+	func testPreviousSpreadAndHalfStep() {
+		for half in [false, true] {
+			let range = ViewerPageNavigation.previousRange(end: 5, count: 6, paired: true, spread: true, half: half, wrap: false)
+			XCTAssertEqual(range, half ? NSRange(location: 2, length: 1) : NSRange(location: 1, length: 2))
+		}
+	}
+
 	// MARK: - performHalfNext
 
 	func testHalfNextLoadsAndPrependsThePreviousPageWhenSpreadHasRoom() {
