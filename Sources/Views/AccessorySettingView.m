@@ -79,7 +79,7 @@
 		float now = nowPar*pbWidth;
 		
 		NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-		NSBezierPath *base = [NSBezierPath bezierPathWithRectWithDoubleArc:innerRect];
+		NSBezierPath *base = [ViewerAccessoryGeometry pageCapsule:innerRect];
 		[base closePath];
 		if (![pageBarBGColor isEqualTo:[NSColor clearColor]]) {
 			[pageBarBGColor set];
@@ -157,7 +157,7 @@
 		
 		
 		pageStringRect = [self pageStringRect];
-		[pageString drawAtPoint:pageStringRect.origin bg:textBGColor border:textBorderColor];
+		[ViewerAccessoryGeometry drawPageString:pageString atPoint:pageStringRect.origin background:textBGColor border:textBorderColor];
 		path = [NSBezierPath bezierPath];
 			switch (pageStringPosition) {
 				case 0:

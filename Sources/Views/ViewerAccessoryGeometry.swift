@@ -80,8 +80,8 @@ import AppKit
 	}
 
 	@objc static func pageStringLayoutRect(contentFrame: NSRect, string: NSAttributedString?, margin: NSPoint, position: Int32) -> NSRect {
-		let pageStringSize = pageStringSizeWithBG(string)
-		var rect = NSRect(x: 0, y: 0, width: pageStringSize.width + 1, height: pageStringSize.height + 1)
+		guard let string = string else { return .zero }
+		var rect = pageStringBackground(string, at: .zero).insetBy(dx: -1, dy: -1)
 		switch position {
 		case placementTopLeft:
 			rect.origin.x = margin.x + 2
@@ -107,20 +107,55 @@ import AppKit
 		return intRect(rect)
 	}
 
-	@objc static let pageStringTextLeftOffset: CGFloat = 9.0
+	@objc static var defaultPageNumberFont: NSFont { .controlContentFont(ofSize: 11) }
+
+	private static func pageStringBackground(_ string: NSAttributedString, at point: NSPoint) -> NSRect {
+		let pill = string.co_pillRect(at: point)
+		return NSRect(origin: pill.origin, size: NSSize(width: ceil(pill.width), height: ceil(pill.height)))
+	}
+
+	@objc static func pageCapsule(_ rect: NSRect) -> NSBezierPath {
+		let radius = rect.height / 2
+		let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+		path.lineWidth = NSBezierPath.co_capsuleLineWidth
+		return path
+	}
+
+	private static func borderOutset(_ border: NSColor?) -> CGFloat {
+		colorShouldDraw(border) ? NSBezierPath.co_capsuleLineWidth / 2 : 0
+	}
+
+	@objc static func pageStringOuterRect(_ string: NSAttributedString, at point: NSPoint, border: NSColor?) -> NSRect {
+		let outset = borderOutset(border)
+		return pageStringBackground(string, at: point).insetBy(dx: -outset, dy: -outset)
+	}
+
+	@objc static func alignedPageBar(_ bar: NSRect, with outer: NSRect, border: NSColor?, position: Int32) -> NSRect {
+		// Measure the gap between painted edges, including the visible half of each stroke.
+		let inset = 1 - borderOutset(border)
+		let gap: CGFloat = 4
+		var result = bar
+		if placementIsCenter(position) {
+			result.origin.x = outer.midX - bar.width / 2
+		} else if placementIsRight(position) {
+			result.origin.x = outer.maxX - bar.width + inset
+		} else {
+			result.origin.x = outer.minX - inset
+		}
+		result.origin.y = placementIsTop(position) ? outer.minY - gap - bar.height + inset : outer.maxY + gap - inset
+		return result
+	}
 
 	@objc static func drawPageString(_ string: NSAttributedString?, atPoint point: NSPoint, background: NSColor?, border: NSColor?) {
 		guard let string = string else {
 			return
 		}
-		let totalSize = pageStringSizeWithBG(string)
-		let backgroundRect = NSRect(x: point.x + 1, y: point.y + 1, width: totalSize.width - 2, height: totalSize.height - 2)
-		let stringRect = backgroundRect.insetBy(dx: pageStringTextLeftOffset - 1.0, dy: 4)
+		let backgroundRect = pageStringBackground(string, at: point)
 		let drawBG = colorShouldDraw(background)
 		let drawBorder = colorShouldDraw(border)
 
 		if drawBG || drawBorder {
-			let bezier = NSBezierPath(roundedRect: backgroundRect, xRadius: 6.0, yRadius: 6.0)
+			let bezier = pageCapsule(backgroundRect)
 			if drawBG {
 				background?.set()
 				bezier.fill()
@@ -130,21 +165,7 @@ import AppKit
 				bezier.stroke()
 			}
 		}
-		string.draw(in: stringRect)
-	}
-
-	private static func pageStringDrawingSize(_ string: NSAttributedString?) -> NSSize {
-		guard let string = string else {
-			return .zero
-		}
-		let rect = string.boundingRect(with: NSSize(width: 100000.0, height: 100000.0),
-										options: [.usesLineFragmentOrigin, .usesFontLeading])
-		return NSSize(width: ceil(rect.size.width), height: ceil(rect.size.height))
-	}
-
-	private static func pageStringSizeWithBG(_ string: NSAttributedString?) -> NSSize {
-		let drawingSize = pageStringDrawingSize(string)
-		return NSSize(width: drawingSize.width + 18, height: drawingSize.height + 10)
+		string.co_drawCentered(in: backgroundRect)
 	}
 
 	private static func colorShouldDraw(_ color: NSColor?) -> Bool {

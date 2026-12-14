@@ -92,6 +92,8 @@
     IBOutlet NSButton *alwaysRememberLastCheck;
     IBOutlet NSTextField *numberOfOpenRecentTextField;
 
+    IBOutlet NSButton *pageNumberFontButton;
+    IBOutlet NSButton *pageBarFontButton;
     IBOutlet NSTextField *fontTextField;
     IBOutlet NSTextField *pageBarFontTextField;
     IBOutlet COColorPopUpButton *pageBarFontColor;
