@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Release packaging only.
+# Release packaging only. See docs/release.md for PR, signature and tagging steps.
 #
 # Do not use this for normal development builds, even when checking the
 # Release configuration. Development build/run checks should use:
@@ -40,7 +40,7 @@ Builds a Release app bundle, verifies it does not contain personal signing
 or local-user traces, creates dist/vVERSION/$APP_NAME.zip, generates a
 Homebrew cask file, and verifies the cask sha256 matches the zip.
 
-With --upload, the zip is uploaded to the matching GitHub Release tag.
+With --upload, authenticated gh is required to verify the GitHub-signed PR merge commit.
 If the GitHub Release does not exist yet, it is created from the existing
 remote tag and the matching section in update-notes.md.
 
@@ -403,6 +403,13 @@ upload_zip() {
   release_json="$(mktemp)"
   asset_json="$(mktemp)"
 
+  local remote_sha
+  remote_sha="$(gh api "repos/$GITHUB_REPO/commits/v$VERSION" --jq .sha)"
+  if [[ "$remote_sha" != "$(git rev-parse HEAD)" ]]; then
+    echo "HEAD must match the remote v$VERSION commit. See docs/release.md" >&2
+    exit 1
+  fi
+  "$ROOT_DIR/script/check_release_commit.sh" "$remote_sha"
   ensure_release_json "$release_json"
   delete_existing_asset "$release_json"
   release_id="$(jq -r '.id' "$release_json")"
