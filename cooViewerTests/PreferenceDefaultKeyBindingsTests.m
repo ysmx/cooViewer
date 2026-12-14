@@ -1,10 +1,38 @@
 #import <XCTest/XCTest.h>
 #import "PreferenceController.h"
 
+@class COSettingsCleanup;
+@interface PreferenceController (CleanupTesting)
+- (void)scheduleSettingsCleanup:(COSettingsCleanup *)job;
+@end
+
+@interface CleanupSchedulingProbe : PreferenceController
+@property NSInteger steps;
+@end
+
+@implementation CleanupSchedulingProbe
+- (void)disposeSettingMethod:(COSettingsCleanup *)job
+{
+	if (++self.steps == 1) [self scheduleSettingsCleanup:job];
+}
+@end
+
 @interface PreferenceDefaultKeyBindingsTests : XCTestCase
 @end
 
 @implementation PreferenceDefaultKeyBindingsTests
+
+- (void)testSettingsCleanupAdvancesInPreferencesModalLoop
+{
+	CleanupSchedulingProbe *probe = [CleanupSchedulingProbe new];
+	[probe scheduleSettingsCleanup:nil];
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1];
+	while (probe.steps < 2 && deadline.timeIntervalSinceNow > 0) {
+		[[NSRunLoop currentRunLoop] runMode:NSModalPanelRunLoopMode
+								beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+	}
+	XCTAssertEqual(probe.steps, 2);
+}
 
 - (void)testInvalidBindingEditPreservesOriginalEntry
 {

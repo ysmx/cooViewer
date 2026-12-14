@@ -10,6 +10,7 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <CoreServices/CoreServices.h>
 #import "COImageLoader.h"
 
 @interface COImageLoaderTests : XCTestCase
@@ -117,35 +118,45 @@
 		@"RawQuery": @"kMDItemFSName = '*.png'",
 		@"SearchCriteria": @{@"FXScopeArrayOfPaths": @[directory]},
 	};
-	NSString *path = [directory stringByAppendingPathComponent:@"query.savedSearch"];
+	self.tempDirectoryPath = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+	XCTAssertTrue([[NSFileManager defaultManager] createDirectoryAtPath:self.tempDirectoryPath
+										 withIntermediateDirectories:YES attributes:nil error:nil]);
+	NSString *path = [self.tempDirectoryPath stringByAppendingPathComponent:@"query.savedSearch"];
 	XCTAssertTrue([doc writeToFile:path atomically:YES], @"failed to write .savedSearch fixture");
 	return path;
 }
 
-// MDQueryExecute(kMDQuerySynchronous) only searches whatever mdworker has
-// already indexed - it does not wait for indexing to catch up, and a
-// directory created moments ago by this same test may not be searchable yet
-// (more so on a fresh CI checkout, where Spotlight indexing can even be
-// disabled entirely). Poll briefly for the index to catch up; skip (rather
-// than fail) if it never does, since that reflects the test environment, not
-// -[COImageLoader content:]'s own correctness.
+// Search the checked-in images. Temporary copies may never enter the Spotlight index.
 - (void)testSavedSearchModeFindsScopedResults
 {
-	NSString *directory = [self makeTempDirectoryWithSampleImages];
-	NSString *savedSearchPath = [self makeSavedSearchFileScopedToDirectory:directory];
-
-	COImageLoader *loader = nil;
-	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:3.0];
-	do {
-		loader = [[COImageLoader alloc] initWithPath:savedSearchPath readSubFolder:NO controller:nil];
-		if ([loader itemCount] == 3) break;
-		[NSThread sleepForTimeInterval:0.5];
-	} while ([[NSDate date] compare:deadline] == NSOrderedAscending);
-
-	if ([loader itemCount] != 3) {
-		XCTSkip(@"Spotlight/mdworker hadn't indexed the fixture directory within 3s - inconclusive in this environment, not a loader failure");
+	NSString *directory = [[@(__FILE__) stringByDeletingLastPathComponent]
+						   stringByAppendingPathComponent:@"Fixtures/Directory"];
+	if (![[NSFileManager defaultManager] fileExistsAtPath:directory]) {
+		directory = [[self fixturePathForResource:@"01" ofType:@"png"] stringByDeletingLastPathComponent];
 	}
+
+	// Check the index independently so a loader regression cannot cause a skip.
+	MDQueryRef query = MDQueryCreate(NULL, CFSTR("kMDItemFSName = '*.png'"), NULL, NULL);
+	XCTAssertNotEqual(query, NULL);
+	if (!query) return;
+	MDQuerySetSearchScope(query, (__bridge CFArrayRef)@[directory], 0);
+	BOOL executed = MDQueryExecute(query, kMDQuerySynchronous);
+	CFIndex count = MDQueryGetResultCount(query);
+	CFRelease(query);
+	XCTAssertTrue(executed);
+	if (!executed) return;
+	XCTSkipIf(count < 3, @"Spotlight indexed only %ld of 3 PNG fixtures in %@", (long)count, directory);
+
+	NSString *savedSearchPath = [self makeSavedSearchFileScopedToDirectory:directory];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:savedSearchPath readSubFolder:NO controller:nil];
 	XCTAssertEqual([loader mode], COImageLoaderModeSavedSearch);
+	XCTAssertEqual([loader itemCount], 3);
+	NSMutableSet *paths = [NSMutableSet set];
+	for (int i = 0; i < [loader itemCount]; i++) {
+		[paths addObject:[loader itemPathAtIndex:i]];
+	}
+	NSSet *expected = [NSSet setWithArray:[directory stringsByAppendingPaths:@[@"01.png", @"02.png", @"03.png"]]];
+	XCTAssertEqualObjects(paths, expected);
 }
 
 @end

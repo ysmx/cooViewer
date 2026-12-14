@@ -102,11 +102,6 @@
 		0148FE5C5EBD467A9B564DD1 /* NSAttributedString_Adding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 177E1B9468B04895B5CAFC6B /* NSAttributedString_Adding.swift */; };
 		F094903CDAF9480A9C6912FE /* NSBezierPath_Adding.h in Headers */ = {isa = PBXBuildFile; fileRef = 3F6343820A9B43298B5ACCB0 /* NSBezierPath_Adding.h */; };
 		3444741418E34476AF5EBECA /* NSAttributedString_Adding.h in Headers */ = {isa = PBXBuildFile; fileRef = 820C26D9FF6348CB8FD4FBEC /* NSAttributedString_Adding.h */; };
-		646858750305401D9CDA569D /* COImageLoader.m in Sources */ = {isa = PBXBuildFile; fileRef = 76344C0909595C74003761DA /* COImageLoader.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
-		6EACAA1DF1944C7889C55F47 /* COPDFImage.m in Sources */ = {isa = PBXBuildFile; fileRef = 76B88ED0097FC1D8006DDB12 /* COPDFImage.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
-		97290FC3596143A491D2C5CB /* COPDFImageRep.m in Sources */ = {isa = PBXBuildFile; fileRef = 7655CDCE09806A8F00465FD1 /* COPDFImageRep.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
-		4D6361A2D0844ACDA261931A /* XADWrapper.m in Sources */ = {isa = PBXBuildFile; fileRef = 76225B4E0D435F9400161AC8 /* XADWrapper.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
-		EB7A76F765C04375BEF74C21 /* XADItem.m in Sources */ = {isa = PBXBuildFile; fileRef = 76225CA30D43756000161AC8 /* XADItem.m */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
 		2A6E44EB712842E7924FED6E /* Frameworks/XADMaster.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 37BB53451312C01C001710B4 /* Frameworks/XADMaster.framework */; };
 		6E30881A052A48099A4F9EE9 /* Frameworks/UniversalDetector.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 37BB532B1312C017001710B4 /* Frameworks/UniversalDetector.framework */; };
 		761B46A40D61E97900667B2A /* AccessoryWindow.h in Headers */ = {isa = PBXBuildFile; fileRef = 761B46A20D61E97900667B2A /* AccessoryWindow.h */; };
@@ -976,11 +971,6 @@
 				4F815D169F52411692A9EAE7 /* NSBezierPath_Adding.swift in Sources */,
 				0148FE5C5EBD467A9B564DD1 /* NSAttributedString_Adding.swift in Sources */,
 				77D9DD3BE1444DA0A9B79999 /* NSString_Compare.swift in Sources */,
-				646858750305401D9CDA569D /* COImageLoader.m in Sources */,
-				6EACAA1DF1944C7889C55F47 /* COPDFImage.m in Sources */,
-				97290FC3596143A491D2C5CB /* COPDFImageRep.m in Sources */,
-				4D6361A2D0844ACDA261931A /* XADWrapper.m in Sources */,
-				EB7A76F765C04375BEF74C21 /* XADItem.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

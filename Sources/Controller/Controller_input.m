@@ -294,8 +294,18 @@
 	remoteRepeatTimer = nil;
 }
 
+- (BOOL)shouldReceiveRemoteInput
+{
+	return [prefController inKeyEdit] || (!NSApp.modalWindow &&
+		![[NSRunLoop currentRunLoop].currentMode isEqualToString:NSModalPanelRunLoopMode]);
+}
+
 - (void)remoteButton:(RemoteControlEventIdentifier)buttonIdentifier pressedDown: (BOOL) pressedDown clickCount: (unsigned int)clickCount
 {
+	if (![self shouldReceiveRemoteInput]) {
+		[self cancelRemoteInput];
+		return;
+	}
 	if (!pressedDown && [remoteRepeatTimer.userInfo unsignedIntValue] != buttonIdentifier) return;
 	[remoteRepeatTimer invalidate];
 	remoteRepeatTimer = nil;
@@ -330,11 +340,11 @@
 	}
 	NSString *characters = [NSString stringWithCharacters:&character length:1];
 	
+	if ([prefController inKeyEdit]) {
+		[prefController setKeyCharacters:characters];
+		return;
+	}
 	if (![window isVisible] || ![window isKeyWindow]) {
-		if ([prefController inKeyEdit]) {
-			[prefController setKeyCharacters:characters];
-			return;
-		}
 		if (![thumController isVisible]) {
 			return;
 		}

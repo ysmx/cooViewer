@@ -308,7 +308,8 @@ static const int kNewBookmarkPlaceholderPage = 1;
 			int page = [[[[bookDic objectForKey:@"bookmarks"] objectAtIndex:selectedBookmarkRow] objectForKey:@"page"] intValue] - 1;
 			[controller openBookAtPath:path page:page last:NO];
 		} else {
-			[controller application:NSApp openFile:path];
+			[controller stopSlideshow];
+			[controller openBookAtPath:path page:0 last:NO];
 		}
 		[allBookmarkPanel makeKeyAndOrderFront:self];
 	} else {

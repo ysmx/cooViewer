@@ -32,8 +32,10 @@
 
 @interface RemoteEventRecorder : NSObject
 @property NSUInteger events;
+@property BOOL blocked;
 @end
 @implementation RemoteEventRecorder
+- (BOOL)shouldReceiveRemoteInput { return !self.blocked; }
 - (void)remoteButton:(RemoteControlEventIdentifier)button pressedDown:(BOOL)down clickCount:(unsigned int)count
 {
 	self.events++;
@@ -44,6 +46,38 @@
 @end
 
 @implementation ControllerMenuActionTests
+
+- (void)testRemoteHoldDuringModalKeyRegistration
+{
+	RemoteEventRecorder *recorder = [RemoteEventRecorder new];
+	MultiClickRemoteBehavior *remote = [MultiClickRemoteBehavior new];
+	[remote setDelegate:recorder];
+	[remote setSimulateHoldEvent:YES];
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:YES remoteControl:nil];
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1];
+	while (!recorder.events && deadline.timeIntervalSinceNow > 0) {
+		[[NSRunLoop currentRunLoop] runMode:NSModalPanelRunLoopMode
+								beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+	}
+	XCTAssertEqual(recorder.events, 1U);
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:NO remoteControl:nil];
+	XCTAssertEqual(recorder.events, 2U);
+	[remote cancelPendingEvents];
+}
+
+- (void)testBlockedRemotePressCannotBecomeAClickAfterDismissal
+{
+	RemoteEventRecorder *recorder = [RemoteEventRecorder new];
+	MultiClickRemoteBehavior *remote = [MultiClickRemoteBehavior new];
+	[remote setDelegate:recorder];
+	[remote setSimulateHoldEvent:YES];
+	recorder.blocked = YES;
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:YES remoteControl:nil];
+	recorder.blocked = NO;
+	[remote sendRemoteButtonEvent:kRemoteButtonPlus pressedDown:NO remoteControl:nil];
+	XCTAssertEqual(recorder.events, 0U);
+	[remote cancelPendingEvents];
+}
 
 - (void)testCancelledRemotePressDoesNotBecomeAClickOnRelease
 {

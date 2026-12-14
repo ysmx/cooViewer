@@ -189,6 +189,7 @@ cleanup:
 	
 	if (eventSource != NULL) {
 		CFRunLoopRemoveSource(CFRunLoopGetCurrent(), eventSource, kCFRunLoopDefaultMode);
+		CFRunLoopRemoveSource(CFRunLoopGetCurrent(), eventSource, (CFStringRef)NSModalPanelRunLoopMode);
 		CFRelease(eventSource);
 		eventSource = NULL;
 	}
@@ -501,6 +502,7 @@ static void QueueCallbackFunction(void* target,  IOReturn result, void* refcon, 
 					ioReturnValue = (*queue)->setEventCallout(queue,QueueCallbackFunction, self, NULL);
 					if (ioReturnValue == KERN_SUCCESS) {
 						CFRunLoopAddSource(CFRunLoopGetCurrent(), eventSource, kCFRunLoopDefaultMode);
+						CFRunLoopAddSource(CFRunLoopGetCurrent(), eventSource, (CFStringRef)NSModalPanelRunLoopMode);
 						
 						//start data delivery to queue
 						(*queue)->start(queue);	

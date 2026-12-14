@@ -86,6 +86,7 @@
  */
 @interface NSObject(MultiClickRemoteBehaviorDelegate)
 
+- (BOOL)shouldReceiveRemoteInput;
 - (void) remoteButton: (RemoteControlEventIdentifier)buttonIdentifier pressedDown: (BOOL) pressedDown clickCount: (unsigned int) count;
 
 @end

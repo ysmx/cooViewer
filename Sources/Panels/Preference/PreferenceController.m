@@ -2382,8 +2382,15 @@ static const int DIALOG_CANCEL	= 129;
 		self.cleanup = job;
 		[disposeSettingProgress setMaxValue:job.books.count + job.pages.count];
 		[disposeSettingProgress setDoubleValue:0];
-		[self performSelector:@selector(disposeSettingMethod:) withObject:job afterDelay:0];
+		[self scheduleSettingsCleanup:job];
 	}
+}
+
+- (void)scheduleSettingsCleanup:(COSettingsCleanup *)job
+{
+	// Preferences runs a modal event loop while the progress sheet is open.
+	[self performSelector:@selector(disposeSettingMethod:) withObject:job afterDelay:0
+				  inModes:@[NSModalPanelRunLoopMode, NSDefaultRunLoopMode]];
 }
 
 - (void)disposeSettingMethod:(COSettingsCleanup *)job
@@ -2401,7 +2408,7 @@ static const int DIALOG_CANCEL	= 129;
 		job.processed++;
 		[disposeSettingProgress setDoubleValue:job.processed];
 		if (job != self.cleanup) return;
-		[self performSelector:@selector(disposeSettingMethod:) withObject:job afterDelay:0];
+		[self scheduleSettingsCleanup:job];
 		return;
 	}
 	self.cleanup = nil;
@@ -3296,6 +3303,7 @@ static const int DIALOG_CANCEL	= 129;
 #pragma mark key&mouseConfig
 - (void)sheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
 {
+	if (sheet == keyConfigPanel) [controller cancelRemoteInput];
 	if ([keyConfigPanel isVisible]) {
 		[keyConfigPanel orderOut:self];
 	} else if ([mouseConfigPanel isVisible]) {

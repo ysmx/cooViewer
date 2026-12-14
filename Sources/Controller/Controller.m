@@ -255,7 +255,8 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	if (restoreFullscreenDeactivateState) {
 		[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(restoreViewerDeactivateBehavior) object:nil];
-		[self performSelector:@selector(restoreViewerDeactivateBehavior) withObject:nil afterDelay:0.2];
+		[self performSelector:@selector(restoreViewerDeactivateBehavior) withObject:nil afterDelay:0.2
+					  inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
 	}
 }
 

@@ -124,7 +124,12 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 }
 
 - (void) sendRemoteButtonEvent: (RemoteControlEventIdentifier) event pressedDown: (BOOL) pressedDown remoteControl: (RemoteControl*) remoteControl {	
-	if (!delegate)  return;
+	if (!delegate) return;
+	// Reject modal input before it can queue a hold that fires after dismissal.
+	if (pressedDown && [delegate respondsToSelector:@selector(shouldReceiveRemoteInput)] && ![delegate shouldReceiveRemoteInput]) {
+		[self cancelPendingEvents];
+		return;
+	}
 	
 	BOOL clickCountingForEvent = ([self clickCountEnabledButtons] & event) == event;
 
@@ -136,7 +141,7 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 			lastHoldEventTime = [NSDate timeIntervalSinceReferenceDate];
 			[self performSelector:@selector(sendSimulatedHoldEvent:) 
 					   withObject:[NSNumber numberWithDouble:lastHoldEventTime]
-					   afterDelay:HOLD_RECOGNITION_TIME_INTERVAL];
+					   afterDelay:HOLD_RECOGNITION_TIME_INTERVAL inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
 			return;
 		} else {
 			if (event != lastHoldEvent) return;
@@ -167,7 +172,7 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 					NSTimeInterval diffTime = maxClickTimeDifference-([NSDate timeIntervalSinceReferenceDate]-lastHoldEventTime);
 					[self performSelector: @selector(executeClickCountEvent:) 
 							   withObject: [NSArray arrayWithObjects:eventNumber, timeNumber, nil]
-							   afterDelay: diffTime];							
+							   afterDelay: diffTime inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
 					// we do not return here because we are still in the press-release event
 					// that will be consumed below
 				} else {
@@ -196,7 +201,7 @@ const NSTimeInterval HOLD_RECOGNITION_TIME_INTERVAL=0.4;
 		}
 		[self performSelector: @selector(executeClickCountEvent:) 
 				   withObject: [NSArray arrayWithObjects:eventNumber, timeNumber, nil]
-				   afterDelay: maxClickTimeDifference];
+				   afterDelay: maxClickTimeDifference inModes:@[NSDefaultRunLoopMode, NSModalPanelRunLoopMode]];
 	} else {
 		[delegate remoteButton:event pressedDown: pressedDown clickCount:1];
 	}		
