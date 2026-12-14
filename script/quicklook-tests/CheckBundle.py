@@ -4,7 +4,7 @@ app = pathlib.Path(sys.argv[1])
 def info(bundle):
     return plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
 main = info(app)
-sdk27 = main['DTSDKName'].startswith('macosx27')
+sdk27 = main['DTSDKName'].startswith('macosx27') and '--release' not in sys.argv[2:]
 imports = {d['UTTypeIdentifier']: d for d in main['UTImportedTypeDeclarations']}
 for ext, uti in [('cbz','cx.c3.cbz-archive'), ('cbr','cx.c3.cbr-archive'), ('rar','com.rarlab.rar-archive')]:
     assert ext in imports[uti]['UTTypeTagSpecification']['public.filename-extension'], (ext, uti)

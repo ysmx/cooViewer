@@ -1,0 +1,37 @@
+name: Universal release build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check release toolchain and tag
+        run: |
+          xcodebuild -version | grep -Fx 'Xcode 26.3'
+          xcrun --sdk macosx --show-sdk-version | grep -Fx '26.2'
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+          fi
+      - name: Build, verify and package both architectures
+        run: |
+          # Keep the runner home path out of compiler-generated file references.
+          source_dir=$(mktemp -d /tmp/coo-release.XXXXXX)
+          git archive HEAD | tar -x -C "$source_dir"
+          COOVIEWER_DIST_ROOT="$GITHUB_WORKSPACE/dist" "$source_dir/script/package_release.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cooViewer-universal
+          path: |
+            dist/v*/cooViewer.zip
+            dist/v*/cooviewer.rb
+          if-no-files-found: error

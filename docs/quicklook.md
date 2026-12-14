@@ -24,7 +24,7 @@ Limits:
 
 ## OS, identifiers, signing and packaging
 
-With the macOS 27 SDK, the app and both extensions require macOS **12.0+**. Older SDK builds retain **10.14+** for the app and **10.15+** for the extensions. Operation on 10.14 and 10.15 has not been tested; validation below ran on macOS 15.8.1 / arm64. Intel slices are built and inspected, not executed on Intel hardware.
+The release workflow uses Xcode 26.3 with the macOS 26.2 SDK. Intel targets **10.14+** for the app and **10.15+** for the extensions. Apple Silicon targets **11.0+** for both. Standard macOS 27 SDK builds require macOS **12.0+**. Operation on 10.14 and 10.15 has not been tested; validation below ran on macOS 15.8.1 / arm64. Intel slices are built and inspected, not executed on Intel hardware.
 
 The extensions additionally register the precise UTTypes already declared by the main app for these archive formats; they do not register the generic `public.archive` type. The app imports established CBZ/CBR and RAR UTTypes; ZIP uses the system type. Both extension lists include these base types plus compatible comic UTTypes used by other viewers:
 

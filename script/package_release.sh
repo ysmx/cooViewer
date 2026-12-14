@@ -42,7 +42,7 @@ Homebrew cask file, and verifies the cask sha256 matches the zip.
 
 With --upload, the zip is uploaded to the matching GitHub Release tag.
 If the GitHub Release does not exist yet, it is created from the existing
-remote tag and the latest release body is reused.
+remote tag and the matching section in update-notes.md.
 
 If VERSION is omitted, CFBundleShortVersionString is read from Info.plist.
 COOVIEWER_BUILD_ROOT overrides /tmp/cooViewer-release-products.
@@ -118,6 +118,7 @@ build_app() {
     -derivedDataPath "$DERIVED_DATA_PATH" \
     SYMROOT="$BUILD_ROOT" \
     ARCHS="arm64 x86_64" \
+    ENABLE_CODE_COVERAGE=NO \
     ONLY_ACTIVE_ARCH=NO \
     build
 }
@@ -129,11 +130,11 @@ fail_if_found_fixed() {
     return
   fi
   if command -v rg >/dev/null 2>&1; then
-    if rg -a -n -F "$needle" "$target"; then
+    if rg -a -l -F "$needle" "$target"; then
       echo "found forbidden fixed string: $needle" >&2
       exit 1
     fi
-  elif grep -R -a -n -F "$needle" "$target"; then
+  elif grep -R -a -l -F "$needle" "$target"; then
     echo "found forbidden fixed string: $needle" >&2
     exit 1
   fi
@@ -143,11 +144,11 @@ fail_if_found_regex() {
   local pattern="$1"
   local target="$2"
   if command -v rg >/dev/null 2>&1; then
-    if rg -a -n "$pattern" "$target"; then
+    if rg -a -l "$pattern" "$target"; then
       echo "found forbidden pattern: $pattern" >&2
       exit 1
     fi
-  elif grep -R -a -n -E "$pattern" "$target"; then
+  elif grep -R -a -l -E "$pattern" "$target"; then
     echo "found forbidden pattern: $pattern" >&2
     exit 1
   fi
@@ -194,6 +195,16 @@ verify_artifact() {
     exit 1
   fi
 
+  if [[ "$UPLOAD" -eq 1 ]]; then
+    local sdk
+    sdk="$(plutil -extract DTSDKName raw "$STAGING_APP_REL/Contents/Info.plist")"
+    if [[ "$sdk" != macosx26.2 ]]; then
+      echo "Upload requires the release SDK macosx26.2, found $sdk" >&2
+      exit 1
+    fi
+  fi
+  python3 "$ROOT_DIR/script/quicklook-tests/CheckBundle.py" "$STAGING_APP_REL" --release
+  python3 "$ROOT_DIR/script/check_release_compatibility.py" "$STAGING_APP_REL"
   check_codesign_output "$STAGING_APP_REL"
 
   local framework_binary
@@ -252,6 +263,8 @@ cask "$CASK_TOKEN" do
   name "$APP_NAME"
   desc "macOS image viewer for comics/manga. macOS ${minimum_os}+ Universal binary. Supports ZIP, RAR, CBZ, CBR, 7Z, PDF, etc."
   homepage "https://github.com/$GITHUB_REPO"
+
+  depends_on macos: :mojave
 
   app "$APP_NAME.app"
 
@@ -330,28 +343,22 @@ ensure_remote_tag_exists() {
 	fi
 }
 
-latest_release_body() {
-	local latest_json
-	local status
-	latest_json="$(mktemp)"
-	status="$(curl -sS \
-		-u "$GITHUB_USER:$GITHUB_PASSWORD" \
-		-H "Accept: application/vnd.github+json" \
-		-w "%{http_code}" \
-		-o "$latest_json" \
-		"https://api.github.com/repos/$GITHUB_REPO/releases/latest")"
-	if [[ "$status" == "200" ]]; then
-		jq -r '.body // ""' "$latest_json"
-	else
-		printf ''
-	fi
+release_body() {
+  awk -v version="$VERSION" '
+    /^## / { if (found) exit; found = ($0 == "## " version); next }
+    found { print }
+  ' "$ROOT_DIR/update-notes.md"
 }
 
 create_release_json() {
 	local release_json="$1"
 	local body
 	local payload
-	body="$(latest_release_body)"
+	body="$(release_body)"
+	if [[ -z "$body" ]]; then
+		echo "Missing release notes for $VERSION in update-notes.md" >&2
+		exit 1
+	fi
 	payload="$(mktemp)"
 	ensure_remote_tag_exists
 	jq -n \

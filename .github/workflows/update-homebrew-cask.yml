@@ -41,6 +41,19 @@ jobs:
           version="${TAG#v}"
           gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --pattern 'cooViewer.zip' --output cooViewer.zip
           sha256="$(shasum -a 256 cooViewer.zip | awk '{print $1}')"
+          minimum=$(python3 - <<'PYTHON'
+          import plistlib, zipfile
+          with zipfile.ZipFile("cooViewer.zip") as archive:
+              print(plistlib.loads(archive.read("cooViewer.app/Contents/Info.plist"))["LSMinimumSystemVersion"])
+          PYTHON
+          )
+          case "$minimum" in
+            10.14) os=mojave ;;
+            12.0) os=monterey ;;
+            *) echo "Unknown macOS requirement: $minimum" >&2; exit 1 ;;
+          esac
+          echo "minimum=$minimum" >> "$GITHUB_OUTPUT"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
@@ -55,6 +68,8 @@ jobs:
       - name: Update version, sha256, and url in the cask
         if: steps.check.outputs.skip != 'true'
         env:
+          MINIMUM: ${{ steps.asset.outputs.minimum }}
+          OS: ${{ steps.asset.outputs.os }}
           VERSION: ${{ steps.asset.outputs.version }}
           SHA256: ${{ steps.asset.outputs.sha256 }}
         run: |
@@ -63,6 +78,8 @@ jobs:
           sed -i -E "s/^([[:space:]]*version \")[^\"]*(\")/\1${VERSION}\2/" "$cask"
           sed -i -E "s/^([[:space:]]*sha256 \")[^\"]*(\")/\1${SHA256}\2/" "$cask"
           sed -i -E "s|^([[:space:]]*url \")[^\"]*(\")|\1${new_url}\2|" "$cask"
+          sed -i -E "s/macOS [0-9.]+[+] Universal/macOS ${MINIMUM}+ Universal/; s/depends_on macos: :[a-z_]+/depends_on macos: :${OS}/" "$cask"
+          grep -F "depends_on macos: :${OS}" "$cask"
           cat "$cask"
 
       - name: Commit and push

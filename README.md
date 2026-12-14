@@ -4,100 +4,74 @@
 
 cooViewer is an image viewer for macOS.
 
-Original version:
-https://coo-ona.github.io/cooViewer/
+This project builds on [the original cooViewer by coo](https://coo-ona.github.io/cooViewer/), adding Apple Silicon support and improvements to the reading experience.
 
 ## Requirements
 
-macOS 10.14 Mojave or later (builds using the macOS 27 SDK require macOS 12 or later)
+Universal Binary (Intel x86_64 / Apple Silicon arm64)
+
+- **Intel Mac** — macOS 10.14 Mojave or later (Quick Look extensions require macOS 10.15 Catalina or later)
+- **Apple Silicon Mac** — macOS 11 Big Sur or later
 
 ## Key improvements
 
-#### Support for newer macOS
-- Universal Binary supporting both Apple Silicon and Intel
-- Improved full-screen display on macOS Sequoia and later, and improved display in multi-display setups
+### macOS integration
 
-#### Additional supported formats
-- Support for HEIC/HEIF, WebP, AVIF, PSD
-- Support for major camera RAW formats
+- Improved full-screen and multi-display support on macOS Sequoia and later
+- Finder thumbnails and Quick Look previews for archives containing images
 
-#### Improved stability with large numbers of files
-- Improved responsiveness in environments with a large number of folders or CBZ/CBR files
-- Adjusted so the app is less likely to become unresponsive when corrupted or unreadable archives are present
+### Reading and navigation
 
-#### Improved viewing operations
-- Fixed bias in shuffle display and issues when toggling it
-- Added descending sort order
-- Added opening an archive from the thumbnail list (Return / Enter) and going back (Backspace)
-- Changed the appearance and placement settings for the page number display and page bar
+- Natural sorting of numbers in filenames and support for descending order
+- More even distribution when shuffling images
+- Open an archive from the viewer and return to the previous page
+- More position and color options for the page counter and page bar
 
-#### Support for Japanese filenames
-- Improved restoration of history and the last-viewed page position for filenames containing dakuten/handakuten (Japanese diacritical marks)
+### Stability and Japanese filenames
 
-#### Additional install method
-- Can now be installed via Homebrew Cask
-
-#### Icon change
-- Changed the app and document icons
+- Improved responsiveness when browsing large collections of folders and archives
+- Better handling of damaged archives and unreadable images
+- More reliable restoration of history and reading positions for filenames containing Japanese dakuten and handakuten marks
 
 ## Installation
 
-You can install it using [Homebrew](https://brew.sh/). Since this is a cask from a non-official tap, trust it first with `brew trust`.
+### GitHub Releases
+
+Download `cooViewer.zip` from the [latest release](https://github.com/ysmx/cooViewer/releases/latest), extract it, and move `cooViewer.app` to Applications.
+
+### Homebrew
+
+This cask is distributed through a third-party [Homebrew](https://brew.sh/) tap. On first installation, use `brew trust` to trust the cask before installing it.
 
 ```bash
 brew trust --cask ysmx/cooviewer/cooviewer
-```
-
-Then install it with either of the following.
-
-```bash
 brew install --cask ysmx/cooviewer/cooviewer
-```
-
-or:
-
-```bash
-brew tap ysmx/cooviewer
-brew install --cask cooviewer
 ```
 
 ## Supported formats
 
-#### Archives
-ZIP, RAR, CBZ, CBR, 7Z, TAR, GZ, BZ2, XZ, LZH/LHA, CAB, etc.
+- **Archives** — ZIP, RAR, CBZ, CBR, 7z, TAR, GZ, BZ2, XZ, LZH/LHA, CAB, and more
+- **Images** — JPEG, PNG, GIF, BMP, TIFF, HEIC/HEIF, WebP, AVIF, PSD, and more
+- **Camera RAW** — DNG, CR2/CR3, NEF/NRW, ARW/SR2, RAF, RW2, ORF, PEF, and more
+- **Other** — PDF, CVBDL, and image folders
 
-#### Images
-JPEG, PNG, GIF, BMP, TIFF, PDF, HEIC/HEIF, WebP, AVIF, PSD, etc.
+Support for some image and RAW formats varies by macOS version.
 
-#### RAW formats
-DNG, CR2/CR3, NEF/NRW, ARW/SR2, RAF, RW2, ORF, PEF, etc.
+## Related documentation
 
-## Usage
-https://coo-ona.github.io/cooViewer/manual.html
-
-## Changelog
-
-See the details here.
-
-[update-notes.md](update-notes.md)
+- [Changelog (Japanese)](update-notes.md)
+- [Manual for the original version by coo (Japanese)](https://coo-ona.github.io/cooViewer/manual.html)
 
 ## Uninstallation
-Please delete:<br>
-・The app itself<br>
-・/Users/(your username)/Library/Preferences/jp.coo.cooViewer.plist<br>
 
-## Copyright, disclaimer, etc.
-cooViewer is licensed under the MIT License.
-Please refer to the attached Licence.txt for license details.
-The original was created by coo.
+Quit cooViewer and delete `cooViewer.app`. For Homebrew installations, run `brew uninstall --cask cooviewer`.
 
-This software uses the XAD library system ( http://sourceforge.net/projects/libxad/ ).<br>
-Please refer to the attached Licence_xad.txt for license details.
+To remove preferences as well, delete `~/Library/Preferences/jp.coo.cooViewer.plist`.
 
-This software uses Remote Control Wrapper ( http://www.martinkahr.com/source-code/ ).<br>
-Please refer to the attached Licence_RemoteControlWrapper.txt for license details.
+## Copyright and licenses
 
-The app icon uses an icon by vladlucha, published on [macOS App Icons](https://macosicons.com/).<br>
-https://macosicons.com/?icon=XsWGbR0OuK
+cooViewer is distributed under the [MIT License](LICENSE).
 
-The document icon uses macOS's automatic icon composition (app icon + extension badge).
+See [Third-party notices](Licenses/THIRD_PARTY_NOTICES.md) for XADMaster, UniversalDetector, and Remote Control Wrapper.
+
+The app icon is by vladlucha on [macOS App Icons](https://macosicons.com/?icon=XsWGbR0OuK). macOS generates document icons from the app icon and file extension badges.

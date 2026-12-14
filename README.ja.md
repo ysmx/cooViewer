@@ -4,100 +4,74 @@
 
 cooViewer は macOS 向けの画像ビューアです。
 
-オリジナル版:
-https://coo-ona.github.io/cooViewer/
+coo 氏による[オリジナル版](https://coo-ona.github.io/cooViewer/)をもとに、Apple Silicon への対応や閲覧機能の改良を行っています。
 
 ## 動作環境
 
-macOS 10.14 Mojave 以降（macOS 27 SDK でビルドした場合は macOS 12 以降）
+Universal Binary（Intel x86_64 / Apple Silicon arm64）
+
+- **Intel Mac**　macOS 10.14 Mojave 以降（Quick Look 拡張は macOS 10.15 Catalina 以降）
+- **Apple Silicon Mac**　macOS 11 Big Sur 以降
 
 ## 主な改善点
 
-#### 新しいmacOSへの対応
-- Apple Silicon / Intel 両対応の Universal Binary 化
-- macOS Sequoia 以降でのフルスクリーン表示、複数ディスプレイ環境での表示を改善
+### macOS への対応
 
-#### 対応フォーマットの追加
-- HEIC/HEIF, WebP, AVIF, PSD に対応
-- 主要なカメラ RAW 形式に対応
+- macOS Sequoia 以降でのフルスクリーン表示と複数ディスプレイでの表示を改善
+- 画像を含むアーカイブを Finder のサムネイルと Quick Look で表示
 
-#### 大量ファイル環境での安定性向上
-- 大量のフォルダや CBZ/CBR がある環境でも固まりにくいよう改善
-- 壊れたアーカイブや読めないファイルが混ざっていても、操作不能になりにくいよう調整
+### 閲覧操作
 
-#### 閲覧操作の改善
-- シャッフル表示の偏りや、切り替え時の不具合を修正
-- ソートに降順を追加
-- サムネイル一覧からアーカイブを開く（Return / Enter）/ 戻る（Backspace）操作を追加
-- ページ数表示とページバーの見た目・配置設定を変更
+- ファイル名に含まれる数字を考慮した並べ替えと降順表示に対応
+- シャッフル表示の偏りを軽減
+- 閲覧画面からアーカイブを開き、元のページに戻る操作を追加
+- ページ数表示とページバーの位置・配色の設定を拡充
 
-#### 日本語ファイル名への対応
-- 濁点・半濁点を含むファイル名でも、履歴や前回のページ位置を復元しやすいよう改善
+### 安定性と日本語ファイル名
 
-#### インストール方法の追加
-- Homebrew Cask からインストール可能に
-
-#### アイコンの変更
-- アプリと書類のアイコンを変更
+- 大量のフォルダやアーカイブを扱う際の応答性を改善
+- 破損したアーカイブや読み込めない画像がある場合の処理を改善
+- 濁点・半濁点を含むファイル名でも、履歴や前回の閲覧位置を復元できるよう改善
 
 ## インストール
 
-[Homebrew](https://brew.sh/) を使ってインストールできます。公式tap以外のcaskなので、まず`brew trust`で信頼してください。
+### GitHub Releases
+
+[最新リリース](https://github.com/ysmx/cooViewer/releases/latest)から `cooViewer.zip` をダウンロードして展開し、`cooViewer.app` を「アプリケーション」フォルダに移動します。
+
+### Homebrew
+
+[Homebrew](https://brew.sh/) の公式 Tap 以外で配布しているため、初回は `brew trust` でこの Cask を信頼してからインストールします。
 
 ```bash
 brew trust --cask ysmx/cooviewer/cooviewer
-```
-
-そのあと、以下のいずれかでインストールします。
-
-```bash
 brew install --cask ysmx/cooviewer/cooviewer
-```
-
-または：
-
-```bash
-brew tap ysmx/cooviewer
-brew install --cask cooviewer
 ```
 
 ## 対応フォーマット
 
-#### アーカイブ
-ZIP, RAR, CBZ, CBR, 7Z, TAR, GZ, BZ2, XZ, LZH/LHA, CAB など
+- **アーカイブ**　ZIP、RAR、CBZ、CBR、7z、TAR、GZ、BZ2、XZ、LZH/LHA、CAB など
+- **画像**　JPEG、PNG、GIF、BMP、TIFF、HEIC/HEIF、WebP、AVIF、PSD など
+- **カメラ RAW**　DNG、CR2/CR3、NEF/NRW、ARW/SR2、RAF、RW2、ORF、PEF など
+- **その他**　PDF、CVBDL、画像フォルダ
 
-#### 画像
-JPEG, PNG, GIF, BMP, TIFF, PDF, HEIC/HEIF, WebP, AVIF, PSD など
+一部の画像・RAW 形式への対応は macOS のバージョンによって異なります。
 
-#### RAW形式
-DNG, CR2/CR3, NEF/NRW, ARW/SR2, RAF, RW2, ORF, PEF など
+## 関連資料
 
-## 操作方法
-https://coo-ona.github.io/cooViewer/manual.html
-
-## 更新履歴
-
-詳細は以下にまとめています。
-
-[update-notes.md](update-notes.md)
+- [更新履歴](update-notes.md)
+- [オリジナル版のマニュアル（coo 氏）](https://coo-ona.github.io/cooViewer/manual.html)
 
 ## アンインストール
-・アプリ本体<br>
-・/Users/(ユーザー名)/ライブラリ/Preferences/jp.coo.cooViewer.plist<br>
-を消してください
 
-## 著作権、免責等
-cooViewerはMITライセンスです。
-ライセンスについては添付のLicence.txtを参照してください。
-オリジナルはcoo氏によって作成されました。
+cooViewer を終了し、`cooViewer.app` を削除します。Homebrew でインストールした場合は `brew uninstall --cask cooviewer` を実行します。
 
-このソフトウェアはXAD library system ( http://sourceforge.net/projects/libxad/ ) を使用しています。<br>
-ライセンスについては添付のLicence_xad.txtを参照してください。
+設定も削除する場合は `~/Library/Preferences/jp.coo.cooViewer.plist` を削除します。
 
-このソフトウェアはRemote Control Wrapper ( http://www.martinkahr.com/source-code/ ) を使用しています。<br>
-ライセンスについては添付のLicence_RemoteControlWrapper.txtを参照してください。
+## 著作権・ライセンス
 
-アプリアイコンは [macOS App Icons](https://macosicons.com/) に掲載されている vladlucha 氏のアイコンを使用しています。<br>
-https://macosicons.com/?icon=XsWGbR0OuK
+cooViewer は [MIT ライセンス](LICENSE)で公開しています。
 
-書類アイコンは macOS の自動合成（アプリアイコン＋拡張子バッジ）を使用しています。
+XADMaster、UniversalDetector、Remote Control Wrapper のライセンスは[第三者ライセンス一覧](Licenses/THIRD_PARTY_NOTICES.md)を参照してください。
+
+アプリアイコンは [macOS App Icons](https://macosicons.com/?icon=XsWGbR0OuK) に掲載されている vladlucha 氏の作品です。書類アイコンは macOS がアプリアイコンと拡張子バッジを組み合わせて生成します。
