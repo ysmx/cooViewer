@@ -4,6 +4,19 @@
 #import "AccessorySettingView.h"
 #import "cooViewer-Swift.h"
 
+@interface COFontPreviewCell : NSTextFieldCell
+@end
+
+@implementation COFontPreviewCell
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
+{
+	[[self backgroundColor] setFill];
+	NSRectFillUsingOperation(frame, NSCompositingOperationSourceOver);
+
+	[[self attributedStringValue] co_drawCenteredInRect:frame];
+}
+@end
+
 @interface COSettingsCleanup : NSObject
 @property (copy) NSDictionary *books;
 @property (retain) NSEnumerator *keys;
@@ -34,16 +47,15 @@
 @property (retain) NSDictionary *bindingBeingEdited;
 - (void)co_updateSortDescendingControl;
 - (void)co_installAppearanceLayoutIfNeeded;
+- (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField;
 - (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
 - (NSTextField *)co_labelForControl:(NSView *)control maximumGap:(CGFloat)maximumGap;
-- (NSButton *)co_buttonToRightOfView:(NSView *)view maximumGap:(CGFloat)maximumGap;
 - (NSButton *)co_buttonToLeftOfView:(NSView *)view minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
 - (NSButton *)co_buttonToLeftOfView:(NSView *)view maximumGap:(CGFloat)maximumGap;
 - (BOOL)co_isStaticLabel:(NSView *)view;
 - (void)co_sizeLabelToFit:(NSTextField *)label;
 - (void)co_centerView:(NSView *)view onReferenceView:(NSView *)referenceView;
 - (void)co_placeView:(NSView *)view afterView:(NSView *)previousView spacing:(CGFloat)spacing;
-- (void)co_resizeTextField:(NSTextField *)textField betweenLeftView:(NSView *)leftView rightView:(NSView *)rightView leftSpacing:(CGFloat)leftSpacing rightSpacing:(CGFloat)rightSpacing;
 - (void)co_expandStaticLabelsInView:(NSView *)container minimumY:(CGFloat)minimumY maximumY:(CGFloat)maximumY rightMargin:(CGFloat)rightMargin;
 	- (void)co_installSecondaryDisplayControlsIfNeeded;
 @end
@@ -753,46 +765,6 @@ static const int DIALOG_CANCEL	= 129;
 	return bestLabel;
 }
 
-- (NSButton *)co_buttonToRightOfView:(NSView *)view maximumGap:(CGFloat)maximumGap
-{
-	NSView *container = [view superview];
-	NSRect sourceFrame = [view frame];
-	CGFloat sourceMidY = NSMidY(sourceFrame);
-	NSButton *bestButton = nil;
-	CGFloat bestScore = CGFLOAT_MAX;
-
-	for (NSView *candidate in [container subviews]) {
-		if (![candidate isKindOfClass:[NSButton class]]) {
-			continue;
-		}
-		if ([candidate isKindOfClass:[NSPopUpButton class]]) {
-			continue;
-		}
-
-		NSButton *button = (NSButton*)candidate;
-		if ([[button title] length] == 0) {
-			continue;
-		}
-
-		NSRect frame = [candidate frame];
-		CGFloat gap = NSMinX(frame) - NSMaxX(sourceFrame);
-		CGFloat midDelta = fabs(NSMidY(frame) - sourceMidY);
-		CGFloat score;
-
-		if (gap < 0.0 || gap > maximumGap || midDelta > 10.0) {
-			continue;
-		}
-
-		score = midDelta * 100.0 + gap;
-		if (score < bestScore) {
-			bestScore = score;
-			bestButton = button;
-		}
-	}
-
-	return bestButton;
-}
-
 - (NSButton *)co_buttonToLeftOfView:(NSView *)view maximumGap:(CGFloat)maximumGap
 {
 	return [self co_buttonToLeftOfView:view minimumGap:0.0 maximumGap:maximumGap];
@@ -880,24 +852,6 @@ static const int DIALOG_CANCEL	= 129;
 	[view setFrame:frame];
 }
 
-- (void)co_resizeTextField:(NSTextField *)textField betweenLeftView:(NSView *)leftView rightView:(NSView *)rightView leftSpacing:(CGFloat)leftSpacing rightSpacing:(CGFloat)rightSpacing
-{
-	NSRect frame;
-	CGFloat minX;
-	CGFloat maxX;
-
-	if (!textField || !leftView || !rightView) {
-		return;
-	}
-
-	frame = [textField frame];
-	minX = NSMaxX([leftView frame]) + leftSpacing;
-	maxX = NSMinX([rightView frame]) - rightSpacing;
-	frame.origin.x = minX;
-	frame.size.width = MAX(40.0, maxX - minX);
-	[textField setFrame:frame];
-}
-
 - (void)co_expandStaticLabelsInView:(NSView *)container minimumY:(CGFloat)minimumY maximumY:(CGFloat)maximumY rightMargin:(CGFloat)rightMargin
 {
 	for (NSView *candidate in [container subviews]) {
@@ -946,10 +900,8 @@ static const int DIALOG_CANCEL	= 129;
 - (void)co_installAppearanceLayoutIfNeeded
 {
 	NSTextField *viewBackgroundLabel;
-	NSTextField *pageNumberFontLabel;
 	NSTextField *pageNumberBorderLabel;
 	NSTextField *pageNumberBackgroundLabel;
-	NSTextField *pageBarFontLabel;
 	NSTextField *pageBarBorderLabel;
 	NSTextField *pageBarBackgroundLabel;
 	NSTextField *pageBarReadLabel;
@@ -966,8 +918,6 @@ static const int DIALOG_CANCEL	= 129;
 	NSTextField *advancedOpenLinkLabel;
 	NSTextField *inputPrevPageActionLabel;
 	NSArray *appearanceColorPopUpButtons;
-	NSButton *pageNumberFontButton;
-	NSButton *pageBarFontButton;
 	NSButton *keyResetButton;
 	NSButton *mouseResetButton;
 	NSView *inputRootView;
@@ -980,11 +930,13 @@ static const int DIALOG_CANCEL	= 129;
 
 	[self co_installSecondaryDisplayControlsIfNeeded];
 
+	NSRect fitFrame = [fitOriginalCheck frame];
+	fitFrame.size.width = MAX(fitFrame.size.width, ceil([fitOriginalCheck intrinsicContentSize].width));
+	[fitOriginalCheck setFrame:fitFrame];
+
 	viewBackgroundLabel = [self co_labelForControl:viewBackGroundColor maximumGap:120.0];
-	pageNumberFontLabel = [self co_labelForControl:fontTextField maximumGap:120.0];
 	pageNumberBorderLabel = [self co_labelForControl:pageBorderColor maximumGap:120.0];
 	pageNumberBackgroundLabel = [self co_labelForControl:pageBGColor maximumGap:120.0];
-	pageBarFontLabel = [self co_labelForControl:pageBarFontTextField maximumGap:120.0];
 	pageBarBorderLabel = [self co_labelForControl:pageBarBorderColor maximumGap:120.0];
 	pageBarBackgroundLabel = [self co_labelForControl:pageBarBGColor maximumGap:120.0];
 	pageBarReadLabel = [self co_labelForControl:pageBarReadedColor maximumGap:120.0];
@@ -1000,8 +952,6 @@ static const int DIALOG_CANCEL	= 129;
 	advancedThumbnailCacheLabel = [self co_labelForControl:thumbnailCacheTextField minimumGap:-30.0 maximumGap:200.0];
 	advancedOpenLinkLabel = [self co_labelForControl:openLinkPopUpButton maximumGap:320.0];
 	inputPrevPageActionLabel = [self co_labelForControl:prevPageActionPopUpButton maximumGap:340.0];
-	pageNumberFontButton = [self co_buttonToRightOfView:fontTextField maximumGap:40.0];
-	pageBarFontButton = [self co_buttonToRightOfView:pageBarFontTextField maximumGap:40.0];
 	keyResetButton = [self co_buttonToLeftOfView:keyModePopUpButton minimumGap:-24.0 maximumGap:120.0];
 	mouseResetButton = [self co_buttonToLeftOfView:mouseModePopUpButton minimumGap:-24.0 maximumGap:120.0];
 	inputRootView = [inputTabView superview];
@@ -1033,14 +983,6 @@ static const int DIALOG_CANCEL	= 129;
 			}
 		}
 
-	if (pageNumberFontLabel && pageNumberFontButton) {
-		[self co_sizeLabelToFit:pageNumberFontLabel];
-		[self co_centerView:pageNumberFontLabel onReferenceView:fontTextField];
-		[self co_resizeTextField:fontTextField betweenLeftView:pageNumberFontLabel rightView:pageNumberFontButton leftSpacing:6.0 rightSpacing:8.0];
-		[self co_centerView:pageNumberFontButton onReferenceView:fontTextField];
-		[self co_placeView:pageColor afterView:pageNumberFontButton spacing:8.0];
-	}
-
 	if (pageNumberBorderLabel && pageNumberBackgroundLabel) {
 		[self co_sizeLabelToFit:pageNumberBorderLabel];
 		[self co_centerView:pageNumberBorderLabel onReferenceView:pageBorderColor];
@@ -1050,14 +992,6 @@ static const int DIALOG_CANCEL	= 129;
 		[self co_placeView:pageNumberBackgroundLabel afterView:pageBorderColor spacing:10.0];
 		[self co_placeView:pageBGColor afterView:pageNumberBackgroundLabel spacing:6.0];
 		[self co_centerView:pageBGColor onReferenceView:pageBorderColor];
-	}
-
-	if (pageBarFontLabel && pageBarFontButton) {
-		[self co_sizeLabelToFit:pageBarFontLabel];
-		[self co_centerView:pageBarFontLabel onReferenceView:pageBarFontTextField];
-		[self co_resizeTextField:pageBarFontTextField betweenLeftView:pageBarFontLabel rightView:pageBarFontButton leftSpacing:6.0 rightSpacing:8.0];
-		[self co_centerView:pageBarFontButton onReferenceView:pageBarFontTextField];
-		[self co_placeView:pageBarFontColor afterView:pageBarFontButton spacing:8.0];
 	}
 
 	if (pageBarBorderLabel && pageBarBackgroundLabel && pageBarReadLabel) {
@@ -1655,9 +1589,9 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	if ([defaults objectForKey:@"TextFont"]) {
-		[fontTextField setFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]]];
+		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]] forTextField:fontTextField];
 	} else {
-		[fontTextField setFont:[fontTextField font]];
+		[self co_setPreviewFont:[ViewerAccessoryGeometry defaultPageNumberFont] forTextField:fontTextField];
 	}
 
 	NSColor *textColor;
@@ -1760,9 +1694,9 @@ static const int DIALOG_CANCEL	= 129;
 	[pageBarFontColor setCurrentColor:pageBarFont];
 	[pageBarFontTextField setTextColor:pageBarFont];
 	if ([defaults objectForKey:@"PageBarTextFont"]) {
-		[pageBarFontTextField setFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarTextFont"]]];
+		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarTextFont"]] forTextField:pageBarFontTextField];
 	} else {
-		[pageBarFontTextField setFont:[NSFont userFontOfSize:14]];
+		[self co_setPreviewFont:[NSFont userFontOfSize:14] forTextField:pageBarFontTextField];
 	}
 }
 
@@ -2514,6 +2448,17 @@ static const int DIALOG_CANCEL	= 129;
 
 
 #pragma mark fontConfig
+- (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField
+{
+	[textField setFont:font];
+	NSButton *button = textField == fontTextField ? pageNumberFontButton : pageBarFontButton;
+	NSString *name = [font displayName] ?: [font fontName];
+	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
+	[button setTitle:name];
+	[button setToolTip:[NSString localizedStringWithFormat:@"%@ · %g pt", name, [font pointSize]]];
+}
+
+
 /*
  The Page Number and Page Bar font-panel controls (-showFontPanel:/
  -showPageBarFontPanel:, -changeFont:/-changePageBarFont:, and the color
@@ -2535,7 +2480,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
-	[textField setFont:newFont];
+	[self co_setPreviewFont:newFont forTextField:textField];
 }
 
 - (void)co_setTextColor:(NSColor *)color forTextField:(NSTextField *)textField
@@ -2601,7 +2546,7 @@ static const int DIALOG_CANCEL	= 129;
 			   borderColor:(NSColor *)borderColor
 		 borderColorSwatch:(id)borderColorSwatch
 {
-	[textField setFont:font];
+	[self co_setPreviewFont:font forTextField:textField];
 	[fontColorSwatch setCurrentColor:fontColor];
 	[textField setTextColor:fontColor];
 	[backgroundColorSwatch setCurrentColor:backgroundColor];
@@ -2614,7 +2559,7 @@ static const int DIALOG_CANCEL	= 129;
 	[showPageNumCheck setState:NSControlStateValueOn];
 	[pageNumAutoHideCheck setState:NSControlStateValueOn];
 	[self co_resetTextField:fontTextField
-						font:[NSFont controlContentFontOfSize:11]
+						font:[ViewerAccessoryGeometry defaultPageNumberFont]
 				   fontColor:[NSColor whiteColor]
 			 fontColorSwatch:pageColor
 			 backgroundColor:[[NSColor blackColor] colorWithAlphaComponent:0.8]

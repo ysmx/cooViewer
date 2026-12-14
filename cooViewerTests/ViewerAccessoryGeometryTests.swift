@@ -3,6 +3,7 @@
 //  cooViewerTests
 //
 
+import AppKit
 import XCTest
 
 final class ViewerAccessoryGeometryTests: XCTestCase {
@@ -52,6 +53,49 @@ final class ViewerAccessoryGeometryTests: XCTestCase {
 			contentFrame: contentFrame, string: string, margin: .zero,
 			position: ViewerAccessoryGeometry.placementTopCenter)
 		XCTAssertEqual(rect.midX, contentFrame.midX, accuracy: 1.0)
+	}
+
+	func testPageBarAlignsWithPaintedPageNumberEdges() {
+		let string = NSAttributedString(string: "#1/6 (67.jpg)", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+		let bar = NSRect(x: 0, y: 12, width: 201, height: 15)
+		let point = NSPoint(x: 120, y: 40)
+		for height in [15.0, 16.0] {
+			var bar = bar
+			bar.size.height = height
+			for textBorder in [NSColor.clear, .black] {
+				let outer = ViewerAccessoryGeometry.pageStringOuterRect(string, at: point, border: textBorder)
+				XCTAssertEqual(outer.minX, point.x + 1 - (textBorder == .clear ? 0 : 0.75))
+				for barBorder in [NSColor.clear, .white] {
+					for position in Int32(0)...5 {
+						let result = ViewerAccessoryGeometry.alignedPageBar(bar, with: outer, border: barBorder, position: position)
+						let path = ViewerAccessoryGeometry.pageCapsule(result.insetBy(dx: 1, dy: 1))
+						XCTAssertEqual(path.lineWidth, 1.5)
+						let edge = barBorder == .clear ? 0 : path.lineWidth / 2
+						let bounds = path.bounds.insetBy(dx: -edge, dy: -edge)
+						XCTAssertEqual(result.size, bar.size)
+						let gap = [0, 1, 4].contains(position) ? outer.minY - bounds.maxY : bounds.minY - outer.maxY
+						XCTAssertEqual(gap, 4, accuracy: 0.001)
+						switch position {
+						case 0, 2: XCTAssertEqual(bounds.minX, outer.minX, accuracy: 0.001)
+						case 1, 3: XCTAssertEqual(bounds.maxX, outer.maxX, accuracy: 0.001)
+						default: XCTAssertEqual(bounds.midX, outer.midX, accuracy: 0.001)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	func testPageNumberCapsuleFitsLayoutAtDefaultAndCustomSizes() {
+		XCTAssertEqual(ViewerAccessoryGeometry.defaultPageNumberFont.pointSize, 11)
+		for font in [ViewerAccessoryGeometry.defaultPageNumberFont, NSFont.systemFont(ofSize: 21)] {
+			let text = NSAttributedString(string: "#1/6 (67.jpg)", attributes: [.font: font])
+			let rect = ViewerAccessoryGeometry.pageStringLayoutRect(contentFrame: NSRect(x: 0, y: 0, width: 600, height: 400),
+																 string: text, margin: .zero, position: 1)
+			let outer = ViewerAccessoryGeometry.pageStringOuterRect(text, at: rect.origin, border: .black)
+			XCTAssertEqual(outer, rect.insetBy(dx: 0.25, dy: 0.25))
+			XCTAssertGreaterThan(outer.height, text.size().height)
+		}
 	}
 
 	func testIntRectRoundsToNearestInteger() {

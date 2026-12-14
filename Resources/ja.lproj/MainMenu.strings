@@ -1396,9 +1396,6 @@
 /* Class = "NSButtonCell"; title = "Auto hide"; ObjectID = "4395"; */
 "4395.title" = "自動的に隠す";
 
-/* Class = "NSTextFieldCell"; title = "Font:"; ObjectID = "4397"; */
-"4397.title" = "フォント：";
-
 /* Class = "NSTextFieldCell"; title = "270"; ObjectID = "4398"; */
 "4398.title" = "270";
 
@@ -1416,9 +1413,6 @@
 
 /* Class = "NSButtonCell"; title = "Select..."; ObjectID = "4404"; */
 "4404.title" = "選択...";
-
-/* Class = "NSTextFieldCell"; title = "Font:"; ObjectID = "4405"; */
-"4405.title" = "フォント：";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4406"; */
 "4406.title" = "背景：";

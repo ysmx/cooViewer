@@ -117,7 +117,7 @@
 	if ([defaults objectForKey:@"TextFont"]) {
 		textFont = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]] retain];
 	} else {
-		textFont = [[NSFont controlContentFontOfSize:11] retain];
+		textFont = [[ViewerAccessoryGeometry defaultPageNumberFont] retain];
 	}
 	if ([defaults objectForKey:@"TextColor"]) {
 		textFontColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextColor"]] retain];
@@ -157,7 +157,7 @@
 	
 	pageBarRect = [self pageBarRect];
 	NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-	pageBarBezierPath = [[NSBezierPath bezierPathWithRectWithDoubleArc:innerRect] retain];
+	pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
 	[pageBarBezierPath closePath];
 	
 	
@@ -204,7 +204,7 @@
 	[pageBarBezierPath release];
 	pageBarRect = [self pageBarRect];
 	NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-	pageBarBezierPath = [[NSBezierPath bezierPathWithRectWithDoubleArc:innerRect] retain];
+	pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
 	[pageBarBezierPath closePath];
 }
 - (void)mouseMoved:(NSEvent *)theEvent
@@ -534,7 +534,7 @@
 			pageBarRect = [self pageBarRect];
 			[pageBarBezierPath release];
 			NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-			pageBarBezierPath = [[NSBezierPath bezierPathWithRectWithDoubleArc:innerRect] retain];
+			pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
 			[pageBarBezierPath closePath];
 			
 			float nowPar = [controller nowPar];
@@ -785,11 +785,9 @@
 	}
 	NSRect oldRect=pageStringRect;
 
-	if (!pageString) {
-		pageString = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
-	} else {
-		[pageString initWithString:string attributes:pageStringAttr];
-	}
+	NSAttributedString *updated = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
+	[pageString release];
+	pageString = updated;
 	if (!autoHidedPageString) {
 		if (NSIsEmptyRect(oldRect)) {
 			[self setNeedsDisplayInRect:[self pageStringRect]];
@@ -845,29 +843,18 @@
 	// sit right on top of the page bar/page string's slot. See #62.
 	if (avoidPageString && pageString) {
 		NSRect stringRect = [ViewerAccessoryGeometry pageStringLayoutRectWithContentFrame:contentFrame string:pageString margin:pageMargin position:pageStringPosition];
-		if (!NSIsEmptyRect(stringRect) && pageStringPosition == pageBarPosition) {
-			if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
-				rect.origin.x = NSMaxX(stringRect)-[ViewerAccessoryGeometry pageStringTextLeftOffset]-rect.size.width;
-			} else if ([ViewerAccessoryGeometry placementIsCenter:pageBarPosition]) {
-				rect.origin.x = NSMidX(stringRect)-rect.size.width/2;
-			} else {
-				rect.origin.x = stringRect.origin.x+[ViewerAccessoryGeometry pageStringTextLeftOffset];
+		BOOL samePosition = pageStringPosition == pageBarPosition;
+		if (!NSIsEmptyRect(stringRect) && (samePosition || NSIntersectsRect(rect, stringRect))) {
+			NSRect outer = [ViewerAccessoryGeometry pageStringOuterRect:pageString at:stringRect.origin border:textBorderColor];
+			int placement = pageBarPosition;
+			if (!samePosition) {
+				placement = [ViewerAccessoryGeometry placementIsTop:pageBarPosition]
+					? [ViewerAccessoryGeometry placementTopLeft] : [ViewerAccessoryGeometry placementBottomLeft];
 			}
-			if ([ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
-				rect.origin.y = NSMinY(stringRect)-rect.size.height-2;
-			} else {
-				rect.origin.y = NSMaxY(stringRect)+2;
-			}
-		} else if (!NSIsEmptyRect(stringRect) && NSIntersectsRect(rect, stringRect)) {
-			rect.origin.x = stringRect.origin.x+[ViewerAccessoryGeometry pageStringTextLeftOffset];
-			if ([ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
-				rect.origin.y = NSMinY(stringRect)-rect.size.height-2;
-			} else {
-				rect.origin.y = NSMaxY(stringRect)+2;
-			}
+			rect = [ViewerAccessoryGeometry alignedPageBar:rect with:outer border:pageBarBorderColor position:placement];
 		}
 	}
-	return [ViewerAccessoryGeometry intRect:rect];
+	return rect;
 }
 
 -(NSRect)pageMoverRect

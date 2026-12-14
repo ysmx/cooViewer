@@ -9,6 +9,8 @@
 import Cocoa
 
 extension NSBezierPath {
+	static let co_capsuleLineWidth: CGFloat = 1.5
+
 
 	/// A capsule (fully-rounded on both short ends) path for `rect`.
 	@objc(bezierPathWithRectWithDoubleArc:)
@@ -20,7 +22,7 @@ extension NSBezierPath {
 						  radius: rad, startAngle: 90, endAngle: 270)
 		bezier.appendArc(withCenter: NSPoint(x: rect.origin.x + rect.size.width - rad, y: rect.origin.y + rad),
 						  radius: rad, startAngle: 270, endAngle: 90)
-		bezier.lineWidth = 1.5
+		bezier.lineWidth = co_capsuleLineWidth
 		return bezier
 	}
 
