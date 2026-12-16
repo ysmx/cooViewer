@@ -48,7 +48,7 @@ jobs:
           PYTHON
           )
           case "$minimum" in
-            10.14) os=mojave ;;
+            10.14) os="" ;;  # Homebrew rejects the obsolete Mojave dependency.
             12.0) os=monterey ;;
             *) echo "Unknown macOS requirement: $minimum" >&2; exit 1 ;;
           esac
@@ -78,8 +78,18 @@ jobs:
           sed -i -E "s/^([[:space:]]*version \")[^\"]*(\")/\1${VERSION}\2/" "$cask"
           sed -i -E "s/^([[:space:]]*sha256 \")[^\"]*(\")/\1${SHA256}\2/" "$cask"
           sed -i -E "s|^([[:space:]]*url \")[^\"]*(\")|\1${new_url}\2|" "$cask"
-          sed -i -E "s/macOS [0-9.]+[+] Universal/macOS ${MINIMUM}+ Universal/; s/depends_on macos: :[a-z_]+/depends_on macos: :${OS}/" "$cask"
-          grep -F "depends_on macos: :${OS}" "$cask"
+          sed -i -E "s/macOS [0-9.]+[+] Universal/macOS ${MINIMUM}+ Universal/" "$cask"
+          python3 - "$cask" <<'PYTHON'
+          import os, pathlib, re, sys
+          path = pathlib.Path(sys.argv[1])
+          text = re.sub(r"^  depends_on macos: :[a-z_]+\n\n?", "", path.read_text(), flags=re.M)
+          if os.environ["OS"]:
+              anchor = '  app "cooViewer.app"'
+              if text.count(anchor) != 1:
+                  sys.exit("Missing or ambiguous app stanza")
+              text = text.replace(anchor, f'  depends_on macos: :{os.environ["OS"]}\n\n{anchor}')
+          path.write_text(text)
+          PYTHON
           cat "$cask"
 
       - name: Commit and push

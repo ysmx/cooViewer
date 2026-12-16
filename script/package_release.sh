@@ -264,8 +264,6 @@ cask "$CASK_TOKEN" do
   desc "macOS image viewer for comics/manga. macOS ${minimum_os}+ Universal binary. Supports ZIP, RAR, CBZ, CBR, 7Z, PDF, etc."
   homepage "https://github.com/$GITHUB_REPO"
 
-  depends_on macos: :mojave
-
   app "$APP_NAME.app"
 
   postflight_steps do
