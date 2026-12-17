@@ -301,8 +301,8 @@
 {
 	ControlledBookViewer *viewer = [ControlledBookViewer new];
 	[viewer setValue:@"/A" forKey:@"currentBookPath"];
-	[viewer openBookAtPath:@"/B" page:0 last:NO];
-	[viewer openBookAtPath:@"/C" page:0 last:NO];
+	[viewer openBookAtPath:@"/B" page:nil last:NO];
+	[viewer openBookAtPath:@"/C" page:nil last:NO];
 	XCTAssertEqualObjects([viewer valueForKey:@"currentBookPath"], @"/A");
 	[viewer openPageLoadDidFinish:@{@"sequence": @1, @"path": @"/B"}];
 	[viewer openPageLoadDidFinish:@{@"sequence": @2, @"path": @"/C"}];

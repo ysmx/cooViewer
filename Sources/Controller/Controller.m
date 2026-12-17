@@ -8,6 +8,9 @@
 #import "FullImageView.h"
 #import "ThumbnailController.h"
 #import "PreferenceController.h"
+#include <sys/fsgetpath.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
 
 static NSMenu *COFindSortMenu(NSMenu *menu)
 {
@@ -40,6 +43,37 @@ static BOOL COPathsEqualForHistoryLookup(NSString *a, NSString *b)
 	NSString *normalizedA = COPathForHistoryLookup(a);
 	NSString *normalizedB = COPathForHistoryLookup(b);
 	return (normalizedA != nil && normalizedB != nil && [normalizedA isEqualToString:normalizedB]);
+}
+
+// Carbon aliases can follow a replacement at the old path. Only use file numbers
+// on local volumes that advertise persistent IDs, and guard against ID reuse.
+static NSDictionary *COBookFileIdentity(NSString *path)
+{
+	struct stat file;
+	if (!path.length || stat(path.fileSystemRepresentation, &file) != 0 || !file.st_birthtimespec.tv_sec) return nil;
+	NSURL *url = [NSURL fileURLWithPath:path];
+	NSDictionary *volume = [url resourceValuesForKeys:@[NSURLVolumeIsLocalKey, NSURLVolumeSupportsPersistentIDsKey,
+		NSURLVolumeUUIDStringKey] error:NULL];
+	if (![volume[NSURLVolumeIsLocalKey] boolValue] || ![volume[NSURLVolumeSupportsPersistentIDsKey] boolValue] ||
+		!volume[NSURLVolumeUUIDStringKey]) return nil;
+	return @{@"volume": volume[NSURLVolumeUUIDStringKey], @"file": @(file.st_ino),
+		@"created": @(file.st_birthtimespec.tv_sec), @"nanoseconds": @(file.st_birthtimespec.tv_nsec)};
+}
+
+static NSString *CORenamedBookPath(NSDictionary *entry)
+{
+	NSString *folder = [entry[@"temppath"] stringByDeletingLastPathComponent];
+	NSDictionary *identity = entry[@"fileIdentity"];
+	struct statfs volume;
+	if (!folder.length || statfs(folder.fileSystemRepresentation, &volume) != 0 || !(volume.f_flags & MNT_LOCAL)) return nil;
+
+	char buffer[PATH_MAX];
+	if (fsgetpath(buffer, sizeof(buffer), &volume.f_fsid, [identity[@"file"] unsignedLongLongValue]) <= 0) return nil;
+	NSString *candidate = [NSFileManager.defaultManager stringWithFileSystemRepresentation:buffer length:strlen(buffer)];
+	// A move to another directory still uses the existing alias / confirmation flow.
+	if (!COPathsEqualForHistoryLookup(candidate.stringByDeletingLastPathComponent.stringByStandardizingPath,
+									 folder.stringByStandardizingPath)) return nil;
+	return [identity isEqual:COBookFileIdentity(candidate)] ? candidate : nil;
 }
 
 @interface Controller ()
@@ -79,26 +113,15 @@ static const int DIALOG_CANCEL	= 129;
 
 - (NSColor *)co_viewBackgroundColor
 {
-	NSData *colorData = [defaults objectForKey:@"ViewBackGroundColor"];
-	NSColor *color = nil;
-
-	if (colorData != nil) {
-		color = [NSUnarchiver unarchiveObjectWithData:colorData];
-	}
-	if (color == nil) {
-		color = [NSColor blackColor];
-	}
-	color = [color colorUsingColorSpaceName:NSDeviceRGBColorSpace];
-	if (color == nil) {
-		color = [NSColor blackColor];
-	}
-	return color;
+	NSData *data = [defaults dataForKey:@"ViewBackGroundColor"];
+	NSColor *color = data.length ? [NSUnarchiver unarchiveObjectWithData:data] : nil;
+	return color ?: NSColor.blackColor;
 }
 
 - (NSColor *)co_effectiveSecondaryDisplayColor
 {
 	if ([self co_syncSecondaryDisplayBackground]) {
-		return [self co_viewBackgroundColor];
+		return [[self co_viewBackgroundColor] colorUsingColorSpaceName:NSDeviceRGBColorSpace] ?: NSColor.blackColor;
 	}
 	return nil;
 }
@@ -449,12 +472,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (!loupeRate) loupeRate = 4.0;
 	[defaults setFloat:loupeRate forKey:@"LoupeRate"];
 	/*view*/
-	NSColor *viewBackGround;
-	if ([defaults objectForKey:@"ViewBackGroundColor"]) {
-		viewBackGround = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"ViewBackGroundColor"]];
-	} else {
-		viewBackGround = [NSColor blackColor];
-	}
+	NSColor *viewBackGround = [self co_viewBackgroundColor];
 	[window setBackgroundColor:viewBackGround];
     viewBackGround = [viewBackGround colorWithAlphaComponent:1];
 
@@ -573,7 +591,7 @@ static const int DIALOG_CANCEL	= 129;
 			while (settingKey = [settingKeyEnu nextObject]) {
 				setting = [newBookSettings objectForKey:settingKey];
 				NSMutableDictionary *newSetting = [NSMutableDictionary dictionaryWithDictionary:setting];
-				[newSetting setObject:COPathForHistoryLookup([self pathFromAliasData:[setting objectForKey:@"alias"]]) forKey:@"temppath"];
+				[newSetting setObject:COPathForHistoryLookup([self pathForBookEntry:setting]) forKey:@"temppath"];
 				[newBookSettings setObject:newSetting forKey:settingKey];
 			}
 			[defaults setObject:newBookSettings forKey:@"BookSettings"];
@@ -591,7 +609,7 @@ static const int DIALOG_CANCEL	= 129;
 				} else {
 					NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
 					[newLastPages removeObjectAtIndex:index];
-					[newInnerDic setObject:COPathForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]]) forKey:@"temppath"];
+					[newInnerDic setObject:COPathForHistoryLookup([self pathForBookEntry:object]) forKey:@"temppath"];
 					[newLastPages addObject:newInnerDic];
 				}
 			}
@@ -607,7 +625,7 @@ static const int DIALOG_CANCEL	= 129;
 				NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
 				int index = (int)[[defaults arrayForKey:@"RecentItems"] indexOfObject:object];
 				[newRecentItems removeObjectAtIndex:index];
-				[newInnerDic setObject:COPathForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]]) forKey:@"temppath"];
+				[newInnerDic setObject:COPathForHistoryLookup([self pathForBookEntry:object]) forKey:@"temppath"];
 				[newRecentItems insertObject:newInnerDic atIndex:index];
 			}
 			[defaults setObject:newRecentItems forKey:@"RecentItems"];
@@ -862,45 +880,30 @@ static const int DIALOG_CANCEL	= 129;
 }
 
 #pragma mark openFromAny
+- (NSNumber *)savedPageForCurrentBook
+{
+	if (!currentBookPath) return nil;
+	// A recent first page (@0) takes precedence over an older LastPages entry.
+	NSDictionary *recent = [self searchFromRecentItems:currentBookPath index:NULL];
+	return recent[@"page"] ?: [self searchFromLastPages:currentBookPath index:NULL][@"page"];
+}
+
 - (IBAction)openTheLastPage:(id)sender
 {
 	if ([imageView image]) {
-		int page;
-		if ([defaults arrayForKey:@"RecentItems"]) {
-			id object = [self searchFromRecentItems:currentBookPath index:nil];
-			if (object) {
-				if ([object objectForKey:@"page"]) {
-					page = [[object objectForKey:@"page"] intValue];
-					[self goTo:page array:nil];
-					return;
-				}
-			}
-		}
-		if ([defaults arrayForKey:@"LastPages"]) {
-			NSEnumerator *enu = [[defaults arrayForKey:@"LastPages"] objectEnumerator];
-			id object;
-			while (object = [enu nextObject]) {
-				if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], currentBookPath)) {
-					page = [[object objectForKey:@"page"] intValue];
-					[self goTo:page array:nil];
-					return;
-				}
-			}
-		}
+		NSNumber *page = [self savedPageForCurrentBook];
+		if (page) [self goTo:page.intValue array:nil];
 	} else {
-		if ([[defaults arrayForKey:@"RecentItems"] count]>0) {
-			NSArray *array = [defaults arrayForKey:@"RecentItems"];
-			[self openBookAtPath:[self pathFromAliasData:[[array objectAtIndex:0] objectForKey:@"alias"]] page:[[[array objectAtIndex:0] objectForKey:@"page"] intValue] last:NO];
-		}
+		NSDictionary *book = [defaults arrayForKey:@"RecentItems"].firstObject;
+		if (book) [self openBookAtPath:[self pathForBookEntry:book] page:book[@"page"] last:NO];
 	}
 }
-
 
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename
 {
 	[self stopSlideshow];
 	
-	[self openBookAtPath:filename page:0 last:NO];
+	[self openBookAtPath:filename page:nil last:NO];
 	[self scheduleBringViewerToFront];
 	return YES;
 }
@@ -922,7 +925,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	if (openPanelResult == NSModalResponseOK) {
 		[self stopSlideshow];
-		[self openBookAtPath:[[openPanel URL] path] page:0 last:NO];
+		[self openBookAtPath:[[openPanel URL] path] page:nil last:NO];
 	}
 }
 
@@ -947,24 +950,25 @@ static const int DIALOG_CANCEL	= 129;
 		  path,
 		  [sender title],
 		  isLast);
-	[self openBookAtPath:path page:0 last:isLast parents:@[] scrollToEnd:scrollToEnd];
+	[self openBookAtPath:path page:nil last:isLast parents:@[] scrollToEnd:scrollToEnd];
 }
 
 
 -(void)openFromOpenRecent:(id)sender
 {	
-	[self openBookAtPath:[self pathFromAliasData:[[sender representedObject] objectForKey:@"alias"]] page:[[[sender representedObject] objectForKey:@"page"] intValue] last:NO];
+	NSDictionary *book = [sender representedObject];
+	[self openBookAtPath:[self pathForBookEntry:book] page:book[@"page"] last:NO];
 }
 
 
 
 #pragma mark openning
-- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last
+- (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last
 {
 	[self openBookAtPath:path page:page last:last parents:@[] scrollToEnd:NO];
 }
 
-- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last parents:(NSArray *)parents scrollToEnd:(BOOL)scrollToEnd
+- (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last parents:(NSArray *)parents scrollToEnd:(BOOL)scrollToEnd
 {
 	if (![path length]) return;
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
@@ -982,7 +986,6 @@ static const int DIALOG_CANCEL	= 129;
 		path = [path stringByDeletingLastPathComponent];
 	}
 	NSNumber *loadSequenceNumber = [NSNumber numberWithUnsignedLong:sequence];
-	NSNumber *pageNumber = [NSNumber numberWithInt:page];
 	NSNumber *lastNumber = [NSNumber numberWithBool:last];
 	NSNumber *readSubFolderNumber = [NSNumber numberWithBool:readSubFolder];
 	NSNumber *startTimeNumber = [NSNumber numberWithDouble:openPageStartTime];
@@ -990,12 +993,12 @@ static const int DIALOG_CANCEL	= 129;
 									  parents, @"parents",
 									  loadSequenceNumber, @"sequence",
 									  path, @"path",
-									  pageNumber, @"page",
 									  lastNumber, @"last",
 									  @(scrollToEnd), @"scrollToEnd",
 									  readSubFolderNumber, @"readSubFolder",
 									  startTimeNumber, @"startTime",
 									  nil];
+	if (page) loadInfo[@"page"] = page;
 	if (fromFileName) {
 		[loadInfo setObject:fromFileName forKey:@"fromFileName"];
 	}
@@ -1024,6 +1027,57 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (!sequenceNumber) return YES;
 	@synchronized (self) { return [sequenceNumber unsignedLongValue] == openPageLoadSequence; }
+}
+
+- (void)saveCurrentBookSettingsResettingOverrides:(BOOL)reset
+{
+	if (!currentBookPath || !currentBookReference) return;
+
+	NSString *key = nil;
+	NSDictionary *previous = [self searchFromBookSettings:currentBookPath key:&key];
+	// Deleting individual rows in the editor can leave an explicitly registered empty book.
+	BOOL keepEmptyList = [previous[@"bookmarks"] isEqual:@[]];
+	NSArray *bookmarks = bookmarkArray.count || keepEmptyList ? bookmarkArray : nil;
+	NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:previous ?: @{}];
+	if (reset) {
+		[settings removeObjectsForKeys:@[@"readMode", @"sortMode", @"sortDescending", @"marks"]];
+	} else {
+		[settings addEntriesFromDictionary:currentBookSetting];
+	}
+	[currentBookSetting removeAllObjects];
+	[settings addEntriesFromDictionary:currentBookReference];
+	NSDictionary *updated = [ViewerBookmarkBookList book:settings replacingBookmarks:bookmarks];
+	if (!updated && !key) return;
+	if ([previous isEqual:updated]) return;
+
+	NSMutableDictionary *books = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"] ?: @{}];
+	key = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:key baseName:currentBookName];
+	books[key] = updated;
+	[defaults setObject:books forKey:@"BookSettings"];
+}
+
+- (void)saveCurrentBook
+{
+	if (!currentBookPath || !currentBookReference) return;
+	[self saveCurrentBookSettingsResettingOverrides:NO];
+
+	int page = [self restorePageForCurrentDisplay];
+	NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
+	entry[@"page"] = @(page);
+	int index;
+	if (openRecentLimit > 0) {
+		NSNumber *existing = [self searchFromRecentItems:currentBookPath index:&index] ? @(index) : nil;
+		NSArray *items = [ViewerRecentItems updatedWithItems:[defaults arrayForKey:@"RecentItems"] ?: @[]
+			removingIndex:existing newEntry:entry cap:openRecentLimit];
+		[defaults setObject:items forKey:@"RecentItems"];
+	} else {
+		[defaults removeObjectForKey:@"RecentItems"];
+	}
+
+	NSNumber *existing = [self searchFromLastPages:currentBookPath index:&index] ? @(index) : nil;
+	NSArray *pages = [ViewerLastPages updatedWithItems:[defaults arrayForKey:@"LastPages"] ?: @[]
+		removingIndex:existing newEntry:alwaysRememberLastPage && page > 0 ? entry : nil];
+	[defaults setObject:pages forKey:@"LastPages"];
 }
 
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo
@@ -1070,171 +1124,42 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelWheelMove];
 	[[imageView accessoryView] resetTransientAccessories];
 	[self cancelInFlightLoad];
-	NSString *oldBookPath = currentBookPath;
-	NSString *oldBookName = currentBookName;
-	NSData *oldBookAlias = currentBookAlias;
-	[archiveNavigationStack setArray:[loadInfo objectForKey:@"parents"]];
-	[self setCurrentBookPath:[loadInfo objectForKey:@"path"]];
 	if (imageLoader) {
-		/*clear cache*/
+		[self saveCurrentBook];
 		[cacheArray removeAll];
 		[screenCacheArray removeAll];
-		if (oldBookPath != nil) {
-			NSData *aliasData = oldBookAlias;	
-			
-			/*bookmark&booksettings保存*/			
-			NSMutableDictionary *dic;
-			if (![defaults dictionaryForKey:@"BookSettings"]) {
-				dic = [NSMutableDictionary dictionary];
-			} else {
-				dic = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]];
-			}
-			NSString *key = nil;
-			[self searchFromBookSettings:oldBookPath key:&key];
-
-			[currentBookSetting setObject:aliasData forKey:@"alias"];
-			[currentBookSetting setObject:COPathForHistoryLookup(oldBookPath) forKey:@"temppath"];
-			if ([bookmarkArray count]>0) {
-				[currentBookSetting setObject:bookmarkArray forKey:@"bookmarks"];
-			} else if ([bookmarkArray count]==0) {
-				[currentBookSetting removeObjectForKey:@"bookmarks"];
-			}
-			if ([currentBookSetting count]>2) {
-				NSString *resolvedKey = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:[dic allKeys] existingKey:key baseName:oldBookName];
-				[dic setObject:currentBookSetting forKey:resolvedKey];
-				[defaults setObject:dic forKey:@"BookSettings"];
-			}
-	
-			
-			/*historyの処理*/			
-			if (secondImage) {
-				nowPage -= 2;
-			} else {
-				nowPage--;
-			}
-			NSNumber *pageNumber = [NSNumber numberWithInt:nowPage];
-			if (openRecentLimit>0) {
-				NSMutableArray *newRecentItems;
-				if (![defaults arrayForKey:@"RecentItems"]) {
-					newRecentItems = [NSMutableArray array];
-				} else {
-					newRecentItems = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-				}
-				int index = 0;
-				id object = [self searchFromRecentItems:oldBookPath index:&index];
-				NSNumber *removeIndex = object ? [NSNumber numberWithInt:index] : nil;
-				NSDictionary *newEntry = [NSDictionary dictionaryWithObjectsAndKeys:aliasData,@"alias",pageNumber,@"page",COPathForHistoryLookup(oldBookPath),@"temppath",nil];
-				newRecentItems = [NSMutableArray arrayWithArray:[ViewerRecentItems updatedWithItems:newRecentItems removingIndex:removeIndex newEntry:newEntry cap:openRecentLimit]];
-				[defaults setObject:newRecentItems forKey:@"RecentItems"];
-			} else {
-				[defaults removeObjectForKey:@"RecentItems"];
-			}
-			if (alwaysRememberLastPage && nowPage > 0) {
-				NSMutableArray *lastPages;
-				if (![defaults arrayForKey:@"LastPages"]) {
-					lastPages = [NSMutableArray array];
-				} else {
-					lastPages = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-				}
-				int index = 0;
-				id object = [self searchFromLastPages:oldBookPath index:&index];
-				NSNumber *removeIndex = object ? [NSNumber numberWithInt:index] : nil;
-				NSDictionary *newEntry = [NSDictionary dictionaryWithObjectsAndKeys:aliasData,@"alias",pageNumber,@"page",COPathForHistoryLookup(oldBookPath),@"temppath",nil];
-				lastPages = [NSMutableArray arrayWithArray:[ViewerLastPages updatedWithItems:lastPages removingIndex:removeIndex newEntry:newEntry]];
-				[defaults setObject:lastPages forKey:@"LastPages"];
-			} else if (!alwaysRememberLastPage || nowPage == 0) {
-				NSMutableArray *lastPages;
-				if (![defaults arrayForKey:@"LastPages"]) {
-					lastPages = [NSMutableArray array];
-				} else {
-					lastPages = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-				}
-				int index = 0;
-				id object = [self searchFromLastPages:oldBookPath index:&index];
-				NSNumber *removeIndex = object ? [NSNumber numberWithInt:index] : nil;
-				lastPages = [NSMutableArray arrayWithArray:[ViewerLastPages updatedWithItems:lastPages removingIndex:removeIndex newEntry:nil]];
-				[defaults setObject:lastPages forKey:@"LastPages"];
-			}
-		}
-		
 		[completeMutableArray release];
 		completeMutableArray = nil;
 		[imageMutableArray removeAllObjects];
-		[bookmarkArray removeAllObjects];
-		[currentBookSetting removeAllObjects];
 		[imageLoader release];
+		imageLoader = nil;
 	}
+	[archiveNavigationStack setArray:[loadInfo objectForKey:@"parents"]];
+	[self setCurrentBookPath:[loadInfo objectForKey:@"path"]];
 	[self setSameFolderMenu];
-	if (oldBookPath != nil) {
-		[oldBookPath release];
-		[oldBookName release];
-		[oldBookAlias release];
-	}
-	
-	
-	id tempCurrentBookSetting = [self searchFromBookSettings:currentBookPath key:nil more:YES];
-	if (tempCurrentBookSetting) {
-		[currentBookSetting setDictionary:tempCurrentBookSetting];
-	}
-	
-	NSMutableArray *newRecentItems;
-	if (![defaults arrayForKey:@"RecentItems"]) {
-		newRecentItems = [NSMutableArray array];
-	} else {
-		newRecentItems = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-	}
-	NSMutableArray *lastPages;
-	if (![defaults arrayForKey:@"LastPages"]) {
-		lastPages = [NSMutableArray array];
-	} else {
-		lastPages = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-	}
-	NSData *aliasData = currentBookAlias;
-	
-	/*goto lastpage?*/
-	if (goToLastPageMode<2 && !last && page == 0) {
-		id object = [self searchFromRecentItems:currentBookPath index:nil];
-		if (object) {
-			page = [[object objectForKey:@"page"] intValue];
-		}
-		if (!page) {
-			object = [self searchFromLastPages:currentBookPath index:nil];
-			if (object) {
-				page = [[object objectForKey:@"page"] intValue];
-			}
-		}
-		if (goToLastPageMode==0 && page) {
-			int result = (int)NSRunAlertPanel(NSLocalizedString(@"Go to the last page",@""),
-										 NSLocalizedString(@"Do you want to go to %i page?",@""),
-										 NSLocalizedString(@"OK",@""), 
-										 NSLocalizedString(@"Cancel",@""), 
-										 nil,page+1);
-			
-			if(result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn) {			
-			} else {
-				page = 0;
-			}
-		}
-	}
-	/*add RecentItem*/
-	if (openRecentLimit>0) {
-		NSDictionary *newDic = [NSDictionary dictionaryWithObjectsAndKeys:aliasData,@"alias",COPathForHistoryLookup(currentBookPath),@"temppath",nil];
-		if (alwaysRememberLastPage) {
-			id object = [self searchFromLastPages:currentBookPath index:nil];
-			if (object) {
-				newDic = object;
-			}
-		}
-		int index = 0;
-		id objectS = [self searchFromRecentItems:currentBookPath index:&index];
-		NSNumber *removeIndex = objectS ? [NSNumber numberWithInt:index] : nil;
-		if (objectS) {
-			newDic = objectS;
-		}
-		newRecentItems = [NSMutableArray arrayWithArray:[ViewerRecentItems updatedWithItems:newRecentItems removingIndex:removeIndex newEntry:newDic cap:-1]];
 
-		[defaults setObject:newRecentItems forKey:@"RecentItems"];
-	} else {
+	[currentBookSetting removeAllObjects];
+	NSDictionary *settings = [self searchFromBookSettings:currentBookPath key:NULL more:YES];
+
+	if (goToLastPageMode < 2 && !last && !fromFileName && !loadInfo[@"page"]) {
+		page = [self savedPageForCurrentBook].intValue;
+		if (goToLastPageMode == 0 && page > 0) {
+			NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Go to the last page", @""),
+				NSLocalizedString(@"Do you want to go to %i page?", @""),
+				NSLocalizedString(@"OK", @""), NSLocalizedString(@"Cancel", @""), nil, page + 1);
+			if (result != NSAlertDefaultReturn && result != NSAlertFirstButtonReturn) page = 0;
+		}
+	}
+	if (openRecentLimit > 0 && currentBookReference) {
+		int index;
+		NSDictionary *recent = [self searchFromRecentItems:currentBookPath index:&index];
+		NSDictionary *entry = recent;
+		if (!entry && alwaysRememberLastPage) entry = [self searchFromLastPages:currentBookPath index:NULL];
+		if (!entry) entry = currentBookReference;
+		NSArray *items = [ViewerRecentItems updatedWithItems:[defaults arrayForKey:@"RecentItems"] ?: @[]
+			removingIndex:recent ? @(index) : nil newEntry:entry cap:-1];
+		[defaults setObject:items forKey:@"RecentItems"];
+	} else if (openRecentLimit <= 0) {
 		[defaults removeObjectForKey:@"RecentItems"];
 	}
 	[self setOpenRecentMenu];
@@ -1249,45 +1174,17 @@ static const int DIALOG_CANCEL	= 129;
 	imageLoader = newImageLoader;
 	completeMutableArray = [[imageLoader pathArray] retain];
 	
-	sortMode = 0;
-	sortDescending = NO;
-	if ([currentBookSetting objectForKey:@"sortMode"]) {
-		sortMode = [[currentBookSetting objectForKey:@"sortMode"] intValue];
-	} else {
-		sortMode = (int)[defaults integerForKey:@"SortMode"];
-	}
-	// Shuffle (sortMode==1) is never restored from settings; always start each book without shuffle
-	if (sortMode == 1) {
-		sortMode = 0;
-	}
-	preShuffleSortMode = sortMode;  // initialize pre-shuffle mode for this book
-	if ([currentBookSetting objectForKey:@"sortDescending"]) {
-		sortDescending = [[currentBookSetting objectForKey:@"sortDescending"] boolValue];
-	} else {
-		sortDescending = [defaults boolForKey:@"SortDescending"];
-	}
-	if (sortMode!=0 || sortDescending) {
-		[self setSortMode:sortMode page:-1];
-	}
-	
+	sortMode = settings[@"sortMode"] ? [settings[@"sortMode"] intValue] : (int)[defaults integerForKey:@"SortMode"];
+	if (sortMode == 1) sortMode = 0; // Shuffle is never restored.
+	preShuffleSortMode = sortMode;
+	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
+	if (sortMode != 0 || sortDescending) [self setSortMode:sortMode page:-1];
 
-	
-	if (fromFileName) {
-		page = (int)[completeMutableArray indexOfObject:fromFileName];
-	}
+	if (fromFileName) page = (int)[completeMutableArray indexOfObject:fromFileName];
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
-	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	[marksArray removeAllObjects];
-	
-	if (currentBookSetting) {
-		if ([currentBookSetting objectForKey:@"readMode"]) {
-			readMode = [[currentBookSetting objectForKey:@"readMode"] intValue];
-		}
-		if ([currentBookSetting objectForKey:@"marks"]) {
-			[marksArray addObjectsFromArray:[currentBookSetting objectForKey:@"marks"]];
-		}
-	}
-	
+	readMode = settings[@"readMode"] ? [settings[@"readMode"] intValue] : (int)[defaults integerForKey:@"ReadMode"];
+	[marksArray setArray:settings[@"marks"] ?: @[]];
+	[bookmarkArray setArray:settings[@"bookmarks"] ?: @[]];
 
 	[imageView setPageString:nil];
 	[window setTitle:currentBookName];
@@ -1296,12 +1193,6 @@ static const int DIALOG_CANCEL	= 129;
 	composedImage = nil;
 	
 	
-	[bookmarkArray removeAllObjects];
-	if (currentBookSetting) {
-		if ([currentBookSetting objectForKey:@"bookmarks"]) {
-			[bookmarkArray addObjectsFromArray:[currentBookSetting objectForKey:@"bookmarks"]];
-		}
-	}
 	[self setBookmarkMenu];
 	
 	[thumController setImageLoader:imageLoader];
@@ -1503,7 +1394,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSLog(@"cooViewer open displayed archive item: path=%@", path);
 	if (!currentBookPath) return NO;
 	NSDictionary *parent = @{@"path": currentBookPath, @"page": @(restorePage)};
-	[self openBookAtPath:path page:0 last:NO parents:[archiveNavigationStack arrayByAddingObject:parent] scrollToEnd:NO];
+	[self openBookAtPath:path page:nil last:NO parents:[archiveNavigationStack arrayByAddingObject:parent] scrollToEnd:NO];
 	return YES;
 }
 
@@ -1514,7 +1405,7 @@ static const int DIALOG_CANCEL	= 129;
 		NSString *path = [entry objectForKey:@"path"];
 		if (![[NSFileManager defaultManager] fileExistsAtPath:path]) continue;
 		NSArray *parents = [archiveNavigationStack subarrayWithRange:NSMakeRange(0, depth - 1)];
-		[self openBookAtPath:path page:[[entry objectForKey:@"page"] intValue] last:NO parents:parents scrollToEnd:NO];
+		[self openBookAtPath:path page:entry[@"page"] last:NO parents:parents scrollToEnd:NO];
 		return YES;
 	}
 	return NO;
@@ -2134,38 +2025,23 @@ static const int DIALOG_CANCEL	= 129;
 		[window setHideMenuBar:YES];
 	}
     
-    NSColor *viewBackGround = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"ViewBackGroundColor"]] colorWithAlphaComponent:1];
+    NSColor *viewBackGround = [[self co_viewBackgroundColor] colorWithAlphaComponent:1];
     [window setBackgroundColor:viewBackGround];
     if (fitScreenMode > 0) {
         [[imageView enclosingScrollView] setBackgroundColor:viewBackGround];
     }
 	
-	if (readMode != [defaults integerForKey:@"ReadMode"]) {
-		if ([imageView image]) {
-			BOOL readModeTemp = NO;
-			if (currentBookSetting) {
-				if ([currentBookSetting objectForKey:@"readMode"]) {
-					readModeTemp = YES;
-				}
-			}
-			if (!readModeTemp) {
-				[self changeReadMode:(int)[defaults integerForKey:@"ReadMode"]];
-			}
+	if ([imageView image]) {
+		NSDictionary *saved = [self searchFromBookSettings:currentBookPath key:NULL];
+		if (!currentBookSetting[@"readMode"] && !saved[@"readMode"] && readMode != [defaults integerForKey:@"ReadMode"]) {
+			[self applyReadMode:(int)[defaults integerForKey:@"ReadMode"] rememberForBook:NO];
 		}
-	}
-	if (sortMode != [defaults integerForKey:@"SortMode"] || sortDescending != [defaults boolForKey:@"SortDescending"]) {
-		if ([imageView image]) {
-			BOOL sortModeTemp = NO;
-			if (currentBookSetting) {
-				if ([currentBookSetting objectForKey:@"sortMode"] || [currentBookSetting objectForKey:@"sortDescending"]) {
-					sortModeTemp = YES;
-				}
-			}
-			if (!sortModeTemp) {
-				sortDescending = [defaults boolForKey:@"SortDescending"];
-				[self setSortMode:(int)[defaults integerForKey:@"SortMode"] page:-1];
-				[self goTo:0 array:nil];
-			}
+		if (!currentBookSetting[@"sortMode"] && !currentBookSetting[@"sortDescending"] &&
+			!saved[@"sortMode"] && !saved[@"sortDescending"] &&
+			(sortMode != [defaults integerForKey:@"SortMode"] || sortDescending != [defaults boolForKey:@"SortDescending"])) {
+			sortDescending = [defaults boolForKey:@"SortDescending"];
+			[self setSortMode:(int)[defaults integerForKey:@"SortMode"] page:-1];
+			[self goTo:0 array:nil];
 		}
 	}
 	if (singleSetting != [defaults integerForKey:@"SingleSetting"]) {
@@ -2365,31 +2241,8 @@ static const int DIALOG_CANCEL	= 129;
 			return YES;
 		}
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Open the last page", @"")] == YES) {
-		if ([window isVisible] || [window isMiniaturized]) {
-			if ([defaults arrayForKey:@"RecentItems"]) {
-				NSEnumerator *enu = [[defaults arrayForKey:@"RecentItems"] objectEnumerator];
-				id object;
-				while (object = [enu nextObject]) {
-					if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], currentBookPath) && [object objectForKey:@"page"]) {
-						return YES;
-					}
-				}
-			}
-			if ([defaults arrayForKey:@"LastPages"]) {
-				NSEnumerator *enu = [[defaults arrayForKey:@"LastPages"] objectEnumerator];
-				id object;
-				while (object = [enu nextObject]) {
-					if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], currentBookPath) && [object objectForKey:@"page"]) {
-						return YES;
-					}
-				}
-			}
-		} else {
-			if ([[defaults arrayForKey:@"RecentItems"] count]>0) {
-				return YES;
-			}
-		}
-		return NO;
+		if ([window isVisible] || [window isMiniaturized]) return [self savedPageForCurrentBook] != nil;
+		return [defaults arrayForKey:@"RecentItems"].count > 0;
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Delete Settings", @"")] == YES) {
 		if ([window isVisible]) {
 			return YES;
@@ -2600,22 +2453,28 @@ static const int DIALOG_CANCEL	= 129;
 
 
 
-- (void)strongSetBookmark
+- (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original
 {
-	//allBookmarkEditで本を開いた後ブックマーク編集してから戻って来たとき用
-	[currentBookSetting removeAllObjects];
-	id tempCurrentBookSetting = [self searchFromBookSettings:currentBookPath key:nil more:YES];
-	if (tempCurrentBookSetting) {
-		[currentBookSetting setDictionary:tempCurrentBookSetting];
-	}
-	
-	[bookmarkArray removeAllObjects];
-	if (currentBookSetting) {
-		if ([currentBookSetting objectForKey:@"bookmarks"]) {
-			[bookmarkArray addObjectsFromArray:[currentBookSetting objectForKey:@"bookmarks"]];
+	// Opening a book from the panel can save a different book while the editor is open.
+	NSString *currentKey = nil;
+	if (currentBookPath) [self searchFromBookSettings:currentBookPath key:&currentKey];
+	NSMutableDictionary *books = nil;
+	for (NSString *key in original) {
+		NSArray *before = original[key][@"bookmarks"];
+		NSArray *after = edited[key][@"bookmarks"];
+		if (!before || [before isEqual:after]) continue;
+
+		if (!books) books = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"] ?: @{}];
+		if (!books[key]) continue;
+		NSDictionary *identity = original[key][@"fileIdentity"];
+		if (identity && ![identity isEqual:books[key][@"fileIdentity"]]) continue;
+		books[key] = [ViewerBookmarkBookList book:books[key] replacingBookmarks:after];
+		if ([key isEqualToString:currentKey]) {
+			[bookmarkArray setArray:after ?: @[]];
+			[self setBookmarkMenu];
 		}
 	}
-	[self setBookmarkMenu];
+	if (books) [defaults setObject:books forKey:@"BookSettings"];
 }
 
 - (void)removeBookmarkPageItems
@@ -2659,7 +2518,7 @@ static const int DIALOG_CANCEL	= 129;
 		[openSameFolderMenuItem setSubmenu: menu];
 		return;
 	}
-	NSString *tmpCurrentPath = [self pathFromAliasData:currentBookAlias];
+	NSString *tmpCurrentPath = [self pathForBookEntry:currentBookReference];
 	NSString *tmpCurrentBookName = [tmpCurrentPath lastPathComponent];
 	NSString *superPath = [tmpCurrentPath stringByDeletingLastPathComponent];
 	
@@ -2747,8 +2606,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSEnumerator *enumerator = [array reverseObjectEnumerator];
 	id object;
 	while (object = [enumerator nextObject]) {
-		NSData *aliasData = [object objectForKey:@"alias"];
-		NSString *path = [self pathFromAliasData:aliasData];
+		NSString *path = [self pathForBookEntry:object];
 		if (path) {
 			if ([path isEqualToString:@"file not found"]) {
 				NSMenuItem *menuItem = [[NSMenuItem alloc] 
@@ -2924,29 +2782,24 @@ static const int DIALOG_CANCEL	= 129;
 - (IBAction)editBookmark:(id)sender
 {
 	[self stopSlideshow];
-	// The all-bookmarks screen covers both cases: with no book open it starts
-	// with nothing selected, and with one open it pre-selects that book so
-	// its bookmarks show immediately -- a single-book-only editor sheet is no
-	// longer needed.
+	[self saveCurrentBookSettingsResettingOverrides:NO];
 	[bookmarkController editAllBookmark:([imageView image] ? currentBookPath : nil)];
 }
 
 
 - (IBAction)deleteSettings:(id)sender
-{	
-	NSData *alias = currentBookAlias;
-	[currentBookSetting setObject:alias forKey:@"alias"];
-	[currentBookSetting setObject:COPathForHistoryLookup(currentBookPath) forKey:@"temppath"];
-	[currentBookSetting removeObjectForKey:@"readMode"];
-	[currentBookSetting removeObjectForKey:@"sortMode"];
-	[currentBookSetting removeObjectForKey:@"sortDescending"];
-	[currentBookSetting removeObjectForKey:@"marks"];
-	
-	[self changeReadMode:(int)[defaults integerForKey:@"ReadMode"]];
+{
+	if (!currentBookPath) return;
+	int page = [self restorePageForCurrentDisplay];
+	[self cancelInFlightLoad];
+	[marksArray removeAllObjects];
+	readMode = (int)[defaults integerForKey:@"ReadMode"];
 	sortDescending = [defaults boolForKey:@"SortDescending"];
 	[self setSortMode:(int)[defaults integerForKey:@"SortMode"] page:-1];
+	[self viewSet];
+	[self goTo:page array:nil];
+	[self saveCurrentBookSettingsResettingOverrides:YES];
 }
-
 
 #pragma mark -
 - (IBAction)fitToScreen:(id)sender
@@ -3165,7 +3018,7 @@ static const int DIALOG_CANCEL	= 129;
 	[[imageView accessoryView] resetTransientAccessories];
 	[self co_removeSecondaryDisplayCoverWindows];
 	[self cancelInFlightLoad];
-	if ([window isVisible]) {
+	if (imageLoader || [window isVisible]) {
 		[thumController setImageLoader:nil];
 		[self removeBookmarkPageItems];
 		int iA;
@@ -3175,109 +3028,9 @@ static const int DIALOG_CANCEL	= 129;
 				break;
 			}
 		}
-		if (currentBookPath != nil) {
-			NSData *aliasData = currentBookAlias;
-			
-			/*bookmark&booksettings保存*/	
-			NSMutableDictionary *dic;
-			if (![defaults dictionaryForKey:@"BookSettings"]) {
-				dic = [NSMutableDictionary dictionary];
-			} else {
-				dic = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]];
-			}
-			id key;
-			[self searchFromBookSettings:currentBookPath key:&key];
-			
-			if (!rememberBookSettings) {
-				[currentBookSetting removeAllObjects];
-			}
-			
-			[currentBookSetting setObject:aliasData forKey:@"alias"];
-			[currentBookSetting setObject:COPathForHistoryLookup(currentBookPath) forKey:@"temppath"];
-			if ([bookmarkArray count]>0) {
-				[currentBookSetting setObject:bookmarkArray forKey:@"bookmarks"];
-			} else if ([bookmarkArray count]==0) {
-				[currentBookSetting removeObjectForKey:@"bookmarks"];
-			}
-			if ([currentBookSetting count]>2) {
-				if (!key) {
-					key = currentBookName;
-					int i = 2;
-					while ([dic objectForKey:key]) {
-						key = [NSString stringWithFormat:@"%@#%i",currentBookName,i];
-						i++;
-					}
-					[dic setObject:currentBookSetting forKey:key];
-				} else {
-					[dic setObject:currentBookSetting forKey:key];
-				}
-				[defaults setObject:dic forKey:@"BookSettings"];
-			}
-			
-			/*historyの処理*/	
-			if (secondImage) {
-				nowPage -= 2;
-			} else {
-				nowPage--;
-			}
-			NSNumber *pageNumber = [NSNumber numberWithInt:nowPage];
-			if (openRecentLimit>0) {			
-				NSMutableArray *array;
-				if (![defaults arrayForKey:@"RecentItems"]) {
-					array = [NSMutableArray array];
-				} else {
-					array = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-				}
-				NSEnumerator *enu = [array objectEnumerator];
-				id object;
-				while (object = [enu nextObject]) {
-					if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], currentBookPath)) {
-						[array removeObject:object];
-						break;
-					}
-				}
-				while ([array count] >= openRecentLimit) {
-					[array removeLastObject];
-				}
-				[array insertObject:[NSDictionary dictionaryWithObjectsAndKeys:aliasData,@"alias",pageNumber,@"page",COPathForHistoryLookup(currentBookPath),@"temppath",nil] atIndex:0];
-				[defaults setObject:array forKey:@"RecentItems"];
-			} else {
-				[defaults removeObjectForKey:@"RecentItems"];
-			}
-			if (alwaysRememberLastPage && nowPage > 0) {
-				NSMutableArray *array;
-				if (![defaults arrayForKey:@"LastPages"]) {
-					array = [NSMutableArray array];
-				} else {
-					array = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-				}
-				NSEnumerator *enu = [array objectEnumerator];
-				id object;
-				while (object = [enu nextObject]) {
-					if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], currentBookPath)) {
-						[array removeObject:object];
-						break;
-					}
-				}
-				[array addObject:[NSDictionary dictionaryWithObjectsAndKeys:aliasData,@"alias",pageNumber,@"page",COPathForHistoryLookup(currentBookPath),@"temppath",nil]];
-				[defaults setObject:array forKey:@"LastPages"];
-			} else if (!alwaysRememberLastPage || nowPage == 0) {
-				NSMutableArray *lastPages;
-				if (![defaults arrayForKey:@"LastPages"]) {
-					lastPages = [NSMutableArray array];
-				} else {
-					lastPages = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-				}
-				int index;
-				id object = [self searchFromLastPages:currentBookPath index:&index];
-				if (object) {
-					[lastPages removeObjectAtIndex:index];
-				}
-				[defaults setObject:lastPages forKey:@"LastPages"];
-			}
-			[defaults synchronize];
-		}
-		
+		[self saveCurrentBook];
+		[defaults synchronize];
+
 		[imageView setPageString:nil];
 		[NSCursor setHiddenUntilMouseMoves:NO];
 		[imageView setImage:nil];
@@ -3290,12 +3043,8 @@ static const int DIALOG_CANCEL	= 129;
 		
 		[completeMutableArray release];
 		completeMutableArray = nil;
-		[currentBookPath release];
-		[currentBookName release];
-		[currentBookAlias release];
-		currentBookPath = nil;
-		currentBookName = nil;
-		currentBookAlias = nil;
+		[self setCurrentBookPath:nil];
+		[currentBookSetting removeAllObjects];
 		[imageMutableArray removeAllObjects];
 		[bookmarkArray removeAllObjects];
 		[marksArray removeAllObjects];
@@ -3332,6 +3081,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)applicationWillTerminate:(NSNotification *)notification
 {
+	[self saveCurrentBook];
 	[self co_removeSecondaryDisplayCoverWindows];
 	[defaults synchronize];
 }
@@ -3540,9 +3290,41 @@ static const int DIALOG_CANCEL	= 129;
 
 
 #pragma mark Alias
+- (void)setCurrentBookPath:(NSString *)path
+{
+	[path retain];
+	[currentBookPath release];
+	[currentBookName release];
+	[currentBookReference release];
+	currentBookPath = path;
+	currentBookName = [[path lastPathComponent] retain];
+	currentBookReference = [[self bookReferenceForPath:path] retain];
+}
+
+- (NSDictionary *)bookReferenceForPath:(NSString *)path
+{
+	NSData *alias = [self aliasDataFromPath:path];
+	if (!alias) return nil;
+	NSMutableDictionary *reference = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+		alias, @"alias", COPathForHistoryLookup(path), @"temppath", nil];
+	reference[@"fileIdentity"] = COBookFileIdentity(path);
+	return reference;
+}
+
+- (NSString *)pathForBookEntry:(NSDictionary *)entry
+{
+	NSString *path = [self pathFromAliasData:entry[@"alias"]];
+	NSDictionary *identity = entry[@"fileIdentity"];
+	if (!identity || !path || [identity isEqual:COBookFileIdentity(path)]) return path;
+	NSString *renamed = CORenamedBookPath(entry);
+	if (renamed) return renamed;
+	// A missing path may still be useful for the user-confirmed recovery of a moved book.
+	return [NSFileManager.defaultManager fileExistsAtPath:path] ? @"file not found" : path;
+}
+
 - (NSString*)pathFromAliasData:(NSData*)data
 {
-	return [self pathFromAlias:[self aliasFromData:data]];
+	return data.length ? [self pathFromAlias:[self aliasFromData:data]] : nil;
 }
 - (NSData*)aliasDataFromPath:(NSString*)path
 {
@@ -3640,255 +3422,143 @@ static const int DIALOG_CANCEL	= 129;
 }
 - (NSString *)pathFromAlias:(AliasHandle)alias
 {
-    OSStatus	anErr = noErr;
-    FSRef	tempRef;
-    NSString	*result = nil;
-    Boolean	wasChanged;
-    if (alias != NULL) {		
-		
-		anErr = FSResolveAliasWithMountFlags(NULL,alias, &tempRef, &wasChanged, kResolveAliasFileNoUI);
-		
-		if (anErr != noErr) {
-			//return [NSString stringWithFormat:@"file not found"];
-			CFStringRef path = NULL;
-			anErr = FSCopyAliasInfo(alias,NULL, NULL,&path,NULL,NULL);
-			if (anErr != noErr) {
-				result = [[NSString alloc] initWithFormat:@"file not found"];
-			} else if (path) {
-				result = [[NSString alloc] initWithString:(NSString *)path];
-				//NSLog(@"%@",result);
-			} else {
-				result = [[NSString alloc] initWithFormat:@"file not found"];
-			}
-			DisposeHandle((Handle)alias);
-			return [result autorelease];
+	if (!alias) return nil;
+	FSRef ref;
+	Boolean changed;
+	CFStringRef path = NULL;
+	if (FSResolveAliasWithMountFlags(NULL, alias, &ref, &changed, kResolveAliasFileNoUI) == noErr) {
+		CFURLRef url = CFURLCreateFromFSRef(NULL, &ref);
+		if (url) {
+			path = CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle);
+			CFRelease(url);
 		}
-		CFURLRef	tempURL = NULL;
-		CFStringRef	tempResult = NULL;
-		
-			tempURL = CFURLCreateFromFSRef(kCFAllocatorDefault, &tempRef);
-			if (tempURL == NULL) {
-				//return [NSString stringWithFormat:@"file not found"];
-				CFStringRef path = NULL;
-				anErr = FSCopyAliasInfo(alias,NULL, NULL,&path,NULL,NULL);
-				if (anErr != noErr) {
-					result = [[NSString alloc] initWithFormat:@"file not found"];
-				} else if (path) {
-					result = [[NSString alloc] initWithString:(NSString *)path];
-				} else {
-					result = [[NSString alloc] initWithFormat:@"file not found"];
-				}
-				DisposeHandle((Handle)alias);
-				return [result autorelease];
-			}
-			tempResult = CFURLCopyFileSystemPath(tempURL, kCFURLPOSIXPathStyle);
-			CFRelease(tempURL);
-		
-        result = (NSString *)tempResult;
-    }
-	DisposeHandle((Handle) alias);
-    return [result autorelease];
+	}
+	if (!path) FSCopyAliasInfo(alias, NULL, NULL, &path, NULL, NULL);
+	DisposeHandle((Handle)alias);
+	return path ? [(NSString *)path autorelease] : @"file not found";
 }
-
 
 #pragma mark searchFrom
-- (id)searchFromBookSettings:(NSString*)path key:(NSString**)key
+
+- (BOOL)bookEntry:(NSDictionary *)entry matchesPath:(NSString *)path
 {
-	if ([defaults dictionaryForKey:@"BookSettings"]) {
-		NSEnumerator *enu = [[defaults dictionaryForKey:@"BookSettings"] objectEnumerator];
-		id object;
-		while (object = [enu nextObject]) {
-			if (COPathsEqualForHistoryLookup([object objectForKey:@"temppath"], path)) {
-				if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], path)) {
-					if (key) {
-						*key = [[[defaults dictionaryForKey:@"BookSettings"] allKeysForObject:object] objectAtIndex:0];
-						//*key = [NSString stringWithString:[[settings allKeysForObject:object] objectAtIndex:0]];
-					}
-					return [NSDictionary dictionaryWithDictionary:object];
-				}
-			}
-		}
-		
-		NSMutableDictionary *newDic = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]];
-		NSEnumerator *enuS = [newDic keyEnumerator];
-		id tempKey;
-		while (tempKey = [enuS nextObject]) {
-			if (COPathsEqualForHistoryLookup([self pathFromAliasData:[[newDic objectForKey:tempKey] objectForKey:@"alias"]], path)) {
-				NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:[newDic objectForKey:tempKey]];
-				[newInnerDic setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-				[newDic setObject:newInnerDic forKey:tempKey];
-				
-				if (key) {
-					*key = tempKey;
-				}
-				[defaults setObject:newDic forKey:@"BookSettings"];
-				return [NSDictionary dictionaryWithDictionary:newInnerDic];
-			}
-		}		
+	NSDictionary *identity = entry[@"fileIdentity"];
+	if (identity && currentBookReference[@"fileIdentity"] && [currentBookPath isEqualToString:path]) {
+		if (![identity isEqual:currentBookReference[@"fileIdentity"]]) return NO;
+		if (COPathsEqualForHistoryLookup(entry[@"temppath"], path)) return YES;
 	}
+	NSString *resolved = [self pathForBookEntry:entry];
+	return COPathsEqualForHistoryLookup(resolved, path) ||
+		COPathsEqualForHistoryLookup(resolved.stringByStandardizingPath, path.stringByStandardizingPath);
+}
+
+- (NSDictionary *)bookEntry:(NSDictionary *)entry updatedForPath:(NSString *)path
+{
+	if (COPathsEqualForHistoryLookup(entry[@"temppath"], path)) return entry;
+	NSMutableDictionary *updated = [NSMutableDictionary dictionaryWithDictionary:entry];
+	updated[@"temppath"] = COPathForHistoryLookup(path);
+	return updated;
+}
+
+- (id)searchFromBookSettings:(NSString *)path key:(NSString **)key
+{
+	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
 	if (key) *key = nil;
-	return nil;
-}
-
-- (id)searchFromRecentItems:(NSString*)path index:(int *)index
-{
-	if ([defaults arrayForKey:@"RecentItems"]) {
-		NSEnumerator *enu = [[defaults arrayForKey:@"RecentItems"] objectEnumerator];
-		id object;
-		while (object = [enu nextObject]) {
-			if (COPathsEqualForHistoryLookup([object objectForKey:@"temppath"], path)) {
-				if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], path)) {
-					if (index) {
-						*index = (int)[[defaults arrayForKey:@"RecentItems"] indexOfObject:object];
-					}
-					return [NSDictionary dictionaryWithDictionary:object];
-				}
+	// Check cached paths first, then resolve entries that may have moved.
+	for (int pass = 0; pass < 2; pass++) {
+		for (NSString *name in books) {
+			NSDictionary *book = books[name];
+			if (COPathsEqualForHistoryLookup(book[@"temppath"], path) != (pass == 0)) continue;
+			if (![self bookEntry:book matchesPath:path]) continue;
+			NSDictionary *updated = [self bookEntry:book updatedForPath:path];
+			if (updated != book) {
+				NSMutableDictionary *result = [NSMutableDictionary dictionaryWithDictionary:books];
+				result[name] = updated;
+				[defaults setObject:result forKey:@"BookSettings"];
 			}
+			if (key) *key = name;
+			return updated;
 		}
-		
-		NSEnumerator *enuS = [[defaults arrayForKey:@"RecentItems"] objectEnumerator];
-		while (object = [enuS nextObject]) {
-			if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], path)) {
-				NSMutableArray *newArray = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-				NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
-				int tempIndex = (int)[[defaults arrayForKey:@"RecentItems"] indexOfObject:object];
-				[newArray removeObjectAtIndex:tempIndex];
-				[newInnerDic setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-				[newArray insertObject:newInnerDic atIndex:tempIndex];
-				
-				if (index) {
-					*index = tempIndex;
-					
-				}
-				[defaults setObject:newArray forKey:@"RecentItems"];
-				return [NSDictionary dictionaryWithDictionary:newInnerDic];
-			}
-		}
-		
 	}
-	if (index) *index = -1;
 	return nil;
 }
 
-- (id)searchFromLastPages:(NSString*)path index:(int*)index
+- (id)searchHistory:(NSString *)list path:(NSString *)path index:(int *)index
 {
-	if ([defaults arrayForKey:@"LastPages"]) {
-		NSEnumerator *enu = [[defaults arrayForKey:@"LastPages"] objectEnumerator];
-		id object;
-		while (object = [enu nextObject]) {
-			if (COPathsEqualForHistoryLookup([object objectForKey:@"temppath"], path)) {
-				if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], path)) {
-					if (index) {
-						*index = (int)[[defaults arrayForKey:@"LastPages"] indexOfObject:object];
-					}
-					return [NSDictionary dictionaryWithDictionary:object];
-				}
+	NSArray *items = [defaults arrayForKey:list];
+	if (index) *index = -1;
+	for (int pass = 0; pass < 2; pass++) {
+		for (NSUInteger i = 0; i < items.count; i++) {
+			NSDictionary *entry = items[i];
+			if (COPathsEqualForHistoryLookup(entry[@"temppath"], path) != (pass == 0)) continue;
+			if (![self bookEntry:entry matchesPath:path]) continue;
+			NSDictionary *updated = [self bookEntry:entry updatedForPath:path];
+			if (updated != entry) {
+				NSMutableArray *result = [NSMutableArray arrayWithArray:items];
+				result[i] = updated;
+				[defaults setObject:result forKey:list];
 			}
+			if (index) *index = (int)i;
+			return updated;
 		}
-		
-		NSEnumerator *enuS = [[defaults arrayForKey:@"LastPages"] objectEnumerator];
-		while (object = [enuS nextObject]) {
-			if (COPathsEqualForHistoryLookup([self pathFromAliasData:[object objectForKey:@"alias"]], path)) {
-				NSMutableArray *newArray = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-				NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
-				int tempIndex = (int)[[defaults arrayForKey:@"LastPages"] indexOfObject:object];
-				[newArray removeObjectAtIndex:tempIndex];
-				[newInnerDic setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-				[newArray insertObject:newInnerDic atIndex:tempIndex];
-				
-				if (index) {
-					*index = (int)[[defaults arrayForKey:@"LastPages"] indexOfObject:object];
-				}
-				[defaults setObject:newArray forKey:@"LastPages"];
-				return [NSDictionary dictionaryWithDictionary:newInnerDic];
-			}
-		}
-		
 	}
-	if (index) *index = -1;
 	return nil;
 }
 
-- (id)searchFromBookSettings:(NSString*)path key:(NSString**)key more:(BOOL)b
+- (id)searchFromRecentItems:(NSString *)path index:(int *)index
 {
-	id searched = [self searchFromBookSettings:path key:key];
-	if (searched) {
-		return searched;
-	} else if (!searched && b && [defaults dictionaryForKey:@"BookSettings"]) {
-		NSString *temp;
-		
-		NSMutableDictionary *newDic = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]];
-		NSEnumerator *enuS = [newDic keyEnumerator];
-		id tempKey;
-		
-		while (tempKey = [enuS nextObject]) {
-			temp = [self pathFromAliasData:[[newDic objectForKey:tempKey] objectForKey:@"alias"]];
-			if (COPathsEqualForHistoryLookup([temp lastPathComponent], [path lastPathComponent]) && ![[NSFileManager defaultManager] fileExistsAtPath:temp]) {
-				
-				int result = (int)NSRunAlertPanel(NSLocalizedString(@"Setting is not found",@""),
-											 NSLocalizedString(@"Setting of %@ is not found.\nDo you want to use a setting of %@ ?",@""),
-											 NSLocalizedString(@"OK",@""), 
-											 NSLocalizedString(@"Cancel",@""), 
-											 nil,
-                                             path,temp);
-				
-				if(result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn) {
-					/*LastPagesの修正*/
-					int lastPagesIndex;
-					id lastPage = [self searchFromLastPages:temp index:&lastPagesIndex];
-					if (lastPage) { 
-						NSMutableDictionary *newLastPage = [NSMutableDictionary dictionaryWithDictionary:lastPage];
-						NSMutableArray *newLastPagesArray = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-						[newLastPage setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-						[newLastPage setObject:[self aliasDataFromPath:path] forKey:@"alias"];
-						[newLastPagesArray removeObjectAtIndex:lastPagesIndex];
-						[newLastPagesArray insertObject:newLastPage atIndex:lastPagesIndex];
-						[defaults setObject:newLastPagesArray forKey:@"LastPages"];
-					}
-					/*RecentItemsの修正*/
-					int recentItemsIndex;
-					id recentItem = [self searchFromRecentItems:temp index:&recentItemsIndex];
-					if (recentItem) { 
-						NSMutableDictionary *newRecentItem = [NSMutableDictionary dictionaryWithDictionary:recentItem];
-						NSMutableArray *newRecentItemsArray = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-						[newRecentItem setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-						[newRecentItem setObject:[self aliasDataFromPath:path] forKey:@"alias"];
-						[newRecentItemsArray removeObjectAtIndex:recentItemsIndex];
-						[newRecentItemsArray insertObject:newRecentItem atIndex:recentItemsIndex];
-						[defaults setObject:newRecentItemsArray forKey:@"RecentItems"];
-					}					
-					/*BookSettingsの修正*/
-					NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:[newDic objectForKey:tempKey]];
-					[newInnerDic setObject:COPathForHistoryLookup(path) forKey:@"temppath"];
-					[newInnerDic setObject:[self aliasDataFromPath:path] forKey:@"alias"];
-					[newDic setObject:newInnerDic forKey:tempKey];
-					
-					if (key) {
-						*key = tempKey;
-					}
-					[defaults setObject:newDic forKey:@"BookSettings"];
-					return [NSDictionary dictionaryWithDictionary:newInnerDic];
-				}
-			}
+	return [self searchHistory:@"RecentItems" path:path index:index];
+}
+
+- (id)searchFromLastPages:(NSString *)path index:(int *)index
+{
+	return [self searchHistory:@"LastPages" path:path index:index];
+}
+
+- (id)searchFromBookSettings:(NSString *)path key:(NSString **)key more:(BOOL)allowRecovery
+{
+	NSDictionary *found = [self searchFromBookSettings:path key:key];
+	if (found || !allowRecovery) return found;
+
+	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
+	for (NSString *name in books) {
+		NSDictionary *saved = books[name];
+		if (saved[@"temppath"] && !COPathsEqualForHistoryLookup([saved[@"temppath"] lastPathComponent], path.lastPathComponent)) continue;
+		NSString *previous = [self pathForBookEntry:saved];
+		if (!COPathsEqualForHistoryLookup(previous.lastPathComponent, path.lastPathComponent) ||
+			[NSFileManager.defaultManager fileExistsAtPath:previous]) continue;
+
+		NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Setting is not found", @""),
+			NSLocalizedString(@"Setting of %@ is not found.\nDo you want to use a setting of %@ ?", @""),
+			NSLocalizedString(@"OK", @""), NSLocalizedString(@"Cancel", @""), nil, path, previous);
+		if (result != NSAlertDefaultReturn && result != NSAlertFirstButtonReturn) continue;
+
+		NSDictionary *reference = [self bookReferenceForPath:path];
+		if (!reference) return nil;
+		for (NSString *list in @[@"LastPages", @"RecentItems"]) {
+			int index;
+			NSDictionary *entry = [self searchHistory:list path:previous index:&index];
+			if (!entry) continue;
+			NSMutableDictionary *updated = [NSMutableDictionary dictionaryWithDictionary:reference];
+			updated[@"page"] = entry[@"page"];
+			NSMutableArray *items = [NSMutableArray arrayWithArray:[defaults arrayForKey:list]];
+			items[index] = updated;
+			[defaults setObject:items forKey:list];
 		}
+		NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:saved];
+		[book removeObjectForKey:@"fileIdentity"];
+		[book addEntriesFromDictionary:reference];
+		NSMutableDictionary *updatedBooks = [NSMutableDictionary dictionaryWithDictionary:books];
+		updatedBooks[name] = book;
+		[defaults setObject:updatedBooks forKey:@"BookSettings"];
+		if (key) *key = name;
+		return book;
 	}
 	return nil;
 }
 @end
 
 @implementation Controller(private)
--(void)setCurrentBookPath:(NSString *)new
-{	
-	if (new == nil) {
-		currentBookPath = nil;
-		currentBookName = nil;
-		currentBookAlias = nil;
-		return;
-	}
-	currentBookPath = [new retain];
-	currentBookName = [[currentBookPath lastPathComponent] retain];
-	currentBookAlias = [[self aliasDataFromPath:currentBookPath] retain];
-}
 - (void)checkCurrentFolderUpdated
 {
 	if (changeCurrentFolderMode==2) return;
@@ -3896,7 +3566,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (currentBookPath!=nil) {
 		NSString *oldSuperPath = [currentBookPath stringByDeletingLastPathComponent];
 		
-		NSString *tmpCurrentPath = [self pathFromAliasData:currentBookAlias];
+		NSString *tmpCurrentPath = [self pathForBookEntry:currentBookReference];
 		NSString *superPath = [tmpCurrentPath stringByDeletingLastPathComponent];
 		
 		BOOL updateMenu = NO;

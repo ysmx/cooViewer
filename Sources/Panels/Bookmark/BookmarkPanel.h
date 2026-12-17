@@ -7,4 +7,6 @@
 	id target;
 	SEL selector;
 }
+- (void)setTarget:(id)target;
+- (void)setAction:(SEL)action;
 @end

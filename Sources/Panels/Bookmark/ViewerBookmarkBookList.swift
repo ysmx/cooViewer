@@ -55,27 +55,17 @@ import Foundation
 		return ViewerBookmarkBookListResult(names: newNames, books: newBooks)
 	}
 
-	/// Keys every per-book dict carries regardless of whether the user has
-	/// ever changed a per-book setting -- see -windowWillClose: and
-	/// -openPageLoadDidFinish:, which always stamp both onto currentBookSetting.
-	private static let alwaysPresentBookKeys: Set<String> = ["alias", "temppath"]
+	/// An empty list keeps the book in the editor. Removing the list altogether
+	/// unregisters it and drops records that only contain file metadata.
+	@objc(book:replacingBookmarks:)
+	static func replacingBookmarks(in book: NSDictionary, with bookmarks: NSArray?) -> NSDictionary? {
+		let updated = NSMutableDictionary(dictionary: book)
+		updated["bookmarks"] = bookmarks
+		let keys = Set(updated.allKeys.compactMap { $0 as? String })
+		return keys.isSubset(of: ["alias", "temppath", "fileIdentity"]) ? nil : updated
+	}
 
-	/// Removes the book at `index` from the list -- always, regardless of
-	/// whether its underlying dict carries any settings beyond alias/
-	/// temppath. Explicitly deleting a book here is a deliberate, direct
-	/// action ("I don't want this book in my bookmark list"); whether it
-	/// happens to also host unrelated per-book settings (read mode, sort
-	/// mode, marks, ...) is an implementation detail this screen has no
-	/// business surfacing, so the visible result is always the same:
-	/// the row disappears. (This is different from clearing a book's
-	/// bookmarks one at a time via ViewerBookmarkList.removing, which never
-	/// touches this list -- only an explicit "delete this book" does.)
-	///
-	/// Underneath, if nothing but alias/temppath is left (the book only
-	/// ever existed to hold bookmarks), the dict entry is dropped entirely;
-	/// otherwise it's kept with bookmarks cleared, so those unrelated
-	/// settings survive in storage -- just not in this list.
-	/// Out-of-range indexes are a no-op.
+	/// Unregister the book in the editor, preserving its other settings.
 	@objc(removingBookNames:books:atIndex:)
 	static func removingBook(names: [String], books: NSDictionary, atIndex index: Int32) -> ViewerBookmarkBookListResult {
 		let i = Int(index)
@@ -86,14 +76,7 @@ import Foundation
 
 		let newBooks = NSMutableDictionary(dictionary: books)
 		if let bookDic = books[name] as? NSDictionary {
-			let remaining = NSMutableDictionary(dictionary: bookDic)
-			remaining.removeObject(forKey: "bookmarks")
-			let remainingKeys = Set(remaining.allKeys.compactMap { $0 as? String })
-			if remainingKeys.isSubset(of: alwaysPresentBookKeys) {
-				newBooks.removeObject(forKey: name)
-			} else {
-				newBooks[name] = remaining
-			}
+			newBooks[name] = replacingBookmarks(in: bookDic, with: nil)
 		}
 
 		var newNames = names

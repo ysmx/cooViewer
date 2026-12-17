@@ -1,6 +1,9 @@
 #import "BookmarkController.h"
 #import "cooViewer-Swift.h"
 
+@interface BookmarkController () <NSTableViewDataSource, NSTableViewDelegate>
+@end
+
 @implementation BookmarkController
 
 //const int ITEM_DELETE = 1;
@@ -77,97 +80,84 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 
 - (IBAction)ok:(id)sender;
 {
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_OK];
+	if ([allBookmarkPanel makeFirstResponder:nil]) [NSApp stopModalWithCode:DIALOG_OK];
 }
 
 
 - (IBAction)cancel:(id)sender;
 {
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_CANCEL];
+	[allBookmarkTableView abortEditing];
+	[NSApp stopModalWithCode:DIALOG_CANCEL];
 }
 
 #pragma mark editAllBookmark
--(void)editAllBookmark:(NSString*)currentBookPath
+
+- (NSString *)bookNameAtRow:(NSInteger)row
+{
+	return row >= 0 && row < (NSInteger)bookNameArray.count ? bookNameArray[row] : nil;
+}
+
+- (NSDictionary *)selectedBook
+{
+	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
+	return name ? allBookmark[name] : nil;
+}
+
+- (NSDictionary *)bookmarkAtRow:(NSInteger)row
+{
+	NSArray *bookmarks = [self selectedBook][@"bookmarks"];
+	return row >= 0 && row < (NSInteger)bookmarks.count ? bookmarks[row] : nil;
+}
+
+- (BOOL)runBookmarkPanel
 {
 	[allBookmarkPanel setTarget:self];
-    [allBookmarkPanel setAction:@selector(keyDownAll:)];
-	
-    [allBookmarkTableView setDataSource:(id)self];
-    [allBookmarkTableView setDelegate:(id)self];
-    [allBookmarkTableView setMenu:contextMenuItem];
+	[allBookmarkPanel setAction:@selector(keyDownAll:)];
+	NSModalResponse result = [NSApp runModalForWindow:allBookmarkPanel];
+	[allBookmarkPanel orderOut:self];
+	[defaults setObject:[self splitViewPosition:allBookmarkSplitView] forKey:@"AllBookmarkSplitPotision"];
+	return result == DIALOG_OK;
+}
 
-    [allBookNameTableView setDataSource:(id)self];
-    [allBookNameTableView setDelegate:(id)self];
-
-	if (![defaults dictionaryForKey:@"BookSettings"]) {
-		allBookmark = [[NSMutableDictionary dictionary] retain];
-	} else {
-		allBookmark = [[NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]] retain];
-	}
-	
-	bookNameArray = [[NSMutableArray array] retain];
-	NSEnumerator *enu = [allBookmark keyEnumerator];
-	id object;
-	while (object = [enu nextObject]) {
-		if ([[[allBookmark objectForKey:object] allKeys] containsObject:@"bookmarks"]) {
-			[bookNameArray addObject:object];
-		}
-	}
-	[bookNameArray sortUsingSelector:@selector(finderCompareS:)];
-	
-	[allBookmarkTableView reloadData];
-	[allBookNameTableView reloadData];
-	// allBookNameTableView is a long-lived instance shared across every open
-	// of this screen -- without an explicit deselect, whichever book was
-	// selected last time stays selected (misleadingly, since none of the
-	// action buttons below reflect that: they're always reset to disabled),
-	// so always start from a clean "nothing selected" state.
+- (void)editAllBookmark:(NSString *)currentBookPath
+{
+	// These tables outlive the draft. Clear the old selection before replacing its rows.
 	[allBookNameTableView deselectAll:nil];
 	[allBookmarkTableView deselectAll:nil];
+	NSString *key = nil;
+	if (currentBookPath) [controller searchFromBookSettings:currentBookPath key:&key];
+	NSDictionary *original = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
+	allBookmark = [original mutableCopy];
+	bookNameArray = [[NSMutableArray alloc] init];
+	for (NSString *name in original) {
+		if (original[name][@"bookmarks"]) [bookNameArray addObject:name];
+	}
+	[bookNameArray sortUsingSelector:@selector(finderCompareS:)];
+
+	[allBookNameTableView setDataSource:self];
+	[allBookNameTableView setDelegate:self];
+	[allBookmarkTableView setDataSource:self];
+	[allBookmarkTableView setDelegate:self];
+	[allBookmarkTableView setMenu:contextMenuItem];
+	[allBookNameTableView reloadData];
+	[allBookmarkTableView reloadData];
 	[deleteAllBookmarkButton setEnabled:NO];
 	[addAllBookmarkButton setEnabled:NO];
 	[openInSelfButton setEnabled:NO];
+	[openInSelfButton setTitle:NSLocalizedString(@"Open", @"")];
 
-	if (currentBookPath) {
-		// Pre-select the book that's actually open so its bookmarks show
-		// immediately, instead of leaving the user to find it themselves in
-		// a (possibly long) name list -- see -tableViewSelectionDidChange:
-		// for how this drives the rest of the initial button/table state.
-		NSString *key = nil;
-		[controller searchFromBookSettings:currentBookPath key:&key];
-		if (key) {
-			NSUInteger row = [bookNameArray indexOfObject:key];
-			if (row != NSNotFound) {
-				[allBookNameTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
-				[allBookNameTableView scrollRowToVisible:row];
-			}
-		}
+	NSUInteger row = key ? [bookNameArray indexOfObject:key] : NSNotFound;
+	if (row != NSNotFound) {
+		[allBookNameTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+		[allBookNameTableView scrollRowToVisible:row];
 	}
-
-	int result;
-	result = (int)[[NSApplication sharedApplication] runModalForWindow:allBookmarkPanel];
-	[allBookmarkPanel orderOut:self];
-	
-	
-	[defaults setObject:[self splitViewPosition:allBookmarkSplitView] forKey:@"AllBookmarkSplitPotision"];
-	if(result == DIALOG_OK) {
-		[defaults setObject:allBookmark forKey:@"BookSettings"];
-		[defaults synchronize];
-		[allBookmark release];
-		allBookmark = nil;
-		[bookNameArray release];
-		bookNameArray = nil;
-		[controller strongSetBookmark];
-		return;
-	} else if(result == DIALOG_CANCEL) {
-		[allBookmark release];
-		allBookmark = nil;
-		[bookNameArray release];
-		bookNameArray = nil;
-        return;
-    } else {
-		return;
+	if ([self runBookmarkPanel]) {
+		[controller applyBookmarkEdits:allBookmark original:original];
 	}
+	[allBookmark release];
+	allBookmark = nil;
+	[bookNameArray release];
+	bookNameArray = nil;
 }
 
 - (void)keyDownAll:(NSEvent *)theEvent
@@ -186,7 +176,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 - (IBAction)deleteBookRow:(id)sender
 {
 	int selectedRow = (int)[allBookNameTableView selectedRow];
-	if (selectedRow == -1) {
+	if (![self bookNameAtRow:selectedRow]) {
 		NSBeep();
 		return;
 	}
@@ -201,6 +191,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	}
 
 	ViewerBookmarkBookListResult *bookListResult = [ViewerBookmarkBookList removingBookNames:bookNameArray books:allBookmark atIndex:selectedRow];
+	[allBookNameTableView deselectAll:nil];
 	[bookNameArray setArray:bookListResult.names];
 	[allBookmark setDictionary:bookListResult.books];
 
@@ -209,19 +200,22 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 }
 
 #pragma mark -
-- (IBAction)deleteRow:(id)sender;
+- (void)setBookmarks:(NSArray *)bookmarks forBookNamed:(NSString *)name
 {
-	NSIndexSet *selectedRows = [allBookmarkTableView selectedRowIndexes];
-	if (allBookmark && [allBookNameTableView selectedRow] > -1 && [selectedRows count] > 0) {
-		id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		NSMutableDictionary *cDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-		NSArray *array = [cDic objectForKey:@"bookmarks"];
+	NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:allBookmark[name]];
+	book[@"bookmarks"] = bookmarks;
+	allBookmark[name] = book;
+}
 
-		[cDic setObject:[ViewerBookmarkList bookmarksByRemovingBookmarks:array atIndices:co_numbersFromIndexSet(selectedRows)] forKey:@"bookmarks"];
-		[allBookmark setObject:cDic forKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-
-		[allBookmarkTableView reloadData];
-	}
+- (IBAction)deleteRow:(id)sender
+{
+	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
+	NSIndexSet *selectedRows = allBookmarkTableView.selectedRowIndexes;
+	if (!name || !selectedRows.count) return;
+	NSArray *bookmarks = allBookmark[name][@"bookmarks"];
+	[self setBookmarks:[ViewerBookmarkList bookmarksByRemovingBookmarks:bookmarks atIndices:co_numbersFromIndexSet(selectedRows)]
+		forBookNamed:name];
+	[allBookmarkTableView reloadData];
 }
 
 // New bookmarks no longer take a manually-entered page number up front --
@@ -231,25 +225,20 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 // separate text field.
 static const int kNewBookmarkPlaceholderPage = 1;
 
--(IBAction)addNewBookmark:(id)sender
+- (IBAction)addNewBookmark:(id)sender
 {
-	if (allBookmark && [allBookNameTableView selectedRow] > -1) {
-		id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		NSMutableDictionary *cDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-		NSArray *array = [cDic objectForKey:@"bookmarks"];
-
-		NSArray<NSDictionary *> *updated = [ViewerBookmarkList appendingBookmarks:array page:kNewBookmarkPlaceholderPage];
-		if (!updated) {
-			NSBeep();
-			return;
-		}
-		[cDic setObject:updated forKey:@"bookmarks"];
-		[allBookmark setObject:cDic forKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-
-		[self co_beginEditingPageAtRow:(int)[updated count] - 1 tableView:allBookmarkTableView];
-	} else {
+	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
+	if (!name) {
 		NSBeep();
+		return;
 	}
+	NSArray *updated = [ViewerBookmarkList appendingBookmarks:allBookmark[name][@"bookmarks"] page:kNewBookmarkPlaceholderPage];
+	if (!updated) {
+		NSBeep();
+		return;
+	}
+	[self setBookmarks:updated forBookNamed:name];
+	[self co_beginEditingPageAtRow:(int)updated.count - 1 tableView:allBookmarkTableView];
 }
 
 // Selects the newly added row and puts its Page cell straight into edit
@@ -270,11 +259,11 @@ static const int kNewBookmarkPlaceholderPage = 1;
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
     if( [[anItem title] isEqualToString:NSLocalizedString(@"Delete this Bookmark", @"")] == YES){
-		return [allBookmarkTableView selectedRow] > -1;
+		return [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
     } else if ([[anItem title] isEqualToString:NSLocalizedString(@"Unregister...", @"")] == YES) {
-		return [allBookNameTableView selectedRow] > -1;
+		return [self selectedBook] != nil;
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Show in Finder", @"")] == YES) {
-		return [allBookNameTableView selectedRow] > -1;
+		return [self selectedBook] != nil;
 	}
 	return NO;
 
@@ -283,39 +272,30 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 - (IBAction)openInFinder:(id)sender
 {
-	if ([allBookNameTableView selectedRow] > -1) {
-		NSData *alias = [[allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]] objectForKey:@"alias"];
-		[[NSWorkspace sharedWorkspace] selectFile:[controller pathFromAliasData:alias]
-						 inFileViewerRootedAtPath:@""];
-	} else {
-		NSBeep();
-	}
-
+	NSString *path = [controller pathForBookEntry:[self selectedBook]];
+	if (path.isAbsolutePath) [[NSWorkspace sharedWorkspace] selectFile:path inFileViewerRootedAtPath:@""];
+	else NSBeep();
 }
 
 - (IBAction)openInSelf:(id)sender
 {
-	if ([allBookNameTableView selectedRow] > -1) {
-		NSDictionary *bookDic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		NSString *path = [controller pathFromAliasData:[bookDic objectForKey:@"alias"]];
-
-		int selectedBookmarkRow = (int)[allBookmarkTableView selectedRow];
-		if (selectedBookmarkRow > -1) {
-			// Bookmark "page" values are the 1-based page shown to the user
-			// (same convention -goBookmark: converts with "-1" when jumping
-			// within the already-open book); -openBookAtPath:page:last: takes the
-			// 0-based internal page number.
-			int page = [[[[bookDic objectForKey:@"bookmarks"] objectAtIndex:selectedBookmarkRow] objectForKey:@"page"] intValue] - 1;
-			[controller openBookAtPath:path page:page last:NO];
-		} else {
-			[controller stopSlideshow];
-			[controller openBookAtPath:path page:0 last:NO];
-		}
-		[allBookmarkPanel makeKeyAndOrderFront:self];
-	} else {
+	NSString *path = [controller pathForBookEntry:[self selectedBook]];
+	if (!path.isAbsolutePath) {
 		NSBeep();
+		return;
 	}
 
+	NSNumber *page = nil;
+	NSInteger row = allBookmarkTableView.selectedRow;
+	if (row >= 0) {
+		// Bookmarks store the 1-based page shown in the editor.
+		int number = [[self bookmarkAtRow:row][@"page"] intValue];
+		if (number < 1) return;
+		page = @(number - 1);
+	}
+	[controller stopSlideshow];
+	[controller openBookAtPath:path page:page last:NO];
+	[allBookmarkPanel makeKeyAndOrderFront:self];
 }
 
 #pragma mark -
@@ -326,13 +306,13 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		[allBookmarkTableView deselectAll:nil];
 		[allBookmarkTableView reloadData];
 
-		BOOL bookSelected = ([allBookNameTableView selectedRow] > -1);
+		BOOL bookSelected = [self selectedBook] != nil;
 		[addAllBookmarkButton setEnabled:bookSelected];
 		[openInSelfButton setEnabled:bookSelected];
 	}
 
 	if (table == allBookmarkTableView || table == allBookNameTableView) {
-		BOOL bookmarkSelected = ([allBookmarkTableView selectedRow] > -1);
+		BOOL bookmarkSelected = [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
 		[deleteAllBookmarkButton setEnabled:bookmarkSelected];
 		// -openInSelf: jumps straight to the selected bookmark's page instead
 		// of just opening the book when one is selected -- reflect that
@@ -343,45 +323,21 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 #pragma mark Table Delegate
 
-- (BOOL)tableView:(NSTableView *)aTableView shouldEditTableColumn:(NSTableColumn *)aTableColumn row:(int)rowIndex
+- (BOOL)tableView:(NSTableView *)table shouldEditTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
-	if (aTableView == allBookNameTableView) {
-		// A book's name here is just this dictionary's lookup key, not the
-		// underlying file's name -- renaming it from the bookmark editor is
-		// a mismatched concern for this screen, so editing is disallowed.
-		return NO;
-	}
-    return YES;
-}
-
-
-- (BOOL)tableView:(NSTableView *)aTableView shouldSelectRow:(int)rowIndex
-{
-	return YES;
+	return table == allBookmarkTableView && [self bookmarkAtRow:row] != nil;
 }
 
 #pragma mark tableDataSource
 
-- (int)numberOfRowsInTableView:(NSTableView *)aTableView
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table
 {
-	if (aTableView == allBookmarkTableView) {
-		if (allBookmark && [allBookNameTableView selectedRow] > -1) {
-			id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-			
-			//NSLog(@"%i,%i",[allBookNameTableView selectedRow],[[dic objectForKey:@"bookmarks"] count]);
-			return (int)[[dic objectForKey:@"bookmarks"] count];
-		} else {
-			return 0;
-		}
-	} else if (aTableView == allBookNameTableView) {
-		return (int)[bookNameArray count];
-	}
+	if (table == allBookmarkTableView) return [[self selectedBook][@"bookmarks"] count];
+	if (table == allBookNameTableView) return bookNameArray.count;
 	return 0;
 }
 
-- (id)tableView:(NSTableView *)aTableView
-    objectValueForTableColumn:(NSTableColumn *)aTableColumn 
-			row:(int)rowIndex
+- (id)tableView:(NSTableView *)aTableView objectValueForTableColumn:(NSTableColumn *)aTableColumn row:(NSInteger)rowIndex
 {
 	[[aTableColumn dataCell] setWraps:YES];
 	static NSDictionary *info = nil;
@@ -398,77 +354,28 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	// stated explicitly. Returning the plain string lets the cell's own formatter
 	// and declared textColor render it normally.
 
+	NSString *text = nil;
 	if (aTableView == allBookmarkTableView) {
-		if([[aTableColumn identifier] isEqualToString:@"name"]) {
-			if (allBookmark && rowIndex > -1 && [allBookNameTableView selectedRow] > -1) {
-				id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-				//return [[[dic objectForKey:@"bookmarks"] objectAtIndex:rowIndex] objectForKey:@"name"];
-				
-				
-				//NSLog(@"%i",rowIndex);
-				//NSLog(@"%@",dic);
-				if (rowIndex >= [[dic objectForKey:@"bookmarks"] count]) {
-					return nil;
-				}
-				return [[[NSAttributedString alloc] initWithString:[[[dic objectForKey:@"bookmarks"] objectAtIndex:rowIndex] objectForKey:@"name"]
-														attributes:info] autorelease];
-			} else {
-				return nil;
-			}
-		} else if([[aTableColumn identifier] isEqualToString:@"page"]) {
-			
-			if (allBookmark && rowIndex > -1 && [allBookNameTableView selectedRow] > -1) {
-				id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-				//return [[[dic objectForKey:@"bookmarks"] objectAtIndex:rowIndex] objectForKey:@"page"];
-				
-				if (rowIndex >= [[dic objectForKey:@"bookmarks"] count]) {
-					return nil;
-				}
-				return [[[dic objectForKey:@"bookmarks"] objectAtIndex:rowIndex] objectForKey:@"page"];
-			} else {
-				return nil;
-			}
-		}
-	} else if (aTableView == allBookNameTableView) {
-		if([[aTableColumn identifier] isEqualToString:@"folder"]) {
-			if (bookNameArray) {
-				//return [bookNameArray objectAtIndex:rowIndex];
-				return [[[NSAttributedString alloc] initWithString:[bookNameArray objectAtIndex:rowIndex]
-														attributes:info] autorelease];
-			} else {
-				return nil;
-			}
-		}	
-//		return [booknameArray objectAtIndex:rowIndex];
+		NSDictionary *bookmark = [self bookmarkAtRow:rowIndex];
+		if ([aTableColumn.identifier isEqualToString:@"page"]) return bookmark[@"page"];
+		if ([aTableColumn.identifier isEqualToString:@"name"]) text = bookmark[@"name"];
+	} else if (aTableView == allBookNameTableView && [aTableColumn.identifier isEqualToString:@"folder"]) {
+		text = [self bookNameAtRow:rowIndex];
 	}
-	return nil;
+	return text ? [[[NSAttributedString alloc] initWithString:text attributes:info] autorelease] : nil;
 }
 
-- (void)tableView:(NSTableView *)aTableView 
-   setObjectValue:(id)anObject 
-   forTableColumn:(NSTableColumn *)aTableColumn 
-			  row:(int)rowIndex
+- (void)tableView:(NSTableView *)table setObjectValue:(id)value forTableColumn:(NSTableColumn *)column row:(NSInteger)row
 {
-	if (!anObject) {
-		return;
+	if (table != allBookmarkTableView || !value || ![self bookmarkAtRow:row]) return;
+	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
+	NSArray *bookmarks = allBookmark[name][@"bookmarks"];
+	if ([column.identifier isEqualToString:@"name"]) {
+		[self setBookmarks:[ViewerBookmarkList bookmarksWithNameBookmarks:bookmarks atIndex:(int)row updatedTo:value] forBookNamed:name];
+	} else if ([column.identifier isEqualToString:@"page"]) {
+		[self setBookmarks:[ViewerBookmarkList bookmarksWithPageBookmarks:bookmarks atIndex:(int)row updatedTo:[value description]] forBookNamed:name];
 	}
-	if (aTableView == allBookmarkTableView) {
-		id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		NSMutableDictionary *cDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-		NSArray *array = [cDic objectForKey:@"bookmarks"];
-
-		if([[aTableColumn identifier] isEqualToString:@"name"]) {
-			[cDic setObject:[ViewerBookmarkList bookmarksWithNameBookmarks:array atIndex:rowIndex updatedTo:anObject] forKey:@"bookmarks"];
-			[allBookmark setObject:cDic forKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		} else if([[aTableColumn identifier] isEqualToString:@"page"]) {
-			[cDic setObject:[ViewerBookmarkList bookmarksWithPageBookmarks:array atIndex:rowIndex updatedTo:[NSString stringWithFormat:@"%@",anObject]] forKey:@"bookmarks"];
-			[allBookmark setObject:cDic forKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		}
-	}
-	// allBookNameTableView's "folder" column is not editable (see
-	// -tableView:shouldEditTableColumn:row:), so it never reaches here.
 }
-
 
 #pragma mark tableDataSource_drag&drop
 
@@ -487,7 +394,7 @@ static const int kNewBookmarkPlaceholderPage = 1;
     return NO;
 }
 
--(NSDragOperation)tableView:(NSTableView*)tv validateDrop:(id <NSDraggingInfo>)info proposedRow:(int)row proposedDropOperation:(NSTableViewDropOperation)op
+-(NSDragOperation)tableView:(NSTableView*)tv validateDrop:(id <NSDraggingInfo>)info proposedRow:(NSInteger)row proposedDropOperation:(NSTableViewDropOperation)op
 {
 	NSPasteboard *pboard=[info draggingPasteboard];
 	
@@ -522,27 +429,15 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	return YES;
 }
 
--(BOOL)tableView:(NSTableView*)tv acceptDrop:(id <NSDraggingInfo>)info row:(int)row dropOperation:(NSTableViewDropOperation)op
+-(BOOL)tableView:(NSTableView*)tv acceptDrop:(id <NSDraggingInfo>)info row:(NSInteger)row dropOperation:(NSTableViewDropOperation)op
 {
 	NSPasteboard *pboard=[info draggingPasteboard];
 
-	if (tv == allBookmarkTableView) {
-		id dic = [allBookmark objectForKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-		NSMutableDictionary *cDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-		id array = [cDic objectForKey:@"bookmarks"];
-		NSMutableArray *newArray = [NSMutableArray arrayWithArray:array];
-
-		// Wire newArray into the backing store *before* reordering it: allBookmarkTableView's
-		// data source reads straight from allBookmark/cDic, and -co_reorderArray:...  reloads
-		// tv as part of the splice, so the backing store has to already hold this same array
-		// object by the time that reload happens. removeAllObjects/addObjectsFromArray: below
-		// mutate newArray in place, so cDic/allBookmark automatically pick up the new order -
-		// no need to write them again afterward.
-		[cDic setObject:newArray forKey:@"bookmarks"];
-		[allBookmark setObject:cDic forKey:[bookNameArray objectAtIndex:[allBookNameTableView selectedRow]]];
-
-		return [self co_reorderArray:newArray toRow:row dropOperation:op pasteboard:pboard tableView:tv];
-	}
-	return NO;
+	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
+	if (tv != allBookmarkTableView || !name) return NO;
+	// The table reads the draft during the reload inside co_reorderArray:.
+	NSMutableArray *bookmarks = [NSMutableArray arrayWithArray:allBookmark[name][@"bookmarks"]];
+	[self setBookmarks:bookmarks forBookNamed:name];
+	return [self co_reorderArray:bookmarks toRow:(int)row dropOperation:op pasteboard:pboard tableView:tv];
 }
 @end

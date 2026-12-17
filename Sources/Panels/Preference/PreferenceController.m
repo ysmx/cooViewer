@@ -2400,7 +2400,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (job.processed < total) {
 		id key = [job.keys nextObject];
 		NSDictionary *entry = key ? job.books[key] : job.pages[job.processed - job.books.count];
-		NSString *path = [controller pathFromAliasData:entry[@"alias"]];
+		NSString *path = [controller pathForBookEntry:entry];
 		if (path && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
 			if (key) job.keptBooks[key] = entry;
 			else [job.keptPages addObject:entry];
