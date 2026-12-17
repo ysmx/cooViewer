@@ -2,7 +2,7 @@
 
 🇯🇵 [日本語](README.ja.md) | 🇺🇸 English
 
-cooViewer is an image viewer for macOS.
+cooViewer is an ultra-lightweight image viewer for macOS.
 
 This project builds on [the original cooViewer by coo](https://coo-ona.github.io/cooViewer/), adding Apple Silicon support and improvements to the reading experience.
 
