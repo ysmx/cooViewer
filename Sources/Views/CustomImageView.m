@@ -61,7 +61,6 @@
 		dragScrollDic = [[NSMutableDictionary alloc] init];
 		fitScreenMode = 0;
 		setting = 0;
-		startFromEnd = NO;
 		
 		rotateMode = 0;
 		
@@ -95,10 +94,6 @@
 -(void)setDragScroll:(NSArray*)array mode:(int)mode
 {
 	[dragScrollDic setObject:array forKey:[NSString stringWithFormat:@"%i",mode]];
-}
--(void)setStartFromEnd:(BOOL)boo
-{
-	startFromEnd = boo;
 }
 
 
@@ -391,47 +386,6 @@
 }
 
 
--(BOOL)firstScroll
-{
-	if (fitScreenMode == 0) return false;
-	
-	NSScrollView *scrollView = [self enclosingScrollView];
-	NSClipView *clipView = [scrollView contentView];
-	if (NSEqualRects([clipView documentVisibleRect],[clipView documentRect])) return false;
-	float x,y;
-	if (startFromEnd) {
-		if ([target readFromLeft]) {
-			x = [clipView documentRect].size.width - [clipView documentVisibleRect].size.width;
-			y = 0;
-		} else {
-			x = 0;
-			y = 0;
-		}
-		startFromEnd = NO;
-	} else {
-		if ([target readFromLeft]) {
-			x = 0;
-			y = [clipView documentRect].size.height - [clipView documentVisibleRect].size.height;
-		} else {
-			x = [clipView documentRect].size.width - [clipView documentVisibleRect].size.width;
-			y = [clipView documentRect].size.height - [clipView documentVisibleRect].size.height;
-		}
-	}
-	if (x < 0) x = 0;
-	if (y < 0) y = 0;
-	if ((x + [clipView documentVisibleRect].size.width) > [clipView documentRect].size.width) {
-		x = ([clipView documentRect].size.width - [clipView documentVisibleRect].size.width);
-	}
-	if ((y + [clipView documentVisibleRect].size.height) > [clipView documentRect].size.height) {
-		y = ([clipView documentRect].size.height - [clipView documentVisibleRect].size.height);
-	}
-	if (x == [self visibleRect].origin.x && y == [self visibleRect].origin.y) {
-		return NO;
-	}
-	[self _scrollToPoint:NSMakePoint(x,y)];
-	return YES;
-}
-
 -(void)scrollToPoint:(NSPoint)newOrigin
 {
 	//scrollupとか。newOriginまで動かす。
@@ -700,13 +654,13 @@
             NSDictionary *infodic = [self getDrawImagesInfo:[target image1] and:[target image2]];
             NSSize frameSize = NSSizeFromString([infodic objectForKey:@"frameSize"]);
             [self setFrameSize:frameSize];
-            [self firstScroll];
+            [self scrollToTop];
             [self setNeedsDisplayInRect:[self frame]];
         } else {
             NSDictionary *infodic = [self getDrawImageInfo:_image];
             NSSize frameSize = NSSizeFromString([infodic objectForKey:@"frameSize"]);
             [self setFrameSize:frameSize];
-            [self firstScroll];
+            [self scrollToTop];
             [self setNeedsDisplayInRect:[self frame]];
         }
     } else {
@@ -1209,10 +1163,6 @@
 
 #pragma mark accessory
 
--(void)drawPageBar
-{
-	[accessoryView drawPageBar];
-}
 -(void)drawLoupe
 {
 	if (lensWindow) {
@@ -1280,6 +1230,11 @@
     //[self displayIfNeededInRect:[self visibleRect]];
     //[self setNeedsDisplayInRect:[self visibleRect]];
 }
+- (BOOL)isLoupeVisible
+{
+	return lensWindow != nil;
+}
+
 -(void)setLoupe
 {
 	if (lensWindow) {
@@ -1406,7 +1361,7 @@
 - (void)deletePageDigit { [accessoryView deletePageDigit]; }
 - (void)cancelPageEntry { [accessoryView cancelPageEntry]; }
 
--(id)accessoryView
+- (AccessoryView *)accessoryView
 {
 	return accessoryView;
 }

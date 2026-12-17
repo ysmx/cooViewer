@@ -3,6 +3,7 @@
 #import "CustomWindow.h"
 #import "BookmarkController.h"
 #import "CustomImageView.h"
+#import "AccessoryView.h"
 #import "FullImagePanel.h"
 #import "FullImageView.h"
 #import "ThumbnailController.h"
@@ -20,12 +21,18 @@
 @implementation Controller (Input)
 
 
-+ (void)co_performMenuActionInMenu:(NSMenu*)rootMenu parentTitle:(NSString*)parentTitle itemTitle:(NSString*)itemTitle
++ (void)co_performMenuAction:(SEL)action inMenu:(NSMenu *)rootMenu
 {
-	NSMenu *menu = [[rootMenu itemWithTitle:parentTitle] submenu];
-	NSMenuItem *item = [menu itemWithTitle:itemTitle];
-	if ([item isEnabled]) {
-		[menu performActionForItemAtIndex:[menu indexOfItem:item]];
+	// A translated title or a change of key window must not change the command.
+	for (NSMenuItem *parent in rootMenu.itemArray) {
+		NSMenu *menu = parent.submenu;
+		for (NSMenuItem *item in menu.itemArray) {
+			if (item.action != action) continue;
+			[menu update];
+			NSInteger index = [menu indexOfItem:item];
+			if (index >= 0 && item.isEnabled) [menu performActionForItemAtIndex:index];
+			return;
+		}
 	}
 }
 
@@ -41,10 +48,9 @@
 
 - (void)co_performPageUpAndPrevPage
 {
-	if ([imageView prev] == YES) {
-		if (prevPageMode == 1) [imageView setStartFromEnd:YES];
-		[self prevPage];
-	}
+	if (![imageView prev]) return;
+	useComposedImage = NO;
+	[self moveBackwardHalfStep:NO scrollToEnd:prevPageMode == 1];
 }
 
 - (void)co_performPageDownAndNextPage
@@ -114,15 +120,9 @@
 
 - (void)co_performShowNumber
 {
-	if (numberSwitch) {
-		[imageView setPageString:nil];
-		numberSwitch = NO;
-		[defaults setBool:numberSwitch forKey:@"ShowNumber"];
-	} else {
-		numberSwitch = YES;
-		[self setPageTextField];
-		[defaults setBool:numberSwitch forKey:@"ShowNumber"];
-	}
+	numberSwitch = !numberSwitch;
+	[defaults setBool:numberSwitch forKey:@"ShowNumber"];
+	[[imageView accessoryView] setPageString:[self pageTextFieldString] reveal:numberSwitch];
 }
 
 - (void)co_performShowThumbnail
@@ -144,13 +144,9 @@
 
 - (void)co_performShowPageBar
 {
-	if (pageBar) {
-		pageBar = NO;
-	} else {
-		pageBar = YES;
-	}
+	pageBar = !pageBar;
 	[defaults setBool:pageBar forKey:@"ShowPageBar"];
-	[imageView drawPageBar];
+	[[imageView accessoryView] pageBarVisibilityDidChange];
 }
 
 - (void)co_performOrigRight
@@ -191,7 +187,7 @@
 
 #pragma mark ViewerPageNavigationHost
 
-- (void)setNowPage:(int)page
+- (void)setNextPageIndex:(int)page
 {
 	nowPage = page;
 }
@@ -232,24 +228,6 @@
 {
 	[composedImage release];
 	composedImage = nil;
-}
-
-- (NSImage *)bufferedImageAtIndex:(int)index
-{
-	if (index < 0 || index >= [imageMutableArray count]) {
-		return nil;
-	}
-	return [imageMutableArray objectAtIndex:index];
-}
-
-- (void)insertImageAtFrontOfBuffer:(NSImage *)image
-{
-	[imageMutableArray insertObject:image atIndex:0];
-}
-
-- (void)removeFirstImageFromBuffer
-{
-	[imageMutableArray removeObjectAtIndex:0];
 }
 
 - (void)setInfoString:(NSString *)string
@@ -387,11 +365,12 @@
 }
 
 - (void)keyAction:(NSEvent*)sender
-{	
+{
+	NSString *characters = [sender charactersIgnoringModifiers];
+	if (!characters.length) return;
+	unichar character = [characters characterAtIndex:0];
 	BOOL slideshow = [self stopSlideshow];
 	useComposedImage = NO;
-	NSString *characters = [sender charactersIgnoringModifiers];
-    unichar character = [characters characterAtIndex: 0];
 	
 	if ([[NSCharacterSet decimalDigitCharacterSet] characterIsMember:character]){
 		if ([imageView pageMover]) {
@@ -459,310 +438,279 @@
 			break;
 		default:break;
 	}
-	{
-		ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
-																						  modifier:cMod
-																						  bindings:bindings ?: @[]
-																					  readFromLeft:[self readFromLeft]];
-		if (resolution) {
-			int action = resolution.action;
-			NSDictionary *dic = resolution.binding;
-			switch (action) {
-				case 0:
-					//nextpage
-					[self co_performNextPage];
-					break;
-
-
-				case 1:
-					//prevpage
-					//[lock lock];
-					//[lock unlock];
-					[self prevPage];
-					break;
-
-
-
-				case 2:
-					//halfnext
-					[self co_performHalfNext];
-					break;
-
-
-
-				case 3:
-					//halfprev
-					[self waitForInFlightLoad];
-					[self halfprevPage];
-					break;
-
-
-
-				case 4:
-					//lastpage
-					[self goToLast];
-					break;
-
-
-
-				case 5:
-					//toppage
-					[self co_performTopPage];
-					break;
-
-
-
-				case 6:
-					//nextbookmark
-					[self waitForInFlightLoad];
-					[self nextBookmark];
-					break;
-					
-					
-				case 7:
-					//prevbookmark
-					[self waitForInFlightLoad];
-					[self backBookmark];	
-					break;
-					
-					
-					
-				case 8:
-					//nextfolder
-					[self waitForInFlightLoad];
-					[self nextFolder];
-					break;
-					
-					
-					
-				case 9:
-					//prevfolder
-					[self waitForInFlightLoad];
-					[self backFolder];
-					break;
-					
-					
-				case 10:
-					//add/removebookmark
-					if ([self removeBookmark]) {
-					} else {
-						[self addBookmark];
-					}
-					break;
-					
-					
-				case 11:
-					//switchSingle
-					[self co_performSwitchSingle];
-					break;
-
-
-
-				case 12:
-					//shownumber
-					[self co_performShowNumber];
-					break;
-					
-					
-					
-				case 13:
-					//skip
-					[self co_performSkip:[[dic objectForKey:@"value"] intValue]];
-					break;
-
-
-
-				case 14:
-					//backskip
-					[self co_performBackskip:[[dic objectForKey:@"value"] intValue]];
-					break;
-
-
-
-				case 15:
-					//origRight
-					[self co_performOrigRight];
-					break;
-
-
-
-				case 16:
-					//origLeft
-					[self co_performOrigLeft];
-					break;
-					
-					
-					
-				case 17:
-					//slideshow
-					if (!slideshow) {
-						[self slideshow:nil];
-					}
-					[self setPageTextField];
-					break;
-					
-					
-					
-				case 18:
-					//showThumbnail
-					[self co_performShowThumbnail];
-					break;
-
-
-
-				case 19:
-					//changeReadMode
-					[self co_performChangeReadMode];
-					break;
-
-				case 20:
-					//showPageBar
-					[self co_performShowPageBar];
-					break;
-				case 21:
-					if (![imageView pageMover]) {
-						[imageView beginPageEntry];
-					} else {
-						int page = [imageView tempPageNum];
-						[imageView cancelPageEntry];
-						if (page > 0) [self goTo:page - 1 array:nil];
-					}
-					break;
-				case 22:
-					//show in finder R
-					[self co_performShowInFinderRight];
-					break;
-				case 23:
-					//showInFinderL
-					[self co_performShowInFinderLeft];
-					break;
-				case 24:
-					//PageUp
-					[self co_performPageUp];
-					break;
-				case 25:
-					//PageDown
-					[self co_performPageDown];
-					break;
-				case 26:
-					//PageUp + PrevPage
-					[self co_performPageUpAndPrevPage];
-					break;
-				case 27:
-					//PageDown + NextPage
-					[self co_performPageDownAndNextPage];
-					break;
-				case 28:
-					//ScrollToTop
-					[self co_performScrollToTop];
-					break;
-				case 29:
-					//ScrollToEnd
-					[self co_performScrollToEnd];
-					break;
-				case 30:
-					//ScrollUp
-					[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:0 dy:-1];
-					break;
-				case 31:
-					//ScrollDown
-					[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:0 dy:1];
-					break;
-				case 32:
-					//ScrollLeft
-					[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:1 dy:0];
-					break;
-				case 33:
-					//ScrollRight
-					[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:-1 dy:0];
-					break;
-				case 34:
-					//loupe
-					[imageView setLoupe];
-					break;
-				case 35:
-					//nextSubFolder
-					[self nextSubFolder];
-					break;
-				case 36:
-					//prevSubFolder
-					[self prevSubFolder];
-					break;
-				case 37:
-					//loupeRatePlus
-					[self co_performLoupeRatePlus:[[dic objectForKey:@"value"] floatValue]];
-					break;
-				case 38:
-					//loupeRateMinus
-					[self co_performLoupeRateMinus:[[dic objectForKey:@"value"] floatValue]];
-					break;
-				case 39:
-					//goto%
-					[self goToPar:([[dic objectForKey:@"value"] floatValue]/100)];
-					break;
-				case 40:
-					//rotateRight
-					[self rotateRight:nil];
-					break;
-				case 41:
-					//rotateLeft
-					[self rotateLeft:nil];
-					break;
-				case 42:
-					//changeViewMode
-					[self co_performFitScreenTransition:ViewerFitScreenDirectionCycle];
-					break;
-				case 51:
-					//enlargeViewMode
-					[self co_performFitScreenTransition:ViewerFitScreenDirectionEnlarge];
-					break;
-				case 52:
-					//reduceViewMode
-					[self co_performFitScreenTransition:ViewerFitScreenDirectionReduce];
-					break;
-				case 43:
-					//trashRight
-					[self trashRight];
-					break;
-				case 44:
-					//trashLeft
-					[self trashLeft];
-					break;
-				case 45:
-					//changeSortMode
-					sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
-					[self setSortMode:sortMode page:0];
-					break;
-				case 46:
-					//close
-					[self cancelInFlightLoad];
-					[window performClose:self];
-					break;
-				case 47:
-					//randam
-					[self setSortMode:1 page:0];
-					break;
-				case 48:
-					//openTheLastPage
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"File", @"") itemTitle:NSLocalizedString(@"Open the last page", @"")];
-					break;
-				case 49:
-					//switchFullScreen
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"View", @"") itemTitle:NSLocalizedString(@"Fullscreen", @"")];
-					break;
-				case 50:
-					//minimizeWindow
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"Window", @"") itemTitle:NSLocalizedString(@"Minimize", @"")];
-					break;
-				default:
-					break;
-			}
-			return YES;
-		}
-	}
-	return NO;
+	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
+		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
+	if (!resolution) return NO;
+	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
+	return YES;
 }
 
+- (IBAction)performViewerMenuAction:(NSMenuItem *)sender
+{
+	[self stopSlideshow];
+	useComposedImage = NO;
+	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO];
+}
+
+- (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
+{
+	switch (action) {
+		case 0:
+			//nextpage
+			[self co_performNextPage];
+			break;
+
+		case 1:
+			//prevpage
+			//[lock lock];
+			//[lock unlock];
+			[self prevPage];
+			break;
+
+		case 2:
+			//halfnext
+			[self co_performHalfNext];
+			break;
+
+		case 3:
+			//halfprev
+			[self waitForInFlightLoad];
+			[self halfprevPage];
+			break;
+
+		case 4:
+			//lastpage
+			[self goToLast];
+			break;
+
+		case 5:
+			//toppage
+			[self co_performTopPage];
+			break;
+
+		case 6:
+			//nextbookmark
+			[self waitForInFlightLoad];
+			[self nextBookmark];
+			break;
+
+		case 7:
+			//prevbookmark
+			[self waitForInFlightLoad];
+			[self backBookmark];
+			break;
+
+		case 8:
+			//nextfolder
+			[self waitForInFlightLoad];
+			[self nextFolder];
+			break;
+
+		case 9:
+			//prevfolder
+			[self waitForInFlightLoad];
+			[self backFolder];
+			break;
+
+		case 10:
+			//add/removebookmark
+			if ([self removeBookmark]) {
+			} else {
+				[self addBookmark];
+			}
+			break;
+
+		case 11:
+			//switchSingle
+			[self co_performSwitchSingle];
+			break;
+
+		case 12:
+			//shownumber
+			[self co_performShowNumber];
+			break;
+
+		case 13:
+			//skip
+			[self co_performSkip:[[dic objectForKey:@"value"] intValue]];
+			break;
+
+		case 14:
+			//backskip
+			[self co_performBackskip:[[dic objectForKey:@"value"] intValue]];
+			break;
+
+		case 15:
+			//origRight
+			[self co_performOrigRight];
+			break;
+
+		case 16:
+			//origLeft
+			[self co_performOrigLeft];
+			break;
+
+		case 17:
+			//slideshow
+			if (!slideshow) {
+				[self slideshow:nil];
+			}
+			[self setPageTextField];
+			break;
+
+		case 18:
+			//showThumbnail
+			[self co_performShowThumbnail];
+			break;
+
+		case 19:
+			//changeReadMode
+			[self co_performChangeReadMode];
+			break;
+
+		case 20:
+			//showPageBar
+			[self co_performShowPageBar];
+			break;
+		case 21:
+			if (![imageView pageMover]) {
+				[imageView beginPageEntry];
+			} else {
+				int page = [imageView tempPageNum];
+				[imageView cancelPageEntry];
+				if (page > 0) [self goTo:page - 1 array:nil];
+			}
+			break;
+		case 22:
+			//show in finder R
+			[self co_performShowInFinderRight];
+			break;
+		case 23:
+			//showInFinderL
+			[self co_performShowInFinderLeft];
+			break;
+		case 24:
+			//PageUp
+			[self co_performPageUp];
+			break;
+		case 25:
+			//PageDown
+			[self co_performPageDown];
+			break;
+		case 26:
+			//PageUp + PrevPage
+			[self co_performPageUpAndPrevPage];
+			break;
+		case 27:
+			//PageDown + NextPage
+			[self co_performPageDownAndNextPage];
+			break;
+		case 28:
+			//ScrollToTop
+			[self co_performScrollToTop];
+			break;
+		case 29:
+			//ScrollToEnd
+			[self co_performScrollToEnd];
+			break;
+		case 30:
+			//ScrollUp
+			[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:0 dy:-1];
+			break;
+		case 31:
+			//ScrollDown
+			[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:0 dy:1];
+			break;
+		case 32:
+			//ScrollLeft
+			[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:1 dy:0];
+			break;
+		case 33:
+			//ScrollRight
+			[self co_performScrollWithValue:[[dic objectForKey:@"value"] intValue] dx:-1 dy:0];
+			break;
+		case 34:
+			//loupe
+			[imageView setLoupe];
+			break;
+		case 35:
+			//nextSubFolder
+			[self nextSubFolder];
+			break;
+		case 36:
+			//prevSubFolder
+			[self prevSubFolder];
+			break;
+		case 37:
+			//loupeRatePlus
+			[self co_performLoupeRatePlus:[[dic objectForKey:@"value"] floatValue]];
+			break;
+		case 38:
+			//loupeRateMinus
+			[self co_performLoupeRateMinus:[[dic objectForKey:@"value"] floatValue]];
+			break;
+		case 39:
+			//goto%
+			[self goToPar:([[dic objectForKey:@"value"] floatValue]/100)];
+			break;
+		case 40:
+			//rotateRight
+			[self rotateRight:nil];
+			break;
+		case 41:
+			//rotateLeft
+			[self rotateLeft:nil];
+			break;
+		case 42:
+			//changeViewMode
+			[self co_performFitScreenTransition:ViewerFitScreenDirectionCycle];
+			break;
+		case 51:
+			//enlargeViewMode
+			[self co_performFitScreenTransition:ViewerFitScreenDirectionEnlarge];
+			break;
+		case 52:
+			//reduceViewMode
+			[self co_performFitScreenTransition:ViewerFitScreenDirectionReduce];
+			break;
+		case 43:
+			//trashRight
+			[self trashRight];
+			break;
+		case 44:
+			//trashLeft
+			[self trashLeft];
+			break;
+		case 45:
+			//changeSortMode
+			sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
+			[self setSortMode:sortMode page:0];
+			break;
+		case 46:
+			//close
+			[self cancelInFlightLoad];
+			[window performClose:self];
+			break;
+		case 47:
+			//randam
+			[self setSortMode:1 page:0];
+			break;
+		case 48:
+			//openTheLastPage
+			[Controller co_performMenuAction:@selector(openTheLastPage:) inMenu:NSApp.mainMenu];
+			break;
+		case 49:
+			//switchFullScreen
+			[Controller co_performMenuAction:@selector(fullscreen:) inMenu:NSApp.mainMenu];
+			break;
+		case 50:
+			//minimizeWindow
+			[Controller co_performMenuAction:@selector(performMiniaturize:) inMenu:NSApp.mainMenu];
+			break;
+		default:
+			break;
+	}
+}
 
 - (void)mouseAction:(NSEvent*)sender
 {
@@ -1335,15 +1283,15 @@
 					break;
 				case 60:
 					//openTheLastPage
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"File", @"") itemTitle:NSLocalizedString(@"Open the last page", @"")];
+					[Controller co_performMenuAction:@selector(openTheLastPage:) inMenu:NSApp.mainMenu];
 					break;
 				case 61:
 					//switchFullScreen
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"View", @"") itemTitle:NSLocalizedString(@"Fullscreen", @"")];
+					[Controller co_performMenuAction:@selector(fullscreen:) inMenu:NSApp.mainMenu];
 					break;
 				case 62:
 					//minimizeWindow
-					[Controller co_performMenuActionInMenu:[NSApp mainMenu] parentTitle:NSLocalizedString(@"Window", @"") itemTitle:NSLocalizedString(@"Minimize", @"")];
+					[Controller co_performMenuAction:@selector(performMiniaturize:) inMenu:NSApp.mainMenu];
 					break;
 				default:
 					break;
@@ -1442,13 +1390,7 @@
 							[self imageDisplay];
 						}
 					} else if ([event deltaY] > 0) {
-						if (![imageView prev]) {
-							return;
-						} else {
-							useComposedImage = NO;
-							if (prevPageMode == 1) [imageView setStartFromEnd:YES];
-							[self prevPage];
-						}
+						[self co_performPageUpAndPrevPage];
 					}
 				}
 				return;
@@ -1513,106 +1455,53 @@
 	return raster;
 }
 
+- (void)displayOriginalPageAtIndex:(int)index
+{
+	if (index < 0 || index >= [self pageCount]) return;
+	NSImage *source = nil;
+	if (index == [self co_firstImagePageIndex]) source = firstImage;
+	else if (index == [self co_secondImagePageIndex]) source = secondImage;
+	if (!source) return;
+
+	// PDF pages are rasterized for this view. Track the page, not the resulting bitmap.
+	originalPageIndex = index;
+	[fullImageView setImage:[self co_imageForFullSizeDisplay:source]];
+	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@", [completeMutableArray[index] lastPathComponent]]];
+	if ([fullImagePanel isVisible]) [fullImagePanel setSelfMaxSize];
+	[fullImageView scrollToTop];
+}
+
+- (void)showOriginalImageForSecondPage:(BOOL)second
+{
+	if (!firstImage) return;
+	[self stopSlideshow];
+	[fullImageView setImageScaling:NSImageScaleNone];
+	[self displayOriginalPageAtIndex:second ? [self co_secondImagePageIndex] : [self co_firstImagePageIndex]];
+
+	NSScrollView *scrollView = [fullImageView enclosingScrollView];
+	NSSize size = [NSScrollView frameSizeForContentSize:[fullImageView frame].size
+		horizontalScrollerClass:nil verticalScrollerClass:nil borderType:[scrollView borderType]
+		controlSize:NSControlSizeRegular scrollerStyle:[scrollView scrollerStyle]];
+	[fullImagePanel setContentSize:size];
+	NSRect screen = [[NSScreen mainScreen] frame];
+	NSSize maxSize = [fullImagePanel frameRectForContentRect:(NSRect){NSZeroPoint, size}].size;
+	maxSize.width = MIN(maxSize.width, NSWidth(screen));
+	[fullImagePanel setMaxSize:maxSize];
+	BOOL right = second == [self readFromLeft];
+	[fullImagePanel setFrameOrigin:right ? NSMakePoint(NSMaxX(screen) - maxSize.width, NSMinY(screen))
+		: NSMakePoint(NSMinX(screen), NSMinY(screen) + 5)];
+	[fullImagePanel makeKeyAndOrderFront:self];
+}
+
 - (IBAction)viewAtOriginalSizeFirst:(id)sender
 {
-	[self stopSlideshow];
-	id scrollView = [fullImageView enclosingScrollView];
-	
-	[fullImageView setImage:nil];
-	[fullImageView setImageScaling:NSImageScaleNone];
-	int i;
-	NSImage *displayImage = [self co_imageForFullSizeDisplay:firstImage];
-	if (!secondImage) {
-		i = nowPage - 1;
-		[fullImageView setImage:displayImage];
-	} else {
-		i = nowPage - 2;
-		[fullImageView setImage:displayImage];
-	}
-
-    NSSize theScrollViewSize = [NSScrollView
-                                frameSizeForContentSize:[fullImageView frame].size
-                                horizontalScrollerClass:nil
-                                  verticalScrollerClass:nil
-                                             borderType:[scrollView borderType]
-                                            controlSize:NSControlSizeRegular
-                                          scrollerStyle:[scrollView scrollerStyle]
-    ];
-	[fullImagePanel setContentSize:theScrollViewSize];
-	
-	NSRect theScrollViewRect;
-	theScrollViewRect.origin = NSZeroPoint;
-	theScrollViewRect.size = theScrollViewSize;
-	NSRect theWindowMaxRect = [ NSWindow
-				 frameRectForContentRect:theScrollViewRect
-							   styleMask:[ fullImagePanel styleMask]
-		];
-	NSRect fullscreenRect = [[NSScreen mainScreen] frame];
-	if (theWindowMaxRect.size.width > fullscreenRect.size.width) {
-		theWindowMaxRect.size.width = fullscreenRect.size.width;
-	}
-	[fullImagePanel setMaxSize:theWindowMaxRect.size];
-	
-	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@",[[completeMutableArray objectAtIndex:i] lastPathComponent]]];
-	
-	if (readMode == 0 || readMode == 2) {
-		[fullImagePanel setFrameOrigin:NSMakePoint(fullscreenRect.size.width - theWindowMaxRect.size.width,0)];
-	} else {
-		[fullImagePanel setFrameOrigin:NSMakePoint(0,5)];
-	}
-	
-	[fullImagePanel makeKeyAndOrderFront:self];
+	[self showOriginalImageForSecondPage:NO];
 }
 
 - (IBAction)viewAtOriginalSizeSecond:(id)sender
 {
-	[self stopSlideshow];
-	id scrollView = [fullImageView enclosingScrollView];
-	[fullImageView setImage:nil];
-	[fullImageView setImageScaling:NSImageScaleNone];
-	int i;
-	if (!secondImage) {
-		i = nowPage - 1;
-		[fullImageView setImage:[self co_imageForFullSizeDisplay:firstImage]];
-	} else {
-		i = nowPage - 1;
-		[fullImageView setImage:[self co_imageForFullSizeDisplay:secondImage]];
-	}
-    NSSize theScrollViewSize = [NSScrollView
-                                frameSizeForContentSize:[fullImageView frame].size
-                                horizontalScrollerClass:nil
-                                  verticalScrollerClass:nil
-                                             borderType:[scrollView borderType]
-                                            controlSize:NSControlSizeRegular
-                                          scrollerStyle:[scrollView scrollerStyle]
-    ];
-	[fullImagePanel setContentSize:theScrollViewSize];
-	NSRect theScrollViewRect;
-	theScrollViewRect.origin = NSZeroPoint;
-	theScrollViewRect.size = theScrollViewSize;
-	NSRect theWindowMaxRect = [ NSWindow
-                     frameRectForContentRect:theScrollViewRect
-								   styleMask:[ fullImagePanel styleMask]
-		];
-	NSRect fullscreenRect = [[NSScreen mainScreen] frame];
-	if (theWindowMaxRect.size.width > fullscreenRect.size.width) {
-		theWindowMaxRect.size.width = fullscreenRect.size.width;
-	}
-	[fullImagePanel setMaxSize:theWindowMaxRect.size];
-	
-	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@",[[completeMutableArray objectAtIndex:i] lastPathComponent]]];
-	
-	if (readMode == 0 || readMode == 2) {
-		[fullImagePanel setFrameOrigin:NSMakePoint(0,5)];
-	} else {
-		[fullImagePanel setFrameOrigin:NSMakePoint(fullscreenRect.size.width - theWindowMaxRect.size.width,0)];
-	}
-	
-	[fullImagePanel makeKeyAndOrderFront:self];
+	[self showOriginalImageForSecondPage:YES];
 }
-
-
-
 
 - (void)changeReadMode:(int)mode
 {
@@ -1732,22 +1621,22 @@
 	[self imageDisplay];
 }
 
-- (void)moveBackwardHalfStep:(BOOL)half
+- (void)moveBackwardHalfStep:(BOOL)half scrollToEnd:(BOOL)scrollToEnd
 {
 	if (![self pageCount]) return;
 	NSRange range = [ViewerPageNavigation previousRangeForEnd:nowPage count:[self pageCount]
 		paired:secondImage != nil spread:readMode <= 1 half:half wrap:loopCheck == 0];
 	if (range.length) {
 		[self displayPreviousRange:range];
+		if (scrollToEnd) [imageView scrollToLast];
 	} else if (loopCheck == 1 || loopCheck == 2) {
 		[self waitForInFlightLoad];
-		if (loopCheck == 1) [self backFolder];
-		else [self backFolderLast];
+		[self openPreviousFolderAtLastPage:loopCheck == 2 scrollToEnd:scrollToEnd];
 	}
 }
 
-- (void)prevPage { [self moveBackwardHalfStep:NO]; }
-- (void)halfprevPage { [self moveBackwardHalfStep:YES]; }
+- (void)prevPage { [self moveBackwardHalfStep:NO scrollToEnd:NO]; }
+- (void)halfprevPage { [self moveBackwardHalfStep:YES scrollToEnd:NO]; }
 
 - (void)goToLast
 {
@@ -1794,38 +1683,28 @@
 	[ViewerPageNavigation performBookmarkJumpWithHost:self page:page title:[self co_bookmarkTitleForPage:page]];
 }
 
--(void)nextBookmark
+- (NSNumber *)bookmarkPageForward:(BOOL)forward
 {
-	useComposedImage = NO;
-	NSMutableArray *pages = [NSMutableArray array];
-	int i;
-	for (i = 0; i < [bookmarkArray count]; i++) {
-		[pages addObject:[NSNumber numberWithInt:[[[bookmarkArray objectAtIndex:i] objectForKey:@"page"] intValue]]];
+	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:bookmarkArray.count];
+	for (NSDictionary *bookmark in bookmarkArray) {
+		int page = [bookmark[@"page"] intValue];
+		if (page > 0 && page <= [self pageCount]) [pages addObject:@(page)];
 	}
-	int currentEffectivePage = nowPage;
-	if (secondImage) {
-		currentEffectivePage--;
-	}
-	NSNumber *target = [ViewerBookmarkSearch nextBookmarkPageWithBookmarkPages:pages currentEffectivePage:currentEffectivePage];
-	if (!target) return;
-	[self co_jumpToBookmarkPage:[target intValue]];
+	int current = [self nowPage];
+	return forward ? [ViewerBookmarkSearch nextBookmarkPageWithBookmarkPages:pages currentEffectivePage:current]
+		: [ViewerBookmarkSearch previousBookmarkPageWithBookmarkPages:pages currentEffectivePage:current];
 }
 
--(void)backBookmark
+- (void)nextBookmark
 {
-	useComposedImage = NO;
-	NSMutableArray *pages = [NSMutableArray array];
-	int i;
-	for (i = 0; i < [bookmarkArray count]; i++) {
-		[pages addObject:[NSNumber numberWithInt:[[[bookmarkArray objectAtIndex:i] objectForKey:@"page"] intValue]]];
-	}
-	int currentEffectivePage = nowPage;
-	if (secondImage) {
-		currentEffectivePage--;
-	}
-	NSNumber *target = [ViewerBookmarkSearch previousBookmarkPageWithBookmarkPages:pages currentEffectivePage:currentEffectivePage];
-	if (!target) return;
-	[self co_jumpToBookmarkPage:[target intValue]];
+	NSNumber *target = [self bookmarkPageForward:YES];
+	if (target) [self co_jumpToBookmarkPage:target.intValue];
+}
+
+- (void)backBookmark
+{
+	NSNumber *target = [self bookmarkPageForward:NO];
+	if (target) [self co_jumpToBookmarkPage:target.intValue];
 }
 
 -(void)nextFolder
@@ -1863,42 +1742,12 @@
 	}
 }
 
--(void)backFolder
+- (void)backFolder
 {
-	if ([[[openSameFolderMenuItem submenu] itemArray] count] > 0) {
-		NSArray *items = [[openSameFolderMenuItem submenu] itemArray];
-		NSEnumerator *enumerator = [items reverseObjectEnumerator];
-		id object;
-		while (object = [enumerator nextObject]) {
-			if ([object state] == NSControlStateValueOn){
-				[object setState:NSControlStateValueOff];
-				while (object = [enumerator nextObject]) {
-					if ([object isEnabled]) {
-						break;
-					}
-				}				
-				if (!object) {
-					object = [[[openSameFolderMenuItem submenu] itemArray] lastObject];
-				}
-				[object setState:NSControlStateValueOn];
-				break;
-			}
-		}
-		if (!object) {
-			enumerator = [items reverseObjectEnumerator];
-			while (object = [enumerator nextObject]) {
-				if ([object isEnabled]) {
-					[object setState:NSControlStateValueOn];
-					break;
-				}
-			}
-		}
-		if (!object) return;
-		[self openFromSameDir:object];
-	}
+	[self openPreviousFolderAtLastPage:NO scrollToEnd:NO];
 }
 
--(void)backFolderLast
+- (void)openPreviousFolderAtLastPage:(BOOL)last scrollToEnd:(BOOL)scrollToEnd
 {
 	if ([[[openSameFolderMenuItem submenu] itemArray] count] > 0) {
 		NSArray *items = [[openSameFolderMenuItem submenu] itemArray];
@@ -1929,7 +1778,7 @@
 			}
 		}
 		if (!object) return;
-		[self openFromSameDir:object last:YES];
+		[self openFromSameDir:object last:last scrollToEnd:scrollToEnd];
 	}
 }
 
@@ -1952,65 +1801,32 @@
 	[self goTo:prevNow array:nil];
 }
 
--(void)nextOriginal
+- (void)nextOriginal
 {
-	int i;
-	if ([fullImageView image] == secondImage) {
+	int target = originalPageIndex + 1;
+	if (target > [self co_secondImagePageIndex]) {
 		[self imageDisplay];
-		if (secondImage){
-			[fullImageView setImage:firstImage];
-			i = nowPage;
-			i-=2;
-		} else {
-			[fullImageView setImage:firstImage];
-			i = nowPage;
-			i--;
-		}
-	} else {
-		if (secondImage){
-			[fullImageView setImage:secondImage];
-			i = nowPage;
-			i--;
-		} else {
-			[self imageDisplay];
-			if (secondImage){
-				[fullImageView setImage:firstImage];
-				i = nowPage;
-				i -=2;
-			} else {
-				[fullImageView setImage:firstImage];
-				i = nowPage;
-				i--;
-			}
+		if (target >= [self pageCount]) {
+			// Either stay here or let the asynchronous book load update the panel.
+			if (loopCheck != 0) return;
+			target = 0;
 		}
 	}
-	
-	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@",[[completeMutableArray objectAtIndex:i] lastPathComponent]]];
+	[self displayOriginalPageAtIndex:target];
 }
 
--(void)prevOriginal
+- (void)prevOriginal
 {
-	int i;
-	if ([fullImageView image] == secondImage) {
-		[fullImageView setImage:firstImage];
-		i = nowPage;
-		i-=2;
-	} else {
+	int target = originalPageIndex - 1;
+	if (target < [self co_firstImagePageIndex]) {
 		[self prevPage];
-		if (secondImage){
-			[fullImageView setImage:secondImage];
-			i = nowPage;
-			i--;
-		} else {
-			[fullImageView setImage:firstImage];
-			i = nowPage;
-			i--;
+		if (target < 0) {
+			if (loopCheck != 0) return;
+			target = [self pageCount] - 1;
 		}
 	}
-	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@",[[completeMutableArray objectAtIndex:i] lastPathComponent]]];
+	[self displayOriginalPageAtIndex:target];
 }
-
-
 
 - (void)cancelWheelMove
 {
@@ -2020,25 +1836,7 @@
 
 - (void)goTo:(int)page array:(NSArray*)array
 {
-	[self cancelInFlightLoad];
-	//[completeMutableArray autorelease];
-	if (array == nil) {
-		//[completeMutableArray retain];
-	} else {
-		//[completeMutableArray removeAllObjects];
-		//[completeMutableArray addObjectsFromArray:array];
-	}
-	[composedImage release];
-	composedImage = nil;
-	nowPage = page;
-	if (nowPage < 0) {
-		nowPage = 0;
-	} else if (nowPage >= [completeMutableArray count]) {
-		nowPage = (int)[completeMutableArray count]-1;
-	}
-	[imageMutableArray removeAllObjects];
-	[self lookahead];
-	[self imageDisplay];
+	[ViewerPageNavigation performJumpWithHost:self index:page];
 }
 
 - (void)addBookmark
@@ -2151,11 +1949,11 @@
 			}
 			return;
 		}
-		//firstImage = [[imageView image] retain];
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
 		[imageMutableArray removeObjectAtIndex:0];
-		[self composeImage];
+		// The composed-image cache is keyed by the last page of the spread.
 		nowPage++;
+		[self composeImage];
 		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage]]) {
 			[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage]];
 		}
@@ -2185,6 +1983,102 @@
 }
 
 
+// Leave key handling to the viewer so text fields and other panels keep their input.
+- (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
+{
+	return NO;
+}
+
+static NSArray<NSNumber *> *COSlideshowPresets(void)
+{
+	return @[@1, @2, @3, @5, @10, @15, @30, @60];
+}
+
+static NSString *COIntervalTitle(double seconds)
+{
+	return [NSString localizedStringWithFormat:NSLocalizedString(@"%@ sec", @""), @(round(seconds * 10) / 10)];
+}
+
+- (void)installSlideshowIntervalsInMenu:(NSMenu *)menu
+{
+	menu.delegate = self;
+	[menu addItem:[NSMenuItem separatorItem]];
+	[menu addItemWithTitle:NSLocalizedString(@"Slide Interval", @"") action:NULL keyEquivalent:@""];
+	NSMenuItem *standard = [menu addItemWithTitle:@"" action:@selector(changeSlideshowInterval:) keyEquivalent:@""];
+	standard.target = self;
+	for (NSNumber *seconds in COSlideshowPresets()) {
+		NSMenuItem *item = [menu addItemWithTitle:COIntervalTitle(seconds.doubleValue)
+										   action:@selector(changeSlideshowInterval:) keyEquivalent:@""];
+		item.representedObject = seconds;
+		item.target = self;
+	}
+	NSMenuItem *custom = [menu addItemWithTitle:NSLocalizedString(@"Custom…", @"")
+										 action:@selector(customSlideshowInterval:) keyEquivalent:@""];
+	custom.target = self;
+}
+
+- (NSTimeInterval)slideshowInterval
+{
+	return slideshowIntervalOverride > 0 ? slideshowIntervalOverride : [defaults doubleForKey:@"SlideshowDelay"];
+}
+
+- (void)validateSlideshowIntervalItem:(NSMenuItem *)item
+{
+	BOOL selected = NO;
+	if (item.action == @selector(customSlideshowInterval:)) {
+		selected = slideshowIntervalOverride > 0 && ![COSlideshowPresets() containsObject:@(slideshowIntervalOverride)];
+		item.title = selected ? [NSString stringWithFormat:NSLocalizedString(@"Custom (%@)…", @""), COIntervalTitle(slideshowIntervalOverride)]
+							  : NSLocalizedString(@"Custom…", @"");
+	} else if (item.representedObject) {
+		selected = slideshowIntervalOverride == [item.representedObject doubleValue];
+	} else {
+		selected = slideshowIntervalOverride == 0;
+		item.title = [NSString stringWithFormat:NSLocalizedString(@"Default (%@)", @""),
+					  COIntervalTitle([defaults doubleForKey:@"SlideshowDelay"])];
+	}
+	item.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
+- (void)scheduleSlideshowTimer
+{
+	[timer invalidate];
+	timer = [NSTimer scheduledTimerWithTimeInterval:self.slideshowInterval target:self
+										  selector:@selector(doSlideshow) userInfo:nil repeats:YES];
+}
+
+- (void)changeSlideshowInterval:(NSMenuItem *)sender
+{
+	slideshowIntervalOverride = [sender.representedObject doubleValue];
+	if (timer) [self scheduleSlideshowTimer];
+}
+
+- (void)customSlideshowInterval:(NSMenuItem *)sender
+{
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Slide Interval", @"");
+	alert.informativeText = NSLocalizedString(@"Enter a value from 0.1 to 300 seconds.", @"");
+	[alert addButtonWithTitle:NSLocalizedString(@"OK", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
+	NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 200, 24)] autorelease];
+	NSNumberFormatter *format = [[[NSNumberFormatter alloc] init] autorelease];
+	format.numberStyle = NSNumberFormatterDecimalStyle;
+	format.usesGroupingSeparator = NO;
+	format.maximumFractionDigits = 1;
+	field.stringValue = [format stringFromNumber:@(self.slideshowInterval)];
+	alert.accessoryView = field;
+	alert.window.initialFirstResponder = field;
+	while ([alert runModal] == NSAlertFirstButtonReturn) {
+		double seconds = [format numberFromString:field.stringValue].doubleValue;
+		if (seconds >= 0.1 && seconds <= 300) {
+			slideshowIntervalOverride = round(seconds * 10) / 10;
+			if (timer) [self scheduleSlideshowTimer];
+			break;
+		}
+		NSBeep();
+		[field selectText:nil];
+	}
+}
+
 - (BOOL)stopSlideshow
 {
 	if (!timer) return NO;
@@ -2204,11 +2098,7 @@
 	if ([window isVisible]) {		
 		[NSCursor setHiddenUntilMouseMoves:YES];
 		if (![self stopSlideshow]) {
-			timer = [NSTimer scheduledTimerWithTimeInterval:sliderValue
-													 target:self
-												   selector:@selector(doSlideshow)
-												   userInfo:NULL
-													repeats:YES];
+			[self scheduleSlideshowTimer];
 			if (dontSleepTimer == nil) {
 				dontSleepTimer = [NSTimer scheduledTimerWithTimeInterval:25.0
 																  target:self

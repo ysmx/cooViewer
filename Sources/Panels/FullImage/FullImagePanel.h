@@ -9,5 +9,7 @@
 	BOOL fitMode;
 }
 - (void)setFitMode:(BOOL)yes;
+- (void)setTarget:(Controller *)target;
+- (void)setPageKey:(NSArray *)array;
 -(void)setSelfMaxSize;
 @end

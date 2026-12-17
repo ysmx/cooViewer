@@ -1,0 +1,284 @@
+#import <XCTest/XCTest.h>
+#import "Controller.h"
+#import "PreferenceController.h"
+#import "ThumbnailController.h"
+#import "FullImagePanel.h"
+#import "FullImageView.h"
+#import "CustomImageView.h"
+#import "cooViewer_Prefix.pch"
+
+@interface Controller (KeyboardTesting)
+- (void)openPageLoadDidFinish:(NSDictionary *)info;
+@end
+
+@interface PreferenceController (KeyboardTesting)
+- (BOOL)commitInputToBindings:(NSMutableArray *)bindings;
+@end
+
+@interface ShortcutImageView : CustomImageView
+@property NSInteger scrollsToEnd;
+@end
+
+@implementation ShortcutImageView
+- (BOOL)prev { return YES; }
+- (void)scrollToLast { self.scrollsToEnd++; }
+@end
+
+// Record the dispatch while keeping real key handling, including mode overrides.
+@interface ShortcutViewer : Controller
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *actions;
+@property NSRange previousRange;
+@property NSRange composedRange;
+@end
+
+@implementation ShortcutViewer
+- (void)performViewerAction:(int)action binding:(NSDictionary *)binding slideshow:(BOOL)slideshow
+{
+	[self.actions addObject:@(action)];
+}
+- (BOOL)openArchiveAtCurrentMouseLocation { return NO; }
+- (void)nextOriginal { [self.actions addObject:@0]; }
+- (void)prevOriginal { [self.actions addObject:@1]; }
+- (void)displayPreviousRange:(NSRange)range { self.previousRange = range; }
+- (void)composeImage { self.composedRange = NSMakeRange([self co_firstImagePageIndex], 2); }
+- (void)setSameFolderMenu {}
+- (void)setOpenRecentMenu {}
+@end
+
+@interface KeyboardShortcutTests : XCTestCase
+@property (nonatomic, strong) ShortcutViewer *viewer;
+@property (nonatomic, strong) NSArray<NSArray<NSDictionary *> *> *groups;
+@end
+
+@implementation KeyboardShortcutTests
+
+- (void)setUp
+{
+	[super setUp];
+	self.viewer = [ShortcutViewer new];
+	self.viewer.actions = [NSMutableArray array];
+	self.groups = @[[PreferenceController defaultKeyArray], [PreferenceController defaultKeyArrayMode2],
+					[PreferenceController defaultKeyArrayMode3]];
+	[self.viewer setValue:self.groups[0] forKey:@"keyArray"];
+	[self.viewer setValue:self.groups[1] forKey:@"keyArrayMode2"];
+	[self.viewer setValue:self.groups[2] forKey:@"keyArrayMode3"];
+}
+
+- (NSEvent *)key:(NSString *)key flags:(NSEventModifierFlags)flags
+{
+	return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+		timestamp:0 windowNumber:0 context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:0];
+}
+
+- (NSEvent *)eventForBinding:(NSDictionary *)binding
+{
+	NSString *key = binding[@"key"];
+	int mask = [binding[@"modifier"] intValue];
+	NSEventModifierFlags flags = 0;
+	if (mask & COKeyModifierShift) flags |= NSEventModifierFlagShift;
+	if (mask & COKeyModifierOption) flags |= NSEventModifierFlagOption;
+	if (mask & COKeyModifierControl) flags |= NSEventModifierFlagControl;
+	if (mask & COKeyModifierCommand) flags |= NSEventModifierFlagCommand;
+	if ((mask & COKeyModifierNumeric) || COKeyCharacterIsArrow([key characterAtIndex:0]))
+		flags |= NSEventModifierFlagNumericPad;
+	return [self key:key flags:flags];
+}
+
+- (void)testPreferencesCanRecordAndSaveEveryDefaultKeyboardCombination
+{
+	PreferenceController *preferences = [PreferenceController new];
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	for (NSArray *group in self.groups) {
+		NSMutableArray *edited = [NSMutableArray array];
+		for (NSDictionary *binding in group) {
+			if ([binding[@"modifier"] intValue] == 100) continue;
+			[preferences setValue:[@{@"action":binding[@"action"]} mutableCopy] forKey:@"lastInput"];
+			[preferences keyConfigAction:[self eventForBinding:binding]];
+			XCTAssertTrue([preferences commitInputToBindings:edited]);
+		}
+		[settings setObject:edited forKey:@"KeyArray"];
+		NSArray *saved = [settings arrayForKey:@"KeyArray"];
+		NSUInteger index = 0;
+		for (NSDictionary *binding in group) {
+			if ([binding[@"modifier"] intValue] == 100) continue;
+			NSDictionary *recorded = saved[index++];
+			XCTAssertEqualObjects(recorded[@"key"], binding[@"key"]);
+			XCTAssertEqualObjects(recorded[@"modifier"], binding[@"modifier"]);
+			XCTAssertEqualObjects([recorded[@"keyname"] lowercaseString], [binding[@"keyname"] lowercaseString]);
+		}
+		XCTAssertEqual(index, saved.count);
+	}
+	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testDefaultKeyboardBindingsAreUniqueWithinEachGroup
+{
+	for (NSArray *group in self.groups) {
+		NSMutableSet *keys = [NSMutableSet set];
+		for (NSDictionary *binding in group) {
+			if ([binding[@"modifier"] intValue] == 100) continue;
+			XCTAssertEqual([binding[@"key"] length], 1U);
+			NSArray *pair = @[binding[@"key"], binding[@"modifier"]];
+			XCTAssertFalse([keys containsObject:pair], @"Duplicate shortcut %@", binding[@"keyname"]);
+			[keys addObject:pair];
+		}
+	}
+}
+
+- (void)testEveryDefaultShortcutDispatchesOnceInEachReadingAndFitMode
+{
+	for (int fit = 0; fit < 4; fit++) {
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		NSArray *overrides = fit == 0 ? @[] : self.groups[MIN(fit, 2)];
+		NSMutableDictionary *effective = [NSMutableDictionary dictionary];
+		for (NSDictionary *binding in [self.groups[0] arrayByAddingObjectsFromArray:overrides]) {
+			if ([binding[@"modifier"] intValue] == 100) continue;
+			effective[@[binding[@"key"], binding[@"modifier"]]] = binding;
+		}
+		for (int mode = 0; mode < 4; mode++) {
+			[self.viewer setValue:@(mode) forKey:@"readMode"];
+			for (NSDictionary *binding in effective.allValues) {
+				int action = [binding[@"action"] intValue];
+				// Default mirrored pairs are next/previous, half steps and last/first.
+				if (mode % 2 && [binding[@"switchAction"] boolValue]) action ^= 1;
+				[self.viewer.actions removeAllObjects];
+				[self.viewer keyAction:[self eventForBinding:binding]];
+				XCTAssertEqualObjects(self.viewer.actions, @[@(action)], @"%@ fit=%d mode=%d", binding[@"keyname"], fit, mode);
+			}
+		}
+	}
+}
+
+- (void)testOriginalImageUsesTheSameReadingDirectionAsTheViewer
+{
+	NSRect frame = NSMakeRect(0, 0, 300, 200);
+	FullImagePanel *panel = [[FullImagePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:YES];
+	NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+	scroll.documentView = [[FullImageView alloc] initWithFrame:frame];
+	[panel.contentView addSubview:scroll];
+	[panel setTarget:self.viewer];
+	[panel setPageKey:self.groups[0]];
+	for (int mode = 0; mode < 4; mode++) {
+		[self.viewer setValue:@(mode) forKey:@"readMode"];
+		[self.viewer.actions removeAllObjects];
+		[panel keyDown:[self key:@"z" flags:0]];
+		[panel keyDown:[self key:@"x" flags:0]];
+		XCTAssertEqualObjects(self.viewer.actions, (@[@(mode % 2), @(1 - mode % 2)]));
+	}
+}
+
+- (void)testOriginalPDFNavigationTracksThePageThroughRasterizationAndStopsAtBothEnds
+{
+	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	Controller *viewer = [Controller new];
+	FullImageView *view = [FullImageView new];
+	FullImagePanel *panel = [FullImagePanel new];
+	[viewer setValue:view forKey:@"fullImageView"];
+	[viewer setValue:panel forKey:@"fullImagePanel"];
+	[viewer setValue:@[@"1.pdf", @"2.pdf"] forKey:@"completeMutableArray"];
+	[viewer setValue:[loader itemAtIndex:0] forKey:@"firstImage"];
+	[viewer setValue:[loader itemAtIndex:1] forKey:@"secondImage"];
+	[viewer setValue:@3 forKey:@"loopCheck"];
+	[viewer setNextPageIndex:2];
+	[viewer displayOriginalPageAtIndex:1];
+	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertNotNil(view.image);
+	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
+	[viewer nextOriginal];
+	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	[viewer prevOriginal];
+	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
+	[viewer prevOriginal];
+	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	[viewer nextOriginal];
+	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
+}
+
+- (void)testBookmarksOutsideTheBookDoNotChangeThePageOrEnableNavigation
+{
+	[self.viewer setValue:@[@"1.png", @"2.png", @"3.png"] forKey:@"completeMutableArray"];
+	[self.viewer setNextPageIndex:2];
+	[self.viewer setValue:@[@{@"page":@0}, @{@"page":@4}] forKey:@"bookmarkArray"];
+	XCTAssertNil([self.viewer bookmarkPageForward:YES]);
+	XCTAssertNil([self.viewer bookmarkPageForward:NO]);
+	[self.viewer nextBookmark];
+	[self.viewer backBookmark];
+	NSMenuItem *item = [NSMenuItem new];
+	item.representedObject = @4;
+	[self.viewer goBookmark:item];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self.viewer setValue:@[@{@"page":@4}, @{@"page":@3}, @{@"page":@0}, @{@"page":@1}] forKey:@"bookmarkArray"];
+	XCTAssertEqualObjects([self.viewer bookmarkPageForward:YES], @3);
+	XCTAssertEqualObjects([self.viewer bookmarkPageForward:NO], @1);
+}
+
+- (void)testKeyEventsWithoutCharactersAreIgnored
+{
+	NSEvent *event = [self key:@"" flags:0];
+	[self.viewer keyAction:event];
+	XCTAssertEqual(self.viewer.actions.count, 0U);
+	[[ThumbnailController new] action:event];
+	[[FullImagePanel new] keyDown:event];
+	[[PreferenceController new] keyConfigAction:event];
+}
+
+- (void)testPageNumberBeforeTheFirstImageIsReady
+{
+	[self.viewer setValue:@YES forKey:@"numberSwitch"];
+	[self.viewer setValue:@[@"first.png"] forKey:@"completeMutableArray"];
+	XCTAssertNil([self.viewer pageTextFieldString]);
+	[self.viewer setNextPageIndex:1];
+	XCTAssertEqualObjects([self.viewer pageTextFieldString], @"#1/1 (first.png)");
+}
+
+- (void)testRestoringASpreadComposesTheSamePagesThatAreDisplayed
+{
+	[self.viewer setValue:@[@"1.png", @"2.png", @"3.png"] forKey:@"completeMutableArray"];
+	[self.viewer setValue:[NSImage new] forKey:@"firstImage"];
+	[self.viewer setValue:[NSImage new] forKey:@"secondImage"];
+	[self.viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];
+	[self.viewer setNextPageIndex:3];
+	[self.viewer switchSingle:nil];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self.viewer switchSingle:nil];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertTrue(NSEqualRanges(self.viewer.composedRange, NSMakeRange(1, 2)));
+	XCTAssertEqual(self.viewer.nowPage, 2);
+}
+
+- (void)testShiftSpaceOnlyScrollsToTheEndWhenAPageTurnSucceeds
+{
+	ShortcutImageView *view = [ShortcutImageView new];
+	[self.viewer setValue:view forKey:@"imageView"];
+	[self.viewer setValue:@[@"1.png", @"2.png"] forKey:@"completeMutableArray"];
+	[self.viewer setValue:@2 forKey:@"readMode"];
+	[self.viewer setValue:@3 forKey:@"loopCheck"];
+	[self.viewer setValue:@1 forKey:@"prevPageMode"];
+	[self.viewer setNextPageIndex:1];
+	[self.viewer co_performPageUpAndPrevPage];
+	XCTAssertEqual(view.scrollsToEnd, 0);
+	[self.viewer setNextPageIndex:2];
+	[self.viewer co_performPageUpAndPrevPage];
+	XCTAssertTrue(NSEqualRanges(self.viewer.previousRange, NSMakeRange(0, 1)));
+	XCTAssertEqual(view.scrollsToEnd, 1);
+}
+
+- (void)testOpeningThePreviousBookAtItsEndUsesTheDestinationReadingMode
+{
+	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"zip"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	XCTAssertEqual(loader.itemCount, 3);
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:NSUUID.UUID.UUIDString];
+	[settings setInteger:2 forKey:@"ReadMode"];
+	[self.viewer setValue:settings forKey:@"defaults"];
+	[self.viewer setValue:@0 forKey:@"readMode"];
+	[self.viewer openPageLoadDidFinish:@{@"sequence":@0, @"path":path, @"loader":loader, @"parents":@[], @"last":@YES}];
+	XCTAssertTrue(NSEqualRanges(self.viewer.previousRange, NSMakeRange(2, 1)));
+	[settings removeObjectForKey:@"ReadMode"];
+}
+@end

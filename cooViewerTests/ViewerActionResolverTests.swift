@@ -21,6 +21,23 @@ final class ViewerActionResolverTests: XCTestCase {
 
 	// MARK: - Key resolution
 
+	func testNavigationMenuPrefersSpaceAndFollowsModeOverrides() {
+		let base = [keyBinding(key: "z", action: 0), keyBinding(key: " ", action: 0)]
+		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 0, bindings: base, readFromLeft: false)?["key"] as? String, " ")
+		let scroll = [keyBinding(key: " ", action: 27)] + base
+		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 0, bindings: scroll, readFromLeft: false)?["key"] as? String, "z")
+	}
+
+	func testFirstPageShortcutMirrorsWithReadingDirection() {
+		let bindings = [
+			keyBinding(key: "x", modifier: 2, action: 5, switchAction: true),
+			keyBinding(key: "\u{F702}", modifier: 2, action: 4, switchAction: true),
+			keyBinding(key: "\u{F703}", modifier: 2, action: 5, switchAction: true)
+		]
+		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 5, bindings: bindings, readFromLeft: false)?["key"] as? String, "\u{F703}")
+		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 5, bindings: bindings, readFromLeft: true)?["key"] as? String, "\u{F702}")
+	}
+
 	func testNoBindingsReturnsNil() {
 		let resolution = ViewerActionResolver.resolveKeyAction(character: unichar(UnicodeScalar("z").value), modifier: 0, bindings: [], readFromLeft: false)
 		XCTAssertNil(resolution)

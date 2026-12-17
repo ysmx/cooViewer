@@ -66,7 +66,6 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	COPointerPhase pointerPhase;
 	NSInteger pressedButton;
 	
-	BOOL startFromEnd;
     
     id filters;
     BOOL useCalayer;
@@ -104,7 +103,6 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(void)scrollDown;
 -(void)scrollToTop;
 -(void)scrollToLast;
--(BOOL)firstScroll;
 
 -(BOOL)next;
 -(BOOL)prev;
@@ -112,8 +110,8 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 
 -(void)setDragScroll:(NSArray*)array mode:(int)mode;
 //-(void)setAccessory:(id)ac;
--(void)setStartFromEnd:(BOOL)boo;
 
+- (BOOL)isLoupeVisible;
 -(void)setLoupe;
 -(void)setLoupeRate;
 -(void)drawLoupe;
@@ -126,10 +124,9 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(NSString*)pageString;
 
 -(int)displayedImageIndexAtCurrentMouseLocation;
--(void)drawPageBar;
 -(void)setSlideshow:(BOOL)b;
 -(void)setInfoString:(NSString*)string;
 
--(id)accessoryView;
+- (AccessoryView *)accessoryView;
 -(void)setAccessoryWindowFrame;
 @end

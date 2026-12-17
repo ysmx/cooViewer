@@ -72,7 +72,8 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 - (void)updateWindowStyleForFullscreen
 {
 	if (fullscreen) {
-		[self setStyleMask:NSWindowStyleMaskBorderless];
+		// Keep the window commands available without adding a title bar.
+		[self setStyleMask:windowedStyleMask & (NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable)];
 		[self setOpaque:YES];
 		[self setHasShadow:NO];
 	} else {
@@ -121,7 +122,6 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 	hasWindowedFrame = YES;
 	fullscreen = launchFullscreen;
 	[self setFullScreen:fullscreen];
-	if (!fullscreen) [[[[[NSApp mainMenu] itemWithTitle:NSLocalizedString(@"View", @"")] submenu] itemWithTitle:NSLocalizedString(@"Fullscreen", @"")] setState:NSControlStateValueOff];
 	[self setShowsResizeIndicator:NO];
 }
 - (void)setFrame:(NSRect)windowFrame display:(BOOL)displayViews
@@ -256,46 +256,28 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 	[super close];
 }
 
-- (BOOL)performKeyEquivalent:(NSEvent *)anEvent
-{	
-	if (fullscreen) {
-		unsigned int cMod = 0;
-		BOOL option = ([anEvent modifierFlags] & NSEventModifierFlagOption) ? YES : NO;
-		BOOL control = ([anEvent modifierFlags] & NSEventModifierFlagControl) ? YES : NO;
-		BOOL command = ([anEvent modifierFlags] & NSEventModifierFlagCommand) ? YES : NO;
-		
-		if (option) cMod += 1;
-		if (control) cMod += 2;
-		if (command) cMod += 4;
-		
-		if (cMod == 4 && [[anEvent charactersIgnoringModifiers] isEqualToString:@"w"]) {
-			[self performClose:self];
-			return YES;
-		}
-		if (cMod == 4 && [[anEvent charactersIgnoringModifiers] isEqualToString:@"m"] && ![NSMenu menuBarVisible]) {
-			[NSMenu setMenuBarVisible:YES];
-			[NSTimer scheduledTimerWithTimeInterval:0.0
-											 target:self
-										   selector:@selector(performMiniaturize:)
-										   userInfo:NULL
-											repeats:NO];
-			return YES;
-		}
+- (BOOL)validateMenuItem:(NSMenuItem *)item
+{
+	// AppKit normally validates these commands against the title-bar buttons.
+	if (fullscreen && (item.action == @selector(performClose:) || item.action == @selector(performMiniaturize:))) {
+		NSWindowStyleMask required = item.action == @selector(performClose:) ? NSWindowStyleMaskClosable : NSWindowStyleMaskMiniaturizable;
+		return (self.styleMask & required) && self.isKeyWindow && self.isVisible && !self.isMiniaturized && !self.attachedSheet;
 	}
-	return [super performKeyEquivalent:anEvent];
+	return [super validateMenuItem:item];
 }
 
 - (void)performMiniaturize:(id)sender
 {
 	[NSMenu setMenuBarVisible:YES];
-	[super performMiniaturize:sender];	
+	if (fullscreen) [self miniaturize:sender];
+	else [super performMiniaturize:sender];
 }
 
 - (void)deminiaturize:(id)sender
 {
 	[NSMenu setMenuBarVisible:YES];
 	[super deminiaturize:sender];
-	[NSMenu setMenuBarVisible:YES];
+	if (self.isKeyWindow) [self refreshMenuBarVisibility];
 }
 
 - (void)makeKeyAndOrderFront:(id)sender

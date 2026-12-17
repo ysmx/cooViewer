@@ -16,14 +16,11 @@
 	NSTimer *accessoryTimer;
 	NSDictionary*pageStringAttr;
 	
-	NSBezierPath *pageBarBezierPath;
-	
 	NSCursor *pageBarCursor;
 	
 	NSRect pageMoverRect;
 	NSRect pageStringRect;
 	NSRect infoStringRect;
-	NSRect infoBarAnchorRect;
 	BOOL slideshow;
 	
 	
@@ -38,7 +35,6 @@
 	NSPoint pageBarMargin;
 	BOOL pageMover;
 	
-	BOOL drawPageBar;
 	NSPoint mouseOldPoint;
 	NSRect pageBarStringRect;
 	BOOL pageBarShowThumbnail;
@@ -81,13 +77,14 @@
 - (void)resetTransientAccessories;
 -(void)hideAccessory;
 
--(void)setPageString:(NSString*)string;
+- (void)setPageString:(NSString *)string;
+- (void)setPageString:(NSString *)string reveal:(BOOL)reveal;
 -(NSString*)pageString;
 -(NSRect)pageStringRect;
 -(NSRect)pageStringLayoutRectForContentFrame:(NSRect)contentFrame;
 
 -(void)drawPageBarBubble;
--(void)drawPageBar;
+- (void)pageBarVisibilityDidChange;
 -(NSRect)pageBarRect;
 -(NSRect)pageBarLayoutRectForContentFrame:(NSRect)contentFrame avoidPageString:(BOOL)avoidPageString;
 -(NSRect)pageMoverRect;

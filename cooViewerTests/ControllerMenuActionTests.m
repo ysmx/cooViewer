@@ -2,7 +2,7 @@
 //  ControllerMenuActionTests.m
 //  cooViewerTests
 //
-//  Exercises Controller's co_performMenuActionInMenu:parentTitle:itemTitle:
+//  Exercises Controller's co_performMenuAction:inMenu:
 //  against a standalone menu tree (not NSApp.mainMenu), so the enable-check
 //  and lookup logic shared by the key/mouse action switches (#28) can be
 //  verified without depending on real application menu state.
@@ -11,13 +11,15 @@
 #import <XCTest/XCTest.h>
 #import "Controller.h"
 
-@interface ControllerMenuActionTracker : NSObject
+@interface ControllerMenuActionTracker : NSObject <NSMenuItemValidation>
 @property (nonatomic) BOOL called;
+@property (nonatomic) BOOL canPerform;
 - (void)trigger:(id)sender;
 @end
 
 @implementation ControllerMenuActionTracker
 - (void)trigger:(id)sender { self.called = YES; }
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return self.canPerform; }
 @end
 
 @interface Controller (OpenCompletionTesting)
@@ -42,10 +44,179 @@
 }
 @end
 
+@interface MenuViewerStub : Controller
+@property BOOL movedBack;
+@end
+@implementation MenuViewerStub
+- (void)prevPage { self.movedBack = YES; }
+@end
+
+@interface MenuWindowStub : NSObject
+@property (nonatomic) BOOL inBackground;
+@end
+@implementation MenuWindowStub
+- (BOOL)isVisible { return YES; }
+- (BOOL)isKeyWindow { return !self.inBackground; }
+@end
+
 @interface ControllerMenuActionTests : XCTestCase
 @end
 
 @implementation ControllerMenuActionTests
+
+- (void)testViewerMenuLayoutAndNavigation
+{
+	NSMenu *root = NSApp.mainMenu;
+	NSInteger viewIndex = [root indexOfItemWithTitle:NSLocalizedString(@"View", @"")];
+	XCTAssertGreaterThan(viewIndex, 0);
+	NSMenu *view = [root itemAtIndex:viewIndex].submenu;
+	NSMenu *go = [root itemAtIndex:viewIndex + 1].submenu;
+	XCTAssertEqualObjects([root itemAtIndex:viewIndex + 2].title, NSLocalizedString(@"Slideshow", @""));
+	NSMutableArray *tags = [NSMutableArray array];
+	for (NSMenuItem *item in go.itemArray) {
+		if (item.isSeparatorItem) continue;
+		XCTAssertEqual(item.action, @selector(performViewerMenuAction:));
+		XCTAssertNotNil(item.target);
+		[tags addObject:@(item.tag)];
+	}
+	XCTAssertEqualObjects(tags, (@[@0, @1, @5, @4, @21, @6, @7, @8, @9]));
+	for (NSNumber *tag in @[@18, @34, @12, @20]) {
+		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
+	}
+	MenuViewerStub *viewer = [MenuViewerStub new];
+	[viewer performViewerMenuAction:[go itemWithTag:1]];
+	XCTAssertTrue(viewer.movedBack);
+}
+
+- (void)testShortcutTargetsExistInTheLoadedLocalizedMenu
+{
+	NSMenu *root = NSApp.mainMenu;
+	NSMenu *view = [root itemWithTitle:NSLocalizedString(@"View", @"")].submenu;
+	NSMenu *file = [root itemWithTitle:NSLocalizedString(@"File", @"")].submenu;
+	NSMenu *window = [root itemWithTitle:NSLocalizedString(@"Window", @"")].submenu;
+	XCTAssertEqual([view itemWithTitle:NSLocalizedString(@"Fullscreen", @"")].action, @selector(fullscreen:));
+	XCTAssertEqual([file itemWithTitle:NSLocalizedString(@"Open the last page", @"")].action, @selector(openTheLastPage:));
+	XCTAssertEqual([window itemWithTitle:NSLocalizedString(@"Minimize", @"")].action, @selector(performMiniaturize:));
+}
+
+- (void)testBookmarkMenuRefreshPreservesCommandsAndUpdatesTitle
+{
+	Controller *viewer = [Controller new];
+	MenuWindowStub *window = [MenuWindowStub new];
+	[viewer setValue:window forKey:@"window"];
+	NSMenu *menu = [NSMenu new];
+	NSMenuItem *toggle = [menu addItemWithTitle:@"" action:@selector(performViewerMenuAction:) keyEquivalent:@""];
+	toggle.tag = 10;
+	toggle.target = viewer;
+	[menu addItemWithTitle:@"Edit" action:@selector(editBookmark:) keyEquivalent:@""];
+	[menu addItem:[NSMenuItem separatorItem]];
+	[viewer setValue:menu forKey:@"bookmarkMenuItem"];
+	NSMutableArray *entries = [@[@{@"name":@"Test", @"page":@3}] mutableCopy];
+	[viewer setValue:entries forKey:@"bookmarkArray"];
+	[viewer setValue:@3 forKey:@"nowPage"];
+	[viewer setBookmarkMenu];
+	[viewer setBookmarkMenu];
+	[menu update];
+	XCTAssertEqual(menu.numberOfItems, 4);
+	XCTAssertEqualObjects(toggle.title, NSLocalizedString(@"Remove Bookmark", @""));
+	[entries removeAllObjects];
+	[viewer setBookmarkMenu];
+	[menu update];
+	XCTAssertEqual(menu.numberOfItems, 3);
+	XCTAssertEqualObjects(toggle.title, NSLocalizedString(@"Add Bookmark", @""));
+}
+
+- (void)testBookmarkListUsesTheSystemBackgroundAndDoesNotBounce
+{
+	NSTableView *table = [(Controller *)NSApp.delegate valueForKeyPath:@"bookmarkController.allBookmarkTableView"];
+	XCTAssertNotNil(table);
+	NSScrollView *scroll = table.enclosingScrollView;
+	XCTAssertNotNil(scroll);
+	XCTAssertEqual(scroll.verticalScrollElasticity, NSScrollElasticityNone);
+	if (@available(macOS 11.0, *)) {
+		for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
+			[[NSAppearance appearanceNamed:name] performAsCurrentDrawingAppearance:^{
+				NSColorSpace *space = NSColorSpace.genericGrayColorSpace;
+				CGFloat expected = [NSColor.controlBackgroundColor colorUsingColorSpace:space].whiteComponent;
+				CGFloat actual = [table.backgroundColor colorUsingColorSpace:space].whiteComponent;
+				XCTAssertEqualWithAccuracy(actual, expected, 0.01, @"%@", name);
+			}];
+		}
+	}
+}
+
+- (void)testSlideshowShortcutFollowsActiveBindings
+{
+	Controller *viewer = [Controller new];
+	MenuWindowStub *window = [MenuWindowStub new];
+	[viewer setValue:window forKey:@"window"];
+	NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slideshow"];
+	NSMenuItem *start = [menu addItemWithTitle:@"Start/Stop" action:@selector(slideshow:) keyEquivalent:@""];
+	start.target = viewer;
+	[viewer installSlideshowIntervalsInMenu:menu];
+	[viewer setValue:@[@{@"action":@17, @"key":@"x", @"modifier":@100},
+					   @{@"action":@17, @"key":@"g", @"modifier":@0}] forKey:@"keyArray"];
+	[menu update];
+	XCTAssertEqualObjects(start.keyEquivalent, @"g");
+	XCTAssertEqual(start.keyEquivalentModifierMask, 0U);
+	XCTAssertTrue(start.enabled);
+	window.inBackground = YES;
+	[menu update];
+	XCTAssertFalse(start.enabled);
+	window.inBackground = NO;
+	[viewer setValue:@1 forKey:@"fitScreenMode"];
+	[viewer setValue:@[@{@"action":@1, @"key":@"g", @"modifier":@0}] forKey:@"keyArrayMode2"];
+	[menu update];
+	XCTAssertEqualObjects(start.keyEquivalent, @"");
+	[viewer setValue:@[@{@"action":@17, @"key":@"S", @"modifier":@17}] forKey:@"keyArrayMode2"];
+	[menu update];
+	XCTAssertEqualObjects(start.keyEquivalent, @"s");
+	XCTAssertEqual(start.keyEquivalentModifierMask, NSEventModifierFlagCommand | NSEventModifierFlagShift);
+}
+
+- (void)testSlideshowMenuShowsCurrentInterval
+{
+	NSMenu *menu = [NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Slideshow", @"")].submenu;
+	[menu update];
+	NSMenuItem *preset = [menu itemAtIndex:[menu indexOfItemWithRepresentedObject:@5]];
+	XCTAssertTrue(preset.enabled);
+	XCTAssertEqual(preset.action, @selector(changeSlideshowInterval:));
+	NSMenuItem *standard = [menu itemAtIndex:[menu indexOfItemWithTarget:preset.target andAction:preset.action]];
+	XCTAssertEqual(standard.state, NSControlStateValueOn);
+	XCTAssertGreaterThan(standard.title.length, 0U);
+	XCTAssertEqual(menu.itemArray.lastObject.action, @selector(customSlideshowInterval:));
+}
+
+- (void)testSlideshowIntervalOverrideAndReset
+{
+	Controller *viewer = [Controller new];
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:NSUUID.UUID.UUIDString];
+	[settings setDouble:10.5 forKey:@"SlideshowDelay"];
+	[viewer setValue:settings forKey:@"defaults"];
+	NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slideshow"];
+	[viewer installSlideshowIntervalsInMenu:menu];
+	NSMenuItem *standard = [menu itemAtIndex:[menu indexOfItemWithTarget:viewer andAction:@selector(changeSlideshowInterval:)]];
+	NSMenuItem *preset = [menu itemAtIndex:[menu indexOfItemWithRepresentedObject:@5]];
+	XCTAssertTrue([viewer validateMenuItem:standard]);
+	XCTAssertEqual(standard.state, NSControlStateValueOn);
+	XCTAssertEqual(viewer.slideshowInterval, 10.5);
+	[viewer changeSlideshowInterval:preset];
+	XCTAssertFalse(viewer.isSlideshowRunning);
+	[menu update];
+	XCTAssertEqual(preset.state, NSControlStateValueOn);
+	XCTAssertEqual(standard.state, NSControlStateValueOff);
+	XCTAssertEqual(viewer.slideshowInterval, 5);
+	XCTAssertEqual([settings doubleForKey:@"SlideshowDelay"], 10.5);
+	[viewer scheduleSlideshowTimer];
+	NSTimer *previous = [viewer valueForKey:@"timer"];
+	[settings setDouble:7.5 forKey:@"SlideshowDelay"];
+	XCTAssertEqual(viewer.slideshowInterval, 5);
+	[viewer changeSlideshowInterval:standard];
+	XCTAssertFalse(previous.valid);
+	XCTAssertEqual([[viewer valueForKey:@"timer"] timeInterval], 7.5);
+	[viewer stopSlideshow];
+	[settings removeObjectForKey:@"SlideshowDelay"];
+}
 
 - (void)testRemoteHoldDuringModalKeyRegistration
 {
@@ -157,6 +328,7 @@
 	NSMenu *root = [[NSMenu alloc] init];
 	NSMenuItem *parent = [[NSMenuItem alloc] initWithTitle:@"Parent" action:NULL keyEquivalent:@""];
 	NSMenu *submenu = [[NSMenu alloc] init];
+	submenu.autoenablesItems = NO;
 	[parent setSubmenu:submenu];
 	[root addItem:parent];
 
@@ -172,31 +344,53 @@
 {
 	ControllerMenuActionTracker *tracker;
 	NSMenu *root = [self menuWithItemEnabled:YES tracker:&tracker];
-	[Controller co_performMenuActionInMenu:root parentTitle:@"Parent" itemTitle:@"Target"];
+	[Controller co_performMenuAction:@selector(trigger:) inMenu:root];
 	XCTAssertTrue(tracker.called);
+}
+
+- (void)testShortcutRevalidatesMenuAfterKeyWindowChanges
+{
+	ControllerMenuActionTracker *tracker;
+	NSMenu *root = [self menuWithItemEnabled:NO tracker:&tracker];
+	NSMenu *menu = [root itemWithTitle:@"Parent"].submenu;
+	menu.autoenablesItems = YES;
+	[menu update];
+	XCTAssertFalse([menu itemAtIndex:0].enabled);
+
+	tracker.canPerform = YES;
+	[Controller co_performMenuAction:@selector(trigger:) inMenu:root];
+	XCTAssertTrue(tracker.called);
+
+	tracker.called = NO;
+	tracker.canPerform = NO;
+	[Controller co_performMenuAction:@selector(trigger:) inMenu:root];
+	XCTAssertFalse(tracker.called);
 }
 
 - (void)testDoesNotPerformActionWhenItemIsDisabled
 {
 	ControllerMenuActionTracker *tracker;
 	NSMenu *root = [self menuWithItemEnabled:NO tracker:&tracker];
-	[Controller co_performMenuActionInMenu:root parentTitle:@"Parent" itemTitle:@"Target"];
+	[Controller co_performMenuAction:@selector(trigger:) inMenu:root];
 	XCTAssertFalse(tracker.called);
 }
 
-- (void)testDoesNothingWhenParentTitleNotFound
+- (void)testMenuShortcutSurvivesRenamedMenusAndItems
 {
 	ControllerMenuActionTracker *tracker;
 	NSMenu *root = [self menuWithItemEnabled:YES tracker:&tracker];
-	[Controller co_performMenuActionInMenu:root parentTitle:@"NoSuchParent" itemTitle:@"Target"];
-	XCTAssertFalse(tracker.called);
+	NSMenuItem *parent = [root itemAtIndex:0];
+	parent.title = @"表示";
+	[parent.submenu itemAtIndex:0].title = @"別の名前";
+	[Controller co_performMenuAction:@selector(trigger:) inMenu:root];
+	XCTAssertTrue(tracker.called);
 }
 
-- (void)testDoesNothingWhenItemTitleNotFound
+- (void)testDoesNothingWhenMenuActionNotFound
 {
 	ControllerMenuActionTracker *tracker;
 	NSMenu *root = [self menuWithItemEnabled:YES tracker:&tracker];
-	[Controller co_performMenuActionInMenu:root parentTitle:@"Parent" itemTitle:@"NoSuchItem"];
+	[Controller co_performMenuAction:@selector(fullscreen:) inMenu:root];
 	XCTAssertFalse(tracker.called);
 }
 

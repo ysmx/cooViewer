@@ -185,6 +185,141 @@
                         </items>
                     </menu>
                 </menuItem>
+                <menuItem title="View" id="1665">
+                    <menu key="submenu" title="View" id="1666">
+                        <items>
+                            <menuItem title="Fit to Screen" keyEquivalent="1" id="1667">
+                                <connections>
+                                    <action selector="fitToScreen:" target="484" id="1671"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Fit to Screen Width" keyEquivalent="2" id="1668">
+                                <connections>
+                                    <action selector="fitToScreenWidth:" target="484" id="1670"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="No Scale" keyEquivalent="3" id="1746">
+                                <connections>
+                                    <action selector="noScale:" target="484" id="1747"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Fit to Screen Width(divide)" keyEquivalent="4" id="2303">
+                                <connections>
+                                    <action selector="fitToScreenWidthDivide:" target="484" id="2304"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="1891">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                            </menuItem>
+                            <menuItem title="Rotate Left" keyEquivalent="5" id="1893">
+                                <connections>
+                                    <action selector="rotateLeft:" target="484" id="1895"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Rotate Right" keyEquivalent="6" id="1892">
+                                <connections>
+                                    <action selector="rotateRight:" target="484" id="1894"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="e0a-pk-KgN">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                            </menuItem>
+                            <menuItem title="Thumbnails" tag="18" id="nav-item-18">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-18"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Loupe" tag="34" id="nav-item-34">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-34"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Filter" keyEquivalent="F" id="usF-pH-ycg">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <accessibilityConnection property="link" destination="1666" id="IB4-9B-nE9"/>
+                                    <action selector="openFilterPanel:" target="7Ik-II-pge" id="MAU-Fs-HTe"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="0wF-5c-rEe">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                            </menuItem>
+                            <menuItem title="Page Number" tag="12" id="nav-item-12">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-12"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Page Bar" tag="20" id="nav-item-20">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-20"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-page-bar"/>
+                            <menuItem title="Toggle Fullscreen / Window" id="926">
+                                <connections>
+                                    <action selector="fullscreen:" target="484" id="927"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Go" id="nav-top">
+                    <menu key="submenu" title="Go" id="nav-menu">
+                        <items>
+                            <menuItem title="Next Page" tag="0" id="nav-item-0">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-0"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Previous Page" tag="1" id="nav-item-1">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-1"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-pages"/>
+                            <menuItem title="First Page" tag="5" id="nav-item-5">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-5"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Last Page" tag="4" id="nav-item-4">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-4"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go to Page…" tag="21" id="nav-item-21">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-21"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-jump"/>
+                            <menuItem title="Next Bookmark" tag="6" id="nav-item-6">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-6"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Previous Bookmark" tag="7" id="nav-item-7">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-7"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-bookmarks"/>
+                            <menuItem title="Next Folder" tag="8" id="nav-item-8">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-8"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Previous Folder" tag="9" id="nav-item-9">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-9"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                        <connections>
+                            <outlet property="delegate" destination="484" id="nav-delegate"/>
+                        </connections>
+                    </menu>
+                </menuItem>
                 <menuItem title="Slideshow" id="276">
                     <menu key="submenu" title="Slideshow" id="274">
                         <items>
@@ -200,6 +335,11 @@
                 <menuItem title="Bookmark" id="608">
                     <menu key="submenu" title="Bookmark" id="607">
                         <items>
+                            <menuItem title="Add Bookmark" tag="10" id="nav-item-10">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-10"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Edit Bookmark..." id="609">
                                 <connections>
                                     <action selector="editBookmark:" target="484" id="829"/>
@@ -217,6 +357,12 @@
                             <menuItem title="Read from" id="1531">
                                 <menu key="submenu" title="Read from" id="1532">
                                     <items>
+                                        <menuItem title="Cycle Reading Direction" tag="19" id="nav-item-19">
+                                            <connections>
+                                                <action selector="performViewerMenuAction:" target="484" id="nav-act-19"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="sep-direction"/>
                                         <menuItem title="Right to Left" id="1534">
                                             <connections>
                                                 <action selector="changeReadModeMenu:" target="484" id="1543"/>
@@ -280,63 +426,6 @@
                             <menuItem title="Delete Settings" id="1540">
                                 <connections>
                                     <action selector="deleteSettings:" target="484" id="1541"/>
-                                </connections>
-                            </menuItem>
-                        </items>
-                    </menu>
-                </menuItem>
-                <menuItem title="View" id="1665">
-                    <menu key="submenu" title="View" id="1666">
-                        <items>
-                            <menuItem title="Fit to Screen" keyEquivalent="1" id="1667">
-                                <connections>
-                                    <action selector="fitToScreen:" target="484" id="1671"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Fit to Screen Width" keyEquivalent="2" id="1668">
-                                <connections>
-                                    <action selector="fitToScreenWidth:" target="484" id="1670"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="No Scale" keyEquivalent="3" id="1746">
-                                <connections>
-                                    <action selector="noScale:" target="484" id="1747"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Fit to Screen Width(divide)" keyEquivalent="4" id="2303">
-                                <connections>
-                                    <action selector="fitToScreenWidthDivide:" target="484" id="2304"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="1891">
-                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
-                            </menuItem>
-                            <menuItem title="Rotate Left" keyEquivalent="5" id="1893">
-                                <connections>
-                                    <action selector="rotateLeft:" target="484" id="1895"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Rotate Right" keyEquivalent="6" id="1892">
-                                <connections>
-                                    <action selector="rotateRight:" target="484" id="1894"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="e0a-pk-KgN">
-                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
-                            </menuItem>
-                            <menuItem title="Filter" keyEquivalent="F" id="usF-pH-ycg">
-                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
-                                <connections>
-                                    <accessibilityConnection property="link" destination="1666" id="IB4-9B-nE9"/>
-                                    <action selector="openFilterPanel:" target="7Ik-II-pge" id="MAU-Fs-HTe"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="0wF-5c-rEe">
-                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
-                            </menuItem>
-                            <menuItem title="Fullscreen" state="on" id="926">
-                                <connections>
-                                    <action selector="fullscreen:" target="484" id="927"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -2326,7 +2415,7 @@ Gw
                                 <rect key="frame" x="305" y="0.0" width="395" height="308"/>
                                 <autoresizingMask key="autoresizingMask" flexibleMinX="YES" widthSizable="YES" heightSizable="YES"/>
                                 <subviews>
-                                <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" usesPredominantAxisScrolling="NO" id="987">
+                                <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" verticalScrollElasticity="none" usesPredominantAxisScrolling="NO" id="987">
                                 <rect key="frame" x="0.0" y="40" width="395" height="268"/>
                                 <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                 <clipView key="contentView" ambiguous="YES" id="004-bk-tbV">
@@ -2337,7 +2426,7 @@ Gw
                                             <rect key="frame" x="0.0" y="0.0" width="393" height="255"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <size key="intercellSpacing" width="3" height="2"/>
-                                            <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="calibratedRGB"/>
+                                            <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                             <color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog"/>
                                             <tableColumns>
                                                 <tableColumn identifier="name" width="344" minWidth="40" maxWidth="1000" id="993">

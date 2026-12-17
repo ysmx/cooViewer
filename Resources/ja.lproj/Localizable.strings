@@ -459,3 +459,10 @@
 
 /* Preference checkbox */
 "Sync background with external display" = "拡張ディスプレイの背景を同期";
+
+"Slide Interval" = "スライドショウの間隔";
+"%@ sec" = "%@秒";
+"Default (%@)" = "デフォルト（%@）";
+"Custom…" = "カスタム…";
+"Custom (%@)…" = "カスタム（%@）…";
+"Enter a value from 0.1 to 300 seconds." = "0.1〜300秒の範囲で入力してください。";

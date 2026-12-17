@@ -441,3 +441,10 @@
 
 /* Preference checkbox */
 "Sync background with external display" = "Sync background with external display";
+
+"Slide Interval" = "Slide Interval";
+"%@ sec" = "%@ sec";
+"Default (%@)" = "Default (%@)";
+"Custom…" = "Custom…";
+"Custom (%@)…" = "Custom (%@)…";
+"Enter a value from 0.1 to 300 seconds." = "Enter a value from 0.1 to 300 seconds.";

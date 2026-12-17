@@ -1052,81 +1052,46 @@
 
 
 
-// Shared by -action:/-appleRemoteAction:: looks character+modifier up in
-// keyArray, remaps it for reading direction, and dispatches. Returns
-// whether a binding was found (callers here don't need the result - there's
-// nothing left to do either way once this returns).
-//
-// 0:nextpage 1:prevpage 4:lastpage 5:toppage 8:nextfolder 9:prevfolder
-// 35:nextSubFolder 36:prevSubFolder 18:showThumbnail 46:close
-- (BOOL)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod
+- (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod
 {
-	NSEnumerator *enu = [keyArray objectEnumerator];
-	id dic;
-	while (dic = [enu nextObject]) {
-		if (character == [[dic objectForKey:@"key"] characterAtIndex:0] && cMod == [[dic objectForKey:@"modifier"] intValue]){
-			int action = [[dic objectForKey:@"action"] intValue];
-			if ([[dic objectForKey:@"switchAction"] boolValue] == YES && [controller readFromLeft]) {
-				switch (action) {
-					case 0: action=1; break;
-					case 1: action=0; break;
-					case 2: action=3; break;
-					case 3: action=2; break;
-					case 4: action=5; break;
-					case 5: action=4; break;
-					case 6: action=7; break;
-					case 7: action=6; break;
-					case 8: action=9; break;
-					case 9: action=8; break;
-					case 13: action=14; break;
-					case 14: action=13; break;
-					case 26: action=27; break;
-					case 27: action=26; break;
-					case 35: action=36; break;
-					case 36: action=35; break;
-					default:
-						break;
-				}
-			}
-			switch (action) {
-				case 0:
-					[self next:self];
-					break;
-				case 1:
-					[self prev:self];
-					break;
-				case 4:
-					[controller goToLast];
-					[self showThumbnail:[controller nowPage]];
-					break;
-				case 5:
-					[controller goToFirst];
-					[self showThumbnail:[controller nowPage]];
-					break;
-				case 35:
-					[controller nextSubFolder];
-					[self showThumbnail:[controller nowPage]];
-					break;
-				case 36:
-					[controller prevSubFolder];
-					[self showThumbnail:[controller nowPage]];
-					break;
-				case 8:
-					[controller nextFolder];
-					break;
-				case 9:
-					[controller backFolder];
-					break;
-				case 18: case 46:
-					[panel performClose:self];
-					break;
-				default:
-					break;
-			}
-			return YES;
-		}
+	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
+		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft]];
+	if (!binding) return;
+	switch (binding.action) {
+		case 0:
+			[self next:self];
+			break;
+		case 1:
+			[self prev:self];
+			break;
+		case 4:
+			[controller goToLast];
+			[self showThumbnail:[controller nowPage]];
+			break;
+		case 5:
+			[controller goToFirst];
+			[self showThumbnail:[controller nowPage]];
+			break;
+		case 35:
+			[controller nextSubFolder];
+			[self showThumbnail:[controller nowPage]];
+			break;
+		case 36:
+			[controller prevSubFolder];
+			[self showThumbnail:[controller nowPage]];
+			break;
+		case 8:
+			[controller nextFolder];
+			break;
+		case 9:
+			[controller backFolder];
+			break;
+		case 18: case 46:
+			[panel performClose:self];
+			break;
+		default:
+			break;
 	}
-	return NO;
 }
 
 -(void)appleRemoteAction:(NSString*)characters
@@ -1138,8 +1103,8 @@
 -(void)action:(NSEvent*)event
 {
 	NSString *string = [event charactersIgnoringModifiers];
-    unichar character = [string characterAtIndex: 0];
-
+	if (!string.length) return;
+	unichar character = [string characterAtIndex:0];
 
 	if (character == 0x1B) {
 		/*esc*/
@@ -1163,7 +1128,7 @@
 
 		[self setImageCells:NO];
 	} else {
-		unsigned int cMod = COKeyModifierMaskForEvent(event, character, NO);
+		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
 		if (cMod == COKeyModifierCommand && character == 'w') {
 			[panel performClose:self];
 			return;
