@@ -126,13 +126,19 @@
 	XCTAssertEqualObjects(toggle.title, NSLocalizedString(@"Add Bookmark", @""));
 }
 
-- (void)testBookmarkListUsesTheSystemBackgroundAndDoesNotBounce
+- (void)testBookmarkListsUseTheSystemBackgroundAndDoNotBounce
 {
-	NSTableView *table = [(Controller *)NSApp.delegate valueForKeyPath:@"bookmarkController.allBookmarkTableView"];
+	id bookmarks = [(Controller *)NSApp.delegate valueForKey:@"bookmarkController"];
+	[self assertBookmarkListAppearance:[bookmarks valueForKey:@"allBookNameTableView"]];
+	[self assertBookmarkListAppearance:[bookmarks valueForKey:@"allBookmarkTableView"]];
+}
+
+- (void)assertBookmarkListAppearance:(NSTableView *)table
+{
 	XCTAssertNotNil(table);
 	NSScrollView *scroll = table.enclosingScrollView;
 	XCTAssertNotNil(scroll);
-	XCTAssertEqual(scroll.verticalScrollElasticity, NSScrollElasticityNone);
+	XCTAssertEqual(scroll.verticalScrollElasticity, NSScrollElasticityNone, @"%@", table.tableColumns.firstObject.identifier);
 	if (@available(macOS 11.0, *)) {
 		for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
 			[[NSAppearance appearanceNamed:name] performAsCurrentDrawingAppearance:^{
