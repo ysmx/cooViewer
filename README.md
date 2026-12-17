@@ -25,6 +25,9 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 - Natural sorting of numbers in filenames and support for descending order
 - More even distribution when shuffling images
 - Open an archive from the viewer and return to the previous page
+- Jump to pages, bookmarks, and adjacent folders from the Go menu
+- Menu shortcuts reflect your key bindings, reading direction, and zoom level
+- Change the interval in the Slideshow menu or choose Default to use the interval set in Preferences
 - More position and color options for the page counter and page bar
 
 ### Stability and Japanese filenames
