@@ -2979,7 +2979,8 @@ static const int DIALOG_CANCEL	= 129;
 {
 	NSString *keyName;
 	NSString *characters = [sender charactersIgnoringModifiers];
-    unichar character = [characters characterAtIndex: 0];
+	if (!characters.length) return;
+	unichar character = [characters characterAtIndex:0];
 	if (character == NSLeftArrowFunctionKey) {
 		keyName = @"left arrow";
 	} else if (character == NSRightArrowFunctionKey) {

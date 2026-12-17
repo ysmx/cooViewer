@@ -344,6 +344,7 @@ static const int DIALOG_CANCEL	= 129;
 	
 	[defaults registerDefaults:appDefault];
 	[self co_installSortMenuIfNeeded];
+	[self installSlideshowIntervalsInMenu:[[NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Slideshow", @"")] submenu]];
 	
 	fitScreenMode = 0;
 	rotateMode=0;
@@ -458,13 +459,7 @@ static const int DIALOG_CANCEL	= 129;
     viewBackGround = [viewBackGround colorWithAlphaComponent:1];
 
 	fullscreen = [defaults boolForKey:@"Fullscreen"];
-	if (!fullscreen) {
-		[[[[[NSApp mainMenu] itemWithTitle:NSLocalizedString(@"View", @"")] submenu] itemWithTitle:NSLocalizedString(@"Fullscreen", @"")] setState:NSControlStateValueOff];
-	}
-	
-	
-	
-	
+
 	bufferingMode = (int)[defaults integerForKey:@"BufferingMode"];
 	[defaults setInteger:bufferingMode forKey:@"BufferingMode"];
 	
@@ -493,7 +488,6 @@ static const int DIALOG_CANCEL	= 129;
 	
 	
 	
-	sliderValue = [defaults floatForKey:@"SlideshowDelay"];
 	loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 	
 	
@@ -524,7 +518,6 @@ static const int DIALOG_CANCEL	= 129;
 	canScrollMode = (int)[defaults integerForKey:@"CanScrollMode"];
 
 	
-	[defaults setFloat:sliderValue forKey:@"SlideshowDelay"];
 	[defaults setFloat:wheelSensitivity forKey:@"WheelSensitivity"];
 	
 	[defaults setInteger:loopCheck forKey:@"LoopCheck"];
@@ -936,10 +929,10 @@ static const int DIALOG_CANCEL	= 129;
 
 -(void)openFromSameDir:(id)sender
 {
-	[self openFromSameDir:sender last:NO];
+	[self openFromSameDir:sender last:NO scrollToEnd:NO];
 }
 
--(void)openFromSameDir:(id)sender last:(BOOL)isLast
+-(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd
 {
 	NSString *path = [sender representedObject];
 	if (path == nil) {
@@ -954,7 +947,7 @@ static const int DIALOG_CANCEL	= 129;
 		  path,
 		  [sender title],
 		  isLast);
-	[self openBookAtPath:path page:0 last:isLast];
+	[self openBookAtPath:path page:0 last:isLast parents:@[] scrollToEnd:scrollToEnd];
 }
 
 
@@ -968,16 +961,17 @@ static const int DIALOG_CANCEL	= 129;
 #pragma mark openning
 - (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last
 {
-	[self openBookAtPath:path page:page last:last parents:@[]];
+	[self openBookAtPath:path page:page last:last parents:@[] scrollToEnd:NO];
 }
 
-- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last parents:(NSArray *)parents
+- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last parents:(NSArray *)parents scrollToEnd:(BOOL)scrollToEnd
 {
 	if (![path length]) return;
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
 	unsigned long sequence;
 	@synchronized (self) { sequence = ++openPageLoadSequence; }
-	[window makeKeyAndOrderFront:self];
+	// Changing books from the original-size panel must not make it resign and close.
+	if (![fullImagePanel isKeyWindow]) [window makeKeyAndOrderFront:self];
 	[progressIndicator startAnimation:self];
 	[progressIndicator displayIfNeeded];
 
@@ -998,6 +992,7 @@ static const int DIALOG_CANCEL	= 129;
 									  path, @"path",
 									  pageNumber, @"page",
 									  lastNumber, @"last",
+									  @(scrollToEnd), @"scrollToEnd",
 									  readSubFolderNumber, @"readSubFolder",
 									  startTimeNumber, @"startTime",
 									  nil];
@@ -1280,36 +1275,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (fromFileName) {
 		page = (int)[completeMutableArray indexOfObject:fromFileName];
 	}
-	if (last) {
-		int temp = (int)[completeMutableArray count];
-		temp--;
-		if ([completeMutableArray count] > 1) {
-			temp--;
-			[imageMutableArray addObject:[self loadImage:temp]];
-			temp++;
-			[imageMutableArray addObject:[self loadImage:temp]];
-			if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:temp] == NO){
-				[imageMutableArray removeObjectAtIndex:0];
-				temp++;
-			}
-			temp--;
-		} else {
-			[imageMutableArray addObject:[self loadImage:temp]];
-		}
-		nowPage = temp;
-	} else {
-		if (page >= [completeMutableArray count]) {
-			page = 0;
-		}
-		nowPage = page;
-		if ([completeMutableArray count] > page) {
-			[imageMutableArray addObject:[self loadImage:page]];
-			page++;
-			if ([completeMutableArray count] > page) {
-				[imageMutableArray addObject:[self loadImage:page]];
-			}
-		}
-	}
+	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
 	readMode = (int)[defaults integerForKey:@"ReadMode"];
 	[marksArray removeAllObjects];
 	
@@ -1346,7 +1312,17 @@ static const int DIALOG_CANCEL	= 129;
 	//[imageView displayRect:rect];
 	[window updateTrackingRect];
 	[self viewSet];
-	[self imageDisplay];
+	if (last) {
+		// The destination book's reading mode and pairing overrides are now available.
+		[self goToLast];
+	} else {
+		[self lookahead];
+		[self imageDisplay];
+	}
+	if ([loadInfo[@"scrollToEnd"] boolValue]) [imageView scrollToLast];
+	if ([fullImagePanel isVisible]) {
+		[self displayOriginalPageAtIndex:last ? [self co_secondImagePageIndex] : [self co_firstImagePageIndex]];
+	}
 	
 	if ([thumController isVisible]||[defaults boolForKey:@"ShowThumbnailWhenOpen"]) {
 		if (secondImage) {
@@ -1527,7 +1503,7 @@ static const int DIALOG_CANCEL	= 129;
 	NSLog(@"cooViewer open displayed archive item: path=%@", path);
 	if (!currentBookPath) return NO;
 	NSDictionary *parent = @{@"path": currentBookPath, @"page": @(restorePage)};
-	[self openBookAtPath:path page:0 last:NO parents:[archiveNavigationStack arrayByAddingObject:parent]];
+	[self openBookAtPath:path page:0 last:NO parents:[archiveNavigationStack arrayByAddingObject:parent] scrollToEnd:NO];
 	return YES;
 }
 
@@ -1538,7 +1514,7 @@ static const int DIALOG_CANCEL	= 129;
 		NSString *path = [entry objectForKey:@"path"];
 		if (![[NSFileManager defaultManager] fileExistsAtPath:path]) continue;
 		NSArray *parents = [archiveNavigationStack subarrayWithRange:NSMakeRange(0, depth - 1)];
-		[self openBookAtPath:path page:[[entry objectForKey:@"page"] intValue] last:NO parents:parents];
+		[self openBookAtPath:path page:[[entry objectForKey:@"page"] intValue] last:NO parents:parents scrollToEnd:NO];
 		return YES;
 	}
 	return NO;
@@ -2088,7 +2064,9 @@ static const int DIALOG_CANCEL	= 129;
 	rememberBookSettings = [defaults boolForKey:@"RememberBookSettings"];
 	readSubFolder = [defaults boolForKey:@"ReadSubFolder"];
 	loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
-	sliderValue = [defaults floatForKey:@"SlideshowDelay"];
+	if (timer && !slideshowIntervalOverride && timer.timeInterval != self.slideshowInterval) {
+		[self scheduleSlideshowTimer];
+	}
 	
 	prevPageMode = (int)[defaults integerForKey:@"PrevPageMode"];
 	canScrollMode = (int)[defaults integerForKey:@"CanScrollMode"];
@@ -2314,31 +2292,76 @@ static const int DIALOG_CANCEL	= 129;
 
 
 
+- (void)updateShortcut:(NSMenuItem *)item action:(int)action
+{
+	// Even a disabled menu shortcut can consume a panel's keystroke.
+	if (NSApp.keyWindow && !window.isKeyWindow) {
+		item.keyEquivalent = @"";
+		item.keyEquivalentModifierMask = 0;
+		return;
+	}
+	NSArray *modeBindings = fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
+	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
+	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
+														  readFromLeft:[self readFromLeft]];
+	int modifier = [binding[@"modifier"] intValue];
+	NSEventModifierFlags flags = 0;
+	if (modifier & COKeyModifierShift) flags |= NSEventModifierFlagShift;
+	if (modifier & COKeyModifierOption) flags |= NSEventModifierFlagOption;
+	if (modifier & COKeyModifierControl) flags |= NSEventModifierFlagControl;
+	if (modifier & COKeyModifierCommand) flags |= NSEventModifierFlagCommand;
+	if (modifier & COKeyModifierNumeric) flags |= NSEventModifierFlagNumericPad;
+	item.keyEquivalent = [binding[@"key"] lowercaseString] ?: @"";
+	item.keyEquivalentModifierMask = flags;
+}
+
+- (BOOL)currentSpreadHasBookmark
+{
+	return [self isBookmarkedPage:nowPage] || (secondImage && [self isBookmarkedPage:nowPage - 1]);
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
-    if ([[anItem title] isEqualToString:NSLocalizedString(@"Start/Stop", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
+	if (anItem.action == @selector(goBookmark:)) {
+		int page = [anItem.representedObject intValue];
+		return window.isVisible && page > 0 && page <= [self pageCount];
+	}
+	if (anItem.action == @selector(performViewerMenuAction:)) {
+		[self updateShortcut:anItem action:(int)anItem.tag];
+		switch (anItem.tag) {
+			case 6:
+			case 7:
+				return window.isKeyWindow && [self bookmarkPageForward:anItem.tag == 6] != nil;
+			case 10:
+				anItem.title = [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
+				break;
+			case 12: anItem.state = numberSwitch; break;
+			case 20: anItem.state = pageBar; break;
+			case 34: anItem.state = [imageView isLoupeVisible]; break;
 		}
+		return window.isKeyWindow;
+	}
+	if (anItem.action == @selector(switchSingle:)) {
+		[self updateShortcut:anItem action:11];
+		return window.isKeyWindow;
+	}
+	if (anItem.action == @selector(fullscreen:)) {
+		[self updateShortcut:anItem action:49];
+		anItem.state = self.isFullScreen ? NSControlStateValueOn : NSControlStateValueOff;
+		return window.isVisible ? window.isKeyWindow : !window.isMiniaturized;
+	}
+	if (anItem.action == @selector(changeSlideshowInterval:) || anItem.action == @selector(customSlideshowInterval:)) {
+		[self validateSlideshowIntervalItem:anItem];
+		return YES;
+	}
+	if (anItem.action == @selector(slideshow:)) {
+		[self updateShortcut:anItem action:17];
+		return window.isKeyWindow;
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Edit Bookmark...", @"")] == YES) {
 		if ([window isVisible]) {
 			return YES;
 		} else {
 			//	return NO;
-			return YES;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fullscreen", @"")] == YES) {
-		if ([window isVisible]) {
-			if (![window isKeyWindow]) {
-				return NO;
-			} else {
-				return YES;
-			}
-		} else if ([window isMiniaturized]) {
-			return NO;
-		} else {
 			return YES;
 		}
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Open the last page", @"")] == YES) {
@@ -2461,12 +2484,6 @@ static const int DIALOG_CANCEL	= 129;
 		} else {
 			return NO;
 		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}	
 	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Rotate Left", @"")] == YES) {
 		if ([window isVisible]) {
 			return YES;
@@ -2538,13 +2555,7 @@ static const int DIALOG_CANCEL	= 129;
 		}
 		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")] 
 			|| [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-			BOOL bookmarked = NO;
-			if (!secondImage) {
-				bookmarked = [self isBookmarkedPage:nowPage];
-			} else {
-				bookmarked = [self isBookmarkedPage:nowPage];
-				if (!bookmarked) bookmarked = [self isBookmarkedPage:nowPage-1];
-			}
+			BOOL bookmarked = [self currentSpreadHasBookmark];
 			if (bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]) {
 				[anItem setTitle:NSLocalizedString(@"Remove Bookmark", @"")];
 			} else if (!bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
@@ -2607,17 +2618,20 @@ static const int DIALOG_CANCEL	= 129;
 	[self setBookmarkMenu];
 }
 
+- (void)removeBookmarkPageItems
+{
+	for (NSMenuItem *item in bookmarkMenuItem.itemArray) {
+		if (item.action == @selector(goBookmark:)) [bookmarkMenuItem removeItem:item];
+	}
+}
+
 - (void)setBookmarkMenu
 {
 	if (![window isVisible]) {
 		return;
 	}
 	
-	if ([bookmarkMenuItem numberOfItems] > 2) {
-		while ([bookmarkMenuItem numberOfItems] > 2) {
-			[bookmarkMenuItem removeItemAtIndex:2];
-		}
-	}
+	[self removeBookmarkPageItems];
 	
 	int i;
 	for (i=0; i<[bookmarkArray count]; i++)	{
@@ -2801,7 +2815,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (NSString*)pageTextFieldString
 {
-	if (numberSwitch && nowPage >= 0) {
+	if (numberSwitch && [self co_firstImagePageIndex] >= 0 && nowPage <= [self pageCount]) {
 		if (!secondImage) {
 			int i = nowPage - 1;
 			return [NSString stringWithFormat:@"#%d/%d (%@)",
@@ -2900,17 +2914,12 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)goBookmark:(id)sender
 {
-	//BookmarkMenuItem's action
-	//NSLog(@"%d",[sender tag]);
-	[imageView setPageString:[NSString stringWithFormat:@"%@",[sender title]]];
-	[self cancelInFlightLoad];
-	nowPage = [[sender representedObject] intValue] - 1;
-	[imageMutableArray removeAllObjects];
-	[self lookahead];
-	[self imageDisplay];
-
+	int page = [[sender representedObject] intValue];
+	if (page <= 0 || page > [self pageCount]) return;
+	[self stopSlideshow];
+	[self goTo:page - 1 array:nil];
+	[imageView setInfoString:[sender title]];
 }
-
 
 - (IBAction)editBookmark:(id)sender
 {
@@ -3103,18 +3112,18 @@ static const int DIALOG_CANCEL	= 129;
 #pragma mark -
 
 
+- (BOOL)isFullScreen
+{
+	return [window isFullScreen];
+}
+
 - (IBAction)fullscreen:(id)sender
 {
-	if ([sender state] == NSControlStateValueOff) {
-		[window setFullScreen:YES];
-		[sender setState:NSControlStateValueOn];
-		[defaults setBool:YES forKey:@"Fullscreen"];
-	} else {
-		[window setFullScreen:NO];
-		[sender setState:NSControlStateValueOff];
-		[defaults setBool:NO forKey:@"Fullscreen"];
-	}
-	
+	BOOL enabled = !self.isFullScreen;
+	[window setFullScreen:enabled];
+	[sender setState:enabled ? NSControlStateValueOn : NSControlStateValueOff];
+	[defaults setBool:enabled forKey:@"Fullscreen"];
+
 	if (bufferingMode == 0) {
 		if (secondImage) {
 			[self composeImage];
@@ -3158,11 +3167,7 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelInFlightLoad];
 	if ([window isVisible]) {
 		[thumController setImageLoader:nil];
-		if ([bookmarkMenuItem numberOfItems] > 2) {
-			while ([bookmarkMenuItem numberOfItems] > 2) {
-				[bookmarkMenuItem removeItemAtIndex:2];
-			}
-		}
+		[self removeBookmarkPageItems];
 		int iA;
 		for (iA=0; iA<[[openSameFolderMenuItem submenu] numberOfItems]; iA++) {
 			if ([[[openSameFolderMenuItem submenu] itemAtIndex:iA] state] == NSControlStateValueOn) {
@@ -3314,6 +3319,17 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (![window isFullScreen]) [window saveFrameUsingName:@"NormalWindow"];
 }
+
+- (void)windowDidMiniaturize:(NSNotification *)notification
+{
+	[self co_removeSecondaryDisplayCoverWindows];
+}
+
+- (void)windowDidDeminiaturize:(NSNotification *)notification
+{
+	[self co_updateSecondaryDisplayCoverWindows];
+}
+
 - (void)applicationWillTerminate:(NSNotification *)notification
 {
 	[self co_removeSecondaryDisplayCoverWindows];

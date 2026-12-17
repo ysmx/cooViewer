@@ -1473,3 +1473,21 @@
 
 /* Class = "NSMenuItem"; title = "Filter"; ObjectID = "usF-pH-ycg"; */
 "usF-pH-ycg.title" = "フィルター";
+
+"nav-top.title" = "移動";
+"nav-menu.title" = "移動";
+"nav-item-18.title" = "サムネイル";
+"nav-item-34.title" = "ルーペ";
+"nav-item-12.title" = "ページ番号";
+"nav-item-20.title" = "ページバー";
+"nav-item-10.title" = "ブックマークを追加";
+"nav-item-19.title" = "ページ方向を切り替え";
+"nav-item-0.title" = "次のページ";
+"nav-item-1.title" = "前のページ";
+"nav-item-5.title" = "最初のページ";
+"nav-item-4.title" = "最後のページ";
+"nav-item-21.title" = "指定ページへ移動…";
+"nav-item-6.title" = "次のブックマーク";
+"nav-item-7.title" = "前のブックマーク";
+"nav-item-8.title" = "次のフォルダ";
+"nav-item-9.title" = "前のフォルダ";

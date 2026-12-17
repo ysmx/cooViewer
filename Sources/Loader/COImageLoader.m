@@ -259,62 +259,16 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 }
 - (int)prevFolder:(int)now
 {
-	//NSLog(@"prev startAt %@",[contentPathArray objectAtIndex:now-1]);
-	NSString *currentFolder = [[contentPathArray objectAtIndex:now-1] stringByDeletingLastPathComponent];
-	if (now-2>0 && [currentFolder isEqualToString:[[contentPathArray objectAtIndex:now-2] stringByDeletingLastPathComponent]]) {
-		//1つ前も同じフォルダだったらこのフォルダの先頭を検索
-		NSString *prevFolder;
-		int i = now-1;
-		for (;i>=0;i--) {
-			if (i == 0) return 0;
-			prevFolder = [[contentPathArray objectAtIndex:i] stringByDeletingLastPathComponent];
-			if (![currentFolder isEqualToString:prevFolder]) {
-				return i+1;
-			}
-		}
-	} else {
-		//1つ前が違うフォルダだったらそっちの先頭を検索
-		NSString *prevFolder,*prevFolderHead;
-		int i = now-1;
-		for (;i>=0;i--) {
-			prevFolder = [[contentPathArray objectAtIndex:i] stringByDeletingLastPathComponent];
-			//NSLog(@"%@ %i",[contentPathArray objectAtIndex:i],i);
-			if (![currentFolder isEqualToString:prevFolder]) {
-				int ii;
-				for (ii=i;ii>=0;ii--) {
-					if (ii == 0) return 0;
-					prevFolderHead = [[contentPathArray objectAtIndex:ii] stringByDeletingLastPathComponent];
-					//NSLog(@"%@",[contentPathArray objectAtIndex:ii]);
-					if (![prevFolder isEqualToString:prevFolderHead]) {
-						//NSLog(@"found1 %i",ii+1);
-						return ii+1;
-					}
-				}
-			}
-		}
-		i=(int)[contentPathArray count]-1;
-		for (;i>=0;i--) {
-			if (i==now) {
-				//NSLog(@"notFound");
-				return now-1;
-			}
-			prevFolder = [[contentPathArray objectAtIndex:i] stringByDeletingLastPathComponent];
-			//NSLog(@"%@",[contentPathArray objectAtIndex:i]);
-			if (![currentFolder isEqualToString:prevFolder]) {
-				int ii;
-				for (ii=i;ii>=0;ii--) {
-					if (ii == 0) return 0;
-					prevFolderHead = [[contentPathArray objectAtIndex:ii] stringByDeletingLastPathComponent];
-					if (![prevFolder isEqualToString:prevFolderHead]) {
-						//NSLog(@"found2 %i",ii+1);
-						return ii+1;
-					}
-				}
-			}
-		}
+	// now is one-based. Jump to the start of the folder containing the
+	// preceding page, wrapping from the first page to the last folder.
+	int count = (int)contentPathArray.count;
+	if (now < 1 || now > count) return 0;
+	int index = now == 1 ? count - 1 : now - 2;
+	NSString *folder = [contentPathArray[index] stringByDeletingLastPathComponent];
+	while (index > 0 && [folder isEqualToString:[contentPathArray[index - 1] stringByDeletingLastPathComponent]]) {
+		index--;
 	}
-	//NSLog(@"prev end");
-	return now-1;
+	return index;
 }
 #pragma mark -
 

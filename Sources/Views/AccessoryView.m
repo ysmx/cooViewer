@@ -41,14 +41,11 @@
 		pageBarRect = NSZeroRect;
 		pageStringRect = NSZeroRect;
 		infoStringRect = NSZeroRect;
-		infoBarAnchorRect = NSZeroRect;
 		pageMoverRect = NSZeroRect;
 		pageBarStringRect = NSZeroRect;
 		
 		pageStringPosition = 0;
 		
-		pageBarBezierPath = nil;
-		//pageStringBezierPath = nil;
 		pageStringAttr = nil;
 		//pageBarStringAttr = nil;
 		
@@ -64,8 +61,6 @@
 		[textBGColor release];
 		[textBorderColor release];
 		
-		[pageBarBezierPath release];
-		//[pageStringBezierPath release];
 		[pageStringAttr release];
 		//[pageBarStringAttr release];
 	}
@@ -155,12 +150,6 @@
 					 forKey:@"Margin_PageBar"];
 	}
 	
-	pageBarRect = [self pageBarRect];
-	NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-	pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
-	[pageBarBezierPath closePath];
-	
-	
 	if ([textBGColor isEqualTo:[NSColor clearColor]]) {
 		NSColor *shadowColor = [textFontColor colorUsingColorSpaceName:NSCalibratedWhiteColorSpace];
 		CGFloat white,alpha;
@@ -180,33 +169,20 @@
 			textFont,NSFontAttributeName,
 			nil] retain];
 	}
-	if (didFirst) [self setPageString:[self pageString]];
-	if (autoHidePageBar) {
-		autoHidedPageBar=YES;
-	} else {
-		autoHidedPageBar=NO;
-	}
-	if (autoHidePageString) {
-		autoHidedPageString=YES;
-	} else {
-		autoHidedPageString=NO;
-	}
+	autoHidedPageBar = autoHidePageBar;
+	autoHidedPageString = autoHidePageString;
 	[self setPageString:[pageString string]];
 	[self display];
 }
 
-
-
-
-- (void)setFrame:(NSRect)frameRect
+- (void)restartAutoHideTimer
 {
-	[super setFrame:frameRect];
-	[pageBarBezierPath release];
-	pageBarRect = [self pageBarRect];
-	NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-	pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
-	[pageBarBezierPath closePath];
+	[accessoryTimer invalidate];
+	accessoryTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
+		if (timer == accessoryTimer) [self hideAccessory];
+	}];
 }
+
 - (void)mouseMoved:(NSEvent *)theEvent
 {
     NSDisableScreenUpdates();
@@ -240,10 +216,7 @@
 		}
         
         if (autoHidePageBar || autoHidePageString) {
-            [accessoryTimer invalidate];
-            accessoryTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
-                if (timer == accessoryTimer) [self hideAccessory];
-            }];
+            [self restartAutoHideTimer];
         }
         
 		if ([controller indicator]) {
@@ -261,14 +234,10 @@
 }
 - (void)drawPageBarBubble
 {
-	NSPoint lensOldPoint;
-	if (!NSIsEmptyRect(pageBarStringRect)) {
-		pageBarStringRect = NSZeroRect;
-	}
-	if ([controller indicator] && ![imageView loupeIsVisible]) {
-		lensOldPoint = [[self window] mouseLocationOutsideOfEventStream];
-		
-		NSRect tempPageBarRect = NSInsetRect([self pageBarRect],2,2);
+	pageBarStringRect = NSZeroRect;
+	if (!NSIsEmptyRect(pageBarRect) && ![imageView loupeIsVisible]) {
+		NSPoint lensOldPoint = [[self window] mouseLocationOutsideOfEventStream];
+		NSRect tempPageBarRect = NSInsetRect(pageBarRect,2,2);
 		if (NSPointInRect(lensOldPoint, tempPageBarRect)) {
 			[self resetCursorRects];
 			NSPoint tempPoint = lensOldPoint;
@@ -342,7 +311,7 @@
 					if ([ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
 						thumbnailRect.origin.y -= thumbnailRect.size.height+theight;
 					} else {
-						thumbnailRect.origin.y += [self pageBarRect].size.height+theight;
+						thumbnailRect.origin.y += pageBarRect.size.height+theight;
 					}
 					if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
 						thumbnailRect.origin.x -= thumbnailRect.size.width-tMargin-rad-twidth/2+basemargin;
@@ -432,7 +401,7 @@
 				if ([ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
 					pt.y -= [string size].height+theight;
 				} else {
-					pt.y += [self pageBarRect].size.height+1;
+					pt.y += pageBarRect.size.height+1;
 				}
 				if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
 					pt.x -= basemargin;
@@ -529,47 +498,30 @@
 
 -(void)drawRect:(NSRect)frameRect
 {
-	if ([controller indicator] && [imageView image]) {
-		if (!autoHidedPageBar) {
-			pageBarRect = [self pageBarRect];
-			[pageBarBezierPath release];
-			NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-			pageBarBezierPath = [[ViewerAccessoryGeometry pageCapsule:innerRect] retain];
-			[pageBarBezierPath closePath];
-			
-			float nowPar = [controller nowPar];
-			float now = pageBarRect.size.width*nowPar;
-			
-			
-			NSBezierPath *base = pageBarBezierPath;
-			if (![pageBarBGColor isEqualTo:[NSColor clearColor]]) {
-				[pageBarBGColor set];
-				[base fill];
-			}
-			if (![pageBarReadedColor isEqualTo:[NSColor clearColor]]) {
-				NSRect rect = NSInsetRect(pageBarRect,1,1);
-				NSRect slice,remainder;
-				if ([controller readFromLeft]) {
-					NSDivideRect(rect, &slice, &remainder, now, NSMinXEdge);
-				} else {
-					NSDivideRect(rect, &slice, &remainder, now, NSMaxXEdge);
-				}
-				
-				[NSGraphicsContext saveGraphicsState]; 		
-				[base addClip]; 
-				[pageBarReadedColor set];
-				NSRectFillUsingOperation(slice,NSCompositingOperationSourceOver);
-				[NSGraphicsContext restoreGraphicsState]; 		
-			}
-			if (![pageBarBorderColor isEqualTo:[NSColor clearColor]]) {
-				[pageBarBorderColor set];
-				[base stroke];
-			}
-		} else {
-			pageBarRect = NSZeroRect;
+	// Keep the painted bounds until the next draw so we can erase the old layout.
+	BOOL hasImage = [imageView image] != nil;
+	pageBarRect = hasImage && !autoHidedPageBar ? [self pageBarRect] : NSZeroRect;
+	if (!NSIsEmptyRect(pageBarRect)) {
+		NSRect innerRect = NSInsetRect(pageBarRect, 1, 1);
+		NSBezierPath *base = [ViewerAccessoryGeometry pageCapsule:innerRect];
+		if (![pageBarBGColor isEqualTo:[NSColor clearColor]]) {
+			[pageBarBGColor set];
+			[base fill];
 		}
-	} else {
-		//pageBarRect = NSZeroRect;
+		if (![pageBarReadedColor isEqualTo:[NSColor clearColor]]) {
+			NSRect slice, remainder;
+			CGFloat now = pageBarRect.size.width * [controller nowPar];
+			NSDivideRect(innerRect, &slice, &remainder, now, [controller readFromLeft] ? NSMinXEdge : NSMaxXEdge);
+			[NSGraphicsContext saveGraphicsState];
+			[base addClip];
+			[pageBarReadedColor set];
+			NSRectFillUsingOperation(slice, NSCompositingOperationSourceOver);
+			[NSGraphicsContext restoreGraphicsState];
+		}
+		if (![pageBarBorderColor isEqualTo:[NSColor clearColor]]) {
+			[pageBarBorderColor set];
+			[base stroke];
+		}
 	}
 	
 	if (pageMover && tempPageNum>=0) {
@@ -603,23 +555,16 @@
 		pageMoverRect = NSZeroRect;
 	}
 	
-	if (pageString && [imageView image]) {
-		if (!autoHidedPageString) {			
-			pageStringRect = [self pageStringRect];
-			[ViewerAccessoryGeometry drawPageString:pageString atPoint: pageStringRect.origin background: textBGColor border: textBorderColor];
-		} else {
-			pageStringRect = NSZeroRect;
-		}
-	} else {
-		//pageStringRect = NSZeroRect;
+	pageStringRect = hasImage && pageString && !autoHidedPageString ? [self pageStringRect] : NSZeroRect;
+	if (!NSIsEmptyRect(pageStringRect)) {
+		[ViewerAccessoryGeometry drawPageString:pageString atPoint:pageStringRect.origin background:textBGColor border:textBorderColor];
 	}
-	if (infoString && [imageView image]) {
-		infoStringRect = [self infoStringRect];
+	infoStringRect = hasImage && infoString ? [self infoStringRect] : NSZeroRect;
+	if (!NSIsEmptyRect(infoStringRect)) {
 		[infoString drawAtPoint:infoStringRect.origin bg:textBGColor border:textBorderColor];
 	}
 
-    [self drawPageBarBubble];
-    
+	[self drawPageBarBubble];
 }
 
 #pragma mark infoString
@@ -667,7 +612,6 @@
 		[self setZeroInfoString];
 		return;
 	}
-	BOOL isNewContent = ![[infoString string] isEqualToString:string];
 	NSRect oldRect = NSUnionRect(infoStringRect, pageStringRect);
 	NSAttributedString *notice = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
 	[infoString release];
@@ -676,20 +620,6 @@
 	infoStringTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
 		if (timer == infoStringTimer) [self setZeroInfoString];
 	}];
-
-	if (isNewContent) {
-		// Snapshot where the status bar actually renders right now
-		// (including its pageString-avoidance offset) so -infoStringRect
-		// can anchor the notice next to it without overlap. Freezing it
-		// here, rather than recomputing on every -infoStringRect call,
-		// keeps the notice still while it's shown even if the bar's own
-		// position later shifts (e.g. pageString auto-hiding mid-display).
-		NSRect contentFrame = [self frame];
-		infoBarAnchorRect = [self pageBarRect];
-		if (NSIsEmptyRect(infoBarAnchorRect)) {
-			infoBarAnchorRect = [ViewerAccessoryGeometry pageBarLayoutRectWithContentFrame:contentFrame margin:pageBarMargin widthValue:pageBarWidth heightValue:pageBarHeight position:pageBarPosition];
-		}
-	}
 
 	if (NSIsEmptyRect(oldRect)) {
 		[self displayRect:NSUnionRect([self infoStringRect],[self pageStringRect])];
@@ -707,16 +637,8 @@
 	rect.size.width = (int)rect.size.width + 1;
 	rect.size.height = (int)rect.size.height + 1;
 
-	// The slideshow start/stop notice should appear near the status bar
-	// (pageBarPosition), not wherever the page number (pageStringPosition)
-	// happens to be, so it stays in view and never overlaps the bar.
-	//
-	// Use the anchor snapshotted in -setInfoString: (the bar's real,
-	// pageString-avoidance-adjusted rect at the moment the notice was
-	// shown) rather than recomputing -pageBarRect fresh here: that rect
-	// shifts whenever pageString auto-hides, which would jerk a
-	// still-visible notice out from under itself.
-	NSRect barRect = infoBarAnchorRect;
+	// Use the same slot as the bar, even when it is temporarily hidden.
+	NSRect barRect = [self pageBarLayoutRectForContentFrame:contentFrame avoidPageString:YES];
 	CGFloat gap = 4;
 
 	if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
@@ -747,53 +669,45 @@
 	[accessoryTimer invalidate];
 	accessoryTimer = nil;
 	
-	NSRect updateRect = NSZeroRect;
-	NSRect oldPageBarRect = pageBarRect;
-	NSRect oldPageStringRect = pageStringRect;
 	if (autoHidePageBar) {
 		autoHidedPageBar = YES;
-		if (NSEqualRects(updateRect,NSZeroRect)) {
-			updateRect = NSIsEmptyRect(oldPageBarRect) ? [self pageBarRect] : oldPageBarRect;
-		} else {
-			updateRect = NSUnionRect(updateRect,NSIsEmptyRect(oldPageBarRect) ? [self pageBarRect] : oldPageBarRect);
-		}
+		[self invalidatePageBar];
 	}
 	if (autoHidePageString) {
 		autoHidedPageString = YES;
-		[self setNeedsDisplayInRect:infoStringRect];
-		if (NSEqualRects(updateRect,NSZeroRect)) {
-			updateRect = NSIsEmptyRect(oldPageStringRect) ? [self pageStringRect] : oldPageStringRect;
-		} else {
-			updateRect = NSUnionRect(updateRect,NSIsEmptyRect(oldPageStringRect) ? [self pageStringRect] : oldPageStringRect);
-		}
-	}
-	
-	if (!NSEqualRects(updateRect,NSZeroRect)) {
-		[self displayRect:updateRect];
+		[self setNeedsDisplayInRect:pageStringRect];
 	}
 }
 
 #pragma mark pageString
--(void)setPageString:(NSString*)string
+- (void)setPageString:(NSString *)string
 {
-	if (!string) {
-		[pageString release];
-		pageString = nil;
-		[self setNeedsDisplayInRect:pageStringRect];
-		pageStringRect = NSZeroRect;
-		return;
-	}
-	NSRect oldRect=pageStringRect;
+	[self setPageString:string reveal:NO];
+}
 
-	NSAttributedString *updated = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
+- (void)setPageString:(NSString *)string reveal:(BOOL)reveal
+{
+	if (!string && !pageString) return;
+	NSAttributedString *updated = string ? [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr] : nil;
 	[pageString release];
 	pageString = updated;
-	if (!autoHidedPageString) {
-		if (NSIsEmptyRect(oldRect)) {
-			[self setNeedsDisplayInRect:[self pageStringRect]];
-		} else {
-			[self setNeedsDisplayInRect:NSUnionRect([self pageStringRect],oldRect)];
-		}
+	if (reveal && pageString && autoHidePageString) {
+		autoHidedPageString = NO;
+		[self restartAutoHideTimer];
+	}
+
+	[self setNeedsDisplayInRect:pageStringRect];
+	if (!autoHidedPageString && pageString) {
+		[self setNeedsDisplayInRect:[self pageStringRect]];
+	}
+
+	// Changing the number can move both the bar and a live notice.
+	if (!autoHidedPageBar && [controller indicator] && !NSEqualRects(pageBarRect, [self pageBarRect])) {
+		[self invalidatePageBar];
+	}
+	if (infoString) {
+		[self setNeedsDisplayInRect:infoStringRect];
+		[self setNeedsDisplayInRect:[self infoStringRect]];
 	}
 }
 
@@ -813,14 +727,25 @@
 }
 
 #pragma mark pageBar
--(void)drawPageBar
+- (void)invalidatePageBar
 {
-	if (NSIsEmptyRect(pageBarRect)) {
-		[self setNeedsDisplayInRect:[self pageBarRect]];
-	} else {
-		[self setNeedsDisplayInRect:pageBarRect];
+	[self setNeedsDisplayInRect:NSIntegralRect(pageBarRect)];
+	[self setNeedsDisplayInRect:pageBarStringRect];
+	if (!autoHidedPageBar && [controller indicator]) {
+		[self setNeedsDisplayInRect:NSIntegralRect([self pageBarRect])];
+		if ([self isMouseInPageBar]) [self setNeedsDisplay:YES];
 	}
 }
+
+- (void)pageBarVisibilityDidChange
+{
+	if ([controller indicator] && autoHidePageBar) {
+		autoHidedPageBar = NO;
+		[self restartAutoHideTimer];
+	}
+	[self invalidatePageBar];
+}
+
 -(NSRect)pageBarRect
 {
 	if ([controller indicator]) {		
@@ -833,14 +758,7 @@
 -(NSRect)pageBarLayoutRectForContentFrame:(NSRect)contentFrame avoidPageString:(BOOL)avoidPageString
 {
 	NSRect rect = [ViewerAccessoryGeometry pageBarLayoutRectWithContentFrame:contentFrame margin:pageBarMargin widthValue:pageBarWidth heightValue:pageBarHeight position:pageBarPosition];
-	// Deliberately ignores autoHidedPageString: this rect also backs
-	// -setInfoString:'s notice anchor (infoBarAnchorRect), which is
-	// re-snapshotted whenever the notice's text changes (e.g. "start
-	// slideshow" -> "stop slideshow"). If the shift here depended on the
-	// page string's momentary auto-hidden state, those two snapshots could
-	// land on different base positions (shifted vs. default) whenever the
-	// string happened to auto-hide in between, making the notice jump to
-	// sit right on top of the page bar/page string's slot. See #62.
+	// Auto-hide preserves the number's slot so the bar and notices stay put.
 	if (avoidPageString && pageString) {
 		NSRect stringRect = [ViewerAccessoryGeometry pageStringLayoutRectWithContentFrame:contentFrame string:pageString margin:pageMargin position:pageStringPosition];
 		BOOL samePosition = pageStringPosition == pageBarPosition;

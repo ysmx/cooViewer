@@ -1507,3 +1507,21 @@
 
 /* Class = "NSButtonCell"; title = "Radio"; ObjectID = "4424"; */
 "4424.title" = "Radio";
+
+"nav-top.title" = "Go";
+"nav-menu.title" = "Go";
+"nav-item-18.title" = "Thumbnails";
+"nav-item-34.title" = "Loupe";
+"nav-item-12.title" = "Page Number";
+"nav-item-20.title" = "Page Bar";
+"nav-item-10.title" = "Add Bookmark";
+"nav-item-19.title" = "Cycle Reading Direction";
+"nav-item-0.title" = "Next Page";
+"nav-item-1.title" = "Previous Page";
+"nav-item-5.title" = "First Page";
+"nav-item-4.title" = "Last Page";
+"nav-item-21.title" = "Go to Page…";
+"nav-item-6.title" = "Next Bookmark";
+"nav-item-7.title" = "Previous Bookmark";
+"nav-item-8.title" = "Next Folder";
+"nav-item-9.title" = "Previous Folder";

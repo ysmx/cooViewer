@@ -2,6 +2,7 @@
 
 #import "FullImagePanel.h"
 #import "FullImageView.h"
+#import "cooViewer-Swift.h"
 
 @implementation FullImagePanel
 -(void)awakeFromNib
@@ -24,19 +25,18 @@
 {
 	[super becomeKeyWindow];
 	
-	NSMenu *viewMenu = [[[NSApp mainMenu] itemWithTitle:NSLocalizedString(@"View", @"")] submenu];
-	if ([[viewMenu itemWithTitle:NSLocalizedString(@"Fullscreen", @"")] state] == NSControlStateValueOn){
-		if ([[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"] == NO) [NSMenu setMenuBarVisible:NO];
+	if (target.isFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) {
+		[NSMenu setMenuBarVisible:NO];
 	}
-	 
 }
 
 
 - (void)keyDown:(NSEvent *)event
 {
-	id view = [[[[self contentView] subviews] objectAtIndex:0] documentView];
 	NSString *characters = [event charactersIgnoringModifiers];
-    unichar character = [characters characterAtIndex: 0];
+	if (!characters.length) return;
+	unichar character = [characters characterAtIndex:0];
+	id view = [[[[self contentView] subviews] objectAtIndex:0] documentView];
 	unsigned short  key=[event keyCode];
 	if (key ==  0x7e){
 		//up
@@ -69,78 +69,36 @@
 		//[view imageScroll:NSMakePoint(0,-30000)];
 		[view scrollUp];
 	} else if (character == 0x20) {
-		// space
-		//[view spaceBarAction];
-		
-		BOOL shiftTemp = ([event modifierFlags] & NSEventModifierFlagShift) ? YES : NO;
-		
-		//NSScrollView *scrollView = [[[self contentView] subviews] objectAtIndex:0];
-		NSScrollView *scrollView = [view enclosingScrollView];
-		NSClipView *clipView = [scrollView contentView];
-		
-		if (NSEqualRects([clipView documentVisibleRect],[clipView documentRect])) {
-			if (!shiftTemp) {
-				//[target nextOriginal];
-				[target performSelector:@selector(nextOriginal) withObject:nil];
-				[view scrollToTop];
-				[self setSelfMaxSize];
-			} else {
-				//[target prevOriginal];
-				[target performSelector:@selector(prevOriginal) withObject:nil];
-				[view scrollToTop];
-				[self setSelfMaxSize];
-			}
-		} else if ([clipView documentVisibleRect].origin.y == [clipView documentRect].size.height-[clipView frame].size.height && !shiftTemp) {
-			//[target nextOriginal];
-			[target performSelector:@selector(nextOriginal) withObject:nil];
-			[view scrollToTop];
-			[self setSelfMaxSize];
-		} else if ([clipView documentVisibleRect].origin.y == 0 && shiftTemp) {
-			//[target prevOriginal];
-			[target performSelector:@selector(prevOriginal) withObject:nil];
-			[view scrollToTop];
-			[self setSelfMaxSize];
+		BOOL backwards = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
+		NSClipView *clip = [[view enclosingScrollView] contentView];
+		NSRect visible = [clip documentVisibleRect];
+		NSRect document = [clip documentRect];
+		if (backwards) {
+			if (NSMinY(visible) <= NSMinY(document)) [target prevOriginal];
+			else [view scrollUp];
 		} else {
-			if (shiftTemp) {
-				[view scrollUp];
-			} else {
-				[view scrollDown];
-			}
+			if (NSMaxY(visible) >= NSMaxY(document)) [target nextOriginal];
+			else [view scrollDown];
 		}
-		
 	} else {
-		NSEnumerator *enu = [keyArray objectEnumerator];
-		id dic;
-		
-		unsigned int cMod = COKeyModifierMaskForEvent(event, character, NO);
+		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
 		if (cMod == COKeyModifierCommand && character == 'w') {
 			[self performClose:self];
 			return;
 		}
 		
-		while (dic = [enu nextObject]) {
-			if (character == [[dic objectForKey:@"key"] characterAtIndex:0] && cMod == [[dic objectForKey:@"modifier"] intValue]){
-				int action = [[dic objectForKey:@"action"] intValue];
-				switch (action) {
-					case 0:
-						//[target nextOriginal];
-						[target performSelector:@selector(nextOriginal) withObject:nil];
-						[view scrollToTop];
-						[self setSelfMaxSize];
-						break;
-					case 1:
-						//[target prevOriginal];
-						[target performSelector:@selector(prevOriginal) withObject:nil];
-						[view scrollToTop];
-						[self setSelfMaxSize];
-						break;
-					default:
-						break;
-				}
-				return;
-			}
+		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
+			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft]];
+		if (!binding) {
+			[super keyDown:event];
+			return;
 		}
-		[super keyDown:event];
+		switch (binding.action) {
+			case 0: [target nextOriginal]; break;
+			case 1: [target prevOriginal]; break;
+			case 46: [self performClose:self]; return;
+			default: return;
+		}
 	}
 }
 

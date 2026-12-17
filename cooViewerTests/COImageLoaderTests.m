@@ -54,6 +54,21 @@
 
 #pragma mark - Directory mode
 
+- (void)testPreviousFolderUsesThePageImmediatelyBeforeTheCurrentPage
+{
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:[self makeTempDirectoryWithSampleImages]
+												 readSubFolder:YES controller:nil];
+	[loader.pathArray setArray:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
+	XCTAssertEqual([loader prevFolder:1], 3);
+	XCTAssertEqual([loader prevFolder:2], 0);
+	XCTAssertEqual([loader prevFolder:3], 0);
+	XCTAssertEqual([loader prevFolder:4], 2);
+	XCTAssertEqual([loader prevFolder:5], 3);
+	[loader.pathArray setArray:@[@"A/1.png", @"B/2.png"]];
+	XCTAssertEqual([loader prevFolder:1], 1);
+	XCTAssertEqual([loader prevFolder:2], 0);
+}
+
 - (void)testDirectoryModeListsAllThreeImagesInSortedOrder
 {
 	NSString *directory = [self makeTempDirectoryWithSampleImages];

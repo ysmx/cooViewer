@@ -25,174 +25,85 @@ final class ViewerPageNavigationTests: XCTestCase {
 		}
 	}
 
-	// MARK: - performHalfNext
-
-	func testHalfNextLoadsAndPrependsThePreviousPageWhenSpreadHasRoom() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 5
-		host.pageCount = 10
-		host.hasSecondImage = true
-
-		ViewerPageNavigation.performHalfNext(host: host)
-
-		XCTAssertEqual(host.nowPage, 4)
-		XCTAssertEqual(host.loadedPages, [4])
-		XCTAssertEqual(host.buffer.count, 1)
-		XCTAssertEqual(host.waitForInFlightLoadCallCount, 2)
-		XCTAssertEqual(host.imageDisplayCallCount, 1)
+	func testHalfStepBackFromSingleLastPageMovesOnePageInSpreadMode() {
+		XCTAssertEqual(ViewerPageNavigation.previousRange(end: 40, count: 40, paired: false, spread: true, half: true, wrap: false),
+			NSRange(location: 38, length: 1))
 	}
 
-	func testHalfNextDoesNothingButRedrawWithoutASecondImage() {
+	func testHalfNextStartsAtTheSecondImageAndRebuildsTheBuffer() {
+		for index: Int32 in [0, 15, 38] {
+			let host = FakeViewerPageNavigationHost()
+			host.displayedIndex = index
+			host.pageCount = 40
+			host.hasSecondImage = true
+			ViewerPageNavigation.performHalfNext(host: host)
+			XCTAssertEqual(host.nextIndex, index + 1)
+			XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 1)
+			XCTAssertEqual(host.clearComposedImageCallCount, 1)
+			XCTAssertEqual(host.lookaheadCallCount, 1)
+			XCTAssertEqual(host.imageDisplayCallCount, 1)
+		}
+	}
+
+	func testHalfNextOnASinglePageUsesNormalAdvancement() {
 		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 5
-		host.pageCount = 10
-		host.hasSecondImage = false
-
 		ViewerPageNavigation.performHalfNext(host: host)
-
-		XCTAssertEqual(host.nowPage, 5)
-		XCTAssertTrue(host.loadedPages.isEmpty)
+		XCTAssertNil(host.nextIndex)
 		XCTAssertEqual(host.waitForInFlightLoadCallCount, 1)
 		XCTAssertEqual(host.imageDisplayCallCount, 1)
 	}
 
-	func testHalfNextDoesNothingButRedrawAtTheEndOfTheBook() {
+	func testTopPageFromSecondAndThirdPages() {
 		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.pageCount = 10
+		host.displayedIndex = 1
 		host.hasSecondImage = true
-
-		ViewerPageNavigation.performHalfNext(host: host)
-
-		XCTAssertEqual(host.nowPage, 10)
-		XCTAssertTrue(host.loadedPages.isEmpty)
+		ViewerPageNavigation.performTopPage(host: host)
+		XCTAssertEqual(host.nextIndex, 0)
 		XCTAssertEqual(host.imageDisplayCallCount, 1)
 	}
 
-	// MARK: - performTopPage
-
-	func testTopPageJumpsToZeroWhenPastTheThreshold() {
+	func testTopPageAtStartLeavesTheSpreadAlone() {
 		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 5
-		host.hasSecondImage = true
-
 		ViewerPageNavigation.performTopPage(host: host)
-
-		XCTAssertEqual(host.nowPage, 0)
-		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 1)
-		XCTAssertEqual(host.lookaheadCallCount, 1)
-		XCTAssertEqual(host.imageDisplayCallCount, 1)
-	}
-
-	func testTopPageDoesNothingAtAllWhenAlreadyAtOrBelowTheThreshold() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 2
-		host.hasSecondImage = true
-
-		ViewerPageNavigation.performTopPage(host: host)
-
-		XCTAssertEqual(host.nowPage, 2)
-		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 0)
-		XCTAssertEqual(host.lookaheadCallCount, 0)
+		XCTAssertNil(host.nextIndex)
 		XCTAssertEqual(host.imageDisplayCallCount, 0)
 	}
 
-	// MARK: - performSkip
-
-	func testSkipAdvancesAndRunsTheFullTransitionWhenBufferIsTooShortToAdjust() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.pageCount = 100
-
-		ViewerPageNavigation.performSkip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 13)
-		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 1)
-		XCTAssertEqual(host.lookaheadCallCount, 1)
-		XCTAssertEqual(host.imageDisplayCallCount, 1)
-	}
-
-	func testSkipDropsTheFirstBufferedPageWhenItIsNotSmall() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.pageCount = 100
-		host.lookaheadHandler = { [weak host] in
-			host?.buffer = [NSImage(), NSImage()]
+	func testSkipRoundTripRelativeToFirstPageInBothLayouts() {
+		for paired in [false, true] {
+			let host = FakeViewerPageNavigationHost()
+			host.displayedIndex = 15
+			host.hasSecondImage = paired
+			ViewerPageNavigation.performSkip(host: host, value: 10)
+			XCTAssertEqual(host.nextIndex, 25)
+			host.displayedIndex = host.nextIndex ?? 0
+			ViewerPageNavigation.performBackskip(host: host, value: 10)
+			XCTAssertEqual(host.nextIndex, 15)
+			XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 2)
+			XCTAssertEqual(host.imageDisplayCallCount, 2)
 		}
-		// page 13+1=14 is not small -> dropped, nowPage advances to 14.
-
-		ViewerPageNavigation.performSkip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 14)
-		XCTAssertEqual(host.buffer.count, 1)
 	}
 
-	func testSkipDropsTheFirstBufferedPageWhenTheSecondIsNotSmall() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.pageCount = 100
-		host.smallPages = [14]
-		host.lookaheadHandler = { [weak host] in
-			host?.buffer = [NSImage(), NSImage()]
+	func testSkipAtBookBoundariesNeverReversesDirection() {
+		for count: Int32 in [1, 2, 40] {
+			let host = FakeViewerPageNavigationHost()
+			host.pageCount = count
+			host.displayedIndex = count - 1
+			ViewerPageNavigation.performSkip(host: host, value: 10)
+			XCTAssertNil(host.nextIndex)
+			host.displayedIndex = 0
+			ViewerPageNavigation.performBackskip(host: host, value: 10)
+			XCTAssertNil(host.nextIndex)
+			XCTAssertEqual(host.imageDisplayCallCount, 0)
 		}
-		// page 14 (first+1) is small, page 15 (first+2) is not -> still drops.
-
-		ViewerPageNavigation.performSkip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 14)
-		XCTAssertEqual(host.buffer.count, 1)
 	}
 
-	func testSkipLeavesTheBufferAloneWhenBothCandidatePagesAreSmall() {
+	func testJumpDoesNotAttemptToLoadAnEmptyBook() {
 		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.pageCount = 100
-		host.smallPages = [14, 15]
-		host.lookaheadHandler = { [weak host] in
-			host?.buffer = [NSImage(), NSImage()]
-		}
-
-		ViewerPageNavigation.performSkip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 13)
-		XCTAssertEqual(host.buffer.count, 2)
-	}
-
-	func testSkipClampsToNearTheEndOfTheBook() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 90
-		host.pageCount = 100
-
-		ViewerPageNavigation.performSkip(host: host, value: 20)
-
-		XCTAssertEqual(host.nowPage, 98)
-	}
-
-	// MARK: - performBackskip
-
-	func testBackskipRetreatsAndNeverAdjustsTheBuffer() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 10
-		host.lookaheadHandler = { [weak host] in
-			host?.buffer = [NSImage(), NSImage()]
-		}
-
-		ViewerPageNavigation.performBackskip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 3)
-		XCTAssertEqual(host.buffer.count, 2)
-		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 1)
-		XCTAssertEqual(host.lookaheadCallCount, 1)
-		XCTAssertEqual(host.imageDisplayCallCount, 1)
-	}
-
-	func testBackskipFloorsAtZero() {
-		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 3
-
-		ViewerPageNavigation.performBackskip(host: host, value: 5)
-
-		XCTAssertEqual(host.nowPage, 0)
+		host.pageCount = 0
+		ViewerPageNavigation.performJump(host: host, index: 0)
+		XCTAssertNil(host.nextIndex)
+		XCTAssertEqual(host.lookaheadCallCount, 0)
 	}
 
 	// MARK: - performGotoPercent
@@ -203,7 +114,7 @@ final class ViewerPageNavigationTests: XCTestCase {
 
 		ViewerPageNavigation.performGotoPercent(host: host, percent: 0.5)
 
-		XCTAssertEqual(host.nowPage, 100)
+		XCTAssertEqual(host.nextIndex, 100)
 		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 1)
 		XCTAssertEqual(host.clearComposedImageCallCount, 1)
 		XCTAssertEqual(host.lookaheadCallCount, 1)
@@ -214,17 +125,32 @@ final class ViewerPageNavigationTests: XCTestCase {
 
 	func testBookmarkJumpLandsOnPageMinusOneAndShowsTheTitle() {
 		let host = FakeViewerPageNavigationHost()
-		host.nowPage = 5
-		host.buffer = [NSImage(), NSImage()]
+		host.displayedIndex = 4
 
 		ViewerPageNavigation.performBookmarkJump(host: host, page: 30, title: "chapter 3")
 
-		XCTAssertEqual(host.nowPage, 29)
-		XCTAssertEqual(host.buffer.count, 0)
+		XCTAssertEqual(host.nextIndex, 29)
 		XCTAssertEqual(host.clearBufferCallCount, 1)
+		XCTAssertEqual(host.clearComposedImageCallCount, 1)
 		XCTAssertEqual(host.lookaheadCallCount, 1)
 		XCTAssertEqual(host.imageDisplayCallCount, 1)
 		XCTAssertEqual(host.infoStrings, ["chapter 3"])
+	}
+
+	func testMissingBookmarkPagesLeaveTheCurrentSpreadAndBufferIntact() {
+		for page: Int32 in [.min, -1, 0, 41, .max] {
+			let host = FakeViewerPageNavigationHost()
+			host.pageCount = 40
+			host.displayedIndex = 15
+			host.hasSecondImage = true
+			ViewerPageNavigation.performBookmarkJump(host: host, page: page, title: "removed")
+			XCTAssertNil(host.nextIndex)
+			XCTAssertEqual(host.clearBufferCallCount, 0)
+			XCTAssertEqual(host.clearComposedImageCallCount, 0)
+			XCTAssertEqual(host.lookaheadCallCount, 0)
+			XCTAssertEqual(host.imageDisplayCallCount, 0)
+			XCTAssertTrue(host.infoStrings.isEmpty)
+		}
 	}
 
 	func testBookmarkJumpNeverCancelsAnInFlightLoad() {

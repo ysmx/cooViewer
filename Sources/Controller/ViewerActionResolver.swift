@@ -74,14 +74,34 @@ import Foundation
 			let bindingModifier = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
 			guard bindingModifier == modifier else { continue }
 
-			var action = (binding["action"] as? NSNumber)?.int32Value ?? 0
-			let switchAction = (binding["switchAction"] as? NSNumber)?.boolValue ?? false
-			if switchAction && readFromLeft, let mirrored = keyMirrorPairs[action] {
-				action = mirrored
-			}
-			return ViewerActionResolution(action: action, binding: binding)
+			return ViewerActionResolution(action: keyAction(binding, readFromLeft: readFromLeft), binding: binding)
 		}
 		return nil
+	}
+
+	private static func keyAction(_ binding: [String: Any], readFromLeft: Bool) -> Int32 {
+		let action = (binding["action"] as? NSNumber)?.int32Value ?? 0
+		if readFromLeft, (binding["switchAction"] as? NSNumber)?.boolValue == true {
+			return keyMirrorPairs[action] ?? action
+		}
+		return action
+	}
+
+	/// Mode bindings precede the base bindings. Only the first use of a key can win.
+	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> [String: Any]? {
+		var seen = Set<UInt64>()
+		var fallback: [String: Any]?
+		for binding in bindings {
+			guard let key = binding["key"] as? String, key.utf16.count == 1, let code = key.utf16.first else { continue }
+			let modifier = (binding["modifier"] as? NSNumber)?.uint32Value ?? 0
+			guard modifier != 100, seen.insert(UInt64(modifier) << 16 | UInt64(code)).inserted,
+				  keyAction(binding, readFromLeft: readFromLeft) == action else { continue }
+			switch (action, code) {
+			case (0...1, 32), (4...5, 0xF702...0xF703), (21, 13): return binding
+			default: if fallback == nil { fallback = binding }
+			}
+		}
+		return fallback
 	}
 
 	/// Same as `resolveKeyAction`, for mouse-binding dictionaries (each with

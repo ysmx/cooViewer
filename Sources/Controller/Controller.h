@@ -101,7 +101,8 @@
 	int loopCheck;
 
 	IBOutlet FullImagePanel *fullImagePanel;
-    IBOutlet FullImageView *fullImageView;
+	IBOutlet FullImageView *fullImageView;
+	int originalPageIndex;
 
 
 	IBOutlet NSMenuItem *openSameFolderMenuItem;
@@ -130,7 +131,7 @@
 	NSTimer *timer;
 	
 	
-	float sliderValue;
+	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	
 	
@@ -177,7 +178,7 @@
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename;
 - (IBAction)open:(id)sender;
 - (void)openFromSameDir:(id)sender;
-- (void)openFromSameDir:(id)sender last:(BOOL)isLast;
+- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd;
 - (void)openFromOpenRecent:(id)sender;
 - (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
@@ -235,6 +236,7 @@
 
 
 - (IBAction)fullscreen:(id)sender;
+- (BOOL)isFullScreen;
 - (BOOL)isSlideshowRunning;
 - (void)refreshSecondaryDisplayCoverWindows;
 - (void)viewSet;
@@ -293,7 +295,7 @@
 */
 @end
 
-@interface Controller (Input)
+@interface Controller (Input) <NSMenuDelegate>
 - (void)cancelRemoteInput;
 - (void)timeredRemoteButtonEvent:(NSString*)characters;
 - (void)keyAction:(NSEvent*)sender;
@@ -305,9 +307,8 @@
 - (IBAction)contextAction:(id)sender;
 - (void)wheelAction:(NSEvent*)event;
 
-// Looks up rootMenu>parentTitle>itemTitle and performs it if enabled - shared
-// by the key/mouse action switches for openTheLastPage/switchFullScreen/minimizeWindow.
-+ (void)co_performMenuActionInMenu:(NSMenu*)rootMenu parentTitle:(NSString*)parentTitle itemTitle:(NSString*)itemTitle;
+// Key and mouse shortcuts share the enabled menu command, in any localization.
++ (void)co_performMenuAction:(SEL)action inMenu:(NSMenu *)rootMenu;
 
 // Shared by the key/mouse action switches' PageUp/PageDown/ScrollToTop/
 // ScrollToEnd/Scroll*/boundary-triggered-page-turn cases.
@@ -348,7 +349,7 @@
 // reason as co_performFitScreenTransition:. Controller's actual conformance
 // declaration lives in Controller_input.m, which does import the generated
 // Swift header.
-- (void)setNowPage:(int)page;
+- (void)setNextPageIndex:(int)page;
 - (BOOL)hasSecondImage;
 - (int)bufferedImageCount;
 - (void)cancelWheelMove;
@@ -357,9 +358,6 @@
 - (void)waitForInFlightLoad;
 - (void)clearBuffer;
 - (void)clearComposedImage;
-- (NSImage *)bufferedImageAtIndex:(int)index;
-- (void)insertImageAtFrontOfBuffer:(NSImage *)image;
-- (void)removeFirstImageFromBuffer;
 - (void)setInfoString:(NSString *)string;
 
 // Shared by the key/mouse action switches' nextpage/halfnext/toppage/
@@ -384,7 +382,7 @@
 - (void)goTo:(int)page array:(NSArray*)array;
 - (void)nextFolder;
 - (void)backFolder;
-- (void)backFolderLast;
+- (NSNumber *)bookmarkPageForward:(BOOL)forward;
 - (void)nextBookmark;
 - (void)backBookmark;
 - (void)showThumbnail;
@@ -423,9 +421,17 @@
 - (IBAction)showThumbnail:(id)sender;
 */
 
+- (IBAction)performViewerMenuAction:(NSMenuItem *)sender;
+- (void)installSlideshowIntervalsInMenu:(NSMenu *)menu;
+- (void)validateSlideshowIntervalItem:(NSMenuItem *)item;
+- (void)changeSlideshowInterval:(NSMenuItem *)sender;
+- (void)customSlideshowInterval:(NSMenuItem *)sender;
+- (NSTimeInterval)slideshowInterval;
+- (void)scheduleSlideshowTimer;
 - (BOOL)stopSlideshow;
 - (IBAction)slideshow:(id)sender;
 
+- (void)displayOriginalPageAtIndex:(int)index;
 - (void)nextOriginal;
 - (void)prevOriginal;
 @end

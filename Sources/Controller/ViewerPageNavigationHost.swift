@@ -10,13 +10,15 @@
 //  for Controller's conformance.
 //
 
-import AppKit
+import Foundation
 
 @objc protocol ViewerPageNavigationHost: AnyObject {
-	var nowPage: Int32 { get set }
+	/// Both positions are zero-based. Reading the current spread and setting the
+	/// next load position are distinct operations on Controller.
+	@objc(co_firstImagePageIndex) func firstPageIndex() -> Int32
+	func setNextPageIndex(_ index: Int32)
 	var hasSecondImage: Bool { get }
 	var pageCount: Int32 { get }
-	var bufferedImageCount: Int32 { get }
 
 	/// Cancel queued and active prefetches before discarding the buffer.
 	func cancelInFlightLoadAndClearBuffer()
@@ -30,18 +32,4 @@ import AppKit
 
 	@objc(setInfoString:)
 	func setInfoString(_ string: String?)
-
-	@objc(loadImage:)
-	func loadImage(_ page: Int32) -> NSImage?
-
-	@objc(bufferedImageAtIndex:)
-	func bufferedImage(at index: Int32) -> NSImage?
-
-	@objc(insertImageAtFrontOfBuffer:)
-	func insertImageAtFrontOfBuffer(_ image: NSImage)
-
-	func removeFirstImageFromBuffer()
-
-	@objc(isSmallImage:page:)
-	func isSmallImage(_ image: NSImage, page: Int32) -> Bool
 }
