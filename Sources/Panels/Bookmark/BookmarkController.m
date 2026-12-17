@@ -285,16 +285,13 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		return;
 	}
 
-	NSNumber *page = nil;
 	NSInteger row = allBookmarkTableView.selectedRow;
-	if (row >= 0) {
-		// Bookmarks store the 1-based page shown in the editor.
-		int number = [[self bookmarkAtRow:row][@"page"] intValue];
-		if (number < 1) return;
-		page = @(number - 1);
-	}
 	[controller stopSlideshow];
-	[controller openBookAtPath:path page:page last:NO];
+	if (row >= 0) {
+		[controller openBookmarkAtPath:path page:[[self bookmarkAtRow:row][@"page"] intValue]];
+	} else {
+		[controller openBookAtPath:path page:nil last:NO];
+	}
 	[allBookmarkPanel makeKeyAndOrderFront:self];
 }
 

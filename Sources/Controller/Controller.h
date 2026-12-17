@@ -182,6 +182,7 @@
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
+- (void)openBookmarkAtPath:(NSString *)path page:(int)page;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
@@ -197,6 +198,7 @@
 
 
 - (BOOL)isSmallImage:(NSImage *)image page:(int)page;
+- (BOOL)isSmallImageOfSize:(NSSize)originalSize page:(int)page;
 - (NSImage *)returnComposeImage:(NSImage *)image1 and:(NSImage *)image2;
 - (void)composeImage;
 
@@ -269,6 +271,7 @@
 - (int)co_secondImagePageIndex;
 - (int)pageCount;
 - (NSArray*)bookmarkArray;
+- (NSArray<NSDictionary *> *)availableBookmarks;
 - (id)openSameFolderMenuItem;
 - (int)sortMode;
 - (BOOL)sortDescending;
@@ -394,6 +397,7 @@
 - (void)goToFirst;
 - (void)changeReadMode:(int)mode;
 - (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember;
+- (void)removeSupersededPagePairings;
 - (void)setSortMode:(int)mode page:(int)p;
 - (void)setSortDescending:(BOOL)descending page:(int)p;
 - (IBAction)switchSingle:(id)sender;

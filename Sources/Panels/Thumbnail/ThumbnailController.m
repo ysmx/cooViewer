@@ -115,6 +115,11 @@
 
 -(id)loadImage:(int)index
 {
+	return [self loadImage:index originalSize:NULL];
+}
+
+- (NSImage *)loadImage:(int)index originalSize:(NSSize *)originalSize
+{
 	NSEnumerator *enu;
 	enu = [thumImageArray objectEnumerator];
 	NSDictionary *object;
@@ -124,6 +129,7 @@
 			[thumImageArray removeObject:object];
 			[thumImageArray addObject:object];
 			[object release];
+			if (originalSize) *originalSize = [object[@"originalSize"] sizeValue];
 			return [object objectForKey:@"image"];
 		}
 	}
@@ -132,8 +138,10 @@
 	NSImage *image;
 	image = [[controller loadImage:index] retain];
 	
-	int widthValue = [image size].width;
-	int heightValue = [image size].height;
+	NSSize sourceSize = image.size;
+	if (originalSize) *originalSize = sourceSize;
+	int widthValue = sourceSize.width;
+	int heightValue = sourceSize.height;
 	float wRate = widthValue/[matrix cellSize].width;
 	float hRate = heightValue/[matrix cellSize].height;
 	float newWidth;
@@ -154,7 +162,8 @@
 
 	[newImage unlockFocus];
 	[image release];
-	[thumImageArray addObject:[NSDictionary dictionaryWithObjectsAndKeys:newImage,@"image",[NSString stringWithFormat:@"%i",index],@"page",nil]];
+	// Cache the source dimensions, not a decision that depends on the current marks and threshold.
+	[thumImageArray addObject:@{@"image": newImage, @"page": @(index), @"originalSize": [NSValue valueWithSize:sourceSize]}];
 	while ([thumImageArray count] > maxCacheCount) [thumImageArray removeObjectAtIndex:0];
 	return newImage;
 }
@@ -177,12 +186,13 @@
 	int otherSmallCheckPage = [ViewerThumbnailMangaLayout smallCheckPageWithIndex:index back:back];
 	BOOL atBoundary = [ViewerThumbnailMangaLayout isAtBoundaryWithIndex:index back:back count:(int)[pathArray count]];
 
-	image = [[self loadImage:index] retain];
-	if (![controller isSmallImage:image page:index+1] || [controller readMode] > 1 || atBoundary) {
+	NSSize firstSize, otherSize;
+	image = [[self loadImage:index originalSize:&firstSize] retain];
+	if (atBoundary || [controller readMode] > 1 || ![controller isSmallImageOfSize:firstSize page:index+1]) {
 		return [image autorelease];
 	} else {
-		image2 = [[self loadImage:otherIndex] retain];
-		if ([controller isSmallImage:image page:index+1] && [controller isSmallImage:image2 page:otherSmallCheckPage]) {
+		image2 = [[self loadImage:otherIndex originalSize:&otherSize] retain];
+		if ([controller isSmallImageOfSize:otherSize page:otherSmallCheckPage]) {
 			int widthValue1 = [image size].width;
 			int heightValue1 = [image size].height;
 			int widthValue2 = [image2 size].width;
@@ -301,15 +311,6 @@
 
 -(void)setBookmarkImageCellsMethod:(NSNumber*)backValue
 {
-	if (now < 0) now = 0;
-	NSArray *bookmarkArray = [controller bookmarkArray];
-	if ([bookmarkArray count] == 0) {
-		[self finishGridFill];
-		[stateTextField setStringValue:@"no bookmark"];
-		[self setThumbnailControlsVisible:YES];
-		return;
-	}
-	
 	cellCount = 0;
 	NSArray *cells = [matrix cells];
 	NSEnumerator *enu = [cells objectEnumerator];
@@ -323,10 +324,18 @@
 	if (![panel isVisible]) { [self cancelGridFill]; return; }
 	
 	int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
-	int maxPage = (int)[bookmarkArray count]/all;
-	if ([bookmarkArray count]%all != 0) {
-		maxPage++;
+	// Keep the page number and name together throughout this asynchronous fill.
+	NSArray *bookmarks = [controller availableBookmarks];
+	if (!bookmarks.count || all <= 0) {
+		nowBookmarkPage = 1;
+		[stateTextField setStringValue:@"no bookmark"];
+		[self setThumbnailControlsVisible:YES];
+		[self finishGridFill];
+		return;
 	}
+	int maxPage = 1 + ((int)bookmarks.count - 1) / all;
+	if (nowBookmarkPage > maxPage) nowBookmarkPage = 1;
+	if (nowBookmarkPage < 1) nowBookmarkPage = maxPage;
 	[stateTextField setStringValue:[NSString stringWithFormat:@"%i/%i",nowBookmarkPage,maxPage]];
 	
 	int rowCount = 0;
@@ -339,7 +348,7 @@
 	NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:
 		[NSNumber numberWithInt:colCount],@"colCount",
 		[NSNumber numberWithInt:rowCount],@"rowCount",
-		//[NSNumber numberWithBool:back],@"back",
+		bookmarks, @"bookmarks",
 		nil];
 	[self setBookmarkImageCellWithInfo:info];	
 }
@@ -351,17 +360,12 @@
 	
 	int colCount = [[infoDic objectForKey:@"colCount"] intValue];
 	int rowCount = [[infoDic objectForKey:@"rowCount"] intValue];
-	//BOOL back = [[infoDic objectForKey:@"back"] boolValue];
 	int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
-	int max = all*nowBookmarkPage;
-	int start = max-all;
-	
-	
-	NSArray *bookmarkArray = [controller bookmarkArray];
-	now = [[[bookmarkArray objectAtIndex:start+cellCount] objectForKey:@"page"] intValue];
-	now--;
-	
-	[self setImageToCellAtRow:rowCount column:colCount back:NO];
+	int start = all * (nowBookmarkPage - 1);
+	NSArray *bookmarks = infoDic[@"bookmarks"];
+	NSDictionary *bookmark = bookmarks[start + cellCount];
+	now = [bookmark[@"page"] intValue] - 1;
+	[self setImageToCellAtRow:rowCount column:colCount back:NO bookmark:bookmark];
 
 	// Same mirror-pair collapse as setImageCellWithInfo: - the
 	// readFromLeft-dependent column walk lives in ViewerThumbnailGridStep.
@@ -378,10 +382,11 @@
 	}
 	colCount = [step column];
 	rowCount = [step row];
-	if (cellCount < all && [bookmarkArray count] > start+cellCount) {
+	if (cellCount < all && bookmarks.count > start + cellCount) {
 		NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:
 			[NSNumber numberWithInt:colCount],@"colCount",
 			[NSNumber numberWithInt:rowCount],@"rowCount",
+			bookmarks, @"bookmarks",
 			nil];
 		[self performSelector:@selector(setBookmarkImageCellWithInfo:) withObject:info afterDelay:0.001];
 		return;
@@ -621,6 +626,11 @@
 #pragma mark -
 -(void)setImageToCellAtRow:(int)row column:(int)col back:(BOOL)back
 {
+	[self setImageToCellAtRow:row column:col back:back bookmark:nil];
+}
+
+- (void)setImageToCellAtRow:(int)row column:(int)col back:(BOOL)back bookmark:(NSDictionary *)bookmark
+{
 	if (![panel isVisible]) return;
 	[matrix displayIfNeeded];
 	
@@ -665,17 +675,9 @@
 			[[imageLoader itemNameAtIndex:nowI] lastPathComponent]
 			];
 	}
-	if (bookmarkMode) {
-		int index = nowBookmarkPage-1;
-		index = index*(int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
-		index = index+cellCount;
-		id object = [[controller bookmarkArray] objectAtIndex:index];
-		string = [NSString stringWithFormat:@"%@\n%@",[object objectForKey:@"name"],string];
-		if (![controller readFromLeft]) {
-			[matrix setBookmarkIconAtRow:row column:col left:NO];
-		} else {
-			[matrix setBookmarkIconAtRow:row column:col left:YES];
-		}
+	if (bookmark) {
+		string = [NSString stringWithFormat:@"%@\n%@", bookmark[@"name"], string];
+		[matrix setBookmarkIconAtRow:row column:col left:[controller readFromLeft]];
 	} else {
 		NSString *bmName1 = nil;
 		NSString *bmName2 = nil;
@@ -855,9 +857,9 @@
 	NSInteger tmprow,tmpcol;
 	NSEvent *theEvent = [NSApp currentEvent];
 	NSPoint point = [matrix convertPoint:[theEvent locationInWindow] fromView:nil];
-	if ([matrix getRow:&tmprow column:&tmpcol forPoint:point]) {
-		lastCell = [matrix cellAtRow:tmprow column:tmpcol];
-	}
+	if (![matrix getRow:&tmprow column:&tmpcol forPoint:point]) return;
+	lastCell = [matrix cellAtRow:tmprow column:tmpcol];
+	if (![lastCell image]) return;
     row = (int)tmprow;
     col = (int)tmpcol;
 	
@@ -932,16 +934,6 @@
 	if (![panel isVisible]) return; 
 	if (bookmarkMode) {
 		nowBookmarkPage++;
-		
-		int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
-		int maxPage = (int)[[controller bookmarkArray] count]/all;
-		if ([[controller bookmarkArray] count]%all != 0) maxPage++;
-		
-		if (nowBookmarkPage > maxPage) {
-			nowBookmarkPage = 1;
-		}
-		
-		//NSLog(@"next %i",nowBookmarkPage);
 		[self setBookmarkImageCells:NO];
 		return;
 	}
@@ -968,14 +960,6 @@
 	if (![panel isVisible]) return; 
 	if (bookmarkMode) {
 		nowBookmarkPage--;
-		if (nowBookmarkPage == 0) {
-			int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
-			int maxPage = (int)[[controller bookmarkArray] count]/all;
-			if ([[controller bookmarkArray] count]%all != 0) maxPage++;
-			
-			nowBookmarkPage = maxPage;
-		}
-		//NSLog(@"prev %i",nowBookmarkPage);
 		[self setBookmarkImageCells:NO];
 		return;
 	}
@@ -1113,6 +1097,11 @@
 
 	} else if ([[NSCharacterSet decimalDigitCharacterSet] characterIsMember:character]){
 		int page = [string intValue];
+		if (bookmarkMode) {
+			nowBookmarkPage = page + 1;
+			[self setBookmarkImageCells:NO];
+			return;
+		}
 		int all = (int)[matrix numberOfRows]*(int)[(NSMatrix*)matrix numberOfColumns];
 		now = page*all;
 		if (now < 1) {

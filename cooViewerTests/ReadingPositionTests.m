@@ -1,6 +1,7 @@
 #import <XCTest/XCTest.h>
 #import "BookmarkController.h"
 #import "CustomImageView.h"
+#import "ThumbnailController.h"
 
 @interface Controller (ReadingPositionTesting)
 - (void)openPageLoadDidFinish:(NSDictionary *)info;
@@ -8,11 +9,17 @@
 
 @interface ReadingPositionViewer : Controller
 @property (nonatomic, strong) XCTestExpectation *opened;
+@property (nonatomic) int preparedPageCount;
 @end
 
 @implementation ReadingPositionViewer
 - (void)setSameFolderMenu {}
 - (void)setOpenRecentMenu {}
+- (void)lookahead
+{
+	[super lookahead];
+	self.preparedPageCount = self.bufferedImageCount;
+}
 - (void)openPageLoadDidFinish:(NSDictionary *)info
 {
 	[super openPageLoadDidFinish:info];
@@ -25,6 +32,75 @@
 
 @implementation VisibleReadingWindow
 - (BOOL)isVisible { return YES; }
+- (void)performClose:(id)sender {}
+@end
+
+// Route a context-menu action to the sole cell without generating a mouse event.
+@interface ReadingThumbnailMatrix : ThumbnailMatrix
+@end
+
+@implementation ReadingThumbnailMatrix
+- (NSPoint)convertPoint:(NSPoint)point fromView:(NSView *)view { return NSMakePoint(60, 60); }
+@end
+
+@interface ThumbnailController (ReadingPositionTesting)
+- (void)finishGridFill;
+@end
+
+@interface ReadingThumbnails : ThumbnailController
+@property (nonatomic, strong) ReadingThumbnailMatrix *grid;
+@property (nonatomic, strong) VisibleReadingWindow *visibleWindow;
+@property (nonatomic, strong) NSTextField *status;
+@property (nonatomic, strong) XCTestExpectation *filled;
+@end
+
+@implementation ReadingThumbnails
+- (instancetype)initWithViewer:(Controller *)viewer
+{
+	if ((self = [super init])) {
+		self.grid = [[ReadingThumbnailMatrix alloc] initWithFrame:NSMakeRect(0, 0, 210, 160)
+			mode:NSRadioModeMatrix prototype:[NSButtonCell new] numberOfRows:1 numberOfColumns:1];
+		self.grid.cellSize = NSMakeSize(210, 160);
+		self.visibleWindow = [VisibleReadingWindow new];
+		self.status = [NSTextField new];
+		controller = viewer;
+		matrix = self.grid;
+		panel = (ThumbnailPanel *)self.visibleWindow;
+		stateTextField = self.status;
+		thumImageArray = [NSMutableArray array];
+		[self setImageLoader:[viewer valueForKey:@"imageLoader"]];
+		[self setmaxCacheCount:6];
+		mangaMode = YES;
+	}
+	return self;
+}
+
+- (NSButtonCell *)cell { return [matrix cellAtRow:0 column:0]; }
+
+- (void)showThumbnail:(int)page
+{
+	now = page - 1;
+	[self setImageToCellAtRow:0 column:0 back:NO];
+}
+
+- (void)showThumbnailEndingAt:(int)page
+{
+	now = page - 1;
+	[self setImageToCellAtRow:0 column:0 back:YES];
+}
+
+- (void)showBookmarkThumbnail
+{
+	bookmarkMode = YES;
+	nowBookmarkPage = 1;
+	[self setBookmarkImageCells:NO];
+}
+
+- (void)finishGridFill
+{
+	[super finishGridFill];
+	[self.filled fulfill];
+}
 @end
 
 // Keep the real tables, selection callbacks and edits, without running a modal event loop.
@@ -114,18 +190,44 @@
 
 - (void)loadBook:(void (^)(void))action
 {
+	[self loadBook:action expectedPages:3];
+}
+
+- (void)loadBook:(void (^)(void))action expectedPages:(int)count
+{
 	self.viewer.opened = [self expectationWithDescription:@"book opened"];
 	action();
 	[self waitForExpectationsWithTimeout:10 handler:nil];
 	[self.viewer waitForInFlightLoad];
-	XCTAssertEqual(self.viewer.pageCount, 3);
+	XCTAssertEqual(self.viewer.pageCount, count);
 	XCTAssertNotNil(self.canvas.image);
 }
 
 - (void)open:(NSString *)path
 {
-	[self loadBook:^{ [self.viewer openBookAtPath:path page:nil last:NO]; }];
+	[self open:path expectedPages:3];
+}
+
+- (void)open:(NSString *)path expectedPages:(int)count
+{
+	[self loadBook:^{ [self.viewer openBookAtPath:path page:nil last:NO]; } expectedPages:count];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], path);
+}
+
+- (NSString *)imageFolderWithWidths:(NSArray<NSNumber *> *)widths
+{
+	NSString *folder = [self.directory stringByAppendingPathComponent:@"A"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO attributes:nil error:nil]);
+	int page = 0;
+	for (NSNumber *width in widths) {
+		NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+			pixelsWide:width.integerValue pixelsHigh:1000 bitsPerSample:8 samplesPerPixel:1 hasAlpha:NO
+			isPlanar:NO colorSpaceName:NSCalibratedWhiteColorSpace bytesPerRow:0 bitsPerPixel:0];
+		memset(image.bitmapData, ++page * 30, image.bytesPerPlane);
+		NSString *file = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%d.png", page]];
+		XCTAssertTrue([[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES]);
+	}
+	return folder;
 }
 
 - (void)closeBook
@@ -521,6 +623,307 @@
 	[self open:self.book];
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	XCTAssertTrue([self.viewer isBookmarkedPage:2]);
+}
+
+- (void)openFirstBookmarkInEditorExpectingPages:(int)count
+{
+	self.editor.interaction = ^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		[books selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+		XCTAssertEqual(marks.numberOfRows, 1);
+		[marks selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+		[editor openInSelf:nil];
+		return NO;
+	};
+	[self loadBook:^{ [self.viewer editBookmark:nil]; } expectedPages:count];
+}
+
+- (void)testMissingEditorBookmarkKeepsCurrentSpreadAndResumePositionUntilPageReturns
+{
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600]];
+	NSString *last = [folder stringByAppendingPathComponent:@"6.png"];
+	NSString *moved = [self.directory stringByAppendingPathComponent:@"outside.png"];
+	[self open:folder expectedPages:6];
+	[self.viewer goTo:5 array:nil];
+	[self.viewer addBookmark];
+	[self open:self.other];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:last toPath:moved error:nil]);
+
+	[self open:folder expectedPages:5];
+	[self.viewer goTo:2 array:nil];
+	[self openFirstBookmarkInEditorExpectingPages:5];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertTrue([self.viewer isBookmarkedPage:6]);
+	[self open:self.other];
+	[self open:folder expectedPages:5];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+
+	[self open:self.other];
+	[self.viewer co_performHalfNext];
+	[self openFirstBookmarkInEditorExpectingPages:3];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:moved toPath:last error:nil]);
+	[self openFirstBookmarkInEditorExpectingPages:6];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], folder);
+	XCTAssertEqual(self.viewer.nowPage, 6);
+}
+
+- (void)fillBookmarks:(ReadingThumbnails *)thumb action:(void (^)(void))action
+{
+	thumb.filled = [self expectationWithDescription:@"bookmark thumbnails filled"];
+	action();
+	[self waitForExpectationsWithTimeout:5 handler:nil];
+}
+
+- (void)testEmptyFolderPlaceholderIsNotABookmarkDestination
+{
+	NSString *folder = [self imageFolderWithWidths:@[@600]];
+	[self open:folder expectedPages:1];
+	[self.viewer addBookmark];
+	[self open:self.other];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:@"1.png"] error:nil]);
+	[self openFirstBookmarkInEditorExpectingPages:3];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	[self open:folder expectedPages:1]; // Opening the folder itself still displays the empty placeholder.
+	XCTAssertNil([self.viewer bookmarkPageForward:YES]);
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[self fillBookmarks:thumb action:^{ [thumb showBookmarkThumbnail]; }];
+	XCTAssertNil(thumb.cell.image);
+	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+}
+
+- (void)testBookmarkThumbnailsUseOnlyAvailablePagesForLabelsPagingAndSelection
+{
+	[self open:self.book];
+	NSArray *saved = @[@{@"page": @"4", @"name": @"missing"}, @{@"page": @"3", @"name": @"end"},
+		@{@"page": @"0", @"name": @"invalid"}, @{@"page": @"1", @"name": @"cover"}];
+	[self.viewer setValue:[saved mutableCopy] forKey:@"bookmarkArray"];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[self fillBookmarks:thumb action:^{ [thumb showBookmarkThumbnail]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1/2");
+	XCTAssertTrue([thumb.cell.representedObject hasPrefix:@"end\n"]);
+	XCTAssertEqualObjects(thumb.cell.alternateTitle, @"2");
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"2/2");
+	XCTAssertTrue([thumb.cell.representedObject hasPrefix:@"cover\n"]);
+	XCTAssertEqualObjects(thumb.cell.alternateTitle, @"0");
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1/2");
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"2/2");
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	[thumb.grid selectCellAtRow:0 column:0];
+	[thumb imageSelected:thumb.grid];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertEqualObjects(self.viewer.bookmarkArray, saved);
+
+	[self.viewer removeBookmarkWithPage:1];
+	[self.viewer removeBookmarkWithPage:3];
+	[self fillBookmarks:thumb action:^{ [thumb showBookmarkThumbnail]; }];
+	XCTAssertNil(thumb.cell.image);
+	XCTAssertEqualObjects(thumb.cell.alternateTitle, @"");
+	XCTAssertEqual(self.viewer.bookmarkArray.count, 2U);
+}
+
+- (void)testBookmarkGridKeepsNamesAndDestinationsWhenChangingPagesDuringFill
+{
+	[self open:self.book];
+	NSArray *saved = @[@{@"page": @"3", @"name": @"end"}, @{@"page": @"7", @"name": @"missing"},
+		@{@"page": @"1", @"name": @"cover"}, @{@"page": @"2", @"name": @"middle"}];
+	[self.viewer setValue:[saved mutableCopy] forKey:@"bookmarkArray"];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb.grid renewRows:1 columns:2];
+	NSButtonCell *right = [thumb.grid cellAtRow:0 column:1];
+	[self fillBookmarks:thumb action:^{
+		[thumb showBookmarkThumbnail];
+		[thumb next:nil];
+	}];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"2/2");
+	XCTAssertTrue([right.representedObject hasPrefix:@"middle\n"]);
+	XCTAssertEqualObjects(right.alternateTitle, @"1");
+	XCTAssertNil(thumb.cell.image);
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	XCTAssertTrue([right.representedObject hasPrefix:@"end\n"]);
+	XCTAssertTrue([thumb.cell.representedObject hasPrefix:@"cover\n"]);
+	XCTAssertEqualObjects(thumb.cell.alternateTitle, @"0");
+	[thumb.grid selectCellAtRow:0 column:1];
+	[thumb imageSelected:thumb.grid];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertEqualObjects(self.viewer.bookmarkArray, saved);
+}
+
+- (void)checkRebindingPagesFromThumbnailReadingFromLeft:(BOOL)left
+{
+	[self.preferences setInteger:left ? 1 : 0 forKey:@"ReadMode"];
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600]];
+	[self open:folder expectedPages:6];
+	[self.viewer goTo:5 array:nil];
+	[self.viewer co_performSwitchSingle]; // A separate correction on page 6.
+	[self.viewer addBookmark];
+	[self.viewer goTo:2 array:nil];
+	[self.viewer co_performSwitchSingle];
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 4);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self.viewer co_performSwitchSingle];
+	[self.viewer goToFirst];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb showThumbnail:3];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"3.png");
+	NSMenuItem *toggle = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Switch Single/Bind", @"")
+		action:@selector(contextAction:) keyEquivalent:@""];
+	[thumb contextAction:toggle];
+	XCTAssertEqualObjects(thumb.cell.representedObject, left ? @"3.png | 4.png" : @"4.png | 3.png");
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self open:self.other];
+	[self open:folder expectedPages:6];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqual(self.viewer.readFromLeft, left);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 5);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertTrue([self.viewer isBookmarkedPage:6]);
+}
+
+- (void)testRebindFromAnotherSpreadRightToLeft { [self checkRebindingPagesFromThumbnailReadingFromLeft:NO]; }
+- (void)testRebindFromAnotherSpreadLeftToRight { [self checkRebindingPagesFromThumbnailReadingFromLeft:YES]; }
+
+- (void)testLatestPairWinsWhenReopeningConflictingLegacyOverridesWithoutRewritingThem
+{
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600]];
+	NSArray *saved = @[@"6", @"4", @"3-4"];
+	NSDictionary *book = @{@"alias": [self.viewer aliasDataFromPath:folder], @"temppath": folder, @"marks": saved};
+	[self.preferences setObject:@{@"legacy": book} forKey:@"BookSettings"];
+	[self open:folder expectedPages:6];
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb showThumbnailEndingAt:4];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"4.png | 3.png");
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 5);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self closeBook];
+	XCTAssertEqualObjects([self.preferences dictionaryForKey:@"BookSettings"][@"legacy"][@"marks"], saved);
+}
+
+- (void)testNewPairReplacesBothOverlappingPairsAndRestoresAutomaticLayoutOutsideIt
+{
+	[self open:[self imageFolderWithWidths:@[@600, @1200, @600, @600, @1200, @600]] expectedPages:6];
+	[self.viewer switchBindWithPage:2];
+	[self.viewer switchBindWithPage:4];
+	[self.viewer switchBindWithPage:3];
+	[self.viewer goTo:1 array:nil];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 5);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+}
+
+- (void)testMarkingLastPageSingleLeavesPreviousSingleIntact
+{
+	[self open:self.book];
+	[self.viewer switchSingleWithPage:2];
+	[self.viewer goTo:2 array:nil];
+	[self.viewer co_performSwitchSingle];
+	[self.viewer goToFirst];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+}
+
+- (void)testThumbnailPairingMatchesOriginalImagesOnBothSidesOfThreshold
+{
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	NSString *folder = [self imageFolderWithWidths:@[@741, @600, @740, @739, @741, @600]];
+	[self open:folder expectedPages:6];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	for (NSNumber *scale in @[@1, @2]) {
+		thumb.grid.cellSize = NSMakeSize(210 * scale.intValue, 160 * scale.intValue);
+		[thumb setmaxCacheCount:0];
+		[thumb setmaxCacheCount:6];
+		for (int pass = 0; pass < 2; ++pass) {
+			for (int page = 1; page <= 6; ++page) {
+				[self.viewer goTo:page - 1 array:nil];
+				BOOL paired = page == 2 || page == 3;
+				XCTAssertEqual(self.viewer.hasSecondImage, paired);
+				[thumb showThumbnail:page];
+				NSString *label = paired ? [NSString stringWithFormat:@"%d.png | %d.png", page + 1, page]
+					: [NSString stringWithFormat:@"%d.png", page];
+				XCTAssertEqualObjects(thumb.cell.representedObject, label, @"cell scale %@, pass %d", scale, pass);
+			}
+			[thumb showThumbnailEndingAt:2];
+			XCTAssertEqualObjects(thumb.cell.representedObject, @"2.png");
+			[thumb showThumbnailEndingAt:4];
+			XCTAssertEqualObjects(thumb.cell.representedObject, @"4.png | 3.png");
+		}
+	}
+}
+
+- (CGFloat)grayInImage:(NSImage *)image atFraction:(CGFloat)x
+{
+	NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+	NSColor *color = [pixels colorAtX:pixels.pixelsWide * x y:pixels.pixelsHigh / 2];
+	XCTAssertNotNil(color);
+	return [color colorUsingColorSpace:NSColorSpace.genericGrayColorSpace].whiteComponent;
+}
+
+- (void)testChangingThresholdShowsCurrentPairInsteadOfPrefetchedNextPair
+{
+	[self.preferences setPersistentDomain:@{@"RememberBookSettings": @YES, @"OpenRecentLimit": @10,
+		@"GoToLastPage": @1, @"BufferingMode": @0, @"SingleSetting": @740} forName:self.suite];
+	[self.viewer setValue:@0 forKey:@"bufferingMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	[self open:[self imageFolderWithWidths:@[@600, @600, @741, @600, @600]] expectedPages:5];
+	[self.viewer switchBindWithPage:1];
+	[self.viewer co_performNextPage];
+	[self.viewer waitForInFlightLoad]; // Pages 4 and 5 have been composed while page 3 is on screen.
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb showThumbnail:3];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"3.png");
+
+	[self.preferences setInteger:741 forKey:@"SingleSetting"];
+	[self.viewer setPreferences];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[thumb showThumbnail:3];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"4.png | 3.png");
+	for (NSNumber *fraction in @[@0.25, @0.75]) {
+		XCTAssertEqualWithAccuracy([self grayInImage:self.canvas.image atFraction:fraction.doubleValue],
+			[self grayInImage:thumb.cell.image atFraction:fraction.doubleValue], 0.02);
+	}
+
+	[self.preferences setInteger:740 forKey:@"SingleSetting"];
+	[self.viewer setPreferences];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[thumb showThumbnail:3];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"3.png");
+}
+
+- (void)testSinglePageModeStillPairsImmediatelyAndTemporarilyWithNextPage
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self open:self.book];
+	XCTAssertEqual(self.viewer.preparedPageCount, 2);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self.viewer co_performSwitchSingle];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertFalse(self.viewer.hasSecondImage);
 }
 
 @end

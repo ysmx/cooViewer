@@ -54,6 +54,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (BOOL)canSortByDate;
 
 - (int)itemCount;
+// Empty books have a displayable placeholder, but no page to bookmark.
+@property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;

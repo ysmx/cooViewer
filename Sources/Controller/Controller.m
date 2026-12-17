@@ -970,6 +970,24 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last parents:(NSArray *)parents scrollToEnd:(BOOL)scrollToEnd
 {
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": parents, @"last": @(last), @"scrollToEnd": @(scrollToEnd)
+	}];
+	if (page) request[@"page"] = page;
+	[self startOpeningBookAtPath:path request:request];
+}
+
+- (void)openBookmarkAtPath:(NSString *)path page:(int)page
+{
+	if (page < 1) return;
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": @[], @"page": @(page - 1), @"requirePage": @YES
+	}];
+	[self startOpeningBookAtPath:path request:request];
+}
+
+- (void)startOpeningBookAtPath:(NSString *)path request:(NSMutableDictionary *)loadInfo
+{
 	if (![path length]) return;
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
 	unsigned long sequence;
@@ -985,26 +1003,12 @@ static const int DIALOG_CANCEL	= 129;
 		fromFileName = path;
 		path = [path stringByDeletingLastPathComponent];
 	}
-	NSNumber *loadSequenceNumber = [NSNumber numberWithUnsignedLong:sequence];
-	NSNumber *lastNumber = [NSNumber numberWithBool:last];
-	NSNumber *readSubFolderNumber = [NSNumber numberWithBool:readSubFolder];
-	NSNumber *startTimeNumber = [NSNumber numberWithDouble:openPageStartTime];
-	NSMutableDictionary *loadInfo = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
-									  parents, @"parents",
-									  loadSequenceNumber, @"sequence",
-									  path, @"path",
-									  lastNumber, @"last",
-									  @(scrollToEnd), @"scrollToEnd",
-									  readSubFolderNumber, @"readSubFolder",
-									  startTimeNumber, @"startTime",
-									  nil];
-	if (page) loadInfo[@"page"] = page;
-	if (fromFileName) {
-		[loadInfo setObject:fromFileName forKey:@"fromFileName"];
-	}
+	loadInfo[@"sequence"] = @(sequence);
+	loadInfo[@"path"] = path;
+	loadInfo[@"readSubFolder"] = @(readSubFolder);
+	loadInfo[@"startTime"] = @(openPageStartTime);
+	if (fromFileName) loadInfo[@"fromFileName"] = fromFileName;
 	[NSThread detachNewThreadSelector:@selector(openPageLoadThread:) toTarget:self withObject:loadInfo];
-	[loadInfo release];
-	return;
 }
 
 - (void)openPageLoadThread:(NSDictionary *)loadInfo
@@ -1117,6 +1121,15 @@ static const int DIALOG_CANCEL	= 129;
 		return;
 	}
 
+	// A bookmark requires its exact destination. Ordinary opens may fall back to the first page.
+	if ([loadInfo[@"requirePage"] boolValue] && (newImageLoader.showsEmptyPlaceholder || page < 0 || page >= newImageLoader.itemCount)) {
+		[newImageLoader release];
+		[progressIndicator stopAnimation:self];
+		if (!currentBookPath) [window performClose:self];
+		NSBeep();
+		return;
+	}
+
 	// Only the winning request may replace the displayed book.
 	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];
@@ -1184,6 +1197,7 @@ static const int DIALOG_CANCEL	= 129;
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
 	readMode = settings[@"readMode"] ? [settings[@"readMode"] intValue] : (int)[defaults integerForKey:@"ReadMode"];
 	[marksArray setArray:settings[@"marks"] ?: @[]];
+	[self removeSupersededPagePairings];
 	[bookmarkArray setArray:settings[@"bookmarks"] ?: @[]];
 
 	[imageView setPageString:nil];
@@ -1557,8 +1571,8 @@ static const int DIALOG_CANCEL	= 129;
 			}
 		}
 
-		if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+1]
-			&& [self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+2]) {
+		if ([self isSmallImage:imageMutableArray[0] page:nowPage+1]
+			&& [self isSmallImage:imageMutableArray[1] page:nowPage+2]) {
 			NSImage *image1 = [[imageMutableArray objectAtIndex:1] retain];
 			NSImage *image2 = [[imageMutableArray objectAtIndex:0] retain];
 			composedImage = [[self returnComposeImage:image1 and:image2] retain];
@@ -1601,9 +1615,11 @@ static const int DIALOG_CANCEL	= 129;
 
 -(BOOL)isSmallImage:(NSImage *)image page:(int)page
 {
-	int widthValue,heightValue;
-	widthValue = [image size].width;
-	heightValue = [image size].height;	
+	return [self isSmallImageOfSize:image.size page:page];
+}
+
+- (BOOL)isSmallImageOfSize:(NSSize)originalSize page:(int)page
+{
 	if ([marksArray count] > 0 && page >= 0) {
 		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
 			return NO;
@@ -1615,18 +1631,9 @@ static const int DIALOG_CANCEL	= 129;
 			return YES;
 		}
 	}
-	float setTemp;
-	int s = 1000;
-	setTemp = (float)singleSetting/s;
-	float realTemp;
-	realTemp = (float)widthValue/heightValue;
-	if (setTemp < realTemp) {
-		//big
-		return NO;
-	} else {
-		//small
-		return YES;
-	}
+	int width = (int)originalSize.width;
+	int height = (int)originalSize.height;
+	return height > 0 && (float)width / height <= (float)singleSetting / 1000;
 }
 
 -(NSImage *)returnComposeImage:(NSImage *)image1 and:(NSImage *)image2
@@ -2045,26 +2052,15 @@ static const int DIALOG_CANCEL	= 129;
 		}
 	}
 	if (singleSetting != [defaults integerForKey:@"SingleSetting"]) {
+		[self waitForInFlightLoad];
 		singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
-		if ([imageView image]) {
-			if (secondImage) {
-				if (![self isSmallImage:firstImage page:nowPage-2] || ![self isSmallImage:secondImage page:nowPage-1]) {
-					[imageMutableArray insertObject:secondImage atIndex:0];
-					[imageMutableArray insertObject:firstImage atIndex:0];
-					[secondImage release];
-					secondImage = nil;
-					[firstImage release];
-					firstImage = nil;
-					nowPage-=2;
-					[self imageDisplay];
-				}
-			} else {
-				if ([self isSmallImage:firstImage page:nowPage-1]) {
-					[imageMutableArray insertObject:firstImage atIndex:0];
-					nowPage--;
-					[self imageDisplay];
-				}
-			}
+		if (firstImage && readMode < 2) {
+			// Re-evaluate from the displayed page. The prefetched spread starts after it.
+			[self clearComposedImage];
+			nowPage = [self co_firstImagePageIndex];
+			if (secondImage) [imageMutableArray insertObject:secondImage atIndex:0];
+			[imageMutableArray insertObject:firstImage atIndex:0];
+			[self imageDisplay];
 		}
 	}
 	
@@ -2200,7 +2196,7 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (anItem.action == @selector(goBookmark:)) {
 		int page = [anItem.representedObject intValue];
-		return window.isVisible && page > 0 && page <= [self pageCount];
+		return window.isVisible && [self canGoToBookmarkPage:page];
 	}
 	if (anItem.action == @selector(performViewerMenuAction:)) {
 		[self updateShortcut:anItem action:(int)anItem.tag];
@@ -2770,10 +2766,24 @@ static const int DIALOG_CANCEL	= 129;
 }
 
 
+- (BOOL)canGoToBookmarkPage:(int)page
+{
+	return page > 0 && page <= [self pageCount] && !imageLoader.showsEmptyPlaceholder;
+}
+
+- (NSArray<NSDictionary *> *)availableBookmarks
+{
+	NSMutableArray *available = [NSMutableArray arrayWithCapacity:bookmarkArray.count];
+	for (NSDictionary *bookmark in bookmarkArray) {
+		if ([self canGoToBookmarkPage:[bookmark[@"page"] intValue]]) [available addObject:bookmark];
+	}
+	return available;
+}
+
 - (void)goBookmark:(id)sender
 {
 	int page = [[sender representedObject] intValue];
-	if (page <= 0 || page > [self pageCount]) return;
+	if (![self canGoToBookmarkPage:page]) return;
 	[self stopSlideshow];
 	[self goTo:page - 1 array:nil];
 	[imageView setInfoString:[sender title]];

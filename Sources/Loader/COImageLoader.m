@@ -84,6 +84,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		[self content];
 	}
 	if ([self itemCount]==0) {
+		_showsEmptyPlaceholder = YES;
 		NSLog(@"cooViewer loader content empty placeholder: path=%@ mode=%ld readSubFolder=%d",
 			  filePath,
 			  (long)mode,
