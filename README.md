@@ -62,6 +62,8 @@ Support for some image and RAW formats varies by macOS version.
 
 ## Related documentation
 
+- [User guide (Japanese)](docs/usage.md)
+- [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md)
 - [Changelog (Japanese)](update-notes.md)
 - [Manual for the original version by coo (Japanese)](https://coo-ona.github.io/cooViewer/manual.html)
 
