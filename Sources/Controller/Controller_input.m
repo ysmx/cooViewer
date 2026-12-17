@@ -1505,6 +1505,11 @@
 
 - (void)changeReadMode:(int)mode
 {
+	[self applyReadMode:mode rememberForBook:rememberBookSettings];
+}
+
+- (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember
+{
 	if (readMode == mode) {
 		return;
 	}
@@ -1522,7 +1527,7 @@
 	}
 	
 	
-	if (rememberBookSettings) {
+	if (remember) {
 		[currentBookSetting setObject:[NSNumber numberWithInt:mode] forKey:@"readMode"];
 	}
 	
@@ -1881,6 +1886,12 @@
 }
 
 
+- (void)rememberPagePairing
+{
+	// Later temporary changes with remembering turned off must not mutate this snapshot.
+	if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
+}
+
 - (IBAction)switchSingle:(id)sender
 {
 	[self waitForInFlightLoad];
@@ -1947,6 +1958,7 @@
 				string = [NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1];
 				[marksArray addObject:string];
 			}
+			[self rememberPagePairing];
 			return;
 		}
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
@@ -1976,9 +1988,7 @@
 	}
 	[self setPageTextField];
 	
-	if (rememberBookSettings && [marksArray count] > 0) {
-		[currentBookSetting setObject:marksArray forKey:@"marks"];
-	}
+	[self rememberPagePairing];
 	
 }
 
@@ -2147,9 +2157,7 @@ static NSString *COIntervalTitle(double seconds)
 	string = [NSString stringWithFormat:@"%i",page];
 	[marksArray addObject:string];
 	
-	if (rememberBookSettings && [marksArray count] > 0) {
-		[currentBookSetting setObject:marksArray forKey:@"marks"];
-	}
+	[self rememberPagePairing];
 }
 
 - (void)switchBindWithPage:(int)page
@@ -2180,9 +2188,7 @@ static NSString *COIntervalTitle(double seconds)
 	
 	[marksArray addObject:string];
 	
-	if (rememberBookSettings && [marksArray count] > 0) {
-		[currentBookSetting setObject:marksArray forKey:@"marks"];
-	}
+	[self rememberPagePairing];
 	
 }
 

@@ -32,7 +32,7 @@
 	MultiClickRemoteBehavior* remoteControlBehavior;
 	NSTimer *remoteRepeatTimer;
 	
-	NSMutableDictionary *currentBookSetting;
+	NSMutableDictionary *currentBookSetting; // Per-book overrides changed since the last save.
 	//NSMutableArray *recentItems;
 	//NSMutableDictionary *bookSettings;
 	
@@ -138,7 +138,7 @@
 	//NSRect fullscreenRect;
 	//NSRect leftRect;
 	//NSRect rightRect;
-	NSData *currentBookAlias;
+	NSDictionary *currentBookReference;
 	NSString *currentBookPath;
 	NSString *currentBookName;
 	
@@ -180,7 +180,8 @@
 - (void)openFromSameDir:(id)sender;
 - (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd;
 - (void)openFromOpenRecent:(id)sender;
-- (void)openBookAtPath:(NSString *)path page:(int)page last:(BOOL)last;
+// A nil page follows the resume preference. @0 explicitly requests the first page.
+- (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
@@ -207,7 +208,7 @@
 
 - (IBAction)preferences:(id)sender;
 - (void)setPreferences;
-- (void)strongSetBookmark;
+- (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original;
 
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem;
 - (void)setBookmarkMenu;
@@ -275,6 +276,7 @@
 
 
 
+- (NSString *)pathForBookEntry:(NSDictionary *)entry;
 - (NSString*)pathFromAliasData:(NSData*)data;
 - (NSData*)aliasDataFromPath:(NSString*)path;
 
@@ -391,6 +393,7 @@
 - (void)goToLast;
 - (void)goToFirst;
 - (void)changeReadMode:(int)mode;
+- (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember;
 - (void)setSortMode:(int)mode page:(int)p;
 - (void)setSortDescending:(BOOL)descending page:(int)p;
 - (IBAction)switchSingle:(id)sender;
