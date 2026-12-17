@@ -62,6 +62,8 @@ brew install --cask ysmx/cooviewer/cooviewer
 
 ## 関連資料
 
+- [操作ガイド](docs/usage.md)
+- [キーバインディングとマウス操作](docs/keybindings.md)
 - [更新履歴](update-notes.md)
 - [オリジナル版のマニュアル（coo 氏）](https://coo-ona.github.io/cooViewer/manual.html)
 
