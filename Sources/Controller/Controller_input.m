@@ -1608,7 +1608,8 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		[completeMutableArray setArray:reversedArray];
 	}
 	if (orderChanged || (previousOrder && ![previousOrder isEqualToArray:completeMutableArray])) {
-		switchbackRange = NSMakeRange(0, 0);
+		// A position remembered in another book does not depend on this book's order.
+		if ([self switchbackBookIsCurrent]) [self clearSwitchback];
 		[screenCacheArray removeAll];
 	}
 	[previousOrder release];

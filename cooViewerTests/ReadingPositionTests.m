@@ -1150,23 +1150,75 @@
 	XCTAssertEqual(self.viewer.nowPage, 2);
 }
 
-- (void)testSwitchbackIsClearedByAnotherBookOrAReplacementAtTheSamePath
+- (NSRange)rememberedRange
+{
+	return [[self.viewer valueForKey:@"switchbackRange"] rangeValue];
+}
+
+- (void)testSwitchbackReturnsToTheRememberedBookAfterReadingIntoAnother
+{
+	[self open:self.book];
+	[self.viewer co_performHalfNext];
+	[self rememberHere]; // A 2–3
+	[self open:self.other]; // Reading past the end of A opens the next book.
+	int otherPage = self.viewer.nowPage;
+	BOOL otherPair = self.viewer.hasSecondImage;
+	XCTAssertTrue([[self.viewer valueForKey:@"switchbackMenuTitle"] containsString:@"A"]);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertTrue([[self.viewer valueForKey:@"switchbackMenuTitle"] containsString:@"B"]);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, otherPage);
+	XCTAssertEqual(self.viewer.hasSecondImage, otherPair);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self rememberHere]; // A new position in A replaces the one in B.
+	[self.viewer goToFirst];
+	[self switchback];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+}
+
+- (void)testSwitchbackKeepsTheCurrentBookWhenTheRememberedOneIsGoneOrChanged
+{
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600, @600]];
+	[self open:folder expectedPages:4];
+	[self.viewer co_performHalfNext];
+	[self rememberHere]; // 2–3 of the folder.
+	NSRange remembered = [self rememberedRange];
+	[self open:self.other];
+	int page = self.viewer.nowPage;
+	[self.viewer waitForInFlightLoad];
+	NSString *second = [folder stringByAppendingPathComponent:@"2.png"];
+	NSString *aside = [self.directory stringByAppendingPathComponent:@"2.png"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:second toPath:aside error:nil]);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, page);
+	XCTAssertTrue(NSEqualRanges([self rememberedRange], remembered));
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:aside toPath:second error:nil]);
+	[self loadBook:^{ [self switchback]; } expectedPages:4];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], folder);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+}
+
+- (void)testSwitchbackFollowsTheRememberedBookRatherThanAReplacementAtItsPath
 {
 	[self open:self.book];
 	[self.viewer co_performHalfNext];
 	[self rememberHere];
-	[self open:self.other];
-	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 1);
-	[self.viewer goTo:2 array:nil];
-	[self rememberHere];
-	[self.viewer goToFirst];
 	[self.viewer waitForInFlightLoad];
-	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:self.other
-		toPath:[self.directory stringByAppendingPathComponent:@"old.zip"] error:nil]);
-	[self open:[self copyBook:@"B.zip"]];
-	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 1);
+	NSString *moved = [self.directory stringByAppendingPathComponent:@"old.zip"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:self.book toPath:moved error:nil]);
+	[self open:[self copyBook:@"A.zip"]]; // A different file now has the remembered name.
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], moved);
+	XCTAssertEqual(self.viewer.nowPage, 2);
 }
 
 - (void)testSwitchbackIsClearedIfPagesMovedWithinTheSameFolder
