@@ -26,6 +26,14 @@
 @class PreferenceController;
 @class ImageBufferCache;
 
+// Stored action numbers are part of the user's key and mouse preferences.
+enum {
+	COViewerRememberPosition = 53,
+	COViewerSwitchback = 54,
+	COMouseRememberPosition = 65,
+	COMouseSwitchback = 66,
+};
+
 @interface Controller : NSObject
 {
 	RemoteControl *remoteControl;
@@ -133,6 +141,7 @@
 	
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
+	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	
 	
 	//NSRect fullscreenRect;
@@ -206,6 +215,8 @@
 - (BOOL)imageDisplayIfHasScreenCache;
 - (void)imageDisplay;
 - (void)lockedImageDisplay;
+- (void)rememberCurrentPosition;
+- (void)performSwitchback;
 
 
 - (IBAction)preferences:(id)sender;
@@ -302,7 +313,6 @@
 
 @interface Controller (Input) <NSMenuDelegate>
 - (void)cancelRemoteInput;
-- (void)timeredRemoteButtonEvent:(NSString*)characters;
 - (void)keyAction:(NSEvent*)sender;
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow;
 - (void)mouseAction:(NSEvent*)sender;
@@ -399,6 +409,7 @@
 - (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember;
 - (void)removeSupersededPagePairings;
 - (void)setSortMode:(int)mode page:(int)p;
+- (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p;
 - (void)setSortDescending:(BOOL)descending page:(int)p;
 - (IBAction)switchSingle:(id)sender;
 

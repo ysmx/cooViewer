@@ -169,6 +169,32 @@
 	}
 }
 
+- (void)testSwitchbackShortcutsIgnoreKeyRepeatsWithoutFallingThroughToOtherBindings
+{
+	NSEvent *(^press)(NSString *, NSEventModifierFlags, BOOL) = ^NSEvent *(NSString *key, NSEventModifierFlags flags, BOOL repeat) {
+		return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+			timestamp:0 windowNumber:0 context:nil characters:flags ? @"∫" : key
+			charactersIgnoringModifiers:key isARepeat:repeat keyCode:0];
+	};
+	for (int mode = 0; mode < 4; mode++) {
+		[self.viewer setValue:@(mode) forKey:@"readMode"];
+		[self.viewer.actions removeAllObjects];
+		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, NO)];
+		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, YES)];
+		[self.viewer keyAction:press(@"b", 0, NO)];
+		[self.viewer keyAction:press(@"b", 0, YES)];
+		[self.viewer keyAction:press(@"b", 0, NO)];
+		[self.viewer keyAction:press(@" ", 0, YES)];
+		XCTAssertEqualObjects(self.viewer.actions, (@[@53, @54, @54, @0]));
+	}
+	[self.viewer.actions removeAllObjects];
+	[self.viewer setValue:@1 forKey:@"fitScreenMode"];
+	[self.viewer setValue:@[@{@"action":@54, @"key":@"z", @"modifier":@0}] forKey:@"keyArrayMode2"];
+	[self.viewer keyAction:press(@"z", 0, NO)];
+	[self.viewer keyAction:press(@"z", 0, YES)];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@54]));
+}
+
 - (void)testOriginalPDFNavigationTracksThePageThroughRasterizationAndStopsAtBothEnds
 {
 	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"];

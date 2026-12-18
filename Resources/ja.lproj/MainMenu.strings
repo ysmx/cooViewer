@@ -1487,6 +1487,12 @@
 "nav-item-5.title" = "最初のページ";
 "nav-item-4.title" = "最後のページ";
 "nav-item-21.title" = "指定ページへ移動…";
+"nav-item-53.title" = "ここを覚える";
+"nav-item-54.title" = "スイッチバック";
+"key-remember.title" = "ここを覚える";
+"key-switchback.title" = "スイッチバック";
+"mouse-remember.title" = "ここを覚える";
+"mouse-switchback.title" = "スイッチバック";
 "nav-item-6.title" = "次のブックマーク";
 "nav-item-7.title" = "前のブックマーク";
 "nav-item-8.title" = "次のフォルダ";

@@ -81,6 +81,28 @@
 	XCTAssertEqualObjects([[loader itemPathAtIndex:2] lastPathComponent], @"03.png");
 }
 
+- (void)testExactImageLoadingRejectsMissingBrokenAndPlaceholderPages
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	XCTAssertNotNil([loader itemAtIndex:0 allowPlaceholder:NO]);
+	XCTAssertNil([loader itemAtIndex:-1 allowPlaceholder:NO]);
+	XCTAssertNil([loader itemAtIndex:loader.itemCount allowPlaceholder:NO]);
+	NSString *file = [loader itemPathAtIndex:0];
+	XCTAssertTrue([@"broken" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	XCTAssertNotNil([loader itemAtIndex:0]);
+	XCTAssertNil([loader itemAtIndex:0 allowPlaceholder:NO]);
+	for (NSString *path in loader.pathArray) {
+		XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:path error:nil]);
+	}
+	XCTAssertNotNil([loader itemAtIndex:0]);
+	XCTAssertNil([loader itemAtIndex:0 allowPlaceholder:NO]);
+	COImageLoader *empty = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	XCTAssertTrue(empty.showsEmptyPlaceholder);
+	XCTAssertNotNil([empty itemAtIndex:0]);
+	XCTAssertNil([empty itemAtIndex:0 allowPlaceholder:NO]);
+}
+
 #pragma mark - Archive mode
 
 - (void)testArchiveModeListsAllThreeImages
@@ -118,6 +140,7 @@
 
 	XCTAssertEqual([loader mode], COImageLoaderModePDF);
 	XCTAssertEqual([loader itemCount], 3);
+	XCTAssertTrue([[loader itemAtIndex:1 allowPlaceholder:NO] isKindOfClass:COPDFImage.class]);
 }
 
 #pragma mark - savedSearch mode

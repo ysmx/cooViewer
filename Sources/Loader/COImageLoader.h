@@ -59,6 +59,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;
+// Exact navigation must distinguish a missing page from an error illustration.
+- (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder;
 
 //file名のsort済みarray
 - (NSMutableArray*)pathArray;

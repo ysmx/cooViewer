@@ -111,6 +111,12 @@
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Go to Page" = "指定ページへ";
+"Remember This Position" = "ここを覚える";
+"Switchback" = "スイッチバック";
+"Switchback (Page %@)" = "スイッチバック（%@ページ）";
+"Switchback (Pages %@)" = "スイッチバック（%@ページ）";
+"Remembered page %@" = "%@ページを覚えました";
+"Remembered pages %@" = "%@ページを覚えました";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Go to the last page" = "最後に開いたページへ移動";

@@ -375,6 +375,7 @@ static const int DIALOG_CANCEL	= 129;
 	if (![defaults arrayForKey:@"KeyArray"]) [PreferenceController setDefaultKeyArray];
 	if (![defaults arrayForKey:@"KeyArrayMode2"]) [PreferenceController setDefaultKeyArrayMode2];
 	if (![defaults arrayForKey:@"KeyArrayMode3"]) [PreferenceController setDefaultKeyArrayMode3];
+	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:defaults];
 	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
 	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
 	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
@@ -1137,6 +1138,17 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelWheelMove];
 	[[imageView accessoryView] resetTransientAccessories];
 	[self cancelInFlightLoad];
+	// The bookmark editor opens a fresh loader even for the current book.
+	NSRange previousRange = switchbackRange;
+	int previousSort = sortMode;
+	BOOL previousDescending = sortDescending;
+	NSDictionary *previousBook = nil;
+	NSArray *rememberedItems = nil;
+	if (previousRange.length && NSMaxRange(previousRange) <= completeMutableArray.count) {
+		previousBook = [[currentBookReference retain] autorelease];
+		rememberedItems = [completeMutableArray subarrayWithRange:previousRange];
+	}
+	switchbackRange = NSMakeRange(0, 0);
 	if (imageLoader) {
 		[self saveCurrentBook];
 		[cacheArray removeAll];
@@ -1192,6 +1204,11 @@ static const int DIALOG_CANCEL	= 129;
 	preShuffleSortMode = sortMode;
 	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
 	if (sortMode != 0 || sortDescending) [self setSortMode:sortMode page:-1];
+	if (previousBook && previousSort == sortMode && previousDescending == sortDescending &&
+		NSMaxRange(previousRange) <= completeMutableArray.count && [self bookEntry:previousBook matchesPath:currentBookPath] &&
+		[rememberedItems isEqualToArray:[completeMutableArray subarrayWithRange:previousRange]]) {
+		switchbackRange = previousRange;
+	}
 
 	if (fromFileName) page = (int)[completeMutableArray indexOfObject:fromFileName];
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
@@ -1825,7 +1842,30 @@ static const int DIALOG_CANCEL	= 129;
 	 */
 }
 
--(void)lockedImageDisplay
+// The caller has joined the lookahead queue and selected one or two buffered pages.
+// nowPage advances from the first index to the next unread index.
+- (void)displayBufferedPages:(NSUInteger)count composed:(NSImage *)spread
+{
+	[imageView setImage:nil];
+	[firstImage release];
+	[secondImage release];
+	firstImage = [imageMutableArray[0] retain];
+	secondImage = count == 2 ? [imageMutableArray[1] retain] : nil;
+	nowPage += (int)count;
+	[self setPageTextField];
+	if (!secondImage) {
+		[imageView setImage:firstImage];
+	} else if (spread) {
+		[imageView setImage:spread];
+	} else {
+		[self composeImage];
+	}
+	[self clearComposedImage];
+	[imageMutableArray removeObjectsInRange:NSMakeRange(0, count)];
+	[self scheduleLookaheadComposing:readMode < 2];
+}
+
+- (void)lockedImageDisplay
 {
 	[self waitForInFlightLoad];
 	if (!completeMutableArray.count || nowPage < 0 ||
@@ -1833,111 +1873,99 @@ static const int DIALOG_CANCEL	= 129;
 		[self stopSlideshow];
 		return;
 	}
-	if (readMode > 1) {
-		if (nowPage == [completeMutableArray count]) {
-			if (loopCheck == 0) {
-				nowPage = 0;
-				[self lookahead];
-				[self lockedImageDisplay];
-			} else if (loopCheck == 1) {
-				[self nextFolder];
-			} else if (loopCheck == 2) {
-				[self nextFolder];
-			} else {
-				[self stopSlideshow];
-			}
-		} else if (nowPage < [completeMutableArray count]) {
-			//[self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1];
-			[imageView setImage:nil];
-			[firstImage release];
-			firstImage = nil;
-			[secondImage release];
-			secondImage = nil;
-			
-			
-			nowPage++;
-			[self setPageTextField];
-			firstImage = [[imageMutableArray objectAtIndex:0] retain];
-			[imageView setImage:firstImage];
-			//[imageView setImage:[imageMutableArray objectAtIndex:0]];
-			[imageMutableArray removeObjectAtIndex:0];
-			[self scheduleLookaheadComposing:NO];
+	if (nowPage == completeMutableArray.count) {
+		if (loopCheck == 0) {
+			nowPage = 0;
+			if (readMode > 1) [self lookahead];
+			else [self lookaheadAndCompose];
+			[self lockedImageDisplay];
+		} else if (loopCheck == 1 || loopCheck == 2) {
+			[self nextFolder];
+		} else {
+			[self stopSlideshow];
 		}
-	} else {
-		if (nowPage < [completeMutableArray count]) {			
-			[imageView setImage:nil];
-			[firstImage release];
-			firstImage = nil;
-			[secondImage release];
-			secondImage = nil;
-			
-			if ([self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] == YES) {
-				if ([imageMutableArray count] > 1) {
-					if ([self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2] == YES) {
-						firstImage = [[imageMutableArray objectAtIndex:0] retain];
-						secondImage = [[imageMutableArray objectAtIndex:1] retain];
-						
-						nowPage += 2;
-						[self setPageTextField];
-						if (useComposedImage == NO) {
-							[self composeImage];
-							//NSLog(@"NO");
-						} else if (composedImage && useComposedImage == YES) {
-							[imageView setImage:composedImage];
-							[composedImage autorelease];
-							composedImage = nil;
-							//NSLog(@"YES");
-						} else {
-							[self composeImage];
-							//NSLog(@"else");
-						}
-						[imageMutableArray removeObjectsInRange:NSMakeRange(0,2)];
-					} else {
-						nowPage++;
-						[self setPageTextField];
-						firstImage = [[imageMutableArray objectAtIndex:0] retain];
-						[imageView setImage:firstImage];
-						//[imageView setImage:[imageMutableArray objectAtIndex:0]];
-						[imageMutableArray removeObjectAtIndex:0];
-					}
-				} else {
-					nowPage++;
-					[self setPageTextField];
-					firstImage = [[imageMutableArray objectAtIndex:0] retain];
-					[imageView setImage:firstImage];
-					//[imageView setImage:[imageMutableArray objectAtIndex:0]];
-					[imageMutableArray removeObjectAtIndex:0];
-					
-				}
-			} else {
-				nowPage++;
-				[self setPageTextField];
-				firstImage = [[imageMutableArray objectAtIndex:0] retain];
-				[imageView setImage:firstImage];
-				//[imageView setImage:[imageMutableArray objectAtIndex:0]];
-				[imageMutableArray removeObjectAtIndex:0];
-			}
-			[self scheduleLookaheadComposing:YES];
-		} else if (nowPage == [completeMutableArray count]) {
-			if (loopCheck == 0) {
-				nowPage = 0;
-				[self lookaheadAndCompose];
-				[self lockedImageDisplay];
-			} else if (loopCheck == 1) {
-				[self nextFolder];
-				return;
-			} else if (loopCheck == 2) {
-				[self nextFolder];
-				return;
-			} else {
-				[self stopSlideshow];
-			}
-		}
+		return;
 	}
+	if (nowPage > completeMutableArray.count) return;
+	BOOL pair = readMode < 2 && imageMutableArray.count >= 2 &&
+		[self isSmallImage:imageMutableArray[0] page:nowPage + 1] &&
+		[self isSmallImage:imageMutableArray[1] page:nowPage + 2];
+	[self displayBufferedPages:pair ? 2 : 1 composed:useComposedImage ? composedImage : nil];
 }
 
+#pragma mark Switchback
 
-#pragma mark -
+static NSString *COPageNumbers(NSRange pages)
+{
+	if (pages.length == 1) return @(pages.location + 1).stringValue;
+	return [NSString stringWithFormat:@"%lu–%lu", (unsigned long)pages.location + 1, (unsigned long)NSMaxRange(pages)];
+}
+
+- (NSRange)currentDisplayRange
+{
+	if (!firstImage || !imageLoader || imageLoader.showsEmptyPlaceholder || [imageView pageMover]) return NSMakeRange(0, 0);
+	if (window && (!window.isKeyWindow || [window.firstResponder isKindOfClass:NSText.class])) return NSMakeRange(0, 0);
+	int first = [self co_firstImagePageIndex];
+	if (first < 0 || nowPage > [self pageCount]) return NSMakeRange(0, 0);
+	return NSMakeRange(first, secondImage ? 2 : 1);
+}
+
+- (void)rememberCurrentPosition
+{
+	NSRange current = [self currentDisplayRange];
+	if (!current.length) return;
+	switchbackRange = current;
+	NSString *format = current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
+	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
+}
+
+- (NSString *)switchbackMenuTitle
+{
+	if (!switchbackRange.length) return NSLocalizedString(@"Switchback", @"");
+	NSString *format = switchbackRange.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
+	return [NSString stringWithFormat:format, COPageNumbers(switchbackRange)];
+}
+
+- (BOOL)displayExactRange:(NSRange)range
+{
+	if (NSMaxRange(range) > completeMutableArray.count) return NO;
+	[self waitForInFlightLoad];
+	// The normal cache may contain a placeholder or a file that has since disappeared.
+	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:2];
+	for (NSUInteger i = range.location; i < NSMaxRange(range); i++) {
+		NSImage *page = [imageLoader itemAtIndex:(int)i allowPlaceholder:NO];
+		if (!page) return NO;
+		[pages addObject:page];
+	}
+	NSImage *spread = nil;
+	if (range.length == 2 && bufferingMode == 0) {
+		spread = [self returnComposeImage:pages[1] and:pages[0]];
+		if (!spread) return NO;
+		[self co_insertScreenCacheEntryForPage:(int)NSMaxRange(range) composedImage:spread];
+	} else if (range.length == 1 && NSMaxRange(range) < completeMutableArray.count) {
+		// The following page is optional, but keep it ready for an immediate S.
+		NSImage *next = [self loadImage:(int)NSMaxRange(range)];
+		if (next) [pages addObject:next];
+	}
+	for (NSUInteger i = 0; i < range.length; i++) {
+		[self co_insertImageCacheEntryForIndex:(int)(range.location + i) image:pages[i]];
+	}
+	[cacheArray trimToCapacity:cacheSize + 4];
+	[self cancelWheelMove];
+	[imageMutableArray setArray:pages];
+	nowPage = (int)range.location;
+	[self displayBufferedPages:range.length composed:spread];
+	return YES;
+}
+
+- (void)performSwitchback
+{
+	NSRange current = [self currentDisplayRange];
+	if (!current.length || !switchbackRange.length || NSEqualRanges(current, switchbackRange)) return;
+	if ([self displayExactRange:switchbackRange]) switchbackRange = current;
+	else NSBeep();
+}
+
 #pragma mark preferences
 - (IBAction)preferences:(id)sender
 {
@@ -2046,8 +2074,7 @@ static const int DIALOG_CANCEL	= 129;
 		if (!currentBookSetting[@"sortMode"] && !currentBookSetting[@"sortDescending"] &&
 			!saved[@"sortMode"] && !saved[@"sortDescending"] &&
 			(sortMode != [defaults integerForKey:@"SortMode"] || sortDescending != [defaults boolForKey:@"SortDescending"])) {
-			sortDescending = [defaults boolForKey:@"SortDescending"];
-			[self setSortMode:(int)[defaults integerForKey:@"SortMode"] page:-1];
+			[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
 			[self goTo:0 array:nil];
 		}
 	}
@@ -2199,6 +2226,16 @@ static const int DIALOG_CANCEL	= 129;
 		return window.isVisible && [self canGoToBookmarkPage:page];
 	}
 	if (anItem.action == @selector(performViewerMenuAction:)) {
+		if (anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
+			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
+			if (!window.isKeyWindow || ![self currentDisplayRange].length) {
+				anItem.keyEquivalent = @"";
+				anItem.keyEquivalentModifierMask = 0;
+				return NO;
+			}
+			[self updateShortcut:anItem action:(int)anItem.tag];
+			return anItem.tag == COViewerRememberPosition || switchbackRange.length > 0;
+		}
 		[self updateShortcut:anItem action:(int)anItem.tag];
 		switch (anItem.tag) {
 			case 6:
@@ -2804,8 +2841,7 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelInFlightLoad];
 	[marksArray removeAllObjects];
 	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	sortDescending = [defaults boolForKey:@"SortDescending"];
-	[self setSortMode:(int)[defaults integerForKey:@"SortMode"] page:-1];
+	[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
 	[self viewSet];
 	[self goTo:page array:nil];
 	[self saveCurrentBookSettingsResettingOverrides:YES];
@@ -3017,6 +3053,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
 	@synchronized (self) { ++openPageLoadSequence; }
+	switchbackRange = NSMakeRange(0, 0);
 	[self cancelViewerActivation];
 	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];

@@ -90,4 +90,42 @@
 	XCTAssertEqual([[[bindings objectAtIndex:0] objectForKey:@"action"] intValue], 12);
 }
 
+- (void)testSwitchbackMigrationPreservesExistingKeysAndActionsAcrossModes
+{
+	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
+		for (NSDictionary *binding in @[@{@"action":@12, @"key":@"B", @"modifier":@0},
+									   @{@"action":@54, @"key":@"k", @"modifier":@0},
+									   @{@"action":@12, @"key":@"b", @"modifier":@2},
+									   @{@"action":@53, @"key":@"k", @"modifier":@0}]) {
+			NSString *suite = NSUUID.UUID.UUIDString;
+			NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+			[settings setObject:@[] forKey:@"KeyArray"];
+			[settings setObject:@[binding] forKey:group];
+			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
+			NSArray *common = [settings arrayForKey:@"KeyArray"];
+			XCTAssertEqual(common.count, [group isEqualToString:@"KeyArray"] ? 2U : 1U);
+			XCTAssertEqualObjects([settings arrayForKey:group].firstObject, binding);
+			BOOL rememberTaken = [binding[@"action"] intValue] == 53 || [binding[@"modifier"] intValue] == 2;
+			XCTAssertEqualObjects(common.lastObject[@"action"], rememberTaken ? @54 : @53);
+			XCTAssertEqualObjects(common.lastObject[@"key"], @"b");
+			XCTAssertEqualObjects(common.lastObject[@"modifier"], rememberTaken ? @0 : @2);
+			[settings removePersistentDomainForName:suite];
+		}
+	}
+}
+
+- (void)testSwitchbackMigrationRunsOnceAndKeepsAUsersRemoval
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSArray *existing = @[@{@"action":@1, @"key":@"B", @"modifier":@1}];
+	[settings setObject:existing forKey:@"KeyArray"];
+	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([[settings arrayForKey:@"KeyArray"] valueForKey:@"action"], (@[@1, @53, @54]));
+	[settings setObject:existing forKey:@"KeyArray"];
+	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], existing);
+	[settings removePersistentDomainForName:suite];
+}
+
 @end

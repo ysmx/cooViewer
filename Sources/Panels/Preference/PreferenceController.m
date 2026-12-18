@@ -92,6 +92,39 @@ static const int DIALOG_CANCEL	= 129;
 	return YES;
 }
 
++ (NSArray *)defaultSwitchbackKeyBindings
+{
+	return @[
+		@{@"action": @(COViewerRememberPosition), @"keyname": @"option+b", @"key": @"b", @"modifier": @(COKeyModifierOption)},
+		@{@"action": @(COViewerSwitchback), @"keyname": @"b", @"key": @"b", @"modifier": @0}
+	];
+}
+
++ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
+{
+	NSString *installed = @"DidInstallSwitchbackKeyBindings";
+	if ([settings boolForKey:installed]) return;
+	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
+	NSArray *groups = @[common, [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
+	for (NSDictionary *candidate in [self defaultSwitchbackKeyBindings]) {
+		BOOL used = NO;
+		for (NSArray *group in groups) {
+			for (NSDictionary *binding in group) {
+				if ([binding[@"action"] intValue] == [candidate[@"action"] intValue] ||
+					([binding[@"modifier"] intValue] == [candidate[@"modifier"] intValue] &&
+					 [[binding[@"key"] lowercaseString] isEqualToString:candidate[@"key"]])) {
+					used = YES;
+					break;
+				}
+			}
+			if (used) break;
+		}
+		if (!used) [common addObject:candidate];
+	}
+	[settings setObject:common forKey:@"KeyArray"];
+	[settings setBool:YES forKey:installed];
+}
+
 + (NSArray*)defaultKeyArray
 {
 	unichar plus = kRemoteButtonPlus;
@@ -100,7 +133,7 @@ static const int DIALOG_CANCEL	= 129;
 	unichar play = kRemoteButtonPlay;
 	unichar right = kRemoteButtonRight;
 	unichar left = kRemoteButtonLeft;
-	return [NSMutableArray arrayWithObjects:
+	NSMutableArray *bindings = [NSMutableArray arrayWithObjects:
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:0],@"action",
 				@"z",@"keyname", [NSString stringWithFormat:@"z"],@"key",
@@ -437,6 +470,8 @@ static const int DIALOG_CANCEL	= 129;
 			[PreferenceController defaultFullscreenKeyBinding],
 			
 			nil];
+	[bindings addObjectsFromArray:[self defaultSwitchbackKeyBindings]];
+	return bindings;
 }
 + (void)setDefaultKeyArray
 {
@@ -1230,6 +1265,8 @@ static const int DIALOG_CANCEL	= 129;
 				case 50: string = NSLocalizedString(@"MinimizeWindow", @""); break;
 				case 51: string = NSLocalizedString(@"EnlargeViewMode", @""); break;
 				case 52: string = NSLocalizedString(@"ReduceViewMode", @""); break;
+				case COViewerRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
+				case COViewerSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
 				default: string = NSLocalizedString(@"unknown", @""); break;
 			}
 			return string;
@@ -1321,6 +1358,8 @@ static const int DIALOG_CANCEL	= 129;
 				case 62: string = NSLocalizedString(@"MinimizeWindow", @""); break;
 				case 63: string = NSLocalizedString(@"EnlargeViewMode", @""); break;
 				case 64: string = NSLocalizedString(@"ReduceViewMode", @""); break;
+				case COMouseRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
+				case COMouseSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
 				default: string = NSLocalizedString(@"unknown", @""); break;
 			}
 			return string;

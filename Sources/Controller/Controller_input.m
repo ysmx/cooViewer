@@ -264,6 +264,12 @@
 }
 
 #pragma mark action
+
+static BOOL COIsSwitchbackCommand(NSInteger action)
+{
+	return action == COViewerRememberPosition || action == COViewerSwitchback;
+}
+
 - (void)cancelRemoteInput
 {
 	[remoteControlBehavior cancelPendingEvents];
@@ -330,35 +336,24 @@
 		remoteRepeatTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 target:self
 			selector:@selector(repeatRemoteButton:) userInfo:@(buttonIdentifier) repeats:YES];
 	}
-	[self timeredRemoteButtonEvent:characters];
+	[self timeredRemoteButtonEvent:characters repeating:NO];
 }
 
 - (void)repeatRemoteButton:(NSTimer *)timer
 {
 	if (timer != remoteRepeatTimer) return;
 	unichar key = [timer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
-	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1]];
+	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1] repeating:YES];
 }
-- (void)timeredRemoteButtonEvent:(NSString*)characters;
+
+- (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating
 {	
 	if ([thumController isVisible]) {
 		[thumController appleRemoteAction:characters];
 	} else {
 		BOOL slideshow = [self stopSlideshow];
 		useComposedImage = NO;
-		unichar character = [characters characterAtIndex:0];
-		unsigned int cMod = 100;
-		if (fitScreenMode == 0) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		} else if (fitScreenMode == 1) {
-			if (![self getKeyAction:character mod:cMod mode:1 slideshow:slideshow]) {
-				[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-			}
-		} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-			if (![self getKeyAction:character mod:cMod mode:2 slideshow:slideshow]) {
-				[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-			}
-		}
+		[self dispatchKey:[characters characterAtIndex:0] mod:100 slideshow:slideshow repeating:repeating];
 	}
 
 }
@@ -409,20 +404,22 @@
 		if ([self restorePreviousArchiveNavigation]) return;
 	}
 	
-	if (fitScreenMode == 0) {
-		[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-	} else if (fitScreenMode == 1) {
-		if (![self getKeyAction:character mod:cMod mode:1 slideshow:slideshow]) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		}
-	} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-		if (![self getKeyAction:character mod:cMod mode:2 slideshow:slideshow]) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		}
-	}
+	[self dispatchKey:character mod:cMod slideshow:slideshow repeating:sender.isARepeat];
+}
+
+- (void)dispatchKey:(unichar)character mod:(int)cMod slideshow:(BOOL)slideshow repeating:(BOOL)repeating
+{
+	int mode = MIN(fitScreenMode, 2);
+	if (mode > 0 && [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:repeating]) return;
+	[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow repeating:repeating];
 }
 
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow
+{
+	return [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:NO];
+}
+
+- (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow repeating:(BOOL)repeating
 {
 	NSArray *bindings = nil;
 	switch (mode) {
@@ -440,12 +437,15 @@
 	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
 	if (!resolution) return NO;
+	if (repeating && COIsSwitchbackCommand(resolution.action)) return YES;
 	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
 	return YES;
 }
 
 - (IBAction)performViewerMenuAction:(NSMenuItem *)sender
 {
+	NSEvent *event = NSApp.currentEvent;
+	if (COIsSwitchbackCommand(sender.tag) && event.type == NSEventTypeKeyDown && event.isARepeat) return;
 	[self stopSlideshow];
 	useComposedImage = NO;
 	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO];
@@ -454,6 +454,12 @@
 - (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
 {
 	switch (action) {
+		case COViewerRememberPosition:
+			[self rememberCurrentPosition];
+			break;
+		case COViewerSwitchback:
+			[self performSwitchback];
+			break;
 		case 0:
 			//nextpage
 			[self co_performNextPage];
@@ -682,8 +688,7 @@
 			break;
 		case 45:
 			//changeSortMode
-			sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
-			[self setSortMode:sortMode page:0];
+			[self setSortMode:[ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]] page:0];
 			break;
 		case 46:
 			//close
@@ -961,6 +966,12 @@
 			int action = resolution.action;
 			NSDictionary *dic = resolution.binding;
 			switch (action) {
+				case COMouseRememberPosition:
+					[self rememberCurrentPosition];
+					break;
+				case COMouseSwitchback:
+					[self performSwitchback];
+					break;
 				case 0:
 					//next/prevpage
 					if (left) {
@@ -1264,8 +1275,7 @@
 					break;
 				case 56:
 					//changeSortMode
-					sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
-					[self setSortMode:sortMode page:0];
+					[self setSortMode:[ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]] page:0];
 					break;
 				case 57:
 					//close
@@ -1546,11 +1556,20 @@
 }
 - (void)setSortMode:(int)mode page:(int)p
 {
+	[self setSortMode:mode descending:sortDescending page:p];
+}
+
+- (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p
+{
 	// Stop any background lookahead thread before mutating completeMutableArray to prevent crashes
 	[self cancelInFlightLoad];
 
-	//if (sortMode != mode) {
+	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
+	// A date sort can produce a new order even when the same menu item was chosen.
+	NSArray *previousOrder = !orderChanged && (mode == 2 || mode == 3) && (switchbackRange.length || screenCache > 0)
+		? [completeMutableArray copy] : nil;
 	sortMode = mode;
+	sortDescending = descending;
 	[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
 	switch (mode) {
 		case 0:
@@ -1588,6 +1607,11 @@
 		NSArray *reversedArray = [[completeMutableArray reverseObjectEnumerator] allObjects];
 		[completeMutableArray setArray:reversedArray];
 	}
+	if (orderChanged || (previousOrder && ![previousOrder isEqualToArray:completeMutableArray])) {
+		switchbackRange = NSMakeRange(0, 0);
+		[screenCacheArray removeAll];
+	}
+	[previousOrder release];
 	// Never persist shuffle (mode==1) to book settings — shuffle is always started explicitly
 	if (rememberBookSettings && p>-1 && mode != 1) {
 		[currentBookSetting setObject:[NSNumber numberWithInt:mode] forKey:@"sortMode"];
@@ -1595,7 +1619,6 @@
 	}
 	
 	if (p >= 0) [self goTo:p array:nil];
-	//}
 }
 
 - (void)setSortDescending:(BOOL)descending page:(int)p
@@ -1603,8 +1626,7 @@
 	if (![self co_sortModeSupportsDescending:sortMode]) {
 		descending = NO;
 	}
-	sortDescending = descending;
-	[self setSortMode:sortMode page:p];
+	[self setSortMode:sortMode descending:descending page:p];
 }
 
 

@@ -42,4 +42,22 @@
 	}
 }
 
+- (void)testSwitchbackUsesTheSameActionNamesInNavigationAndBothInputEditors
+{
+	// English is in the base nib. Check the actual menus loaded for this test run.
+	BOOL ja = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	NSString *remember = ja ? @"ここを覚える" : @"Remember This Position";
+	NSString *back = ja ? @"スイッチバック" : @"Switchback";
+	XCTAssertEqualObjects(NSLocalizedString(@"Remember This Position", @""), remember);
+	XCTAssertEqualObjects(NSLocalizedString(@"Switchback", @""), back);
+	id preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
+	for (NSString *outlet in @[@"keyPanelPopUpButton", @"mousePanelActionPopUpButton"]) {
+		NSPopUpButton *popup = [preferences valueForKey:outlet];
+		NSMenu *navigation = [popup.menu itemAtIndex:1].submenu;
+		NSInteger tag = [outlet isEqualToString:@"keyPanelPopUpButton"] ? 53 : 65;
+		XCTAssertEqualObjects([navigation itemWithTag:tag].title, remember);
+		XCTAssertEqualObjects([navigation itemWithTag:tag + 1].title, back);
+	}
+}
+
 @end
