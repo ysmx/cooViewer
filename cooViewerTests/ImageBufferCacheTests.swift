@@ -46,6 +46,17 @@ final class ImageBufferCacheTests: XCTestCase {
 		XCTAssertNil(cache.image(forKey: "b"))
 	}
 
+	func testRereadingAPageReplacesTheOldImageWithoutEvictingItsNeighbor() {
+		let cache = ImageBufferCache()
+		let neighbor = image(), repaired = image()
+		cache.insert(neighbor, forKey: "1")
+		cache.insert(image(), forKey: "2")
+		cache.insert(repaired, forKey: "2")
+		XCTAssertIdentical(cache.image(forKey: "2"), repaired)
+		cache.trim(toCapacity: 2)
+		XCTAssertIdentical(cache.image(forKey: "1"), neighbor)
+	}
+
 	func testRemoveAllClearsEveryEntry() {
 		let cache = ImageBufferCache()
 		cache.insert(image(), forKey: "a")

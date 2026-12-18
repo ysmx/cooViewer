@@ -26,6 +26,14 @@
 @class PreferenceController;
 @class ImageBufferCache;
 
+// Stored action numbers are part of the user's key and mouse preferences.
+enum {
+	COViewerRememberPosition = 53,
+	COViewerSwitchback = 54,
+	COMouseRememberPosition = 65,
+	COMouseSwitchback = 66,
+};
+
 @interface Controller : NSObject
 {
 	RemoteControl *remoteControl;
@@ -133,6 +141,7 @@
 	
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
+	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	
 	
 	//NSRect fullscreenRect;
@@ -182,6 +191,7 @@
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
+- (void)openBookmarkAtPath:(NSString *)path page:(int)page;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
@@ -197,6 +207,7 @@
 
 
 - (BOOL)isSmallImage:(NSImage *)image page:(int)page;
+- (BOOL)isSmallImageOfSize:(NSSize)originalSize page:(int)page;
 - (NSImage *)returnComposeImage:(NSImage *)image1 and:(NSImage *)image2;
 - (void)composeImage;
 
@@ -204,6 +215,8 @@
 - (BOOL)imageDisplayIfHasScreenCache;
 - (void)imageDisplay;
 - (void)lockedImageDisplay;
+- (void)rememberCurrentPosition;
+- (void)performSwitchback;
 
 
 - (IBAction)preferences:(id)sender;
@@ -269,6 +282,7 @@
 - (int)co_secondImagePageIndex;
 - (int)pageCount;
 - (NSArray*)bookmarkArray;
+- (NSArray<NSDictionary *> *)availableBookmarks;
 - (id)openSameFolderMenuItem;
 - (int)sortMode;
 - (BOOL)sortDescending;
@@ -299,7 +313,6 @@
 
 @interface Controller (Input) <NSMenuDelegate>
 - (void)cancelRemoteInput;
-- (void)timeredRemoteButtonEvent:(NSString*)characters;
 - (void)keyAction:(NSEvent*)sender;
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow;
 - (void)mouseAction:(NSEvent*)sender;
@@ -394,7 +407,9 @@
 - (void)goToFirst;
 - (void)changeReadMode:(int)mode;
 - (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember;
+- (void)removeSupersededPagePairings;
 - (void)setSortMode:(int)mode page:(int)p;
+- (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p;
 - (void)setSortDescending:(BOOL)descending page:(int)p;
 - (IBAction)switchSingle:(id)sender;
 

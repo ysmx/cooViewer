@@ -87,6 +87,12 @@
 
 /* No comment provided by engineer. */
 "Go to Page" = "Go to Page";
+"Remember This Position" = "Remember This Position";
+"Switchback" = "Switchback";
+"Switchback (Page %@)" = "Switchback (Page %@)";
+"Switchback (Pages %@)" = "Switchback (Pages %@)";
+"Remembered page %@" = "Remembered page %@";
+"Remembered pages %@" = "Remembered pages %@";
 
 /* No comment provided by engineer. */
 "Go to the last page" = "Go to the last page";

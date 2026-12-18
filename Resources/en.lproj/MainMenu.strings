@@ -1521,6 +1521,12 @@
 "nav-item-5.title" = "First Page";
 "nav-item-4.title" = "Last Page";
 "nav-item-21.title" = "Go to Page…";
+"nav-item-53.title" = "Remember This Position";
+"nav-item-54.title" = "Switchback";
+"key-remember.title" = "Remember This Position";
+"key-switchback.title" = "Switchback";
+"mouse-remember.title" = "Remember This Position";
+"mouse-switchback.title" = "Switchback";
 "nav-item-6.title" = "Next Bookmark";
 "nav-item-7.title" = "Previous Bookmark";
 "nav-item-8.title" = "Next Folder";

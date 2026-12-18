@@ -121,6 +121,7 @@
 + (NSArray*)defaultKeyArray;
 + (NSDictionary *)defaultFullscreenKeyBinding;
 + (BOOL)addDefaultFullscreenKeyBindingIfPossibleToArray:(NSMutableArray *)bindings;
++ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
 + (NSArray*)defaultKeyArrayMode2;
 + (NSArray*)defaultKeyArrayMode3;
 + (NSArray*)defaultMouseArray;

@@ -114,7 +114,6 @@
 
 - (void)co_performSwitchSingle
 {
-	[self waitForInFlightLoad];
 	[self switchSingle:nil];
 }
 
@@ -265,6 +264,12 @@
 }
 
 #pragma mark action
+
+static BOOL COIsSwitchbackCommand(NSInteger action)
+{
+	return action == COViewerRememberPosition || action == COViewerSwitchback;
+}
+
 - (void)cancelRemoteInput
 {
 	[remoteControlBehavior cancelPendingEvents];
@@ -331,35 +336,24 @@
 		remoteRepeatTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 target:self
 			selector:@selector(repeatRemoteButton:) userInfo:@(buttonIdentifier) repeats:YES];
 	}
-	[self timeredRemoteButtonEvent:characters];
+	[self timeredRemoteButtonEvent:characters repeating:NO];
 }
 
 - (void)repeatRemoteButton:(NSTimer *)timer
 {
 	if (timer != remoteRepeatTimer) return;
 	unichar key = [timer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
-	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1]];
+	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1] repeating:YES];
 }
-- (void)timeredRemoteButtonEvent:(NSString*)characters;
+
+- (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating
 {	
 	if ([thumController isVisible]) {
 		[thumController appleRemoteAction:characters];
 	} else {
 		BOOL slideshow = [self stopSlideshow];
 		useComposedImage = NO;
-		unichar character = [characters characterAtIndex:0];
-		unsigned int cMod = 100;
-		if (fitScreenMode == 0) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		} else if (fitScreenMode == 1) {
-			if (![self getKeyAction:character mod:cMod mode:1 slideshow:slideshow]) {
-				[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-			}
-		} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-			if (![self getKeyAction:character mod:cMod mode:2 slideshow:slideshow]) {
-				[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-			}
-		}
+		[self dispatchKey:[characters characterAtIndex:0] mod:100 slideshow:slideshow repeating:repeating];
 	}
 
 }
@@ -410,20 +404,22 @@
 		if ([self restorePreviousArchiveNavigation]) return;
 	}
 	
-	if (fitScreenMode == 0) {
-		[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-	} else if (fitScreenMode == 1) {
-		if (![self getKeyAction:character mod:cMod mode:1 slideshow:slideshow]) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		}
-	} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-		if (![self getKeyAction:character mod:cMod mode:2 slideshow:slideshow]) {
-			[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow];
-		}
-	}
+	[self dispatchKey:character mod:cMod slideshow:slideshow repeating:sender.isARepeat];
+}
+
+- (void)dispatchKey:(unichar)character mod:(int)cMod slideshow:(BOOL)slideshow repeating:(BOOL)repeating
+{
+	int mode = MIN(fitScreenMode, 2);
+	if (mode > 0 && [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:repeating]) return;
+	[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow repeating:repeating];
 }
 
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow
+{
+	return [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:NO];
+}
+
+- (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow repeating:(BOOL)repeating
 {
 	NSArray *bindings = nil;
 	switch (mode) {
@@ -441,12 +437,15 @@
 	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
 	if (!resolution) return NO;
+	if (repeating && COIsSwitchbackCommand(resolution.action)) return YES;
 	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
 	return YES;
 }
 
 - (IBAction)performViewerMenuAction:(NSMenuItem *)sender
 {
+	NSEvent *event = NSApp.currentEvent;
+	if (COIsSwitchbackCommand(sender.tag) && event.type == NSEventTypeKeyDown && event.isARepeat) return;
 	[self stopSlideshow];
 	useComposedImage = NO;
 	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO];
@@ -455,6 +454,12 @@
 - (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
 {
 	switch (action) {
+		case COViewerRememberPosition:
+			[self rememberCurrentPosition];
+			break;
+		case COViewerSwitchback:
+			[self performSwitchback];
+			break;
 		case 0:
 			//nextpage
 			[self co_performNextPage];
@@ -683,8 +688,7 @@
 			break;
 		case 45:
 			//changeSortMode
-			sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
-			[self setSortMode:sortMode page:0];
+			[self setSortMode:[ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]] page:0];
 			break;
 		case 46:
 			//close
@@ -962,6 +966,12 @@
 			int action = resolution.action;
 			NSDictionary *dic = resolution.binding;
 			switch (action) {
+				case COMouseRememberPosition:
+					[self rememberCurrentPosition];
+					break;
+				case COMouseSwitchback:
+					[self performSwitchback];
+					break;
 				case 0:
 					//next/prevpage
 					if (left) {
@@ -1265,8 +1275,7 @@
 					break;
 				case 56:
 					//changeSortMode
-					sortMode = [ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]];
-					[self setSortMode:sortMode page:0];
+					[self setSortMode:[ViewerSortModeTransition nextWithCurrent:sortMode canSortByDate:[imageLoader canSortByDate]] page:0];
 					break;
 				case 57:
 					//close
@@ -1547,11 +1556,20 @@
 }
 - (void)setSortMode:(int)mode page:(int)p
 {
+	[self setSortMode:mode descending:sortDescending page:p];
+}
+
+- (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p
+{
 	// Stop any background lookahead thread before mutating completeMutableArray to prevent crashes
 	[self cancelInFlightLoad];
 
-	//if (sortMode != mode) {
+	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
+	// A date sort can produce a new order even when the same menu item was chosen.
+	NSArray *previousOrder = !orderChanged && (mode == 2 || mode == 3) && (switchbackRange.length || screenCache > 0)
+		? [completeMutableArray copy] : nil;
 	sortMode = mode;
+	sortDescending = descending;
 	[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
 	switch (mode) {
 		case 0:
@@ -1589,6 +1607,11 @@
 		NSArray *reversedArray = [[completeMutableArray reverseObjectEnumerator] allObjects];
 		[completeMutableArray setArray:reversedArray];
 	}
+	if (orderChanged || (previousOrder && ![previousOrder isEqualToArray:completeMutableArray])) {
+		switchbackRange = NSMakeRange(0, 0);
+		[screenCacheArray removeAll];
+	}
+	[previousOrder release];
 	// Never persist shuffle (mode==1) to book settings — shuffle is always started explicitly
 	if (rememberBookSettings && p>-1 && mode != 1) {
 		[currentBookSetting setObject:[NSNumber numberWithInt:mode] forKey:@"sortMode"];
@@ -1596,7 +1619,6 @@
 	}
 	
 	if (p >= 0) [self goTo:p array:nil];
-	//}
 }
 
 - (void)setSortDescending:(BOOL)descending page:(int)p
@@ -1604,8 +1626,7 @@
 	if (![self co_sortModeSupportsDescending:sortMode]) {
 		descending = NO;
 	}
-	sortDescending = descending;
-	[self setSortMode:sortMode page:p];
+	[self setSortMode:sortMode descending:descending page:p];
 }
 
 
@@ -1691,9 +1712,8 @@
 - (NSNumber *)bookmarkPageForward:(BOOL)forward
 {
 	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:bookmarkArray.count];
-	for (NSDictionary *bookmark in bookmarkArray) {
-		int page = [bookmark[@"page"] intValue];
-		if (page > 0 && page <= [self pageCount]) [pages addObject:@(page)];
+	for (NSDictionary *bookmark in [self availableBookmarks]) {
+		[pages addObject:@([bookmark[@"page"] intValue])];
 	}
 	int current = [self nowPage];
 	return forward ? [ViewerBookmarkSearch nextBookmarkPageWithBookmarkPages:pages currentEffectivePage:current]
@@ -1886,112 +1906,65 @@
 }
 
 
-- (void)rememberPagePairing
+static NSString *COPagePairingMark(int first, BOOL paired)
 {
-	// Later temporary changes with remembering turned off must not mutate this snapshot.
+	return paired ? [NSString stringWithFormat:@"%d-%d", first, first + 1] : @(first).stringValue;
+}
+
+// Marks are appended in edit order. Older versions could leave both "4" and "3-4".
+- (void)removeSupersededPagePairings
+{
+	if (marksArray.count < 2) return;
+	NSMutableIndexSet *claimed = [NSMutableIndexSet indexSet];
+	for (NSUInteger i = marksArray.count; i > 0; --i) {
+		NSString *mark = marksArray[i - 1];
+		if (![mark isKindOfClass:NSString.class]) continue;
+		int first = mark.intValue;
+		BOOL paired = [mark containsString:@"-"];
+		if (first < 1 || first == INT_MAX || ![mark isEqualToString:COPagePairingMark(first, paired)]) continue;
+		NSRange pages = NSMakeRange(first, paired ? 2 : 1);
+		if ([claimed intersectsIndexesInRange:pages]) [marksArray removeObjectAtIndex:i - 1];
+		[claimed addIndexesInRange:pages];
+	}
+}
+
+- (void)recordPairingAtPage:(int)first paired:(BOOL)paired
+{
+	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
+	[marksArray addObject:COPagePairingMark(first, paired)];
+	[self removeSupersededPagePairings];
 	if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
 }
 
 - (IBAction)switchSingle:(id)sender
 {
 	[self waitForInFlightLoad];
-	if (!secondImage && nowPage < [self pageCount] && !imageMutableArray.count) return;
-	NSString *string;
+	if (!firstImage) return;
 	if (secondImage) {
 		[imageMutableArray insertObject:secondImage atIndex:0];
 		[secondImage release];
 		secondImage = nil;
 		[imageView setImage:firstImage];
-		/*
-		NSImage* temp = firstImage;
-		firstImage = nil;
-		[imageView setImage:temp];
-		[temp release];*/
 		nowPage--;
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage]];
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]];
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]];
-		}
-		string = [NSString stringWithFormat:@"%i",nowPage];
-		[marksArray addObject:string];
-		
-		if (readMode > 1) {
-			[self scheduleLookaheadComposing:NO];
-		} else {
-			[self scheduleLookaheadComposing:YES];
-		}
+		[self recordPairingAtPage:nowPage paired:NO];
+	} else if (nowPage == [self pageCount]) {
+		// The last page can only pair with its predecessor.
+		if (nowPage < 2) return;
+		BOOL pair = ![self isSmallImage:firstImage page:nowPage];
+		[self recordPairingAtPage:pair ? nowPage - 1 : nowPage paired:pair];
+		return;
 	} else {
-		if (nowPage == [completeMutableArray count]) {
-			if ([self isSmallImage:firstImage page:nowPage]) {
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage-1]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage-1]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]];
-				}
-				string = [NSString stringWithFormat:@"%i",nowPage];
-				[marksArray addObject:string];
-			} else {
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage-1]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage-1]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]];
-				}
-				if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]]) {
-					[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]];
-				}
-				string = [NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1];
-				[marksArray addObject:string];
-			}
-			[self rememberPagePairing];
-			return;
-		}
+		if (!imageMutableArray.count) return;
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
 		[imageMutableArray removeObjectAtIndex:0];
 		// The composed-image cache is keyed by the last page of the spread.
 		nowPage++;
+		[self recordPairingAtPage:nowPage - 1 paired:YES];
 		[self composeImage];
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage]];
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",nowPage-1]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i",nowPage-1]];
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage]];
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",nowPage,nowPage+1]];
-		}
-		string = [NSString stringWithFormat:@"%i-%i",nowPage-1,nowPage];
-		[marksArray addObject:string];
-		if (readMode > 1) {
-			[self scheduleLookaheadComposing:NO];
-		} else {
-			[self scheduleLookaheadComposing:YES];
-		}
 	}
+	[self scheduleLookaheadComposing:readMode < 2];
 	[self setPageTextField];
-	
-	[self rememberPagePairing];
-	
 }
-
 
 // Leave key handling to the viewer so text fields and other panels keep their input.
 - (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
@@ -2139,57 +2112,25 @@ static NSString *COIntervalTitle(double seconds)
 
 - (void)switchSingleWithPage:(int)page
 {
-	//NSLog(@"single %i,%i",page,nowPage);
-	if (page == nowPage-1) {
+	if (secondImage && page == [self nowPage]) {
 		[self switchSingle:nil];
-		return;
+	} else {
+		[self waitForInFlightLoad];
+		[self recordPairingAtPage:page paired:NO];
 	}
-	NSString *string;
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i",page]];
-	}
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",page-1,page]];
-	}
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",page,page+1]];
-	}
-	string = [NSString stringWithFormat:@"%i",page];
-	[marksArray addObject:string];
-	
-	[self rememberPagePairing];
 }
 
 - (void)switchBindWithPage:(int)page
 {
-	//NSLog(@"bind %i,%i",page,nowPage);
-	if (page == nowPage) {
+	int count = [self pageCount];
+	if (page < 1 || page > count || count < 2) return;
+	int first = page == count ? page - 1 : page;
+	if (!secondImage && first == nowPage) {
 		[self switchSingle:nil];
-		return;
-	}
-	NSString *string;
-	if (page == [completeMutableArray count]) {
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page-1]]) {
-			[marksArray removeObject:[NSString stringWithFormat:@"%i",page-1]];
-		}
-		string = [NSString stringWithFormat:@"%i-%i",page-1,page];
 	} else {
-		string = [NSString stringWithFormat:@"%i-%i",page,page+1];
+		[self waitForInFlightLoad];
+		[self recordPairingAtPage:first paired:YES];
 	}
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i",page]];
-	}
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",page-1,page]];
-	}
-	if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) {
-		[marksArray removeObject:[NSString stringWithFormat:@"%i-%i",page,page+1]];
-	}
-	
-	[marksArray addObject:string];
-	
-	[self rememberPagePairing];
-	
 }
 
 - (BOOL)removeBookmarkWithPage:(int)page

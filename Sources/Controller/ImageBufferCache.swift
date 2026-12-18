@@ -9,10 +9,7 @@
 //  to maintain by hand, kept free of Controller state so it can be unit
 //  tested directly.
 //
-//  Lookup is a linear scan, matching the original arrays' behavior: a hit
-//  is moved to the end (LRU), and duplicate keys (never intentionally
-//  created, but never guarded against either) are tolerated exactly as
-//  they were when this was plain array manipulation.
+//  A hit or a fresh decode moves the page to the end (LRU).
 //
 
 import AppKit
@@ -29,6 +26,9 @@ import AppKit
 	}
 
 	@objc func insert(_ image: NSImage, forKey key: String) {
+		if let index = entries.firstIndex(where: { $0.key == key }) {
+			entries.remove(at: index)
+		}
 		entries.append((key: key, image: image))
 	}
 

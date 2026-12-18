@@ -84,6 +84,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		[self content];
 	}
 	if ([self itemCount]==0) {
+		_showsEmptyPlaceholder = YES;
 		NSLog(@"cooViewer loader content empty placeholder: path=%@ mode=%ld readSubFolder=%d",
 			  filePath,
 			  (long)mode,
@@ -183,13 +184,18 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 
 - (id)itemAtIndex:(int)index
 {
+	return [self itemAtIndex:index allowPlaceholder:YES];
+}
+
+- (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
+{
+	if (index < 0 || index >= self.itemCount || (!allowPlaceholder && self.showsEmptyPlaceholder)) return nil;
 	if ([inArchiveArray count] > 0) {
 		NSString *fileName = [contentPathArray objectAtIndex:index];
-		int i;
-		for (i=0; i<[inArchiveArray count]; i++) {
-			COImageLoader *inLoader = [inArchiveArray objectAtIndex:i];
-			if ([[inLoader pathArray] indexOfObject:fileName] != NSNotFound) {
-				return [inLoader itemAtIndex:(int)[[inLoader pathArray] indexOfObject:fileName]];
+		for (COImageLoader *inLoader in inArchiveArray) {
+			NSUInteger nested = [inLoader.pathArray indexOfObject:fileName];
+			if (nested != NSNotFound) {
+				return [inLoader itemAtIndex:(int)nested allowPlaceholder:allowPlaceholder];
 			}
 		}
 	}
@@ -216,7 +222,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		if ([[COImageLoader fileTypes] containsObject:[[path pathExtension] lowercaseString]]) {
 			COImageLoader *inLoader = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:controller] autorelease];
 			if (inLoader && [inLoader mode] >= 0 && [inLoader itemCount] > 0) {
-				return [inLoader itemAtIndex:0];
+				return [inLoader itemAtIndex:0 allowPlaceholder:allowPlaceholder];
 			}
 		}
 		NSImage *image = [[[NSImage allocWithZone:NULL] initWithContentsOfFile:path] autorelease];
@@ -224,8 +230,8 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 			return image;
 		}
 	}
+	if (!allowPlaceholder) return nil;
 	return [[[NSImage allocWithZone:NULL] initWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"broken" ofType:@"png"]] autorelease];
-	return nil;
 }
 
 #pragma mark -
