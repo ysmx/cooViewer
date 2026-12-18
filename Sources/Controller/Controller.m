@@ -1118,12 +1118,17 @@ static const int DIALOG_CANCEL	= 129;
 			  [imageView image] ? 1 : 0);
 		[newImageLoader release];
 		[progressIndicator stopAnimation:self];
+		if (loadInfo[@"switchbackItems"]) NSBeep();
 		if (!currentBookPath) [window performClose:self];
 		return;
 	}
 
 	// A bookmark requires its exact destination. Ordinary opens may fall back to the first page.
-	if ([loadInfo[@"requirePage"] boolValue] && (newImageLoader.showsEmptyPlaceholder || page < 0 || page >= newImageLoader.itemCount)) {
+	// A switchback also requires the remembered images, wherever this book now orders them.
+	NSArray *switchbackItems = loadInfo[@"switchbackItems"];
+	BOOL missingSwitchbackItems = switchbackItems && !newImageLoader.showsEmptyPlaceholder &&
+		![[NSSet setWithArray:switchbackItems] isSubsetOfSet:[NSSet setWithArray:COItemsRelativeToBook([newImageLoader pathArray], loadInfo[@"path"])]];
+	if ([loadInfo[@"requirePage"] boolValue] && (missingSwitchbackItems || newImageLoader.showsEmptyPlaceholder || page < 0 || page >= newImageLoader.itemCount)) {
 		[newImageLoader release];
 		[progressIndicator stopAnimation:self];
 		if (!currentBookPath) [window performClose:self];
@@ -1138,17 +1143,10 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelWheelMove];
 	[[imageView accessoryView] resetTransientAccessories];
 	[self cancelInFlightLoad];
-	// The bookmark editor opens a fresh loader even for the current book.
+	// Keep the remembered position aside while the books change; sorting the new book must not clear it.
 	NSRange previousRange = switchbackRange;
-	int previousSort = sortMode;
-	BOOL previousDescending = sortDescending;
-	NSDictionary *previousBook = nil;
-	NSArray *rememberedItems = nil;
-	if (previousRange.length && NSMaxRange(previousRange) <= completeMutableArray.count) {
-		previousBook = [[currentBookReference retain] autorelease];
-		rememberedItems = [completeMutableArray subarrayWithRange:previousRange];
-	}
-	switchbackRange = NSMakeRange(0, 0);
+	NSDictionary *previousBook = [[switchbackBook retain] autorelease];
+	[self clearSwitchback];
 	if (imageLoader) {
 		[self saveCurrentBook];
 		[cacheArray removeAll];
@@ -1204,10 +1202,25 @@ static const int DIALOG_CANCEL	= 129;
 	preShuffleSortMode = sortMode;
 	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
 	if (sortMode != 0 || sortDescending) [self setSortMode:sortMode page:-1];
-	if (previousBook && previousSort == sortMode && previousDescending == sortDescending &&
-		NSMaxRange(previousRange) <= completeMutableArray.count && [self bookEntry:previousBook matchesPath:currentBookPath] &&
-		[rememberedItems isEqualToArray:[completeMutableArray subarrayWithRange:previousRange]]) {
-		switchbackRange = previousRange;
+	NSRange switchbackTarget = NSMakeRange(0, 0);
+	if (switchbackItems) {
+		NSArray *items = COItemsRelativeToBook(completeMutableArray, currentBookPath);
+		NSUInteger first = [items indexOfObject:switchbackItems.firstObject];
+		NSRange found = NSMakeRange(first, switchbackItems.count);
+		if (first != NSNotFound && NSMaxRange(found) <= items.count &&
+			[[items subarrayWithRange:found] isEqualToArray:switchbackItems]) {
+			switchbackTarget = found;
+			page = (int)found.location;
+		}
+		// The book that was left becomes the next destination.
+		[self setSwitchbackBook:loadInfo[@"switchbackReturn"] range:[loadInfo[@"switchbackReturnRange"] rangeValue]];
+	} else if (previousBook) {
+		// A position in another book survives; one in this book survives only if its pages are unchanged.
+		BOOL sameBook = [self switchbackBook:previousBook isBookAtPath:currentBookPath parents:archiveNavigationStack];
+		if (!sameBook || (NSMaxRange(previousRange) <= completeMutableArray.count &&
+			[previousBook[@"items"] isEqualToArray:COItemsRelativeToBook([completeMutableArray subarrayWithRange:previousRange], currentBookPath)])) {
+			[self setSwitchbackBook:previousBook range:previousRange];
+		}
 	}
 
 	if (fromFileName) page = (int)[completeMutableArray indexOfObject:fromFileName];
@@ -1237,7 +1250,8 @@ static const int DIALOG_CANCEL	= 129;
 	if (last) {
 		// The destination book's reading mode and pairing overrides are now available.
 		[self goToLast];
-	} else {
+	} else if (!switchbackTarget.length || ![self displayExactRange:switchbackTarget]) {
+		if (switchbackItems) NSBeep();
 		[self lookahead];
 		[self imageDisplay];
 	}
@@ -1910,11 +1924,85 @@ static NSString *COPageNumbers(NSRange pages)
 	return NSMakeRange(first, secondImage ? 2 : 1);
 }
 
+// Page items carry the book's path, which changes when the book is renamed.
+static NSArray *COItemsRelativeToBook(NSArray *items, NSString *bookPath)
+{
+	NSString *prefix = [bookPath stringByAppendingString:@"/"];
+	NSMutableArray *relative = [NSMutableArray arrayWithCapacity:items.count];
+	for (id item in items) {
+		BOOL inBook = [item isKindOfClass:NSString.class] && [item hasPrefix:prefix];
+		[relative addObject:inBook ? [item substringFromIndex:prefix.length] : item];
+	}
+	return relative;
+}
+
+static NSArray *COArchiveParentPaths(NSArray *parents)
+{
+	NSMutableArray *paths = [NSMutableArray arrayWithCapacity:parents.count];
+	for (NSDictionary *parent in parents) [paths addObject:parent[@"path"] ?: @""];
+	return paths;
+}
+
+static NSString *COShortBookTitle(NSString *name)
+{
+	NSString *title = name.stringByDeletingPathExtension;
+	if (title.length <= 24) return title;
+	NSRange end = [title rangeOfComposedCharacterSequenceAtIndex:23];
+	return [[title substringToIndex:end.location] stringByAppendingString:@"…"];
+}
+
+- (NSDictionary *)switchbackBookForRange:(NSRange)range
+{
+	if (!currentBookPath || NSMaxRange(range) > completeMutableArray.count) return nil;
+	NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"path": currentBookPath,
+		@"name": COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent),
+		@"parents": [[archiveNavigationStack copy] autorelease],
+		@"items": COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath)
+	}];
+	if (currentBookReference) book[@"reference"] = currentBookReference;
+	return book;
+}
+
+- (void)setSwitchbackBook:(NSDictionary *)book range:(NSRange)range
+{
+	[book retain];
+	[switchbackBook release];
+	switchbackBook = book;
+	switchbackRange = book ? range : NSMakeRange(0, 0);
+}
+
+- (void)clearSwitchback
+{
+	[self setSwitchbackBook:nil range:NSMakeRange(0, 0)];
+}
+
+- (BOOL)switchbackBook:(NSDictionary *)book isBookAtPath:(NSString *)path parents:(NSArray *)parents
+{
+	if (!book || !path) return NO;
+	if (![COArchiveParentPaths(book[@"parents"]) isEqualToArray:COArchiveParentPaths(parents)]) return NO;
+	NSDictionary *reference = book[@"reference"];
+	return reference ? [self bookEntry:reference matchesPath:path] : [book[@"path"] isEqualToString:path];
+}
+
+- (BOOL)switchbackBookIsCurrent
+{
+	return [self switchbackBook:switchbackBook isBookAtPath:currentBookPath parents:archiveNavigationStack];
+}
+
+- (NSString *)pathForSwitchbackBook:(NSDictionary *)book
+{
+	// Nested archives are reopened through their parents, so their extracted path is kept as is.
+	NSDictionary *reference = [book[@"parents"] count] ? nil : book[@"reference"];
+	NSString *path = reference ? [self pathForBookEntry:reference] : nil;
+	return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : book[@"path"];
+}
+
 - (void)rememberCurrentPosition
 {
 	NSRange current = [self currentDisplayRange];
 	if (!current.length) return;
-	switchbackRange = current;
+	[self setSwitchbackBook:[self switchbackBookForRange:current] range:current];
 	NSString *format = current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
 	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
 }
@@ -1922,6 +2010,10 @@ static NSString *COPageNumbers(NSRange pages)
 - (NSString *)switchbackMenuTitle
 {
 	if (!switchbackRange.length) return NSLocalizedString(@"Switchback", @"");
+	if (![self switchbackBookIsCurrent]) {
+		NSString *format = switchbackRange.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
+		return [NSString stringWithFormat:format, switchbackBook[@"name"], COPageNumbers(switchbackRange)];
+	}
 	NSString *format = switchbackRange.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
 	return [NSString stringWithFormat:format, COPageNumbers(switchbackRange)];
 }
@@ -1961,9 +2053,21 @@ static NSString *COPageNumbers(NSRange pages)
 - (void)performSwitchback
 {
 	NSRange current = [self currentDisplayRange];
-	if (!current.length || !switchbackRange.length || NSEqualRanges(current, switchbackRange)) return;
-	if ([self displayExactRange:switchbackRange]) switchbackRange = current;
-	else NSBeep();
+	if (!current.length || !switchbackRange.length) return;
+	NSDictionary *returnBook = [self switchbackBookForRange:current];
+	if ([self switchbackBookIsCurrent]) {
+		if (NSEqualRanges(current, switchbackRange)) return;
+		if ([self displayExactRange:switchbackRange]) [self setSwitchbackBook:returnBook range:current];
+		else NSBeep();
+		return;
+	}
+	// The current book stays open until the remembered pages are confirmed in the other book.
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": switchbackBook[@"parents"] ?: @[], @"page": @(switchbackRange.location), @"requirePage": @YES,
+		@"switchbackItems": switchbackBook[@"items"], @"switchbackReturn": returnBook,
+		@"switchbackReturnRange": [NSValue valueWithRange:current]
+	}];
+	[self startOpeningBookAtPath:[self pathForSwitchbackBook:switchbackBook] request:request];
 }
 
 #pragma mark preferences
@@ -3053,7 +3157,7 @@ static NSString *COPageNumbers(NSRange pages)
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
 	@synchronized (self) { ++openPageLoadSequence; }
-	switchbackRange = NSMakeRange(0, 0);
+	[self clearSwitchback];
 	[self cancelViewerActivation];
 	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];

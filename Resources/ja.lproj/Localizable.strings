@@ -115,6 +115,8 @@
 "Switchback" = "スイッチバック";
 "Switchback (Page %@)" = "スイッチバック（%@ページ）";
 "Switchback (Pages %@)" = "スイッチバック（%@ページ）";
+"Switchback (%@, Page %@)" = "スイッチバック（%@・%@ページ）";
+"Switchback (%@, Pages %@)" = "スイッチバック（%@・%@ページ）";
 "Remembered page %@" = "%@ページを覚えました";
 "Remembered pages %@" = "%@ページを覚えました";
 

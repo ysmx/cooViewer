@@ -142,6 +142,7 @@ enum {
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
+	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	
 	
 	//NSRect fullscreenRect;
@@ -217,6 +218,8 @@ enum {
 - (void)lockedImageDisplay;
 - (void)rememberCurrentPosition;
 - (void)performSwitchback;
+- (BOOL)switchbackBookIsCurrent;
+- (void)clearSwitchback;
 
 
 - (IBAction)preferences:(id)sender;

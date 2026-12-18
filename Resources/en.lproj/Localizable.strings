@@ -91,6 +91,8 @@
 "Switchback" = "Switchback";
 "Switchback (Page %@)" = "Switchback (Page %@)";
 "Switchback (Pages %@)" = "Switchback (Pages %@)";
+"Switchback (%@, Page %@)" = "Switchback (%@, Page %@)";
+"Switchback (%@, Pages %@)" = "Switchback (%@, Pages %@)";
 "Remembered page %@" = "Remembered page %@";
 "Remembered pages %@" = "Remembered pages %@";
 
