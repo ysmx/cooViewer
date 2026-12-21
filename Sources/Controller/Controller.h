@@ -277,6 +277,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)refreshSecondaryDisplayCoverWindows;
 - (void)viewSet;
 - (void)windowWillClose:(NSNotification *)aNotofication;
+- (void)returnKeyToViewer;
 - (void)applicationWillTerminate:(NSNotification *)notification;
 
 

@@ -26,8 +26,7 @@
 	[panel setBackgroundColor:[NSColor clearColor]];
 	[panel setOpaque:NO];
 	[panel setTarget:self];
-	[panel setAction:@selector(clearCell)];
-	
+		
 	
     id	prototype;
 	prototype = [matrix cellAtRow:0 column:0];
@@ -814,6 +813,18 @@
 
 
 #pragma mark -
+- (BOOL)isViewerFullScreen
+{
+	return [controller isFullScreen];
+}
+
+// Closing the grid inside a click's tracking loop can leave no key window; macOS then activates another app.
+- (void)panelDidClose
+{
+	[self clearCell];
+	[controller returnKeyToViewer];
+}
+
 -(BOOL)isVisible
 {
 	if ([panel isVisible]) return YES;

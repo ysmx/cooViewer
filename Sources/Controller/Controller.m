@@ -236,6 +236,11 @@ static const int DIALOG_CANCEL	= 129;
 	}
 }
 
+- (void)returnKeyToViewer
+{
+	if ([NSApp isActive] && [window isVisible] && ![fullImagePanel isVisible]) [window makeKeyAndOrderFront:self];
+}
+
 - (void)cancelViewerActivation
 {
 	pendingViewerActivation = NO;

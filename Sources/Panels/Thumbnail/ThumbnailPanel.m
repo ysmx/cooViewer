@@ -36,10 +36,6 @@
 	target = tar;
 }
 
-- (void)setAction:(SEL)sel
-{
-	selector = sel;
-}
 /*
 - (void)mouseMoved:(NSEvent *)theEvent
 {
@@ -50,7 +46,7 @@
 -(void)becomeKeyWindow
 {
 	[super becomeKeyWindow];
-	if ([[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"] == NO) [NSMenu setMenuBarVisible:NO];
+	if (target.isViewerFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) [NSMenu setMenuBarVisible:NO];
 }
 
 -(void)resignKeyWindow
@@ -75,7 +71,7 @@
 - (void)performClose:(id)sender
 {
 	[self close];
-	[target performSelector:@selector(clearCell)];
+	[target panelDidClose];
 }
 
 - (void)sendEvent:(NSEvent *)theEvent
