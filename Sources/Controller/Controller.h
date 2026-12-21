@@ -30,7 +30,6 @@
 enum {
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
-	COViewerPeekSwitchback = 55,
 	COMouseRememberPosition = 65,
 	COMouseSwitchback = 66,
 };
@@ -146,7 +145,6 @@ enum {
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
 	NSDictionary *switchbackReturnBook;
-	id switchbackPeekMonitor;
 	
 	
 	//NSRect fullscreenRect;
@@ -223,8 +221,6 @@ enum {
 - (void)lockedImageDisplay;
 - (void)rememberCurrentPosition;
 - (void)performSwitchback;
-- (void)beginSwitchbackPeekForEvent:(NSEvent *)event;
-- (void)endSwitchbackPeek;
 - (void)clearSwitchback;
 - (void)forgetSwitchbackPositionsInCurrentBook;
 

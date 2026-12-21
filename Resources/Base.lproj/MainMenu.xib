@@ -3044,7 +3044,6 @@ Gw
                             <menuItem title="Go to %" tag="39" id="2392"/>
                             <menuItem title="Remember This Position" tag="53" id="key-remember"/>
                             <menuItem title="Switchback" tag="54" id="key-switchback"/>
-                            <menuItem title="Peek at Remembered Pages" tag="55" id="key-switchback-peek"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2679">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>

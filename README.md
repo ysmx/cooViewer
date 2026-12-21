@@ -20,7 +20,6 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 A feature not found in the original version: move back and forth between two places in your reading, such as a character list or map and the page you are on.
 
 - Press `⌥B` (**Remember This Position**) to remember the current spread, then `B` (**Switchback**) to jump there. Press `B` again to return to where you were
-- Hold `⇧B` to peek at the remembered page or spread, even from another book. Release to return to the same zoom and scroll position
 - The remembered spread stays put until you press `⌥B` again, even after moving on to the next book
 - Spreads shifted by one page or paired with `S` come back exactly as they were
 

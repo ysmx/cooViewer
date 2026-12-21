@@ -48,10 +48,8 @@
 	BOOL ja = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	NSString *remember = ja ? @"ここを覚える" : @"Remember This Position";
 	NSString *back = ja ? @"スイッチバック" : @"Switchback";
-	NSString *peek = ja ? @"覚えたページを一時表示" : @"Peek at Remembered Pages";
 	XCTAssertEqualObjects(NSLocalizedString(@"Remember This Position", @""), remember);
 	XCTAssertEqualObjects(NSLocalizedString(@"Switchback", @""), back);
-	XCTAssertEqualObjects(NSLocalizedString(@"Peek at Remembered Pages", @""), peek);
 	id preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
 	for (NSString *outlet in @[@"keyPanelPopUpButton", @"mousePanelActionPopUpButton"]) {
 		NSPopUpButton *popup = [preferences valueForKey:outlet];
@@ -59,7 +57,6 @@
 		NSInteger tag = [outlet isEqualToString:@"keyPanelPopUpButton"] ? 53 : 65;
 		XCTAssertEqualObjects([navigation itemWithTag:tag].title, remember);
 		XCTAssertEqualObjects([navigation itemWithTag:tag + 1].title, back);
-		if (tag == 53) XCTAssertEqualObjects([navigation itemWithTag:55].title, peek);
 	}
 }
 

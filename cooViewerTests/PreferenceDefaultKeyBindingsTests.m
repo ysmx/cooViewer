@@ -103,50 +103,12 @@
 			[settings setObject:@[binding] forKey:group];
 			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
 			NSArray *common = [settings arrayForKey:@"KeyArray"];
-			XCTAssertEqual(common.count, [group isEqualToString:@"KeyArray"] ? 3U : 2U);
+			XCTAssertEqual(common.count, [group isEqualToString:@"KeyArray"] ? 2U : 1U);
 			XCTAssertEqualObjects([settings arrayForKey:group].firstObject, binding);
 			BOOL rememberTaken = [binding[@"action"] intValue] == 53 || [binding[@"modifier"] intValue] == 2;
-			NSDictionary *added = common[common.count - 2];
-			XCTAssertEqualObjects(added[@"action"], rememberTaken ? @54 : @53);
-			XCTAssertEqualObjects(added[@"key"], @"b");
-			XCTAssertEqualObjects(added[@"modifier"], rememberTaken ? @0 : @2);
-			XCTAssertEqualObjects(common.lastObject[@"action"], @55);
-			[settings removePersistentDomainForName:suite];
-		}
-	}
-}
-
-- (void)testPeekMigrationAddsOnlyShiftBToAnExistingInstallationAndRespectsRemoval
-{
-	NSString *suite = NSUUID.UUID.UUIDString;
-	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-	[settings setBool:YES forKey:@"DidInstallSwitchbackKeyBindings"];
-	[settings setObject:@[] forKey:@"KeyArray"]; // Both earlier bindings were removed.
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-	NSDictionary *peek = @{@"action": @55, @"keyname": @"shift+B", @"key": @"B", @"modifier": @1};
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], @[peek]);
-	XCTAssertTrue([[PreferenceController defaultKeyArray] containsObject:peek]);
-	[settings setObject:@[] forKey:@"KeyArray"];
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], @[]);
-	[settings removePersistentDomainForName:suite];
-}
-
-- (void)testPeekMigrationHonorsCustomShortcutsInEveryMode
-{
-	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
-		for (NSDictionary *binding in @[@{@"action":@1, @"key":@"B", @"modifier":@1},
-									   @{@"action":@1, @"key":@"b", @"modifier":@1},
-									   @{@"action":@55, @"key":@"k", @"modifier":@0}]) {
-			NSString *suite = NSUUID.UUID.UUIDString;
-			NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-			[settings setBool:YES forKey:@"DidInstallSwitchbackKeyBindings"];
-			[settings setObject:@[] forKey:@"KeyArray"];
-			[settings setObject:@[binding] forKey:group];
-			NSArray *original = [settings arrayForKey:@"KeyArray"];
-			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-			XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], original);
-			XCTAssertEqualObjects([settings arrayForKey:group], @[binding]);
+			XCTAssertEqualObjects(common.lastObject[@"action"], rememberTaken ? @54 : @53);
+			XCTAssertEqualObjects(common.lastObject[@"key"], @"b");
+			XCTAssertEqualObjects(common.lastObject[@"modifier"], rememberTaken ? @0 : @2);
 			[settings removePersistentDomainForName:suite];
 		}
 	}
