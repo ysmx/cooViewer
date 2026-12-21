@@ -205,6 +205,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (IBAction)open:(id)sender;
 - (void)openFromSameDir:(id)sender;
 - (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover;
+- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step;
 // Sibling commands browse at the cover; reading past either end continues by the resume settings.
 - (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd;
 - (void)openFromOpenRecent:(id)sender;

@@ -23,6 +23,7 @@
 @property (nonatomic, strong) XCTestExpectation *opened;
 @property (nonatomic) int preparedPageCount;
 @property (nonatomic) int resumePrompts;
+@property (nonatomic) NSUInteger finishedLoads;
 @end
 
 @implementation ReadingPositionViewer
@@ -41,6 +42,7 @@
 - (void)openPageLoadDidFinish:(NSDictionary *)info
 {
 	[super openPageLoadDidFinish:info];
+	self.finishedLoads++;
 	[self.opened fulfill];
 }
 @end
@@ -308,6 +310,59 @@
 	[self.viewer keyAction:[self navigationKey:NSDeleteCharacter flags:0]];
 	XCTAssertEqual(self.canvas.tempPageNum, 0);
 	XCTAssertEqualObjects([self.viewer valueForKey:@"openPageLoadSequence"], sequence);
+}
+
+- (NSString *)archiveWithoutImages:(NSString *)name
+{
+	NSString *text = [self.directory stringByAppendingPathComponent:@"readme"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:text withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([@"text" writeToFile:[text stringByAppendingPathComponent:@"readme.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	NSString *path = [self.directory stringByAppendingPathComponent:name];
+	NSTask *task = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/ditto"]
+		arguments:@[@"-c", @"-k", text, path] error:nil terminationHandler:nil];
+	[task waitUntilExit];
+	XCTAssertEqual(task.terminationStatus, 0);
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:text error:nil]);
+	return path;
+}
+
+// Each rejected sibling finishes a load of its own before the move passes on.
+- (void)navigate:(unichar)key flags:(NSEventModifierFlags)flags path:(NSString *)expected loads:(NSUInteger)loads
+{
+	self.viewer.opened = nil;
+	self.viewer.finishedLoads = 0;
+	[self.viewer keyAction:[self navigationKey:key flags:flags]];
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+	while (self.viewer.finishedLoads < loads && deadline.timeIntervalSinceNow > 0)
+		[[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+	[[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.finishedLoads, loads);
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], expected);
+}
+
+- (void)testSiblingKeysPassOverArchivesWithoutImages
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
+	[self.viewer setValue:[NSMenuItem new] forKey:@"openSameFolderMenuItem"];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:self.other error:nil]);
+	[self archiveWithoutImages:@"B.zip"];
+	XCTAssertTrue([[NSData dataWithBytes:"broken" length:6] writeToFile:[self.directory stringByAppendingPathComponent:@"BB.zip"] atomically:YES]);
+	NSString *c = [self copyBook:@"C.zip"];
+	[self archiveWithoutImages:@"Z.zip"];
+	[self open:self.book];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:c loads:3];
+	[self navigate:NSUpArrowFunctionKey flags:0 path:self.book loads:3];
+	[self navigate:NSDownArrowFunctionKey flags:NSEventModifierFlagOption path:c loads:2];
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagOption path:self.book loads:1];
+	XCTAssertEqual(self.viewer.pageCount, 3);
+
+	// A removed sibling is passed over too, and the move stops on coming back around.
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:c error:nil]);
+	[self open:self.book];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:self.book loads:4];
+	XCTAssertEqual(self.viewer.pageCount, 3);
 }
 
 - (void)testCoverSpreadSelectionAndHoverInBothDirections

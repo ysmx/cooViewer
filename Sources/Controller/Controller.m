@@ -958,6 +958,12 @@ static const int DIALOG_CANCEL	= 129;
 
 -(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover
 {
+	[self openFromSameDir:sender last:isLast scrollToEnd:scrollToEnd atCover:atCover step:0];
+}
+
+// A nonzero step lets a sibling that cannot be shown pass the move on to the next one.
+-(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step
+{
 	NSString *path = [sender representedObject];
 	if (path == nil) {
 		NSLog(@"cooViewer openFromSameDir missing representedObject: title=%@ last=%d",
@@ -977,9 +983,34 @@ static const int DIALOG_CANCEL	= 129;
 		@"parents": [[parents copy] autorelease], @"last": @(isLast), @"scrollToEnd": @(scrollToEnd), @"requireContent": @YES
 	}];
 	if (atCover && !isLast) request[@"siblingCover"] = @YES;
+	if (step) [request addEntriesFromDictionary:@{@"siblingStep": @(step), @"siblingOrigin": path}];
 	[self startOpeningBookAtPath:path request:request];
 }
 
+
+- (BOOL)openSiblingAfterRejected:(NSDictionary *)request
+{
+	NSInteger step = [request[@"siblingStep"] integerValue];
+	if (!step) return NO;
+	NSMutableArray *enabled = [NSMutableArray array];
+	NSUInteger rejected = NSNotFound;
+	for (NSMenuItem *item in openSameFolderMenuItem.submenu.itemArray) {
+		if (!item.enabled || !item.representedObject) continue;
+		if (COPathsEqualForHistoryLookup(item.representedObject, request[@"path"])) rejected = enabled.count;
+		[enabled addObject:item];
+	}
+	if (rejected == NSNotFound) return NO;
+	NSMenuItem *item = enabled[(rejected + enabled.count + step) % enabled.count];
+	NSString *next = item.representedObject;
+	// Every other sibling has been tried once the move comes back around to the open book or its first try.
+	if (item.state == NSControlStateValueOn || COPathsEqualForHistoryLookup(next, currentBookPath) ||
+		COPathsEqualForHistoryLookup(next, request[@"siblingOrigin"])) return NO;
+	NSArray *keys = @[@"parents", @"last", @"scrollToEnd", @"requireContent", @"siblingCover", @"siblingStep", @"siblingOrigin"];
+	NSMutableDictionary *retry = [NSMutableDictionary dictionary];
+	for (NSString *key in keys) if (request[key]) retry[key] = request[key];
+	[self startOpeningBookAtPath:next request:retry];
+	return YES;
+}
 
 -(void)openFromOpenRecent:(id)sender
 {	
@@ -1150,9 +1181,12 @@ static const int DIALOG_CANCEL	= 129;
 			  newImageLoader ? [newImageLoader mode] : -1,
 			  newImageLoader ? [newImageLoader itemCount] : 0,
 			  [imageView image] ? 1 : 0);
+		BOOL locked = newImageLoader && newImageLoader.mode >= 0 && newImageLoader.itemCount > 0;
 		[newImageLoader release];
 		[progressIndicator stopAnimation:self];
-		if (loadInfo[@"switchbackItems"]) NSBeep();
+		// A declined password ends the move; trying the next archive could ask again.
+		if (!locked && [self openSiblingAfterRejected:loadInfo]) return;
+		if (loadInfo[@"switchbackItems"] || loadInfo[@"siblingStep"]) NSBeep();
 		if (!currentBookPath) [window performClose:self];
 		return;
 	}
@@ -1173,8 +1207,10 @@ static const int DIALOG_CANCEL	= 129;
 	BOOL missingChild = loadInfo[@"child"] && !child;
 	if (missingChild || ([loadInfo[@"requireContent"] boolValue] && newImageLoader.showsEmptyPlaceholder) ||
 		([loadInfo[@"requirePage"] boolValue] && (missingSwitchbackItems || newImageLoader.showsEmptyPlaceholder || page < 0 || page >= newImageLoader.itemCount))) {
+		BOOL empty = newImageLoader.showsEmptyPlaceholder;
 		[newImageLoader release];
 		[progressIndicator stopAnimation:self];
+		if (empty && [self openSiblingAfterRejected:loadInfo]) return;
 		if (!currentBookPath) [window performClose:self];
 		NSBeep();
 		return;

@@ -1744,7 +1744,9 @@ static BOOL COIgnoresKeyRepeat(NSInteger action)
 - (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd
 {
 	NSMenuItem *item = [self siblingForAction:action];
-	if (item) [self openFromSameDir:item last:last scrollToEnd:scrollToEnd atCover:atCover];
+	// The ends step inward past a sibling that cannot be shown.
+	NSInteger step = action == 9 || action == COViewerLastFolder ? -1 : 1;
+	if (item) [self openFromSameDir:item last:last scrollToEnd:scrollToEnd atCover:atCover step:step];
 }
 
 - (void)firstFolder { [self openSiblingForAction:COViewerFirstFolder atCover:YES last:NO scrollToEnd:NO]; }
