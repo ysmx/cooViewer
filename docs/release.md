@@ -4,7 +4,13 @@
 
 ## 1. リリース準備
 
-- 最新の `origin/master` からリリース用ブランチを作り、本体・両拡張のバージョン、更新履歴、必要なドキュメントを更新する。
+- 最新の `origin/master` から `release/<バージョン>` ブランチを作り、次のファイルを更新する。
+  - `Info.plist`：`CFBundleShortVersionString` と `CFBundleVersion`
+  - `Sources/QuickLook/Preview/Info.plist` と `Sources/QuickLook/Thumbnail/Info.plist`：同じ 2 項目
+  - `cooViewer.xcodeproj/project.pbxproj`：`CURRENT_PROJECT_VERSION`（6 か所）
+  - `docs/usage.md` と `docs/keybindings.md`：3 行目の版表記
+  - `update-notes.md`：新しいバージョンの節を先頭に追加する
+- リリースノートは英語を先に書き、`---` で区切って日本語を続ける。各言語の末尾に、新しいタグを指す操作ガイドとキーバインディングへのリンク、`master` の README へのリンクを置く。日本語部分は `update-notes.md` の節と同じ内容にする。以前の動作との違いではなく、どう操作するとどう動くかを書く。
 - リリースノートの全文を提示し、公開の承認を得る。Issue を開いたままにする場合は、PR 本文やコミットに自動クローズ指定を入れない。
 - ブランチを push し、`master` 宛てに PR を作成する。CI の結果を確認する。
 
@@ -39,8 +45,8 @@ gh pr merge "$PR" --merge
 ## 3. ビルドと公開
 
 1. タグの push で起動した **Universal release build** と、同じコミットの **CI** が成功したことを確認する。ブランチからの手動ビルドは検証用。
-2. タグの実行から `cooViewer-universal` をダウンロードし、配布 ZIP を展開して本体・両拡張の Ad Hoc 署名と最低動作 OS を確認する。検査には `script/check_release_compatibility.py` と `script/quicklook-tests/CheckBundle.py --release` を使う。
+2. タグの実行から `cooViewer-universal` をダウンロードし、配布 ZIP を展開して本体・両拡張の Ad Hoc 署名と最低動作 OS を確認する。検査には `script/check_release_compatibility.py <アプリ>` と `script/quicklook-tests/CheckBundle.py <アプリ> --release` を使う。`CheckBundle.py` にはアプリのパスを `--release` より前に渡す。
 3. GitHub Release の下書きに承認済みの本文と `cooViewer.zip` を登録し、タグ、本文、ZIP の SHA-256 を照合してから公開する。
-4. 最新リリース、配布リンク、Homebrew Cask のバージョン・SHA-256・最低 OS、関連 Issue の状態を確認する。
+4. 最新リリース、配布リンク、Homebrew Cask のバージョン・SHA-256・最低 OS、関連 Issue の状態を確認する。公開すると `update-homebrew-cask.yml` が `ysmx/homebrew-cooviewer` の Cask を更新するため、tap に手作業でコミットしない。
 
 ローカルの `script/package_release.sh --upload` は直接公開するため、上記の下書き経由の手順では使用しない。実行時には認証済みの `gh` が必要で、リモートタグの参照先と HEAD の一致およびコミット署名を検査する。
