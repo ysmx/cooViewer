@@ -473,6 +473,26 @@
 	return clipView;
 }
 
+// The visible origin as a fraction of the scrollable range, or nil when the whole image is visible.
+- (NSValue *)scrollFraction
+{
+	NSClipView *clipView = [self co_scrollableClipViewOrNil];
+	if (!clipView) return nil;
+	NSRect visible = clipView.documentVisibleRect, document = clipView.documentRect;
+	CGFloat width = NSWidth(document) - NSWidth(visible), height = NSHeight(document) - NSHeight(visible);
+	return [NSValue valueWithPoint:NSMakePoint(width > 0 ? (NSMinX(visible) - NSMinX(document)) / width : 0,
+		height > 0 ? (NSMinY(visible) - NSMinY(document)) / height : 0)];
+}
+
+- (void)scrollToFraction:(NSPoint)fraction
+{
+	NSClipView *clipView = [self co_scrollableClipViewOrNil];
+	if (!clipView) return;
+	NSRect visible = clipView.documentVisibleRect, document = clipView.documentRect;
+	[self scrollToPoint:NSMakePoint(NSMinX(document) + fraction.x * (NSWidth(document) - NSWidth(visible)),
+		NSMinY(document) + fraction.y * (NSHeight(document) - NSHeight(visible)))];
+}
+
 - (void)scrollUp
 {
 	NSClipView *clipView = [self co_scrollableClipViewOrNil];

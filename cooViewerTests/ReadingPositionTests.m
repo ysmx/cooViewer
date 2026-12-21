@@ -40,6 +40,13 @@
 - (void)performClose:(id)sender {}
 @end
 
+@interface KeyReadingWindow : NSWindow
+@end
+
+@implementation KeyReadingWindow
+- (BOOL)isKeyWindow { return YES; }
+@end
+
 // Route a context-menu action to the sole cell without generating a mouse event.
 @interface ReadingThumbnailMatrix : ThumbnailMatrix
 @end
@@ -1009,6 +1016,43 @@
 
 - (void)rememberHere { [self invokeNavigationItem:COViewerRememberPosition]; }
 - (void)switchback { [self invokeNavigationItem:COViewerSwitchback]; }
+
+- (void)testSwitchbackRestoresTheScrollPositionInTheSameDisplayMode
+{
+	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600]] expectedPages:6];
+	KeyReadingWindow *window = [[KeyReadingWindow alloc] initWithContentRect:self.canvas.frame
+		styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+	window.releasedWhenClosed = NO;
+	[window.contentView addSubview:self.canvas];
+	[self.viewer setValue:window forKey:@"window"];
+	[self.viewer noScale:nil];
+	NSClipView *clip = self.canvas.enclosingScrollView.contentView;
+	XCTAssertNotNil(clip);
+	[self.canvas scrollToFraction:NSMakePoint(0.25, 0.4)];
+	NSPoint remembered = clip.documentVisibleRect.origin;
+	[self rememberHere];
+	[self.viewer goTo:4 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self.canvas scrollToFraction:NSMakePoint(0.75, 0.1)];
+	NSPoint left = clip.documentVisibleRect.origin;
+	XCTAssertFalse(NSEqualPoints(remembered, left));
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	XCTAssertTrue(NSEqualPoints(clip.documentVisibleRect.origin, remembered));
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 5);
+	XCTAssertTrue(NSEqualPoints(clip.documentVisibleRect.origin, left));
+	// In another display mode the page opens from the top, as a page turn does.
+	[self.viewer fitToScreenWidth:nil];
+	clip = self.canvas.enclosingScrollView.contentView;
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	NSPoint shown = clip.documentVisibleRect.origin;
+	[self.canvas scrollToTop];
+	XCTAssertTrue(NSEqualPoints(clip.documentVisibleRect.origin, shown));
+	[self.viewer setValue:nil forKey:@"window"];
+	[window close];
+}
 
 - (void)testSwitchbackKeepsTheRememberedPositionAndReturnsToThePlaceLeft
 {

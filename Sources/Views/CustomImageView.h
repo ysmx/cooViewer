@@ -102,6 +102,8 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(void)scrollUp;
 -(void)scrollDown;
 -(void)scrollToTop;
+- (NSValue *)scrollFraction;
+- (void)scrollToFraction:(NSPoint)fraction;
 -(void)scrollToLast;
 
 -(BOOL)next;

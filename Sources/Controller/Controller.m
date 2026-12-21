@@ -1204,6 +1204,7 @@ static const int DIALOG_CANCEL	= 129;
 	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
 	if (sortMode != 0 || sortDescending) [self setSortMode:sortMode page:-1];
 	NSRange switchbackTarget = NSMakeRange(0, 0);
+	NSDictionary *switchbackDestination = [loadInfo[@"switchbackToReturn"] boolValue] ? previousReturnBook : previousBook;
 	if (switchbackItems) {
 		NSArray *items = COItemsRelativeToBook(completeMutableArray, currentBookPath);
 		NSUInteger first = [items indexOfObject:switchbackItems.firstObject];
@@ -1252,7 +1253,9 @@ static const int DIALOG_CANCEL	= 129;
 	if (last) {
 		// The destination book's reading mode and pairing overrides are now available.
 		[self goToLast];
-	} else if (!switchbackTarget.length || ![self displayExactRange:switchbackTarget]) {
+	} else if (switchbackTarget.length && [self displayExactRange:switchbackTarget]) {
+		[self restoreScrollOfSwitchbackBook:switchbackDestination];
+	} else {
 		if (switchbackItems) NSBeep();
 		[self lookahead];
 		[self imageDisplay];
@@ -1970,7 +1973,17 @@ static NSString *COShortBookTitle(NSString *name)
 		@"items": COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath)
 	}];
 	if (currentBookReference) book[@"reference"] = currentBookReference;
+	book[@"fitScreenMode"] = @(fitScreenMode);
+	NSValue *scroll = [imageView scrollFraction];
+	if (scroll) book[@"scroll"] = scroll;
 	return book;
+}
+
+// The scroll position is restored only in the display mode it was recorded in.
+- (void)restoreScrollOfSwitchbackBook:(NSDictionary *)book
+{
+	NSValue *scroll = book[@"scroll"];
+	if (scroll && [book[@"fitScreenMode"] intValue] == fitScreenMode) [imageView scrollToFraction:scroll.pointValue];
 }
 
 // Only ⌥B sets the remembered position. B never replaces it.
@@ -2115,6 +2128,7 @@ static NSString *COShortBookTitle(NSString *name)
 			NSBeep();
 			return;
 		}
+		[self restoreScrollOfSwitchbackBook:book];
 		if (returnBook) [self setSwitchbackReturnBook:returnBook range:current];
 		return;
 	}
