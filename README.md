@@ -23,7 +23,7 @@ A feature not found in the original version: move back and forth between two pla
 - The remembered spread stays put until you press `⌥B` again, even after moving on to the next book
 - Spreads shifted by one page or paired with `S` come back exactly as they were
 
-See the [user guide (Japanese)](docs/usage.md#スイッチバックで-2-か所を行き来する) for details.
+See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する) for details.
 
 ### macOS integration
 
