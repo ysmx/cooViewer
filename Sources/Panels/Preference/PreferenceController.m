@@ -100,19 +100,23 @@ static const int DIALOG_CANCEL	= 129;
 	];
 }
 
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
++ (NSDictionary *)defaultSwitchbackPeekKeyBinding
 {
-	NSString *installed = @"DidInstallSwitchbackKeyBindings";
+	return @{@"action": @(COViewerPeekSwitchback), @"keyname": @"shift+B", @"key": @"B", @"modifier": @(COKeyModifierShift)};
+}
+
++ (void)installKeyBindings:(NSArray *)candidates onceForKey:(NSString *)installed inDefaults:(NSUserDefaults *)settings
+{
 	if ([settings boolForKey:installed]) return;
 	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
 	NSArray *groups = @[common, [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
-	for (NSDictionary *candidate in [self defaultSwitchbackKeyBindings]) {
+	for (NSDictionary *candidate in candidates) {
 		BOOL used = NO;
 		for (NSArray *group in groups) {
 			for (NSDictionary *binding in group) {
 				if ([binding[@"action"] intValue] == [candidate[@"action"] intValue] ||
 					([binding[@"modifier"] intValue] == [candidate[@"modifier"] intValue] &&
-					 [[binding[@"key"] lowercaseString] isEqualToString:candidate[@"key"]])) {
+					 [[binding[@"key"] lowercaseString] isEqualToString:[candidate[@"key"] lowercaseString]])) {
 					used = YES;
 					break;
 				}
@@ -123,6 +127,12 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	[settings setObject:common forKey:@"KeyArray"];
 	[settings setBool:YES forKey:installed];
+}
+
++ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
+{
+	[self installKeyBindings:[self defaultSwitchbackKeyBindings] onceForKey:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
+	[self installKeyBindings:@[[self defaultSwitchbackPeekKeyBinding]] onceForKey:@"DidInstallSwitchbackPeekKeyBinding" inDefaults:settings];
 }
 
 + (NSArray*)defaultKeyArray
@@ -471,6 +481,7 @@ static const int DIALOG_CANCEL	= 129;
 			
 			nil];
 	[bindings addObjectsFromArray:[self defaultSwitchbackKeyBindings]];
+	[bindings addObject:[self defaultSwitchbackPeekKeyBinding]];
 	return bindings;
 }
 + (void)setDefaultKeyArray
@@ -1267,6 +1278,7 @@ static const int DIALOG_CANCEL	= 129;
 				case 52: string = NSLocalizedString(@"ReduceViewMode", @""); break;
 				case COViewerRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
 				case COViewerSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
+				case COViewerPeekSwitchback: string = NSLocalizedString(@"Peek at Remembered Pages", @""); break;
 				default: string = NSLocalizedString(@"unknown", @""); break;
 			}
 			return string;
@@ -2898,6 +2910,20 @@ static const int DIALOG_CANCEL	= 129;
 
 #pragma mark keyConfig
 
+- (void)enableActionsForCurrentKey
+{
+	// Apple Remote bindings have no keyboard event to track through key-up.
+	BOOL keyboard = [lastInput[@"modifier"] intValue] != 100;
+	for (NSMenuItem *item in keyPanelPopUpButton.menu.itemArray) {
+		[item.submenu itemWithTag:COViewerPeekSwitchback].enabled = keyboard;
+	}
+	if (!keyboard && [lastInput[@"action"] intValue] == COViewerPeekSwitchback) {
+		lastInput[@"action"] = @(-1);
+		[keyPanelPopUpButton setTitle:@"Action"];
+	}
+	[keyPanelPopUpButton setEnabled:YES];
+}
+
 - (BOOL)inKeyEdit
 {
 	if ([keyConfigPanel isKeyWindow] && [[keyPanelTextView backgroundColor] isEqualTo:[NSColor lightGrayColor]]) {
@@ -2976,7 +3002,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	[keyPanelTextView setString:keyName];
 	
-	[keyPanelPopUpButton setEnabled:YES];
+	[self enableActionsForCurrentKey];
 }
 
 - (IBAction)keyConfig:(id)sender
@@ -3128,7 +3154,7 @@ static const int DIALOG_CANCEL	= 129;
 	[keyPanelTextView setString:keyName];
 	
 	
-	[keyPanelPopUpButton setEnabled:YES];
+	[self enableActionsForCurrentKey];
 }
 
 - (IBAction)keyPanelOk:(id)sender
@@ -3290,6 +3316,7 @@ static const int DIALOG_CANCEL	= 129;
 
 		int tag = [[lastInput objectForKey:@"action"] intValue];
 
+		[self enableActionsForCurrentKey];
 		[self co_configureActionMenu:[keyPanelPopUpButton menu] action:@selector(keyPanelPopUpButtonAction:) tag:tag lastInput:lastInput valueTextField:keyValueTextField];
 		if ([[lastInput objectForKey:@"switchAction"] boolValue] == YES) {
 			[keyPanelSwitchActionCheck setState:NSControlStateValueOn];
@@ -3297,7 +3324,6 @@ static const int DIALOG_CANCEL	= 129;
 			[keyPanelSwitchActionCheck setState:NSControlStateValueOff];
 		}
 
-		[keyPanelPopUpButton setEnabled:YES];
 		[keyPanelTextView setString:[lastInput objectForKey:@"keyname"]];
 		[[NSApplication sharedApplication] beginSheet:keyConfigPanel
 									   modalForWindow:preferences

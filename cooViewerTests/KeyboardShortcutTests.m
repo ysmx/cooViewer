@@ -32,7 +32,7 @@
 @end
 
 @implementation ShortcutViewer
-- (void)performViewerAction:(int)action binding:(NSDictionary *)binding slideshow:(BOOL)slideshow
+- (void)performViewerAction:(int)action binding:(NSDictionary *)binding slideshow:(BOOL)slideshow event:(NSEvent *)event
 {
 	[self.actions addObject:@(action)];
 }
@@ -112,6 +112,27 @@
 	[settings removePersistentDomainForName:suite];
 }
 
+- (void)testPeekIsAvailableOnlyForKeyboardInputInTheBindingEditor
+{
+	PreferenceController *preferences = [PreferenceController new];
+	NSPopUpButton *popup = [NSPopUpButton new];
+	[popup addItemWithTitle:@"Navigation"];
+	NSMenu *menu = [NSMenu new];
+	menu.autoenablesItems = NO;
+	popup.lastItem.submenu = menu;
+	NSMenuItem *peek = [menu addItemWithTitle:@"Peek" action:NULL keyEquivalent:@""];
+	peek.tag = COViewerPeekSwitchback;
+	[preferences setValue:popup forKey:@"keyPanelPopUpButton"];
+	[preferences keyConfigAction:[self key:@"B" flags:NSEventModifierFlagShift]];
+	[preferences keyPanelPopUpButtonAction:peek];
+	XCTAssertTrue(peek.enabled);
+	[preferences setKeyCharacters:[NSString stringWithFormat:@"%C", (unichar)kRemoteButtonLeft]];
+	XCTAssertFalse(peek.enabled);
+	XCTAssertEqualObjects([preferences valueForKey:@"lastInput"][@"action"], @(-1));
+	[preferences keyConfigAction:[self key:@"k" flags:0]];
+	XCTAssertTrue(peek.enabled);
+}
+
 - (void)testDefaultKeyboardBindingsAreUniqueWithinEachGroup
 {
 	for (NSArray *group in self.groups) {
@@ -181,11 +202,13 @@
 		[self.viewer.actions removeAllObjects];
 		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, NO)];
 		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, YES)];
+		[self.viewer keyAction:press(@"B", NSEventModifierFlagShift, NO)];
+		[self.viewer keyAction:press(@"B", NSEventModifierFlagShift, YES)];
 		[self.viewer keyAction:press(@"b", 0, NO)];
 		[self.viewer keyAction:press(@"b", 0, YES)];
 		[self.viewer keyAction:press(@"b", 0, NO)];
 		[self.viewer keyAction:press(@" ", 0, YES)];
-		XCTAssertEqualObjects(self.viewer.actions, (@[@53, @54, @54, @0]));
+		XCTAssertEqualObjects(self.viewer.actions, (@[@53, @55, @54, @54, @0]));
 	}
 	[self.viewer.actions removeAllObjects];
 	[self.viewer setValue:@1 forKey:@"fitScreenMode"];

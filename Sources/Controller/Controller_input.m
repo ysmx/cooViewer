@@ -267,7 +267,7 @@
 
 static BOOL COIsSwitchbackCommand(NSInteger action)
 {
-	return action == COViewerRememberPosition || action == COViewerSwitchback;
+	return action == COViewerRememberPosition || action == COViewerSwitchback || action == COViewerPeekSwitchback;
 }
 
 - (void)cancelRemoteInput
@@ -348,23 +348,24 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 
 - (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating
 {	
+	if (switchbackPeekMonitor) return;
 	if ([thumController isVisible]) {
 		[thumController appleRemoteAction:characters];
 	} else {
 		BOOL slideshow = [self stopSlideshow];
 		useComposedImage = NO;
-		[self dispatchKey:[characters characterAtIndex:0] mod:100 slideshow:slideshow repeating:repeating];
+		[self dispatchKey:[characters characterAtIndex:0] mod:100 slideshow:slideshow repeating:repeating event:nil];
 	}
 
 }
 
 - (void)keyAction:(NSEvent*)sender
 {
+	if (switchbackPeekMonitor) return;
 	NSString *characters = [sender charactersIgnoringModifiers];
 	if (!characters.length) return;
 	unichar character = [characters characterAtIndex:0];
 	BOOL slideshow = [self stopSlideshow];
-	useComposedImage = NO;
 	
 	if ([[NSCharacterSet decimalDigitCharacterSet] characterIsMember:character]){
 		if ([imageView pageMover]) {
@@ -404,22 +405,22 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		if ([self restorePreviousArchiveNavigation]) return;
 	}
 	
-	[self dispatchKey:character mod:cMod slideshow:slideshow repeating:sender.isARepeat];
+	[self dispatchKey:character mod:cMod slideshow:slideshow repeating:sender.isARepeat event:sender];
 }
 
-- (void)dispatchKey:(unichar)character mod:(int)cMod slideshow:(BOOL)slideshow repeating:(BOOL)repeating
+- (void)dispatchKey:(unichar)character mod:(int)cMod slideshow:(BOOL)slideshow repeating:(BOOL)repeating event:(NSEvent *)event
 {
 	int mode = MIN(fitScreenMode, 2);
-	if (mode > 0 && [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:repeating]) return;
-	[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow repeating:repeating];
+	if (mode > 0 && [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:repeating event:event]) return;
+	[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow repeating:repeating event:event];
 }
 
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow
 {
-	return [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:NO];
+	return [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:NO event:nil];
 }
 
-- (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow repeating:(BOOL)repeating
+- (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow repeating:(BOOL)repeating event:(NSEvent *)event
 {
 	NSArray *bindings = nil;
 	switch (mode) {
@@ -438,7 +439,8 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
 	if (!resolution) return NO;
 	if (repeating && COIsSwitchbackCommand(resolution.action)) return YES;
-	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
+	if (resolution.action != COViewerPeekSwitchback) useComposedImage = NO;
+	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow event:event];
 	return YES;
 }
 
@@ -448,10 +450,10 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 	if (COIsSwitchbackCommand(sender.tag) && event.type == NSEventTypeKeyDown && event.isARepeat) return;
 	[self stopSlideshow];
 	useComposedImage = NO;
-	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO];
+	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO event:nil];
 }
 
-- (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
+- (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow event:(NSEvent *)event
 {
 	switch (action) {
 		case COViewerRememberPosition:
@@ -459,6 +461,9 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 			break;
 		case COViewerSwitchback:
 			[self performSwitchback];
+			break;
+		case COViewerPeekSwitchback:
+			[self beginSwitchbackPeekForEvent:event];
 			break;
 		case 0:
 			//nextpage

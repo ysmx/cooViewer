@@ -1,7 +1,9 @@
 #import <XCTest/XCTest.h>
 #import "BookmarkController.h"
 #import "CustomImageView.h"
+#import "CustomWindow.h"
 #import "AccessoryView.h"
+#import "AccessoryWindow.h"
 #import "PreferenceController.h"
 #import "ThumbnailController.h"
 
@@ -38,6 +40,15 @@
 - (BOOL)isVisible { return YES; }
 - (BOOL)isKeyWindow { return !self.inBackground; }
 - (void)performClose:(id)sender {}
+@end
+
+// XCTest runs in the background. Deliver events to a real viewer without taking focus.
+@interface ReadingEventWindow : CustomWindow
+@end
+
+@implementation ReadingEventWindow
+- (BOOL)isKeyWindow { return YES; }
+- (void)makeKeyAndOrderFront:(id)sender {}
 @end
 
 // Route a context-menu action to the sole cell without generating a mouse event.
@@ -123,6 +134,8 @@
 @interface ReadingPositionTests : XCTestCase
 @property (nonatomic, strong) ReadingPositionViewer *viewer;
 @property (nonatomic, strong) CustomImageView *canvas;
+@property (nonatomic, strong) CustomWindow *readingWindow;
+@property (nonatomic, strong) AccessoryWindow *overlayWindow;
 @property (nonatomic, strong) ReadingPositionEditor *editor;
 @property (nonatomic, strong) NSTableView *books;
 @property (nonatomic, strong) NSTableView *marks;
@@ -188,6 +201,14 @@
 {
 	self.editor.interaction = nil;
 	[self.viewer waitForInFlightLoad];
+	if (self.readingWindow) {
+		[self.viewer endSwitchbackPeek];
+		[self.canvas.accessoryView resetTransientAccessories];
+		self.readingWindow.delegate = nil;
+		[self.readingWindow removeChildWindow:self.overlayWindow];
+		[self.overlayWindow close];
+		[self.readingWindow close];
+	}
 	[self.preferences removePersistentDomainForName:self.suite];
 	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:self.directory error:nil]);
 	[super tearDown];
@@ -1010,6 +1031,308 @@
 - (void)rememberHere { [self invokeNavigationItem:COViewerRememberPosition]; }
 - (void)switchback { [self invokeNavigationItem:COViewerSwitchback]; }
 
+- (void)attachReadingWindow
+{
+	NSRect frame = self.canvas.frame;
+	self.readingWindow = [[ReadingEventWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:NO];
+	self.readingWindow.releasedWhenClosed = NO;
+	[self.readingWindow.contentView addSubview:self.canvas];
+	[self.readingWindow setValue:self.viewer forKey:@"controller"];
+	[self.viewer setValue:self.readingWindow forKey:@"window"];
+	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
+	self.readingWindow.delegate = (id<NSWindowDelegate>)self.viewer;
+	self.overlayWindow = [[AccessoryWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
+		backing:NSBackingStoreBuffered defer:NO];
+	self.overlayWindow.releasedWhenClosed = NO;
+	self.overlayWindow.alphaValue = 0;
+	AccessoryView *overlay = [[AccessoryView alloc] initWithFrame:frame];
+	[overlay setValue:self.canvas forKey:@"imageView"];
+	[overlay setValue:self.viewer forKey:@"controller"];
+	[self.overlayWindow.contentView addSubview:overlay];
+	[self.canvas setValue:overlay forKey:@"accessoryView"];
+	[self.canvas setValue:self.overlayWindow forKey:@"accessoryWindow"];
+	[self.canvas setPreferences];
+}
+
+- (NSEvent *)keyEvent:(NSEventType)type characters:(NSString *)key code:(unsigned short)code flags:(NSEventModifierFlags)flags
+{
+	return [NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime
+		windowNumber:self.readingWindow.windowNumber context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:code];
+}
+
+- (void)pressPeek
+{
+	[self.readingWindow keyDown:[self keyEvent:NSEventTypeKeyDown characters:@"B" code:11 flags:NSEventModifierFlagShift]];
+}
+
+- (void)releasePeek
+{
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyUp characters:@"B" code:11 flags:NSEventModifierFlagShift]];
+}
+
+- (NSImage *)renderedPeek
+{
+	NSView *preview = self.canvas.accessoryView.subviews.lastObject;
+	XCTAssertNotNil(preview);
+	if (!preview) return nil;
+	XCTAssertTrue(NSEqualRects(preview.frame, self.canvas.accessoryView.bounds));
+	NSBitmapImageRep *pixels = [preview bitmapImageRepForCachingDisplayInRect:preview.bounds];
+	[preview cacheDisplayInRect:preview.bounds toBitmapImageRep:pixels];
+	NSImage *result = [[NSImage alloc] initWithSize:preview.bounds.size];
+	[result addRepresentation:pixels];
+	return result;
+}
+
+- (void)testPeekShowsTheRememberedSpreadUntilKeyUpWithoutMovingOrSwapping
+{
+	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600, @600]] expectedPages:7];
+	[self attachReadingWindow];
+	[self pressPeek]; // Not set yet.
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	[self releasePeek];
+	[self.viewer co_performHalfNext];
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"b" code:11 flags:NSEventModifierFlagOption]];
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
+	NSImage *first = self.viewer.image1, *second = self.viewer.image2;
+	[self.viewer goTo:3 array:nil];
+	[self.viewer waitForInFlightLoad];
+	NSImage *body = self.canvas.image;
+	NSArray *buffer = [[self.viewer valueForKey:@"imageMutableArray"] copy];
+	NSDictionary *settings = [self.preferences persistentDomainForName:self.suite];
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"B" code:11 flags:NSEventModifierFlagShift]];
+	NSImage *preview = [self renderedPeek];
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.75], [self grayInImage:first atFraction:0.5], 0.02);
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.25], [self grayInImage:second atFraction:0.5], 0.02);
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@" " code:49 flags:0]];
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyUp characters:@" " code:49 flags:0]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	XCTAssertEqual(self.viewer.nowPage, 4);
+	XCTAssertEqual(self.canvas.image, body);
+	[self releasePeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertEqual(self.canvas.image, body);
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
+	XCTAssertEqualObjects([self.viewer valueForKey:@"imageMutableArray"], buffer);
+	XCTAssertEqualObjects([self.preferences persistentDomainForName:self.suite], settings);
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 6);
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"b" code:11 flags:0]];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(5, 2)));
+	[self pressPeek];
+	XCTAssertEqualWithAccuracy([self grayInImage:[self renderedPeek] atFraction:0.75],
+		[self grayInImage:buffer.firstObject atFraction:0.5], 0.02);
+	[self releasePeek];
+}
+
+- (void)testPeekPreservesZoomScrollAndThePageReadyForSingleSpreadToggle
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self open:[self imageFolderWithWidths:@[@600, @600, @1200, @600]] expectedPages:4];
+	[self rememberHere];
+	NSImage *remembered = self.viewer.image1;
+	[self.viewer goTo:2 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self attachReadingWindow];
+	[self.viewer noScale:nil];
+	NSScrollView *scroll = self.canvas.enclosingScrollView;
+	scroll.allowsMagnification = YES;
+	scroll.magnification = 1.5;
+	[scroll.contentView scrollToPoint:NSMakePoint(130, 220)];
+	NSRect visible = scroll.documentVisibleRect;
+	XCTAssertGreaterThan(NSMinX(visible), 0);
+	XCTAssertGreaterThan(NSMinY(visible), 0);
+	NSRect frame = self.canvas.frame;
+	NSImage *next = [[self.viewer valueForKey:@"imageMutableArray"] firstObject];
+	for (int i = 0; i < 2; i++) {
+		[self pressPeek];
+		NSImage *page = [self renderedPeek];
+		XCTAssertEqualWithAccuracy([self grayInImage:page atFraction:0.5], [self grayInImage:remembered atFraction:0.5], 0.02);
+		XCTAssertTrue(NSEqualRects(scroll.documentVisibleRect, visible));
+		[self releasePeek];
+		XCTAssertEqual(self.canvas.enclosingScrollView, scroll);
+		XCTAssertEqual(scroll.magnification, 1.5);
+		XCTAssertTrue(NSEqualRects(scroll.documentVisibleRect, visible));
+		XCTAssertTrue(NSEqualRects(self.canvas.frame, frame));
+		XCTAssertEqual(self.viewer.nowPage, 3);
+		XCTAssertFalse(self.viewer.hasSecondImage);
+	}
+	[self.viewer co_performSwitchSingle];
+	XCTAssertEqual(self.viewer.image2, next);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+}
+
+- (void)testPeekAcrossBooksPreservesHistoryAndUsesTheNewReturnPositionAfterExchange
+{
+	[self open:[self imageFolderWithWidths:@[@600, @600, @600]] expectedPages:3];
+	[self.viewer co_performHalfNext];
+	[self rememberHere];
+	NSImage *first = self.viewer.image1, *second = self.viewer.image2;
+	[self open:self.other];
+	[self.viewer goTo:2 array:nil];
+	[self attachReadingWindow];
+	NSImage *body = self.viewer.image1;
+	id loader = [self.viewer valueForKey:@"imageLoader"];
+	NSNumber *sequence = [self.viewer valueForKey:@"openPageLoadSequence"];
+	NSDictionary *settings = [self.preferences persistentDomainForName:self.suite];
+	[self pressPeek];
+	NSImage *preview = [self renderedPeek];
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.75], [self grayInImage:first atFraction:0.5], 0.02);
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.25], [self grayInImage:second atFraction:0.5], 0.02);
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	[self releasePeek];
+	XCTAssertEqual([self.viewer valueForKey:@"imageLoader"], loader);
+	XCTAssertEqualObjects([self.viewer valueForKey:@"openPageLoadSequence"], sequence);
+	XCTAssertEqualObjects([self.preferences persistentDomainForName:self.suite], settings);
+	XCTAssertEqual(self.viewer.image1, body);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self pressPeek];
+	XCTAssertEqualWithAccuracy([self grayInImage:[self renderedPeek] atFraction:0.5],
+		[self grayInImage:body atFraction:0.5], 0.02);
+	[self releasePeek];
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+}
+
+- (void)testPeekEndsOnModifierReleaseEscapeFocusChangeAndClosingTheBook
+{
+	[self open:self.book];
+	[self rememberHere];
+	[self.viewer goTo:2 array:nil];
+	[self attachReadingWindow];
+	[self.canvas beginPageEntry];
+	[self pressPeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertTrue(self.canvas.pageMover);
+	[self.canvas cancelPageEntry];
+
+	[self pressPeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	[NSApp sendEvent:[self keyEvent:NSEventTypeFlagsChanged characters:@"" code:56 flags:0]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	[self releasePeek];
+
+	[self pressPeek];
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"\033" code:53 flags:NSEventModifierFlagShift]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	[self pressPeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	[NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:self.readingWindow];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	[self pressPeek];
+	[NSNotificationCenter.defaultCenter postNotificationName:NSMenuDidBeginTrackingNotification object:NSApp.mainMenu];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	[self pressPeek];
+	[(id<NSApplicationDelegate>)self.viewer applicationWillResignActive:
+		[NSNotification notificationWithName:NSApplicationWillResignActiveNotification object:NSApp]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(0, 2)));
+	[self pressPeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	[self.viewer windowWillClose:nil];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertEqual(self.rememberedRange.length, 0U);
+	[self releasePeek];
+}
+
+- (void)testPeekUsesTheAssignedKeyAndExitsOnItsPhysicalKeyUp
+{
+	[self open:self.book];
+	[self rememberHere];
+	[self.viewer goTo:2 array:nil];
+	[self attachReadingWindow];
+	[self.viewer fitToScreenWidth:nil];
+	[self.viewer setValue:@[] forKey:@"keyArray"];
+	[self.viewer setValue:@[@{@"action":@(COViewerPeekSwitchback), @"key":@"k", @"modifier":@0}] forKey:@"keyArrayMode2"];
+	[self pressPeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	[self.readingWindow keyDown:[self keyEvent:NSEventTypeKeyDown characters:@"k" code:40 flags:0]];
+	[self releasePeek];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	[NSApp sendEvent:[self keyEvent:NSEventTypeFlagsChanged characters:@"" code:56 flags:NSEventModifierFlagShift]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 1U);
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyUp characters:@"K" code:40 flags:NSEventModifierFlagShift]];
+	XCTAssertEqual(self.canvas.accessoryView.subviews.count, 0U);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+}
+
+- (void)testPeekUsesCurrentDirectionAndRotationWithoutChangingComposedBody
+{
+	[self.viewer setValue:@0 forKey:@"bufferingMode"];
+	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600]] expectedPages:4];
+	[self rememberHere];
+	[self.viewer co_performNextPage];
+	[self.viewer waitForInFlightLoad];
+	[self.viewer changeReadMode:1];
+	[self attachReadingWindow];
+	NSImage *body = self.canvas.image;
+	[self pressPeek];
+	NSImage *leftToRight = [self renderedPeek];
+	XCTAssertLessThan([self grayInImage:leftToRight atFraction:0.25], [self grayInImage:leftToRight atFraction:0.75]);
+	[self releasePeek];
+	[self.viewer rotateLeft:nil];
+	[self.viewer rotateLeft:nil];
+	[self pressPeek];
+	NSImage *rotated = [self renderedPeek];
+	XCTAssertGreaterThan([self grayInImage:rotated atFraction:0.25], [self grayInImage:rotated atFraction:0.75]);
+	[self releasePeek];
+	XCTAssertEqual(self.canvas.image, body);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+}
+
+- (void)testPeekKeepsTemporaryPDFSpreadAfterOpeningAnotherBook
+{
+	NSString *pdf = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"];
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self open:pdf];
+	[self.viewer co_performSwitchSingle];
+	[self.viewer waitForInFlightLoad];
+	CGFloat firstGray = [self grayInImage:self.viewer.image1 atFraction:0.5];
+	CGFloat secondGray = [self grayInImage:self.viewer.image2 atFraction:0.5];
+	[self rememberHere];
+	[self open:self.other];
+	[self attachReadingWindow];
+	[self pressPeek];
+	NSImage *preview = [self renderedPeek];
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.75], firstGray, 0.04);
+	XCTAssertEqualWithAccuracy([self grayInImage:preview atFraction:0.25], secondGray, 0.04);
+	[self releasePeek];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+}
+
+- (void)testPeekLimitsLargePDFRasterToTheDisplayAndKeepsItsAspectRatio
+{
+	NSString *path = [self.directory stringByAppendingPathComponent:@"large.pdf"];
+	CGRect media = CGRectMake(0, 0, 12000, 6000);
+	CGContextRef pdf = CGPDFContextCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], &media, NULL);
+	CGContextBeginPage(pdf, &media);
+	CGContextSetGrayFillColor(pdf, 0.5, 1);
+	CGContextFillRect(pdf, media);
+	CGContextEndPage(pdf);
+	CGPDFContextClose(pdf);
+	CGContextRelease(pdf);
+	[self open:path expectedPages:1];
+	[self rememberHere];
+	NSImage *page = [[self.viewer valueForKey:@"switchbackBook"][@"pages"] firstObject];
+	NSImageRep *rep = page.representations.firstObject;
+	XCTAssertTrue([rep isKindOfClass:NSBitmapImageRep.class]);
+	NSSize limit = [NSScreen.mainScreen convertRectToBacking:NSScreen.mainScreen.frame].size;
+	XCTAssertLessThanOrEqual(rep.pixelsWide, limit.width);
+	XCTAssertLessThanOrEqual(rep.pixelsHigh, limit.height);
+	XCTAssertGreaterThan(rep.pixelsHigh, 0);
+	XCTAssertEqualWithAccuracy(rep.pixelsWide, 2 * rep.pixelsHigh, 1);
+	XCTAssertTrue(NSEqualSizes(page.size, media.size));
+}
+
 - (void)testSwitchbackKeepsBothReadingPositionsAsEachAdvances
 {
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600, @600, @600]] expectedPages:8];
@@ -1385,6 +1708,7 @@
 	XCTAssertTrue(back.enabled);
 	XCTAssertEqualObjects(back.keyEquivalent, @"b");
 	XCTAssertEqual(back.keyEquivalentModifierMask, 0U);
+	XCTAssertFalse([menu performKeyEquivalent:[self keyEvent:NSEventTypeKeyDown characters:@"B" code:11 flags:NSEventModifierFlagShift]]);
 	XCTAssertEqualObjects(back.title, japanese ? @"スイッチバック（2–3ページ）" : @"Switchback (Pages 2–3)");
 	[self.canvas beginPageEntry];
 	[menu update];

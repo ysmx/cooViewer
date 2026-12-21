@@ -875,6 +875,7 @@ static const int DIALOG_CANCEL	= 129;
     [remoteControl startListening: self];
 }
 - (void)applicationWillResignActive:(NSNotification *)aNotification {
+	[self endSwitchbackPeek];
 	[self cancelRemoteInput];
 	[remoteControl stopListening: self];
 	[self co_removeSecondaryDisplayCoverWindows];
@@ -990,6 +991,7 @@ static const int DIALOG_CANCEL	= 129;
 - (void)startOpeningBookAtPath:(NSString *)path request:(NSMutableDictionary *)loadInfo
 {
 	if (![path length]) return;
+	[self endSwitchbackPeek];
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
 	unsigned long sequence;
 	@synchronized (self) { sequence = ++openPageLoadSequence; }
@@ -1958,21 +1960,60 @@ static NSString *COShortBookTitle(NSString *name)
 	return [[title substringToIndex:end.location] stringByAppendingString:@"…"];
 }
 
+// A PDF representation points at the entire document and has a mutable current page.
+// Keep a detached bitmap within the display's pixel budget, preserving the page size
+// used for layout. Ordinary image pages can be shared with the existing image cache.
+static NSImage *COSwitchbackPage(NSImage *image, NSSize pixelLimit)
+{
+	if (![image isKindOfClass:COPDFImage.class]) return image;
+	NSSize size = image.size;
+	if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0) return nil;
+	CGFloat scale = MIN(pixelLimit.width / size.width, pixelLimit.height / size.height);
+	if (!isfinite(scale) || scale <= 0) return nil;
+	NSInteger width = MAX(1, floor(size.width * scale));
+	NSInteger height = MAX(1, floor(size.height * scale));
+	NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:width pixelsHigh:height bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+		isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0] autorelease];
+	if (!bitmap) return nil;
+	NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+	if (!context) return nil;
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = context;
+	[image drawInRect:NSMakeRect(0, 0, width, height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+	[NSGraphicsContext restoreGraphicsState];
+	bitmap.size = size;
+	NSImage *page = [[[NSImage alloc] initWithSize:size] autorelease];
+	[page addRepresentation:bitmap];
+	return page;
+}
+
 - (NSDictionary *)switchbackBookForRange:(NSRange)range
 {
 	if (!currentBookPath || NSMaxRange(range) > completeMutableArray.count) return nil;
+	NSImage *first = firstImage, *second = secondImage;
+	if ([firstImage isKindOfClass:COPDFImage.class] || [secondImage isKindOfClass:COPDFImage.class]) {
+		[self waitForInFlightLoad];
+		NSScreen *screen = imageView.window.screen ?: NSScreen.mainScreen;
+		NSSize limit = [screen convertRectToBacking:screen.frame].size;
+		limit.width /= range.length;
+		first = COSwitchbackPage(firstImage, limit);
+		second = COSwitchbackPage(secondImage, limit);
+	}
 	NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"path": currentBookPath,
 		@"name": COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent),
 		@"parents": [[archiveNavigationStack copy] autorelease],
 		@"items": COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath)
 	}];
+	if (first && (range.length == 1 || second)) book[@"pages"] = second ? @[first, second] : @[first];
 	if (currentBookReference) book[@"reference"] = currentBookReference;
 	return book;
 }
 
 - (void)setSwitchbackBook:(NSDictionary *)book range:(NSRange)range
 {
+	[self endSwitchbackPeek];
 	[book retain];
 	[switchbackBook release];
 	switchbackBook = book;
@@ -2061,9 +2102,10 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	NSRange current = [self currentDisplayRange];
 	if (!current.length || !switchbackRange.length) return;
+	BOOL sameBook = [self switchbackBookIsCurrent];
+	if (sameBook && NSEqualRanges(current, switchbackRange)) return;
 	NSDictionary *returnBook = [self switchbackBookForRange:current];
-	if ([self switchbackBookIsCurrent]) {
-		if (NSEqualRanges(current, switchbackRange)) return;
+	if (sameBook) {
 		if ([self displayExactRange:switchbackRange]) [self setSwitchbackBook:returnBook range:current];
 		else NSBeep();
 		return;
@@ -2075,6 +2117,66 @@ static NSString *COShortBookTitle(NSString *name)
 		@"switchbackReturnRange": [NSValue valueWithRange:current]
 	}];
 	[self startOpeningBookAtPath:[self pathForSwitchbackBook:switchbackBook] request:request];
+}
+
+- (void)beginSwitchbackPeekForEvent:(NSEvent *)event
+{
+	if (!event || switchbackPeekMonitor || !switchbackRange.length || ![self currentDisplayRange].length) return;
+	if (![imageView showSwitchbackPages:switchbackBook[@"pages"]]) return;
+	[self cancelWheelMove];
+	[imageView cancelPointerInteraction];
+	// The menu tracking loop can receive key-up without sending it through the local monitor.
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(switchbackMenuDidBeginTracking:)
+											 name:NSMenuDidBeginTrackingNotification object:nil];
+	unsigned short key = event.keyCode;
+	NSEventModifierFlags required = event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagOption |
+		NSEventModifierFlagControl | NSEventModifierFlagCommand);
+	// Intercept input before AppKit resolves menu shortcuts or scrolls the underlying document.
+	NSEventMask mask = NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged | NSEventMaskScrollWheel |
+		NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown |
+		NSEventMaskMagnify | NSEventMaskRotate | NSEventMaskSwipe | NSEventMaskSmartMagnify;
+	switchbackPeekMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:mask handler:^NSEvent *(NSEvent *next) {
+		if (next.type == NSEventTypeKeyUp) {
+			if (next.keyCode != key) return next;
+			[self endSwitchbackPeek];
+			return nil;
+		}
+		if (next.type == NSEventTypeFlagsChanged) {
+			if ((next.modifierFlags & required) != required) [self endSwitchbackPeek];
+			return next;
+		}
+		if (next.window != window) return next;
+		if (next.type == NSEventTypeKeyDown && [next.charactersIgnoringModifiers isEqualToString:@"\033"]) {
+			[self endSwitchbackPeek];
+			return nil;
+		}
+		BOOL command = next.type == NSEventTypeKeyDown && !next.isARepeat && (next.modifierFlags & NSEventModifierFlagCommand);
+		BOOL titleBar = next.type == NSEventTypeLeftMouseDown && !NSPointInRect(next.locationInWindow, window.contentView.frame);
+		if (command || titleBar) {
+			[self endSwitchbackPeek];
+			return next;
+		}
+		return nil;
+	}];
+}
+
+- (void)switchbackMenuDidBeginTracking:(NSNotification *)notification
+{
+	[self endSwitchbackPeek];
+}
+
+- (void)endSwitchbackPeek
+{
+	if (!switchbackPeekMonitor) return;
+	[NSNotificationCenter.defaultCenter removeObserver:self name:NSMenuDidBeginTrackingNotification object:nil];
+	[NSEvent removeMonitor:switchbackPeekMonitor];
+	switchbackPeekMonitor = nil;
+	[imageView hideSwitchbackPages];
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification
+{
+	[self endSwitchbackPeek];
 }
 
 #pragma mark preferences

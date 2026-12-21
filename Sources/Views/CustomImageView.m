@@ -10,6 +10,31 @@
 -(NSURL*)urlWithPoint:(NSPoint)pt;
 -(int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
 -(void)setPendingDoubleClickArchivePath:(NSString*)path;
+- (void)drawFirstPage:(NSImage *)first secondPage:(NSImage *)second;
+@end
+
+// Use the reader's fit-to-window layout with independent page and link rectangles.
+@interface COSwitchbackPreviewView : CustomImageView
+@property(nonatomic, copy) NSArray<NSImage *> *pages;
+@end
+
+@implementation COSwitchbackPreviewView
+// The preview is read-only. Link hit testing still belongs to the underlying reader.
+- (void)resetCursorRects {}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+	NSColor *background = self.window.parentWindow.backgroundColor ?: NSColor.blackColor;
+	[[background colorWithAlphaComponent:1] setFill];
+	NSRectFill(dirtyRect);
+	[self drawFirstPage:_pages.firstObject secondPage:_pages.count == 2 ? _pages.lastObject : nil];
+}
+
+- (void)dealloc
+{
+	[_pages release];
+	[super dealloc];
+}
 @end
 
 @implementation CustomImageView
@@ -106,6 +131,7 @@
 
 - (void)mouseMoved:(NSEvent *)theEvent
 {	
+	if (switchbackPreview) return;
 	[self drawLoupe];
 	if (!lensWindow && !NSContainsRect([[[self window] contentView] frame],[self frame]) && ![accessoryView isMouseInPageBar]) {
 		[NSCursor pop];
@@ -608,6 +634,37 @@
 
 
 #pragma mark image
+- (void)copyDrawingSettingsFromView:(CustomImageView *)source
+{
+	target = source->target;
+	rotateMode = source->rotateMode;
+	maxEnlargement = source->maxEnlargement;
+	interpolation = source->interpolation;
+	self.layer.filters = source.layer.filters;
+}
+
+- (BOOL)showSwitchbackPages:(NSArray<NSImage *> *)pages
+{
+	if (switchbackPreview || !accessoryView || !pages.count) return NO;
+	COSwitchbackPreviewView *preview = [[COSwitchbackPreviewView alloc] initWithFrame:accessoryView.bounds];
+	preview.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	preview.pages = pages;
+	[preview copyDrawingSettingsFromView:self];
+	[accessoryView addSubview:preview];
+	switchbackPreview = preview;
+	[preview release];
+	[lensWindow.contentView setHidden:YES];
+	return YES;
+}
+
+- (void)hideSwitchbackPages
+{
+	if (!switchbackPreview) return;
+	[switchbackPreview removeFromSuperview];
+	switchbackPreview = nil;
+	if (lensWindow) [self drawLoupe];
+}
+
 -(NSImage *)image
 {
 	return _image;
@@ -688,31 +745,26 @@
 {
     if (_image == nil) {
         [super drawRect:frameRect];
+    } else if (images && [target firstImage]) {
+        [self drawFirstPage:[target image1] secondPage:[target image2]];
     } else {
-        NSGraphicsContext *gc = [NSGraphicsContext currentContext];
-        switch (interpolation) {
-            case 1:
-                [gc setImageInterpolation:NSImageInterpolationNone];
-                break;
-            case 2:
-                [gc setImageInterpolation:NSImageInterpolationLow];
-                break;
-            case 3:
-                [gc setImageInterpolation:NSImageInterpolationHigh];
-                break;
-            default:
-                [gc setImageInterpolation:NSImageInterpolationDefault];
-                break;
-        }
-        if ([target firstImage] && images) {
-            [self drawImages:[target image1] and:[target image2]];
-        } else {
-            //single & oldscroll
-            [self drawImage:_image];
-        }
+        [self drawFirstPage:_image secondPage:nil];
     }
     
 	if (lensWindow) [self drawLoupe];
+}
+
+- (void)drawFirstPage:(NSImage *)first secondPage:(NSImage *)second
+{
+	NSGraphicsContext *gc = NSGraphicsContext.currentContext;
+	switch (interpolation) {
+		case 1: gc.imageInterpolation = NSImageInterpolationNone; break;
+		case 2: gc.imageInterpolation = NSImageInterpolationLow; break;
+		case 3: gc.imageInterpolation = NSImageInterpolationHigh; break;
+		default: gc.imageInterpolation = NSImageInterpolationDefault; break;
+	}
+	if (second) [self drawImages:first and:second];
+	else [self drawImage:first];
 }
 
 /*
@@ -1165,7 +1217,7 @@
 
 -(void)drawLoupe
 {
-	if (lensWindow) {
+	if (lensWindow && !switchbackPreview) {
 		LoupeView *winContentView = [lensWindow contentView];
 		lensOldPoint = [[self window] mouseLocationOutsideOfEventStream];
 		if (!NSPointInRect([[[self window] contentView] convertPoint:lensOldPoint toView:self],[self visibleRect])) {

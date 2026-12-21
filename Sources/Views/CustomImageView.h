@@ -71,6 +71,7 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
     BOOL useCalayer;
 	
 	@private
+	NSView *switchbackPreview;
 	NSMutableArray *urlRectArray;
 	float mt_rotation;
 	float mt_deltaZ;
@@ -79,11 +80,14 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	int pendingDoubleClickRestorePage;
 }
 
+- (void)setPreferences;
 -(void)setScreenFitMode:(int)mode;
 
 -(void)setUseCalayer:(BOOL)use;
 -(void)setInterpolation:(int)index;
 -(void)setImages:(NSImage *)image;
+- (BOOL)showSwitchbackPages:(NSArray<NSImage *> *)pages;
+- (void)hideSwitchbackPages;
 
 -(BOOL)pageMover;
 -(int)tempPageNum;
