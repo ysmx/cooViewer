@@ -120,51 +120,47 @@
 
 - (NSImage *)loadImage:(int)index originalSize:(NSSize *)originalSize
 {
-	NSEnumerator *enu;
-	enu = [thumImageArray objectEnumerator];
-	NSDictionary *object;
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"page"] intValue] == index) {
-			[object retain];
-			[thumImageArray removeObject:object];
-			[thumImageArray addObject:object];
-			[object release];
-			if (originalSize) *originalSize = [object[@"originalSize"] sizeValue];
-			return [object objectForKey:@"image"];
-		}
+	if (originalSize) *originalSize = NSZeroSize;
+	if (index < 0 || index >= pathArray.count) return nil;
+	NSString *path = pathArray[index];
+	NSSize cellSize = matrix.cellSize;
+	if (cellSize.width <= 0 || cellSize.height <= 0) return nil;
+	// lockFocus renders at the highest scale of the connected displays.
+	CGFloat scale = 1;
+	for (NSScreen *screen in NSScreen.screens) scale = MAX(scale, screen.backingScaleFactor);
+	NSSize pixels = NSMakeSize(cellSize.width * scale, cellSize.height * scale);
+	for (NSUInteger i = 0; i < thumImageArray.count; i++) {
+		NSDictionary *entry = thumImageArray[i];
+		if (![entry[@"path"] isEqualToString:path] || !NSEqualSizes([entry[@"cellSize"] sizeValue], cellSize)
+			|| [entry[@"scale"] doubleValue] != scale) continue;
+		[thumImageArray addObject:entry];
+		[thumImageArray removeObjectAtIndex:i];
+		if (originalSize) *originalSize = [entry[@"originalSize"] sizeValue];
+		return entry[@"image"];
 	}
-	
-	
-	NSImage *image;
-	image = [[controller loadImage:index] retain];
-	
+	NSImage *image = [controller loadImage:index thumbnailPixelSize:pixels];
 	NSSize sourceSize = image.size;
 	if (originalSize) *originalSize = sourceSize;
 	int widthValue = sourceSize.width;
 	int heightValue = sourceSize.height;
-	float wRate = widthValue/[matrix cellSize].width;
-	float hRate = heightValue/[matrix cellSize].height;
-	float newWidth;
-	float newHeight;
-	if (wRate > hRate) {
-		newWidth = widthValue/wRate;
-		newHeight = heightValue/wRate;
-	} else {
-		newWidth = widthValue/hRate;
-		newHeight = heightValue/hRate;
-	}
-	NSImage *newImage = [[[NSImage alloc] initWithSize:NSMakeSize(newWidth,newHeight)] autorelease];
+	if (widthValue <= 0 || heightValue <= 0) return nil;
+	float rate = MAX(widthValue / cellSize.width, heightValue / cellSize.height);
+	float newWidth = widthValue / rate;
+	float newHeight = heightValue / rate;
+	NSImage *newImage = [[[NSImage alloc] initWithSize:NSMakeSize(newWidth, newHeight)] autorelease];
 	[newImage lockFocus];
-	[[NSGraphicsContext currentContext] setImageInterpolation:NSImageInterpolationLow];
-    [image drawInRect:NSMakeRect(0,0,(int)newWidth,(int)newHeight)
-             fromRect:NSMakeRect(0, 0, [image size].width, [image size].height)
-            operation:NSCompositingOperationSourceOver fraction:1.0];
-
+	// Already displayed or cached PNGs can be drawn without reading the file again.
+	BOOL png = [path.pathExtension caseInsensitiveCompare:@"png"] == NSOrderedSame;
+	[[NSGraphicsContext currentContext] setImageInterpolation:png ? NSImageInterpolationHigh : NSImageInterpolationLow];
+	[image drawInRect:NSMakeRect(0, 0, (int)newWidth, (int)newHeight)
+			 fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0];
 	[newImage unlockFocus];
-	[image release];
-	// Cache the source dimensions, not a decision that depends on the current marks and threshold.
-	[thumImageArray addObject:@{@"image": newImage, @"page": @(index), @"originalSize": [NSValue valueWithSize:sourceSize]}];
-	while ([thumImageArray count] > maxCacheCount) [thumImageArray removeObjectAtIndex:0];
+	if (maxCacheCount > 0) {
+		// Page numbers can change on sort. Pairing is recomputed from the original dimensions.
+		[thumImageArray addObject:@{@"image": newImage, @"path": path, @"scale": @(scale),
+			@"cellSize": [NSValue valueWithSize:cellSize], @"originalSize": [NSValue valueWithSize:sourceSize]}];
+		if (thumImageArray.count > maxCacheCount) [thumImageArray removeObjectAtIndex:0];
+	}
 	return newImage;
 }
 

@@ -46,6 +46,73 @@ final class NSStringCompareTests: XCTestCase {
 		XCTAssertEqual(a.co_finderCompareS(b), .orderedSame)
 	}
 
+	func testFinderCompareSHandlesLongJapanesePathsAndMixedUTF16Lengths() {
+		let prefix = String(repeating: "表紙📚/か\u{3099}/", count: 800)
+		for path in ["", "本/", prefix] {
+			let a = (path + "第2巻/画像9.png") as NSString
+			let b = (path + "第2巻/画像10.png") as NSString
+			XCTAssertEqual(a.co_finderCompareS(b), .orderedAscending)
+			XCTAssertEqual(b.co_finderCompareS(a), .orderedDescending)
+			XCTAssertEqual(a.co_finderCompareS(a), .orderedSame)
+			XCTAssertEqual(a.co_finderCompareS(""), .orderedDescending)
+		}
+		XCTAssertEqual(("か\u{3099}2" as NSString).co_finderCompareS("が10"), .orderedAscending)
+		XCTAssertEqual(("" as NSString).co_finderCompareS(""), .orderedSame)
+	}
+
+	// MARK: - File dates
+
+	func testFileDatesAreReadOncePerEntryAndTiesUseNaturalOrder() {
+		let paths: [NSString] = ["本10", "本2", "本3", "不明10", "不明1"]
+		var reads: [NSString] = []
+		let sorted = ViewerFileSort.sortedPaths(paths) { path in
+			reads.append(path)
+			if path.hasPrefix("不明") { return nil }
+			return Date(timeIntervalSince1970: path == "本3" ? 1 : 2)
+		}
+		XCTAssertEqual(reads, paths)
+		XCTAssertEqual(sorted, ["不明1", "不明10", "本3", "本2", "本10"])
+	}
+
+	func testModificationDateKeepsFoundationPrecisionAndLinkResolution() throws {
+		let manager = FileManager.default
+		let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+		defer { try? manager.removeItem(at: directory) }
+		func path(_ name: String) -> NSString { directory.appendingPathComponent(name).path as NSString }
+		var paths: [NSString] = []
+		for (i, nanos) in [0, 1, 55, 66, 120, 180, 250, 487_029_177, 999_999_999].enumerated() {
+			let file = path("ページ\(10 - i).png")
+			try Data().write(to: URL(fileURLWithPath: file as String))
+			for seconds in [978_307_198, 1_690_000_000] {
+				var times = Array(repeating: timespec(tv_sec: seconds, tv_nsec: nanos), count: 2)
+				XCTAssertEqual(utimensat(AT_FDCWD, file.fileSystemRepresentation, &times, 0), 0)
+				let expected = try manager.attributesOfItem(atPath: file.resolvingSymlinksInPath)[.modificationDate] as? Date
+				XCTAssertEqual(ViewerFileSort.date(at: file, key: .modificationDate), expected)
+			}
+			paths.append(file)
+		}
+		for (name, target) in [("リンク.png", "ページ10.png"), ("二重.png", "リンク.png"), ("切れ.png", "不存在.png")] {
+			try manager.createSymbolicLink(atPath: path(name) as String, withDestinationPath: target)
+			paths.append(path(name))
+		}
+		paths.append(path("不存在.png"))
+		for key in [FileAttributeKey.modificationDate, .creationDate] {
+			func originalDate(_ file: NSString) -> Date? {
+				(try? manager.attributesOfItem(atPath: file.resolvingSymlinksInPath))?[key] as? Date
+			}
+			for file in paths {
+				XCTAssertEqual(ViewerFileSort.date(at: file, key: key), originalDate(file), "\(file)")
+			}
+			let expected = paths.sorted { a, b in
+				let left = originalDate(a) ?? .distantPast
+				let right = originalDate(b) ?? .distantPast
+				return left == right ? a.co_finderCompareS(b) == .orderedAscending : left < right
+			}
+			XCTAssertEqual(ViewerFileSort.paths(paths, sortedByDate: key), expected)
+		}
+	}
+
 	// MARK: - versionCompare:
 
 	func testVersionCompareFinalReleaseIsAfterItsOwnBeta() {

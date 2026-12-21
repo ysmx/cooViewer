@@ -61,6 +61,9 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (id)itemAtIndex:(int)index;
 // Exact navigation must distinguish a missing page from an error illustration.
 - (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder;
+// The return value is always the original. The optional thumbnail shares its logical size.
+- (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
+	  thumbnailPixelSize:(NSSize)pixelSize thumbnail:(NSImage **)thumbnail;
 
 //file名のsort済みarray
 - (NSMutableArray*)pathArray;

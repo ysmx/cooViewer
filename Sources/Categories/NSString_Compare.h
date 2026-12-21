@@ -3,8 +3,6 @@
 @interface NSString (AddingCompare)
 
 - (NSComparisonResult)finderCompareS:(NSString *)aString;
-- (NSComparisonResult)fileCreationDateCompare:(NSString *)otherString;
-- (NSComparisonResult)fileModificationDateCompare:(NSString *)otherString;
 
 - (NSComparisonResult)versionCompare:(NSString *)aString;
 @end

@@ -12,6 +12,7 @@
 #import <XCTest/XCTest.h>
 #import <CoreServices/CoreServices.h>
 #import "COImageLoader.h"
+#import "XADWrapper.h"
 
 @interface COImageLoaderTests : XCTestCase
 @property (nonatomic, copy) NSString *tempDirectoryPath;
@@ -103,6 +104,82 @@
 	XCTAssertNil([empty itemAtIndex:0 allowPlaceholder:NO]);
 }
 
+#pragma mark - Thumbnails
+
+- (void)testPNGThumbnailUsesRequestedPixelsAndKeepsTheOriginalPage
+{
+	NSString *folder = [self makeTempDirectoryWithSampleImages];
+	NSString *zip = [self fixturePathForResource:@"sample" ofType:@"zip"];
+	for (NSString *path in @[folder, zip]) {
+		COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		NSImage *thumbnail = nil;
+		NSImage *original = [loader itemAtIndex:0 allowPlaceholder:NO
+						   thumbnailPixelSize:NSMakeSize(16, 32) thumbnail:&thumbnail];
+		XCTAssertEqual(original.representations.firstObject.pixelsWide, 64);
+		XCTAssertEqual(thumbnail.representations.firstObject.pixelsWide, 16);
+		XCTAssertEqual(thumbnail.representations.firstObject.pixelsHigh, 16);
+		XCTAssertTrue(NSEqualSizes(thumbnail.size, original.size));
+		XCTAssertNotNil([loader itemAtIndex:0 allowPlaceholder:YES thumbnailPixelSize:NSMakeSize(100, 100) thumbnail:&thumbnail]);
+		XCTAssertNil(thumbnail);
+	}
+}
+
+- (void)testThumbnailUsesAppKitSizeForRetinaNamesAndFallsBackForOtherFormats
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSString *retina = [directory stringByAppendingPathComponent:@"01@2x.png"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:[directory stringByAppendingPathComponent:@"01.png"]
+														toPath:retina error:nil]);
+	NSString *misnamed = [directory stringByAppendingPathComponent:@"02.png"];
+	NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:[NSData dataWithContentsOfFile:misnamed]];
+	XCTAssertTrue([[rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{}] writeToFile:misnamed atomically:YES]);
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	NSImage *thumbnail = nil;
+	NSSize limit = NSMakeSize(12, 12);
+	NSImage *original = [loader itemAtIndex:0 allowPlaceholder:NO thumbnailPixelSize:limit thumbnail:&thumbnail];
+	XCTAssertTrue(NSEqualSizes(thumbnail.size, original.size));
+	XCTAssertEqual(thumbnail.representations.firstObject.pixelsWide, 12);
+	XCTAssertNotNil([loader itemAtIndex:1 allowPlaceholder:NO thumbnailPixelSize:limit thumbnail:&thumbnail]);
+	XCTAssertNil(thumbnail);
+	XCTAssertNil([loader itemAtIndex:-1 allowPlaceholder:NO thumbnailPixelSize:limit thumbnail:&thumbnail]);
+	XCTAssertNil(thumbnail);
+}
+
+- (void)testPNGReductionKeepsTransparencyAndAveragesFineHalftones
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSBitmapImageRep *page = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:320 pixelsHigh:320 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+		isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+	page.size = NSMakeSize(160, 320);
+	memset(page.bitmapData, 0, page.bytesPerPlane);
+	for (int y = 0; y < 320; y++) {
+		for (int x = 160; x < 320; x++) {
+			unsigned char *pixel = page.bitmapData + y * page.bytesPerRow + x * 4;
+			pixel[0] = pixel[1] = pixel[2] = (x + y) % 2 ? 255 : 0;
+			pixel[3] = 255;
+		}
+	}
+	NSString *path = [directory stringByAppendingPathComponent:@"01.png"];
+	XCTAssertTrue([[page representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES]);
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	NSImage *thumbnail = nil;
+	NSImage *original = [loader itemAtIndex:0 allowPlaceholder:NO
+					   thumbnailPixelSize:NSMakeSize(32, 32) thumbnail:&thumbnail];
+	XCTAssertTrue(NSEqualSizes(original.size, NSMakeSize(160, 320)));
+	XCTAssertTrue(NSEqualSizes(original.size, thumbnail.size));
+	NSBitmapImageRep *pixels = (NSBitmapImageRep *)thumbnail.representations.firstObject;
+	// The source has twice the horizontal DPI. Sample the middle of each half after the transform.
+	XCTAssertEqual(pixels.pixelsWide, 16);
+	XCTAssertEqual(pixels.pixelsHigh, 32);
+	NSInteger y = pixels.pixelsHigh / 2;
+	XCTAssertEqual([pixels colorAtX:pixels.pixelsWide / 4 y:y].alphaComponent, 0);
+	NSColor *tone = [[pixels colorAtX:3 * pixels.pixelsWide / 4 y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+	XCTAssertEqual(tone.alphaComponent, 1);
+	XCTAssertGreaterThan(tone.redComponent, 0.2);
+	XCTAssertLessThan(tone.redComponent, 0.8);
+}
+
 #pragma mark - Archive mode
 
 - (void)testArchiveModeListsAllThreeImages
@@ -113,6 +190,35 @@
 	XCTAssertEqual([loader mode], COImageLoaderModeArchive, @"archive extension was not recognized - see #38's note on CFBundleDocumentTypes/mainBundle in Logic Test Bundles");
 	XCTAssertEqual([loader itemCount], 3);
 	XCTAssertFalse([loader crypted]);
+}
+
+- (void)testConcurrentArchiveReadsAlwaysReturnTheRequestedPage
+{
+	XADWrapper *archive = [[XADWrapper alloc] initWithPath:[self fixturePathForResource:@"sample" ofType:@"zip"]];
+	NSArray *names = @[@"01", @"02", @"03"];
+	NSMutableArray *expected = [NSMutableArray array];
+	for (NSString *name in names) {
+		[expected addObject:[NSData dataWithContentsOfFile:[self fixturePathForResource:name ofType:@"png"]]];
+	}
+	dispatch_group_t group = dispatch_group_create();
+	NSArray *results = @[[NSMutableArray array], [NSMutableArray array]];
+	for (NSUInteger worker = 0; worker < results.count; ++worker) {
+		NSMutableArray *pages = results[worker];
+		dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+			for (NSUInteger i = 0; i < 100; ++i) {
+				NSString *name = [names[(i + worker) % names.count] stringByAppendingPathExtension:@"png"];
+				[pages addObject:[archive itemForPath:name] ?: NSNull.null];
+			}
+		});
+	}
+	dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+	for (NSUInteger worker = 0; worker < results.count; ++worker) {
+		NSArray *pages = results[worker];
+		XCTAssertEqual(pages.count, 100);
+		for (NSUInteger i = 0; i < pages.count; ++i) {
+			XCTAssertEqualObjects(pages[i], expected[(i + worker) % names.count]);
+		}
+	}
 }
 
 - (void)testEncryptedArchiveRequiresCorrectPassword

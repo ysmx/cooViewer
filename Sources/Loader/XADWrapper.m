@@ -98,8 +98,10 @@ static BOOL COXADCanOpenArchivePath(NSString *path)
 
 -(id)itemForPath:(NSString *)path
 {
-	//NSLog(@"%@ %i",path,[archive _entryIndexOfName:path]);
-	return [archive contentsOfEntry:[self xadIndexOfName:path]];
+	// Lookahead and thumbnail requests seek the same archive handle.
+	@synchronized (archive) {
+		return [archive contentsOfEntry:[self xadIndexOfName:path]];
+	}
 }
 
 -(id)itemAtIndex:(int)index
@@ -159,6 +161,8 @@ static BOOL COXADCanOpenArchivePath(NSString *path)
 
 -(BOOL)uncompress:(int)index as:(NSString*)fileName
 {
-	return [archive _extractEntry:[self xadIndexOfName:[[contentArray objectAtIndex:index] path]] as:fileName deferDirectories:NO dataFork:YES resourceFork:YES];
+	@synchronized (archive) {
+		return [archive _extractEntry:[self xadIndexOfName:[[contentArray objectAtIndex:index] path]] as:fileName deferDirectories:NO dataFork:YES resourceFork:YES];
+	}
 }
 @end

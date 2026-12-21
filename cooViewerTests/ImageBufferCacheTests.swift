@@ -71,4 +71,21 @@ final class ImageBufferCacheTests: XCTestCase {
 		cache.trim(toCapacity: 5)
 		XCTAssertIdentical(cache.image(forKey: "a"), a)
 	}
+
+	func testThumbnailAndLookaheadCanTouchDifferentPagesConcurrently() {
+		let cache = ImageBufferCache()
+		let pages = [image(), image(), image(), image()]
+		DispatchQueue.concurrentPerform(iterations: 2) { worker in
+			for i in 0..<200 {
+				let index = 2 * worker + i % 2
+				let key = "\(index).png"
+				cache.insert(pages[index], forKey: key)
+				cache.trim(toCapacity: pages.count)
+				XCTAssertIdentical(cache.image(forKey: key), pages[index])
+			}
+		}
+		for (index, page) in pages.enumerated() {
+			XCTAssertIdentical(cache.image(forKey: "\(index).png"), page)
+		}
+	}
 }

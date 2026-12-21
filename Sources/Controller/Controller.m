@@ -1487,6 +1487,11 @@ static const int DIALOG_CANCEL	= 129;
 
 - (NSImage*)loadImage:(int)index
 {
+	return [self loadImage:index thumbnailPixelSize:NSZeroSize];
+}
+
+- (NSImage *)loadImage:(int)index thumbnailPixelSize:(NSSize)pixelSize
+{
 	if (index < 0 || index >= completeMutableArray.count) return nil;
 	NSImage *cached = [self co_cachedImageForIndex:index];
 	if (cached) return cached;
@@ -1514,7 +1519,9 @@ static const int DIALOG_CANCEL	= 129;
 		}
 	}
 
-	NSImage *image = [imageLoader itemAtIndex:index];
+	NSImage *thumbnail = nil;
+	NSImage *image = NSEqualSizes(pixelSize, NSZeroSize) ? [imageLoader itemAtIndex:index]
+		: [imageLoader itemAtIndex:index allowPlaceholder:YES thumbnailPixelSize:pixelSize thumbnail:&thumbnail];
 	if (image == nil) {
 		NSLog(@"cooViewer loadImage returned nil: index=%d total=%lu path=%@",
 			  index,
@@ -1523,7 +1530,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	[self co_insertImageCacheEntryForIndex:index image:image];
 	[cacheArray trimToCapacity:cacheSize+4];
-	return image;
+	return thumbnail ?: image;
 }
 
 /*

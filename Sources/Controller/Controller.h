@@ -202,6 +202,7 @@ enum {
 
 - (NSImage*)loadThumbnailImage:(int)index;
 - (NSImage*)loadImage:(int)index;
+- (NSImage *)loadImage:(int)index thumbnailPixelSize:(NSSize)pixelSize;
 - (void)scheduleLookaheadComposing:(BOOL)compose;
 - (void)lookahead;
 - (void)lookaheadAndCompose;

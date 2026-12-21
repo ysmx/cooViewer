@@ -876,7 +876,14 @@
 
 - (CGFloat)grayInImage:(NSImage *)image atFraction:(CGFloat)x
 {
-	NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+	// Compare rendered colors in one space, including Generic Gray pages and Display P3 thumbnails.
+	NSBitmapImageRep *pixels = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:100 pixelsHigh:100 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+		isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:pixels];
+	[image drawInRect:NSMakeRect(0, 0, 100, 100) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+	[NSGraphicsContext restoreGraphicsState];
 	NSColor *color = [pixels colorAtX:pixels.pixelsWide * x y:pixels.pixelsHigh / 2];
 	XCTAssertNotNil(color);
 	return [color colorUsingColorSpace:NSColorSpace.genericGrayColorSpace].whiteComponent;
@@ -929,6 +936,66 @@
 	[self.viewer co_performNextPage];
 	XCTAssertEqual(self.viewer.nowPage, 3);
 	XCTAssertFalse(self.viewer.hasSecondImage);
+}
+
+- (void)testDateSortedFolderPreparesBothPagesForImmediatePairAndNavigation
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self.preferences setInteger:3 forKey:@"SortMode"];
+	NSString *folder = [self imageFolderWithWidths:@[@601, @602, @603, @604]];
+	// The first two pages have the same date. Their names decide their order.
+	for (int page = 1; page <= 4; page++) {
+		NSString *file = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%d.png", page]];
+		NSDate *date = [NSDate dateWithTimeIntervalSince1970:page == 1 ? 300 : page == 3 ? 200 : 100];
+		XCTAssertTrue([NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: date} ofItemAtPath:file error:nil]);
+	}
+	[self open:folder expectedPages:4];
+	XCTAssertEqual(self.viewer.preparedPageCount, 2);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self.viewer co_performSwitchSingle];
+	XCTAssertEqual([self.viewer.image1 size].width, 602);
+	XCTAssertEqual([self.viewer.image2 size].width, 604);
+	[self.viewer co_performNextPage];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqual([self.viewer.image1 size].width, 603);
+	[self.viewer prevPage];
+	XCTAssertEqual([self.viewer.image1 size].width, 604);
+	[self.viewer setSortDescending:YES page:0];
+	XCTAssertEqual([self.viewer.image1 size].width, 601);
+	COImageLoader *loader = [self.viewer valueForKey:@"imageLoader"];
+	XCTAssertEqualObjects([loader.pathArray valueForKey:@"lastPathComponent"], (@[@"1.png", @"3.png", @"4.png", @"2.png"]));
+}
+
+- (void)testThumbnailAndFullPageCachesFollowTheImageThroughResortingAndResizing
+{
+	Class cache = NSClassFromString(@"cooViewer.ImageBufferCache");
+	XCTAssertNotNil(cache);
+	[self.viewer setValue:[cache new] forKey:@"cacheArray"];
+	[self.viewer setValue:@6 forKey:@"cacheSize"];
+	[self open:[self imageFolderWithWidths:@[@601, @602, @603, @604, @605, @606]] expectedPages:6];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	// Page 6 is not on screen or in the two-page lookahead.
+	NSImage *last = [thumb loadImage:5];
+	XCTAssertEqual([thumb loadImage:5], last);
+	NSImage *full = [self.viewer loadImage:5];
+	XCTAssertEqual(full.representations.firstObject.pixelsWide, 606);
+	XCTAssertEqual(full.representations.firstObject.pixelsHigh, 1000);
+	XCTAssertEqualWithAccuracy([self grayInImage:last atFraction:0.5], [self grayInImage:full atFraction:0.5], 0.02);
+	[thumb showThumbnail:1];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"2.png | 1.png");
+	[self.viewer setSortDescending:YES page:0];
+	[self.viewer waitForInFlightLoad];
+	[thumb showThumbnail:1];
+	XCTAssertEqualObjects(thumb.cell.representedObject, @"5.png | 6.png");
+	XCTAssertEqual([thumb loadImage:0], last);
+	XCTAssertEqualWithAccuracy([self grayInImage:thumb.cell.image atFraction:0.75],
+		[self grayInImage:self.viewer.image1 atFraction:0.5], 0.02);
+	XCTAssertEqualWithAccuracy([self grayInImage:thumb.cell.image atFraction:0.25],
+		[self grayInImage:self.viewer.image2 atFraction:0.5], 0.02);
+	thumb.grid.cellSize = NSMakeSize(105, 80);
+	NSImage *smaller = [thumb loadImage:0];
+	XCTAssertEqualWithAccuracy(smaller.size.height, 80, 0.01);
+	XCTAssertEqualWithAccuracy(last.size.height, 160, 0.01);
 }
 
 #pragma mark - Switchback

@@ -1570,38 +1570,22 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		? [completeMutableArray copy] : nil;
 	sortMode = mode;
 	sortDescending = descending;
-	[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
-	switch (mode) {
-		case 0:
-			//name
-			//[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
-			[imageView setInfoString:[NSString stringWithFormat:@"sort:name%@",sortDescending?@"(desc)":@"(asc)"]];
-			break;
-		case 1:
-			//random - Fisher-Yates shuffle (uniform distribution, unbiased)
-			for (NSInteger i = (NSInteger)[completeMutableArray count] - 1; i > 0; i--) {
-				NSInteger j = (NSInteger)arc4random_uniform((uint32_t)(i + 1));
-				[completeMutableArray exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j];
-			}
-			[imageView setInfoString:[NSString stringWithFormat:@"sort:shuffle"]];
-			break;
-		case 2:
-			//creation
-			if ([imageLoader canSortByDate]) {
-				[completeMutableArray sortUsingSelector:@selector(fileCreationDateCompare:)];
-				[imageView setInfoString:[NSString stringWithFormat:@"sort:Creation Date%@",sortDescending?@"(desc)":@"(asc)"]];
-			}
-			break;
-		case 3:
-			//modification
-			if ([imageLoader canSortByDate]) {
-				[completeMutableArray sortUsingSelector:@selector(fileModificationDateCompare:)];
-				[imageView setInfoString:[NSString stringWithFormat:@"sort:Modification Date%@",sortDescending?@"(desc)":@"(asc)"]];
-			}
-			break;
-		default:
-			//[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
-			break;
+	NSString *direction = sortDescending ? @"(desc)" : @"(asc)";
+	if ((mode == 2 || mode == 3) && [imageLoader canSortByDate]) {
+		NSFileAttributeKey key = mode == 2 ? NSFileCreationDate : NSFileModificationDate;
+		[completeMutableArray setArray:[ViewerFileSort paths:completeMutableArray sortedByDate:key]];
+		NSString *title = mode == 2 ? @"Creation Date" : @"Modification Date";
+		[imageView setInfoString:[NSString stringWithFormat:@"sort:%@%@", title, direction]];
+	} else if (mode == 1) {
+		// Fisher-Yates shuffle
+		for (NSInteger i = (NSInteger)[completeMutableArray count] - 1; i > 0; i--) {
+			NSInteger j = (NSInteger)arc4random_uniform((uint32_t)(i + 1));
+			[completeMutableArray exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j];
+		}
+		[imageView setInfoString:@"sort:shuffle"];
+	} else {
+		[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
+		if (mode == 0) [imageView setInfoString:[@"sort:name" stringByAppendingString:direction]];
 	}
 	if ([self co_sortModeSupportsDescending:sortMode] && sortDescending) {
 		NSArray *reversedArray = [[completeMutableArray reverseObjectEnumerator] allObjects];

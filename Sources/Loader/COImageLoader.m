@@ -2,6 +2,7 @@
 #import "XADItem.h"
 #import "Controller.h"
 #import "COImageLoader.h"
+#import <ImageIO/ImageIO.h>
 
 @interface COImageLoader(private)
 -(void)content;
@@ -189,46 +190,81 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 
 - (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
 {
+	return [self itemAtIndex:index allowPlaceholder:allowPlaceholder thumbnailPixelSize:NSZeroSize thumbnail:NULL];
+}
+
+static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, NSSize pixelSize)
+{
+	NSSize size = original.size;
+	if (size.width <= 0 || size.height <= 0 || pixelSize.width <= 0 || pixelSize.height <= 0) return nil;
+	CGFloat scale = MIN(pixelSize.width / size.width, pixelSize.height / size.height);
+	CGFloat limit = ceil(MAX(size.width, size.height) * scale);
+	NSImageRep *rep = original.representations.firstObject;
+	if (limit >= MAX(rep.pixelsWide, rep.pixelsHigh)) return nil;
+
+	CGImageSourceRef source = data ? CGImageSourceCreateWithData((CFDataRef)data, NULL)
+		: CGImageSourceCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path], NULL);
+	if (!source) return nil;
+	CGImageRef reduced = NULL;
+	CFStringRef type = CGImageSourceGetType(source);
+	if (type && CFEqual(type, CFSTR("public.png")) && CGImageSourceGetCount(source) == 1) {
+		NSDictionary *options = @{
+			(id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+			(id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+			(id)kCGImageSourceThumbnailMaxPixelSize: @(limit),
+			(id)kCGImageSourceShouldCacheImmediately: @YES
+		};
+		reduced = CGImageSourceCreateThumbnailAtIndex(source, 0, (CFDictionaryRef)options);
+	}
+	CFRelease(source);
+	if (!reduced) return nil;
+	// AppKit accounts for DPI and @2x names. Pairing must use the same size as the full page.
+	NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithCGImage:reduced] autorelease];
+	CGImageRelease(reduced);
+	bitmap.size = size;
+	NSImage *result = [[[NSImage alloc] initWithSize:size] autorelease];
+	[result addRepresentation:bitmap];
+	return result;
+}
+
+- (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
+	  thumbnailPixelSize:(NSSize)pixelSize thumbnail:(NSImage **)thumbnail
+{
+	if (thumbnail) *thumbnail = nil;
 	if (index < 0 || index >= self.itemCount || (!allowPlaceholder && self.showsEmptyPlaceholder)) return nil;
+	NSString *path = contentPathArray[index];
 	if ([inArchiveArray count] > 0) {
-		NSString *fileName = [contentPathArray objectAtIndex:index];
 		for (COImageLoader *inLoader in inArchiveArray) {
-			NSUInteger nested = [inLoader.pathArray indexOfObject:fileName];
+			NSUInteger nested = [inLoader.pathArray indexOfObject:path];
 			if (nested != NSNotFound) {
-				return [inLoader itemAtIndex:(int)nested allowPlaceholder:allowPlaceholder];
+				return [inLoader itemAtIndex:(int)nested allowPlaceholder:allowPlaceholder
+						  thumbnailPixelSize:pixelSize thumbnail:thumbnail];
 			}
 		}
 	}
+	NSImage *image = nil;
+	NSData *data = nil;
 	if (mode==COImageLoaderModePDF) {
 		return [[[COPDFImage alloc] initWithPDFRep:pdfRep page:index] autorelease];
 	} else if(mode==COImageLoaderModeArchive) {
-		NSString *rawName = [contentPathDic objectForKey:[contentPathArray objectAtIndex:index]];
-		NSArray*    items=[archiveContainer contents];
-		
-		NSData *data = nil;
-		NSImage *image = nil;
-		if ([rawContentPathArray indexOfObject:rawName] != NSNotFound) {
-			data =[[items objectAtIndex:[rawContentPathArray indexOfObject:rawName]] data];
-		}
-		
-		if(data && [data length]>0){
-			image = [[[NSImage allocWithZone:NULL] initWithData:data] autorelease];	
-			if(image && [image isValid] && [image representations]) {
-				return image;
-			}
-		}
+		NSUInteger entry = [rawContentPathArray indexOfObject:contentPathDic[path]];
+		if (entry != NSNotFound) data = [[[archiveContainer contents] objectAtIndex:entry] data];
+		if (data.length) image = [[[NSImage alloc] initWithData:data] autorelease];
 	} else {
-		NSString *path = [contentPathArray objectAtIndex:index];
 		if ([[COImageLoader fileTypes] containsObject:[[path pathExtension] lowercaseString]]) {
 			COImageLoader *inLoader = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:controller] autorelease];
 			if (inLoader && [inLoader mode] >= 0 && [inLoader itemCount] > 0) {
-				return [inLoader itemAtIndex:0 allowPlaceholder:allowPlaceholder];
+				return [inLoader itemAtIndex:0 allowPlaceholder:allowPlaceholder
+						  thumbnailPixelSize:pixelSize thumbnail:thumbnail];
 			}
 		}
-		NSImage *image = [[[NSImage allocWithZone:NULL] initWithContentsOfFile:path] autorelease];
-		if(image && [image isValid] && [image representations]){
-			return image;
+		image = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];
+	}
+	if (image.isValid && image.representations) {
+		if (thumbnail && [path.pathExtension caseInsensitiveCompare:@"png"] == NSOrderedSame) {
+			*thumbnail = COPNGThumbnail(image, path, data, pixelSize);
 		}
+		return image;
 	}
 	if (!allowPlaceholder) return nil;
 	return [[[NSImage allocWithZone:NULL] initWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"broken" ofType:@"png"]] autorelease];
