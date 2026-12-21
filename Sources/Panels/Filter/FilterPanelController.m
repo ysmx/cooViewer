@@ -743,12 +743,7 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     if ([defaults arrayForKey:@"CIFilterKeys"]) {
         NSArray *tmpSelectedFilterKeys = [defaults arrayForKey:@"CIFilterKeys"];
-        NSMutableDictionary *dic;
-        if (@available(macOS 10.13, *)) {
-            dic = [NSKeyedUnarchiver unarchivedObjectOfClass:[NSObject class] fromData:[defaults objectForKey:@"CIFilters"] error:nil];
-        } else {
-            dic = [NSKeyedUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"CIFilters"]];
-        }
+        NSDictionary *dic = [FilterPanelController filtersFromArchive:[defaults objectForKey:@"CIFilters"]];
         NSEnumerator *enu = [tmpSelectedFilterKeys objectEnumerator];
         NSString *filterKey;
         while (filterKey = [enu nextObject]) {
@@ -1133,17 +1128,23 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
     });
 #endif
 }
++ (NSDictionary<NSString *, CIFilter *> *)filtersFromArchive:(NSData *)data
+{
+    if (![data isKindOfClass:[NSData class]]) return nil;
+    NSSet *classes = [NSSet setWithObjects:[NSDictionary class], [NSString class], [CIFilter class], nil];
+    return [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:nil];
+}
+
++ (NSData *)archiveForFilters:(NSDictionary<NSString *, CIFilter *> *)filters
+{
+    return [NSKeyedArchiver archivedDataWithRootObject:filters requiringSecureCoding:YES error:nil];
+}
+
 - (void)setUserDefaults
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSData *data;
-    if (@available(macOS 10.13, *)) {
-        NSError *archiveError = nil;
-        data = [NSKeyedArchiver archivedDataWithRootObject:selectedFilters requiringSecureCoding:NO error:&archiveError];
-    } else {
-        data = [NSKeyedArchiver archivedDataWithRootObject:selectedFilters];
-    }
-    [defaults setObject:data forKey:@"CIFilters"];
+    NSData *data = [FilterPanelController archiveForFilters:selectedFilters];
+    if (data) [defaults setObject:data forKey:@"CIFilters"];
     [defaults setObject:selectedFilterKeys forKey:@"CIFilterKeys"];
 }
 - (void)sendNotification
