@@ -75,6 +75,10 @@ static id COComparableValue(id value)
 	XCTAssertNil([FilterPanelController filtersFromArchive:(NSData *)@"text"]);
 	NSData *foreign = [NSKeyedArchiver archivedDataWithRootObject:@{@"x": [NSURL URLWithString:@"https://example.com"]} requiringSecureCoding:YES error:nil];
 	XCTAssertNil([FilterPanelController filtersFromArchive:foreign]);
+	NSData *text = [NSKeyedArchiver archivedDataWithRootObject:@"CIColorControls" requiringSecureCoding:YES error:nil];
+	XCTAssertNil([FilterPanelController filtersFromArchive:text]);
+	NSData *names = [NSKeyedArchiver archivedDataWithRootObject:@{@"CIColorControls": @"CIColorControls"} requiringSecureCoding:YES error:nil];
+	XCTAssertNil([FilterPanelController filtersFromArchive:names]);
 }
 
 @end

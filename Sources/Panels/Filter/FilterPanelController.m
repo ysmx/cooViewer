@@ -1132,7 +1132,12 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
 {
     if (![data isKindOfClass:[NSData class]]) return nil;
     NSSet *classes = [NSSet setWithObjects:[NSDictionary class], [NSString class], [CIFilter class], nil];
-    return [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:nil];
+    NSDictionary *filters = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:nil];
+    if (![filters isKindOfClass:[NSDictionary class]]) return nil;
+    for (id name in filters) {
+        if (![name isKindOfClass:[NSString class]] || ![filters[name] isKindOfClass:[CIFilter class]]) return nil;
+    }
+    return filters;
 }
 
 + (NSData *)archiveForFilters:(NSDictionary<NSString *, CIFilter *> *)filters
