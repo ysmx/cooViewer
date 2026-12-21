@@ -638,16 +638,16 @@
 "2401.title" = "ファイル";
 
 /* Class = "NSMenuItem"; title = "NextFolder(Archive)"; ObjectID = "2402"; */
-"2402.title" = "次のフォルダ・アーカイブへ";
+"2402.title" = "次の本";
 
 /* Class = "NSMenuItem"; title = "PreviousFolder(Archive)"; ObjectID = "2403"; */
-"2403.title" = "前のフォルダ・アーカイブへ";
+"2403.title" = "前の本";
 
 /* Class = "NSMenuItem"; title = "NextSubFolder(Archive)"; ObjectID = "2404"; */
-"2404.title" = "次のサブフォルダ・アーカイブへ";
+"2404.title" = "次のサブフォルダ";
 
 /* Class = "NSMenuItem"; title = "PreviousSubFolder(Archive)"; ObjectID = "2405"; */
-"2405.title" = "前のサブフォルダ・アーカイブへ";
+"2405.title" = "前のサブフォルダ";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2409"; */
 "2409.title" = "右の画像をFinder に表示";
@@ -845,16 +845,16 @@
 "2602.title" = "ブックマークを追加/削除";
 
 /* Class = "NSMenuItem"; title = "NextFolder(Archive)"; ObjectID = "2614"; */
-"2614.title" = "次のフォルダ・アーカイブへ";
+"2614.title" = "次の本";
 
 /* Class = "NSMenuItem"; title = "PreviousFolder(Archive)"; ObjectID = "2615"; */
-"2615.title" = "前のフォルダ・アーカイブへ";
+"2615.title" = "前の本";
 
 /* Class = "NSMenuItem"; title = "NextSubFolder(Archive)"; ObjectID = "2616"; */
-"2616.title" = "次のサブフォルダ・アーカイブへ";
+"2616.title" = "次のサブフォルダ";
 
 /* Class = "NSMenuItem"; title = "PreviousSubFolder(Archive)"; ObjectID = "2617"; */
-"2617.title" = "前のサブフォルダ・アーカイブへ";
+"2617.title" = "前のサブフォルダ";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2618"; */
 "2618.title" = "右の画像をFinder に表示";
@@ -1495,5 +1495,22 @@
 "mouse-switchback.title" = "スイッチバック";
 "nav-item-6.title" = "次のブックマーク";
 "nav-item-7.title" = "前のブックマーク";
-"nav-item-8.title" = "次のフォルダ";
-"nav-item-9.title" = "前のフォルダ";
+"nav-item-8.title" = "次の本";
+"nav-item-9.title" = "前の本";
+
+"nav-item-55.title" = "最初の本";
+"key-nav-55.title" = "最初の本";
+"mouse-nav-55.title" = "最初の本";
+"nav-item-56.title" = "最後の本";
+"key-nav-56.title" = "最後の本";
+"mouse-nav-56.title" = "最後の本";
+"nav-item-57.title" = "選択項目を開く";
+"key-nav-57.title" = "選択項目を開く";
+"mouse-nav-57.title" = "選択項目を開く";
+"nav-item-58.title" = "親フォルダへ";
+"key-nav-58.title" = "親フォルダへ";
+"mouse-nav-58.title" = "親フォルダへ";
+
+"nav-item-35.title" = "次のサブフォルダ";
+
+"nav-item-36.title" = "前のサブフォルダ";

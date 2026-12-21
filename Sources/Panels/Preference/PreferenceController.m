@@ -100,19 +100,32 @@ static const int DIALOG_CANCEL	= 129;
 	];
 }
 
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
++ (NSArray *)defaultHierarchyKeyBindings
 {
-	NSString *installed = @"DidInstallSwitchbackKeyBindings";
+	return @[
+		@{@"action": @(COViewerFirstFolder), @"keyname": @"option+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierOption)},
+		@{@"action": @(COViewerLastFolder), @"keyname": @"option+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierOption)},
+		@{@"action": @(COViewerOpenSelectedItem), @"keyname": @"command+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierCommand)},
+		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)},
+		@{@"action": @(COViewerParentFolder), @"keyname": @"delete", @"key": @"\177", @"modifier": @0}
+	];
+}
+
++ (void)installBindings:(NSArray *)bindings once:(NSString *)installed inDefaults:(NSUserDefaults *)settings
+{
 	if ([settings boolForKey:installed]) return;
 	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
-	NSArray *groups = @[common, [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
-	for (NSDictionary *candidate in [self defaultSwitchbackKeyBindings]) {
+	// Compare against the original assignments so both parent shortcuts can be installed together.
+	NSArray *groups = @[[NSArray arrayWithArray:common], [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
+	for (NSDictionary *candidate in bindings) {
 		BOOL used = NO;
 		for (NSArray *group in groups) {
 			for (NSDictionary *binding in group) {
+				NSString *key = [binding[@"key"] lowercaseString];
+				if ([key isEqual:@"\b"]) key = @"\177";
 				if ([binding[@"action"] intValue] == [candidate[@"action"] intValue] ||
 					([binding[@"modifier"] intValue] == [candidate[@"modifier"] intValue] &&
-					 [[binding[@"key"] lowercaseString] isEqualToString:candidate[@"key"]])) {
+					 [key isEqualToString:candidate[@"key"]])) {
 					used = YES;
 					break;
 				}
@@ -123,6 +136,53 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	[settings setObject:common forKey:@"KeyArray"];
 	[settings setBool:YES forKey:installed];
+}
+
++ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
+{
+	[self installBindings:[self defaultSwitchbackKeyBindings] once:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
+}
+
++ (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
+{
+	[self installBindings:[self defaultHierarchyKeyBindings] once:@"DidInstallHierarchyKeyBindings" inDefaults:settings];
+}
+
++ (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
+{
+	NSString *flag = @"DidMigrateVerticalKeyBindings";
+	if ([settings boolForKey:flag]) return;
+	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
+	// Only the common table shipped these aliases. Mode-specific overrides are user choices.
+	NSDictionary *letters = @{@8:@"c", @9:@"d", @35:@"c", @36:@"d"};
+	for (NSDictionary *target in [self defaultKeyArray]) {
+		NSNumber *action = target[@"action"];
+		NSString *letter = letters[action];
+		if (!letter || ![@[@"\uF700", @"\uF701"] containsObject:target[@"key"]]) continue;
+		NSString *arrow = target[@"key"];
+		int modifier = [target[@"modifier"] intValue];
+		NSNumber *bookmark = [letter isEqual:@"c"] ? @6 : @7;
+		BOOL hasBookmarkLetter = NO;
+		NSDictionary *occupied = nil;
+		NSMutableArray *aliases = [NSMutableArray array];
+		for (NSDictionary *binding in common) {
+			NSString *key = [binding[@"key"] lowercaseString];
+			int mask = [binding[@"modifier"] intValue];
+			if (mask == modifier && [key isEqual:arrow]) occupied = binding;
+			if ([binding[@"switchAction"] boolValue]) continue;
+			if (!mask && [key isEqual:letter] && [binding[@"action"] isEqual:bookmark]) hasBookmarkLetter = YES;
+			if (mask == (modifier | COKeyModifierControl) && [binding[@"action"] isEqual:action] &&
+				([key isEqual:letter] || [key isEqual:arrow])) [aliases addObject:binding];
+		}
+		if (!aliases.count) continue;
+		[common removeObjectsInArray:aliases];
+		// The original bare arrows duplicated C/D. Never take the only bookmark shortcut.
+		if (!modifier && hasBookmarkLetter && [occupied[@"action"] isEqual:bookmark] && ![occupied[@"switchAction"] boolValue])
+			[common replaceObjectAtIndex:[common indexOfObject:occupied] withObject:target];
+		else if (!occupied) [common addObject:target];
+	}
+	[settings setObject:common forKey:@"KeyArray"];
+	[settings setBool:YES forKey:flag];
 }
 
 + (NSArray*)defaultKeyArray
@@ -228,42 +288,20 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:6],@"action",
-				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:7],@"action",
 				@"d",@"keyname", [NSString stringWithFormat:@"d"],@"key",
 				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:7],@"action",
-				@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
+				[NSNumber numberWithInt:8],@"action",
+				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
 				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			
 			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:8],@"action",
-				@"control+c",@"keyname", [NSString stringWithFormat:@"c"],@"key",
-				[NSNumber numberWithInt:4],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:8],@"action",
-				@"control+down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:4],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:9],@"action",
-				@"control+d",@"keyname", [NSString stringWithFormat:@"d"],@"key",
-				[NSNumber numberWithInt:4],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:9],@"action",
-				@"control+up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:4],@"modifier",
+				@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
+				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			
 			[NSDictionary dictionaryWithObjectsAndKeys:
@@ -436,24 +474,14 @@ static const int DIALOG_CANCEL	= 129;
 			
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:35],@"action",
-				@"shift+control+C",@"keyname", [NSString stringWithFormat:@"C"],@"key",
-				[NSNumber numberWithInt:5],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:35],@"action",
-				@"shift+control+down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:5],@"modifier",
+				@"shift+down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
+				[NSNumber numberWithInt:1],@"modifier",
 				nil],
 			
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:36],@"action",
-				@"shift+control+D",@"keyname", [NSString stringWithFormat:@"D"],@"key",
-				[NSNumber numberWithInt:5],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:36],@"action",
-				@"shift+control+up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:5],@"modifier",
+				@"shift+up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
+				[NSNumber numberWithInt:1],@"modifier",
 				nil],
 			
 			[NSDictionary dictionaryWithObjectsAndKeys:
@@ -471,6 +499,7 @@ static const int DIALOG_CANCEL	= 129;
 			
 			nil];
 	[bindings addObjectsFromArray:[self defaultSwitchbackKeyBindings]];
+	[bindings addObjectsFromArray:[self defaultHierarchyKeyBindings]];
 	return bindings;
 }
 + (void)setDefaultKeyArray
@@ -1267,6 +1296,10 @@ static const int DIALOG_CANCEL	= 129;
 				case 52: string = NSLocalizedString(@"ReduceViewMode", @""); break;
 				case COViewerRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
 				case COViewerSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
+				case COViewerFirstFolder: string = NSLocalizedString(@"First Folder", @""); break;
+				case COViewerLastFolder: string = NSLocalizedString(@"Last Folder", @""); break;
+				case COViewerOpenSelectedItem: string = NSLocalizedString(@"Open Selected Item", @""); break;
+				case COViewerParentFolder: string = NSLocalizedString(@"Enclosing Folder", @""); break;
 				default: string = NSLocalizedString(@"unknown", @""); break;
 			}
 			return string;
@@ -1360,6 +1393,10 @@ static const int DIALOG_CANCEL	= 129;
 				case 64: string = NSLocalizedString(@"ReduceViewMode", @""); break;
 				case COMouseRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
 				case COMouseSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
+				case COMouseFirstFolder: string = NSLocalizedString(@"First Folder", @""); break;
+				case COMouseLastFolder: string = NSLocalizedString(@"Last Folder", @""); break;
+				case COMouseOpenSelectedItem: string = NSLocalizedString(@"Open Selected Item", @""); break;
+				case COMouseParentFolder: string = NSLocalizedString(@"Enclosing Folder", @""); break;
 				default: string = NSLocalizedString(@"unknown", @""); break;
 			}
 			return string;
@@ -3040,7 +3077,8 @@ static const int DIALOG_CANCEL	= 129;
 		keyName = @"tab";
 	} else if (character == NSDeleteFunctionKey) {
 		keyName = @"Fwd Delete";
-	} else if (character == NSDeleteCharacter) {
+	} else if (character == NSDeleteCharacter || character == NSBackspaceCharacter) {
+		characters = @"\177";
 		keyName = @"delete";
 	} else if (character == NSHomeFunctionKey) {
 		keyName = @"home";

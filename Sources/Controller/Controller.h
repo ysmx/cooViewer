@@ -30,9 +30,22 @@
 enum {
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
+	COViewerFirstFolder = 55,
+	COViewerLastFolder = 56,
+	COViewerOpenSelectedItem = 57,
+	COViewerParentFolder = 58,
 	COMouseRememberPosition = 65,
 	COMouseSwitchback = 66,
+	COMouseFirstFolder = 67,
+	COMouseLastFolder = 68,
+	COMouseOpenSelectedItem = 69,
+	COMouseParentFolder = 70,
 };
+
+static inline BOOL COIsBookNavigation(NSInteger action)
+{
+	return action == 8 || action == 9 || (action >= COViewerFirstFolder && action <= COViewerParentFolder);
+}
 
 @interface Controller : NSObject
 {
@@ -141,6 +154,7 @@ enum {
 	
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
+	int preservedCoverPage; // Positive saved index while browsing a sibling at its cover.
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
@@ -190,7 +204,9 @@ enum {
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename;
 - (IBAction)open:(id)sender;
 - (void)openFromSameDir:(id)sender;
-- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd;
+- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover;
+// Sibling commands browse at the cover; reading past either end continues by the resume settings.
+- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd;
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
@@ -270,7 +286,8 @@ enum {
 - (void)openLink:(NSURL *)url;
 - (NSString*)archivePathForDisplayedImageAtIndex:(int)displayedImageIndex;
 - (int)restorePageForCurrentDisplay;
-- (BOOL)openArchiveAtCurrentMouseLocation;
+- (BOOL)openSelectedItem;
+- (BOOL)openParentFolder;
 - (BOOL)openArchiveAtPath:(NSString*)path;
 - (BOOL)openArchiveAtPath:(NSString*)path restorePage:(int)restorePage;
 - (BOOL)restorePreviousArchiveNavigation;
@@ -402,6 +419,9 @@ enum {
 - (BOOL)removeBookmark;
 - (void)goTo:(int)page array:(NSArray*)array;
 - (void)nextFolder;
+- (void)firstFolder;
+- (void)lastFolder;
+- (NSMenuItem *)siblingForAction:(NSInteger)action;
 - (void)backFolder;
 - (NSNumber *)bookmarkPageForward:(BOOL)forward;
 - (void)nextBookmark;

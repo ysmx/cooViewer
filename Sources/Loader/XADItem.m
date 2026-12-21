@@ -11,19 +11,21 @@
 
 @implementation XADItem
 
-- (id)initWithPath:(NSString *)inStr andWrapper:(XADWrapper*)inWrapper
+- (id)initWithArchive:(XADArchive *)source index:(int)entry
 {
     self = [super init];
     if (self) {
-		path=[inStr retain];
-		wrapper = [inWrapper retain];
+		// The wrapper owns its entries. Retain only the shared archive handle.
+		archive = [source retain];
+		index = entry;
+		path = [[archive nameOfEntry:index] retain];
 	}
     return self;
 }
 - (void)dealloc
 {
 	if(path)[path release];
-	if(wrapper)[wrapper release];
+	[archive release];
 	
 	[super dealloc];
 }
@@ -34,6 +36,8 @@
 }
 -(NSData*)data
 {
-	return [wrapper itemForPath:path];
+	@synchronized (archive) {
+		return [archive contentsOfEntry:index];
+	}
 }
 @end

@@ -1032,11 +1032,11 @@
 
 
 
-- (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod
+- (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod repeating:(BOOL)repeating
 {
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft]];
-	if (!binding) return;
+	if (!binding || (repeating && COIsBookNavigation(binding.action))) return;
 	switch (binding.action) {
 		case 0:
 			[self next:self];
@@ -1060,6 +1060,10 @@
 			[controller prevSubFolder];
 			[self showThumbnail:[controller nowPage]];
 			break;
+		case COViewerFirstFolder: [controller firstFolder]; break;
+		case COViewerLastFolder: [controller lastFolder]; break;
+		case COViewerOpenSelectedItem: [controller openSelectedItem]; break;
+		case COViewerParentFolder: [controller openParentFolder]; break;
 		case 8:
 			[controller nextFolder];
 			break;
@@ -1077,7 +1081,7 @@
 -(void)appleRemoteAction:(NSString*)characters
 {
     unichar character = [characters characterAtIndex:0];
-	[self co_performThumbnailKeyAction:character modifier:100];
+	[self co_performThumbnailKeyAction:character modifier:100 repeating:NO];
 }
 
 -(void)action:(NSEvent*)event
@@ -1118,7 +1122,8 @@
 			[panel performClose:self];
 			return;
 		}
-		[self co_performThumbnailKeyAction:character modifier:cMod];
+		if (character == NSBackspaceCharacter) character = NSDeleteCharacter;
+		[self co_performThumbnailKeyAction:character modifier:cMod repeating:event.isARepeat];
 	}
 }
 

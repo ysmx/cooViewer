@@ -50,6 +50,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSString*)filePath;
 - (NSString*)displayPath;
 - (NSString*)itemPathAtIndex:(int)index;
+- (NSString *)openablePathAtIndex:(int)index;
 - (NSString*)itemNameAtIndex:(int)index;
 - (BOOL)canSortByDate;
 
@@ -79,6 +80,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 
 - (COImageLoaderMode)mode;
 
+- (BOOL)hasMultipleFolders;
+- (NSArray *)siblingBookPaths;
 - (int)nextFolder:(int)now;
 - (int)prevFolder:(int)now;
 

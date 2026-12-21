@@ -55,6 +55,32 @@
 
 #pragma mark - Directory mode
 
+- (void)testChildCoversSkipHiddenPackagesCyclesAndBrokenFirstImage
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSString *child = [root stringByAppendingPathComponent:@"Series/2"];
+	for (NSString *name in @[@"Series/2", @"Series/10", @".Hidden", @"Skip.app", @"Empty"]) {
+		NSString *path = [root stringByAppendingPathComponent:name];
+		XCTAssertTrue([manager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil]);
+		if ([name isEqual:@"Empty"]) continue;
+		XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"01" ofType:@"png"]
+			toPath:[path stringByAppendingPathComponent:@"2.png"] error:nil]);
+	}
+	[@"broken" writeToFile:[child stringByAppendingPathComponent:@"1.png"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+	[manager createSymbolicLinkAtPath:[root stringByAppendingPathComponent:@"Loop"] withDestinationPath:root error:nil];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
+	XCTAssertEqual(loader.itemCount, 4);
+	XCTAssertEqualObjects([loader itemPathAtIndex:3], child.stringByDeletingLastPathComponent);
+	NSImage *thumbnail = nil;
+	NSImage *image = [loader itemAtIndex:3 allowPlaceholder:NO thumbnailPixelSize:NSMakeSize(1, 1) thumbnail:&thumbnail];
+	XCTAssertNotNil(image);
+	XCTAssertNotNil(thumbnail);
+	COImageLoader *flat = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil];
+	XCTAssertFalse([flat.pathArray containsObject:child.stringByDeletingLastPathComponent]);
+	XCTAssertTrue([flat.pathArray containsObject:[child stringByAppendingPathComponent:@"2.png"]]);
+}
+
 - (void)testPreviousFolderUsesThePageImmediatelyBeforeTheCurrentPage
 {
 	COImageLoader *loader = [[COImageLoader alloc] initWithPath:[self makeTempDirectoryWithSampleImages]

@@ -166,13 +166,13 @@
 "NextBookmark" = "NextBookmark";
 
 /* No comment provided by engineer. */
-"NextFolder(Archive)" = "NextFolder(Archive)";
+"NextFolder(Archive)" = "Next Book";
 
 /* No comment provided by engineer. */
 "NextPage" = "NextPage";
 
 /* No comment provided by engineer. */
-"NextSubFolder(Archive)" = "NextSubFolder(Archive)";
+"NextSubFolder(Archive)" = "Next Subfolder";
 
 /* No comment provided by engineer. */
 "No Scale" = "No Scale";
@@ -208,13 +208,13 @@
 "PreviousBookmark" = "PreviousBookmark";
 
 /* No comment provided by engineer. */
-"PreviousFolder(Archive)" = "PreviousFolder(Archive)";
+"PreviousFolder(Archive)" = "Previous Book";
 
 /* No comment provided by engineer. */
 "PreviousPage" = "PreviousPage";
 
 /* No comment provided by engineer. */
-"PreviousSubFolder(Archive)" = "PreviousSubFolder(Archive)";
+"PreviousSubFolder(Archive)" = "Previous Subfolder";
 
 /* No comment provided by engineer. */
 "Remove Bookmark" = "Remove Bookmark";
@@ -456,3 +456,8 @@
 "Custom…" = "Custom…";
 "Custom (%@)…" = "Custom (%@)…";
 "Enter a value from 0.1 to 300 seconds." = "Enter a value from 0.1 to 300 seconds.";
+
+"First Folder" = "First Book";
+"Last Folder" = "Last Book";
+"Open Selected Item" = "Open Selected Item";
+"Enclosing Folder" = "Enclosing Folder";

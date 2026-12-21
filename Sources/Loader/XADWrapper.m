@@ -56,7 +56,9 @@ static BOOL COXADCanOpenArchivePath(NSString *path)
         for (i=0; i<[archive numberOfEntries]; i++) {
             [contentIndexArray addObject:[archive nameOfEntry:i]];
             if (![archive entryIsDirectory:i] && [archive sizeOfEntry:i] != 0) {
-                [contentArray addObject:[[XADItem alloc] initWithPath:[archive nameOfEntry:i] andWrapper:self]];
+                XADItem *item = [[XADItem alloc] initWithArchive:archive index:i];
+                [contentArray addObject:item];
+                [item release];
             } else {
                 //NSLog(@"isdir %@",[archive nameOfEntry:i]);
             }
@@ -74,6 +76,7 @@ static BOOL COXADCanOpenArchivePath(NSString *path)
 }
 - (void)dealloc
 {
+	[password release];
 	if(archive)[archive release];
 	if(filePath)[filePath release];
 	if(contentArray)[contentArray release];

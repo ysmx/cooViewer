@@ -148,8 +148,10 @@
 
 - (int)displayedImageIndexAtCurrentMouseLocation
 {
-	if ([self window] == nil) return -1;
-	return [self displayedImageIndexAtWindowPoint:[[self window] mouseLocationOutsideOfEventStream]];
+	if (!self.window) return -1;
+	NSPoint point = self.window.mouseLocationOutsideOfEventStream;
+	if (!NSPointInRect([self convertPoint:point fromView:nil], self.visibleRect)) return -1;
+	return [self displayedImageIndexAtWindowPoint:point];
 }
 
 - (void)setPendingDoubleClickArchivePath:(NSString*)path
