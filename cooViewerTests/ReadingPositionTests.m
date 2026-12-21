@@ -1119,11 +1119,13 @@
 	XCTAssertEqual(self.viewer.nowPage, 6);
 	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"b" code:11 flags:0]];
 	XCTAssertEqual(self.viewer.nowPage, 2);
-	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(5, 2)));
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
 	[self pressPeek];
 	XCTAssertEqualWithAccuracy([self grayInImage:[self renderedPeek] atFraction:0.75],
-		[self grayInImage:buffer.firstObject atFraction:0.5], 0.02);
+		[self grayInImage:first atFraction:0.5], 0.02);
 	[self releasePeek];
+	[NSApp sendEvent:[self keyEvent:NSEventTypeKeyDown characters:@"b" code:11 flags:0]];
+	XCTAssertEqual(self.viewer.nowPage, 6);
 }
 
 - (void)testPeekPreservesZoomScrollAndThePageReadyForSingleSpreadToggle
@@ -1163,7 +1165,7 @@
 	XCTAssertTrue(self.viewer.hasSecondImage);
 }
 
-- (void)testPeekAcrossBooksPreservesHistoryAndUsesTheNewReturnPositionAfterExchange
+- (void)testPeekAcrossBooksPreservesHistoryAndKeepsTheRememberedPosition
 {
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600]] expectedPages:3];
 	[self.viewer co_performHalfNext];
@@ -1191,8 +1193,8 @@
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	XCTAssertTrue(self.viewer.hasSecondImage);
 	[self pressPeek];
-	XCTAssertEqualWithAccuracy([self grayInImage:[self renderedPeek] atFraction:0.5],
-		[self grayInImage:body atFraction:0.5], 0.02);
+	XCTAssertEqualWithAccuracy([self grayInImage:[self renderedPeek] atFraction:0.75],
+		[self grayInImage:first atFraction:0.5], 0.02);
 	[self releasePeek];
 	[self loadBook:^{ [self switchback]; }];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
@@ -1333,37 +1335,51 @@
 	XCTAssertTrue(NSEqualSizes(page.size, media.size));
 }
 
-- (void)testSwitchbackKeepsBothReadingPositionsAsEachAdvances
+- (void)testSwitchbackKeepsTheRememberedPositionAndReturnsToThePlaceLeft
 {
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600, @600, @600]] expectedPages:8];
 	[self switchback]; // No remembered position yet.
 	XCTAssertEqual(self.viewer.nowPage, 1);
 	[self.viewer co_performHalfNext];
 	[self rememberHere]; // 2–3
-	[self switchback]; // No movement at the same position.
+	[self switchback]; // Nothing to return to yet.
+	XCTAssertEqual(self.viewer.nowPage, 2);
 	[self.viewer goTo:5 array:nil]; // 6–7
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	XCTAssertTrue(self.viewer.hasSecondImage);
-	[self.viewer co_performNextPage];
-	XCTAssertEqual(self.viewer.nowPage, 4);
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 6);
 	[self.viewer co_performNextPage];
 	XCTAssertEqual(self.viewer.nowPage, 8);
 	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 4);
-	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqual(self.viewer.nowPage, 2);
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 8);
 	XCTAssertFalse(self.viewer.hasSecondImage);
-	[self rememberHere]; // Replace 4–5.
+	// Reading on from the remembered pages, or before them, does not move them.
+	[self switchback];
+	[self.viewer co_performNextPage];
+	XCTAssertEqual(self.viewer.nowPage, 4);
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 4);
 	[self.viewer goToFirst];
 	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 8);
-	[self.viewer prevPage];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self rememberHere]; // Replace 2–3 and forget the place left.
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self.viewer goTo:5 array:nil];
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 6);
-	XCTAssertTrue(self.viewer.hasSecondImage);
 }
 
 - (void)testSwitchbackDistinguishesSameFirstPageAndDoesNotRecordTemporaryPair
@@ -1411,8 +1427,8 @@
 	XCTAssertEqual(self.viewer.nowPage, 4);
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 1);
-	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue(self.viewer.hasSecondImage);
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 4);
 	[self closeBook];
@@ -1435,7 +1451,10 @@
 	XCTAssertEqual(self.viewer.nowPage, 3);
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	[self switchback];
-	XCTAssertEqual(self.viewer.nowPage, 5);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self switchback];
+	XCTAssertEqual(self.viewer.nowPage, 3);
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	[self.viewer goToFirst];
 	XCTAssertFalse(self.viewer.hasSecondImage);
@@ -1563,10 +1582,17 @@
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
 	XCTAssertEqual(self.viewer.nowPage, otherPage);
 	XCTAssertEqual(self.viewer.hasSecondImage, otherPair);
+	[self.viewer goToFirst]; // Reading elsewhere in B does not move the position in A.
 	[self loadBook:^{ [self switchback]; }];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
 	XCTAssertEqual(self.viewer.nowPage, 2);
-	[self rememberHere]; // A new position in A replaces the one in B.
+	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(1, 2)));
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self rememberHere]; // Remembering again in A forgets the place left in B.
 	[self.viewer goToFirst];
 	[self switchback];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);

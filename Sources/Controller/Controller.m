@@ -1145,9 +1145,10 @@ static const int DIALOG_CANCEL	= 129;
 	[self cancelWheelMove];
 	[[imageView accessoryView] resetTransientAccessories];
 	[self cancelInFlightLoad];
-	// Keep the remembered position aside while the books change; sorting the new book must not clear it.
-	NSRange previousRange = switchbackRange;
+	// Keep the switchback positions aside while the books change; sorting the new book must not clear them.
+	NSRange previousRange = switchbackRange, previousReturnRange = switchbackReturnRange;
 	NSDictionary *previousBook = [[switchbackBook retain] autorelease];
+	NSDictionary *previousReturnBook = [[switchbackReturnBook retain] autorelease];
 	[self clearSwitchback];
 	if (imageLoader) {
 		[self saveCurrentBook];
@@ -1213,16 +1214,17 @@ static const int DIALOG_CANCEL	= 129;
 			[[items subarrayWithRange:found] isEqualToArray:switchbackItems]) {
 			switchbackTarget = found;
 			page = (int)found.location;
+			if ([loadInfo[@"switchbackToReturn"] boolValue]) previousReturnRange = found;
+			else previousRange = found;
 		}
-		// The book that was left becomes the next destination.
-		[self setSwitchbackBook:loadInfo[@"switchbackReturn"] range:[loadInfo[@"switchbackReturnRange"] rangeValue]];
-	} else if (previousBook) {
-		// A position in another book survives; one in this book survives only if its pages are unchanged.
-		BOOL sameBook = [self switchbackBook:previousBook isBookAtPath:currentBookPath parents:archiveNavigationStack];
-		if (!sameBook || (NSMaxRange(previousRange) <= completeMutableArray.count &&
-			[previousBook[@"items"] isEqualToArray:COItemsRelativeToBook([completeMutableArray subarrayWithRange:previousRange], currentBookPath)])) {
-			[self setSwitchbackBook:previousBook range:previousRange];
+		if (loadInfo[@"switchbackReturn"]) {
+			previousReturnBook = loadInfo[@"switchbackReturn"];
+			previousReturnRange = [loadInfo[@"switchbackReturnRange"] rangeValue];
 		}
+	}
+	[self setSwitchbackBook:previousBook range:[self validSwitchbackRange:previousRange inBook:previousBook]];
+	if (switchbackRange.length) {
+		[self setSwitchbackReturnBook:previousReturnBook range:[self validSwitchbackRange:previousReturnRange inBook:previousReturnBook]];
 	}
 
 	if (fromFileName) page = (int)[completeMutableArray indexOfObject:fromFileName];
@@ -2011,18 +2013,49 @@ static NSImage *COSwitchbackPage(NSImage *image, NSSize pixelLimit)
 	return book;
 }
 
+// Only ⌥B sets the remembered position. B never replaces it.
 - (void)setSwitchbackBook:(NSDictionary *)book range:(NSRange)range
 {
 	[self endSwitchbackPeek];
+	if (!range.length) book = nil;
 	[book retain];
 	[switchbackBook release];
 	switchbackBook = book;
 	switchbackRange = book ? range : NSMakeRange(0, 0);
+	if (!book) [self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
+}
+
+// The position B left to reach the remembered one, and where B leads from there.
+- (void)setSwitchbackReturnBook:(NSDictionary *)book range:(NSRange)range
+{
+	if (!range.length) book = nil;
+	[book retain];
+	[switchbackReturnBook release];
+	switchbackReturnBook = book;
+	switchbackReturnRange = book ? range : NSMakeRange(0, 0);
 }
 
 - (void)clearSwitchback
 {
 	[self setSwitchbackBook:nil range:NSMakeRange(0, 0)];
+}
+
+// A position in another book survives; one in this book survives only if its pages are unchanged.
+- (NSRange)validSwitchbackRange:(NSRange)range inBook:(NSDictionary *)book
+{
+	if (!book || !range.length) return NSMakeRange(0, 0);
+	if (![self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) return range;
+	if (NSMaxRange(range) > completeMutableArray.count) return NSMakeRange(0, 0);
+	NSArray *items = COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath);
+	return [book[@"items"] isEqualToArray:items] ? range : NSMakeRange(0, 0);
+}
+
+- (void)forgetSwitchbackPositionsInCurrentBook
+{
+	if ([self switchbackBookIsCurrent]) [self clearSwitchback];
+	else if ([self switchbackBook:switchbackReturnBook isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
+		[self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
+	}
 }
 
 - (BOOL)switchbackBook:(NSDictionary *)book isBookAtPath:(NSString *)path parents:(NSArray *)parents
@@ -2051,6 +2084,7 @@ static NSImage *COSwitchbackPage(NSImage *image, NSSize pixelLimit)
 	NSRange current = [self currentDisplayRange];
 	if (!current.length) return;
 	[self setSwitchbackBook:[self switchbackBookForRange:current] range:current];
+	[self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
 	NSString *format = current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
 	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
 }
@@ -2058,12 +2092,20 @@ static NSImage *COSwitchbackPage(NSImage *image, NSSize pixelLimit)
 - (NSString *)switchbackMenuTitle
 {
 	if (!switchbackRange.length) return NSLocalizedString(@"Switchback", @"");
-	if (![self switchbackBookIsCurrent]) {
-		NSString *format = switchbackRange.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
-		return [NSString stringWithFormat:format, switchbackBook[@"name"], COPageNumbers(switchbackRange)];
+	BOOL back = [self isAtSwitchbackPosition] && switchbackReturnRange.length;
+	NSDictionary *book = back ? switchbackReturnBook : switchbackBook;
+	NSRange range = back ? switchbackReturnRange : switchbackRange;
+	if (![self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
+		NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
+		return [NSString stringWithFormat:format, book[@"name"], COPageNumbers(range)];
 	}
-	NSString *format = switchbackRange.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
-	return [NSString stringWithFormat:format, COPageNumbers(switchbackRange)];
+	NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
+	return [NSString stringWithFormat:format, COPageNumbers(range)];
+}
+
+- (BOOL)isAtSwitchbackPosition
+{
+	return [self switchbackBookIsCurrent] && NSEqualRanges([self currentDisplayRange], switchbackRange);
 }
 
 - (BOOL)displayExactRange:(NSRange)range
@@ -2102,21 +2144,31 @@ static NSImage *COSwitchbackPage(NSImage *image, NSSize pixelLimit)
 {
 	NSRange current = [self currentDisplayRange];
 	if (!current.length || !switchbackRange.length) return;
-	BOOL sameBook = [self switchbackBookIsCurrent];
-	if (sameBook && NSEqualRanges(current, switchbackRange)) return;
-	NSDictionary *returnBook = [self switchbackBookForRange:current];
-	if (sameBook) {
-		if ([self displayExactRange:switchbackRange]) [self setSwitchbackBook:returnBook range:current];
-		else NSBeep();
+	// From the remembered position B goes back to where it was left; elsewhere it goes to the remembered position.
+	BOOL back = [self isAtSwitchbackPosition];
+	NSDictionary *book = back ? switchbackReturnBook : switchbackBook;
+	NSRange range = back ? switchbackReturnRange : switchbackRange;
+	if (!range.length) return;
+	NSDictionary *returnBook = back ? nil : [self switchbackBookForRange:current];
+	if ([self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
+		if (NSEqualRanges(current, range)) return;
+		if (![self displayExactRange:range]) {
+			NSBeep();
+			return;
+		}
+		if (returnBook) [self setSwitchbackReturnBook:returnBook range:current];
 		return;
 	}
-	// The current book stays open until the remembered pages are confirmed in the other book.
+	// The current book stays open until the destination pages are confirmed in the other book.
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"parents": switchbackBook[@"parents"] ?: @[], @"page": @(switchbackRange.location), @"requirePage": @YES,
-		@"switchbackItems": switchbackBook[@"items"], @"switchbackReturn": returnBook,
-		@"switchbackReturnRange": [NSValue valueWithRange:current]
+		@"parents": book[@"parents"] ?: @[], @"page": @(range.location), @"requirePage": @YES,
+		@"switchbackItems": book[@"items"], @"switchbackToReturn": @(back)
 	}];
-	[self startOpeningBookAtPath:[self pathForSwitchbackBook:switchbackBook] request:request];
+	if (returnBook) {
+		request[@"switchbackReturn"] = returnBook;
+		request[@"switchbackReturnRange"] = [NSValue valueWithRange:current];
+	}
+	[self startOpeningBookAtPath:[self pathForSwitchbackBook:book] request:request];
 }
 
 - (void)beginSwitchbackPeekForEvent:(NSEvent *)event

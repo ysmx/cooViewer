@@ -144,6 +144,8 @@ enum {
 	int nowPage;
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
+	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
+	NSDictionary *switchbackReturnBook;
 	id switchbackPeekMonitor;
 	
 	
@@ -223,8 +225,8 @@ enum {
 - (void)performSwitchback;
 - (void)beginSwitchbackPeekForEvent:(NSEvent *)event;
 - (void)endSwitchbackPeek;
-- (BOOL)switchbackBookIsCurrent;
 - (void)clearSwitchback;
+- (void)forgetSwitchbackPositionsInCurrentBook;
 
 
 - (IBAction)preferences:(id)sender;
