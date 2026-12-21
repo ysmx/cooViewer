@@ -8,7 +8,6 @@
 {
     IBOutlet ThumbnailMatrix *matrix;
 	ThumbnailController *target;
-	SEL selector;
 	float setting;
 }
 @end

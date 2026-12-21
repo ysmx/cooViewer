@@ -67,6 +67,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 -(BOOL)isVisible;
+- (BOOL)isViewerFullScreen;
+- (void)panelDidClose;
 
 -(void)setCellRow:(int)rowI column:(int)columnI;
 

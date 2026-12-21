@@ -6,9 +6,9 @@
 
 - 最新の `origin/master` から `release/<バージョン>` ブランチを作り、次のファイルを更新する。
   - `Info.plist`：`CFBundleShortVersionString` と `CFBundleVersion`
-  - `Sources/QuickLook/Preview/Info.plist` と `Sources/QuickLook/Thumbnail/Info.plist`：同じ 2 項目
-  - `cooViewer.xcodeproj/project.pbxproj`：`CURRENT_PROJECT_VERSION`（6 か所）
-  - `docs/usage.md` と `docs/keybindings.md`：3 行目の版表記
+  - `Sources/QuickLook/Preview/Info.plist` と `Sources/QuickLook/Thumbnail/Info.plist`：同じ2項目
+  - `cooViewer.xcodeproj/project.pbxproj`：`CURRENT_PROJECT_VERSION`（6か所）
+  - `docs/usage.md` と `docs/keybindings.md`：3行目の版表記
   - `update-notes.md`：新しいバージョンの節を先頭に追加する
 - リリースノートは英語を先に書き、`---` で区切って日本語を続ける。各言語の末尾に、新しいタグを指す操作ガイドとキーバインディングへのリンク、`master` の README へのリンクを置く。日本語部分は `update-notes.md` の節と同じ内容にする。以前の動作との違いではなく、どう操作するとどう動くかを書く。
 - リリースノートの全文を提示し、公開の承認を得る。Issue を開いたままにする場合は、PR 本文やコミットに自動クローズ指定を入れない。

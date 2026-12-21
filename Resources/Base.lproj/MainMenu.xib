@@ -315,14 +315,44 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="sep-bookmarks"/>
-                            <menuItem title="Next Folder" tag="8" id="nav-item-8">
+                            <menuItem title="Next Book" tag="8" id="nav-item-8">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-8"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Previous Folder" tag="9" id="nav-item-9">
+                            <menuItem title="Previous Book" tag="9" id="nav-item-9">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-9"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="First Book" tag="55" id="nav-item-55">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-55"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Last Book" tag="56" id="nav-item-56">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-56"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next Subfolder" tag="35" id="nav-item-35">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-35"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Previous Subfolder" tag="36" id="nav-item-36">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-36"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Open Selected Item" tag="57" id="nav-item-57">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-57"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Enclosing Folder" tag="58" id="nav-item-58">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-58"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -3134,10 +3164,14 @@ Gw
                 <menuItem title="File navigation" tag="-1" id="2400">
                     <menu key="submenu" title="File navigation" id="2401">
                         <items>
-                            <menuItem title="NextFolder(Archive)" tag="8" id="2402"/>
-                            <menuItem title="PreviousFolder(Archive)" tag="9" id="2403"/>
-                            <menuItem title="NextSubFolder(Archive)" tag="35" id="2404"/>
-                            <menuItem title="PreviousSubFolder(Archive)" tag="36" id="2405"/>
+                            <menuItem title="Next Book" tag="8" id="2402"/>
+                            <menuItem title="Previous Book" tag="9" id="2403"/>
+                            <menuItem title="First Book" tag="55" id="key-nav-55"/>
+                            <menuItem title="Last Book" tag="56" id="key-nav-56"/>
+                            <menuItem title="Open Selected Item" tag="57" id="key-nav-57"/>
+                            <menuItem title="Enclosing Folder" tag="58" id="key-nav-58"/>
+                            <menuItem title="Next Subfolder" tag="35" id="2404"/>
+                            <menuItem title="Previous Subfolder" tag="36" id="2405"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2691">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
@@ -3319,13 +3353,17 @@ Gw
                 <menuItem title="File navigation" id="2516">
                     <menu key="submenu" title="File navigation" id="2517">
                         <items>
-                            <menuItem title="NextFolder(Archive)" tag="14" id="2614"/>
-                            <menuItem title="PreviousFolder(Archive)" tag="15" id="2615"/>
+                            <menuItem title="Next Book" tag="14" id="2614"/>
+                            <menuItem title="Previous Book" tag="15" id="2615"/>
+                            <menuItem title="First Book" tag="67" id="mouse-nav-55"/>
+                            <menuItem title="Last Book" tag="68" id="mouse-nav-56"/>
+                            <menuItem title="Open Selected Item" tag="69" id="mouse-nav-57"/>
+                            <menuItem title="Enclosing Folder" tag="70" id="mouse-nav-58"/>
                             <menuItem title="Next/PrevFolder(Archive)" tag="4" keyEquivalent="*" id="2650">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>
-                            <menuItem title="NextSubFolder(Archive)" tag="44" id="2616"/>
-                            <menuItem title="PreviousSubFolder(Archive)" tag="45" id="2617"/>
+                            <menuItem title="Next Subfolder" tag="44" id="2616"/>
+                            <menuItem title="Previous Subfolder" tag="45" id="2617"/>
                             <menuItem title="Next/PrevSubFolder(Archive)" tag="46" keyEquivalent="*" id="2651">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>

@@ -50,12 +50,15 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSString*)filePath;
 - (NSString*)displayPath;
 - (NSString*)itemPathAtIndex:(int)index;
+- (NSString *)openablePathAtIndex:(int)index;
 - (NSString*)itemNameAtIndex:(int)index;
 - (BOOL)canSortByDate;
 
 - (int)itemCount;
 // Empty books have a displayable placeholder, but no page to bookmark.
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
+// Child folders listed as pages when nested folders are not read; earlier versions numbered pages without them.
+@property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;
@@ -79,6 +82,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 
 - (COImageLoaderMode)mode;
 
+- (BOOL)hasMultipleFolders;
+- (NSArray *)siblingBookPaths;
 - (int)nextFolder:(int)now;
 - (int)prevFolder:(int)now;
 

@@ -10,6 +10,7 @@
 
 #import <XCTest/XCTest.h>
 #import "Controller.h"
+#import "PreferenceController.h"
 
 @interface ControllerMenuActionTracker : NSObject <NSMenuItemValidation>
 @property (nonatomic) BOOL called;
@@ -79,7 +80,7 @@
 		XCTAssertNotNil(item.target);
 		[tags addObject:@(item.tag)];
 	}
-	XCTAssertEqualObjects(tags, (@[@0, @1, @5, @4, @21, @53, @54, @6, @7, @8, @9]));
+	XCTAssertEqualObjects(tags, (@[@0, @1, @5, @4, @21, @53, @54, @6, @7, @8, @9, @55, @56, @35, @36, @57, @58]));
 	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));
 	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switchback", @""));
 	for (NSNumber *tag in @[@18, @34, @12, @20]) {
@@ -88,6 +89,32 @@
 	MenuViewerStub *viewer = [MenuViewerStub new];
 	[viewer performViewerMenuAction:[go itemWithTag:1]];
 	XCTAssertTrue(viewer.movedBack);
+}
+
+- (void)testNavigationMenuPrefersAvailableVerticalArrows
+{
+	NSMenu *root = NSApp.mainMenu;
+	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 1].submenu;
+	Controller *viewer = [Controller new];
+	MenuWindowStub *window = [MenuWindowStub new];
+	[viewer setValue:window forKey:@"window"];
+	NSMutableArray *bindings = [NSMutableArray array];
+	NSArray *pairs = @[@[@8,@9], @[@35,@36], @[@56,@55], @[@57,@58]];
+	NSArray *flags = @[@0, @(NSEventModifierFlagShift), @(NSEventModifierFlagOption), @(NSEventModifierFlagCommand)];
+	for (NSArray *pair in pairs) {
+		for (NSNumber *tag in pair)
+			[bindings addObject:@{@"action":tag, @"modifier":@4, @"key":@(bindings.count).stringValue}];
+	}
+	[bindings addObjectsFromArray:[PreferenceController defaultKeyArray].reverseObjectEnumerator.allObjects];
+	[viewer setValue:bindings forKey:@"keyArray"];
+	for (NSUInteger i = 0; i < pairs.count; i++) {
+		for (NSUInteger j = 0; j < 2; j++) {
+			NSMenuItem *item = [[go itemWithTag:[pairs[i][j] integerValue]] copy];
+			[viewer validateMenuItem:item];
+			XCTAssertEqualObjects(item.keyEquivalent, j ? @"\uF700" : @"\uF701");
+			XCTAssertEqual(item.keyEquivalentModifierMask, [flags[i] unsignedIntegerValue]);
+		}
+	}
 }
 
 - (void)testShortcutTargetsExistInTheLoadedLocalizedMenu

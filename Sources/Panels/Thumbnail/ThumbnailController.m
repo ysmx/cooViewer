@@ -26,8 +26,7 @@
 	[panel setBackgroundColor:[NSColor clearColor]];
 	[panel setOpaque:NO];
 	[panel setTarget:self];
-	[panel setAction:@selector(clearCell)];
-	
+		
 	
     id	prototype;
 	prototype = [matrix cellAtRow:0 column:0];
@@ -814,6 +813,18 @@
 
 
 #pragma mark -
+- (BOOL)isViewerFullScreen
+{
+	return [controller isFullScreen];
+}
+
+// Closing the grid inside a click's tracking loop can leave no key window; macOS then activates another app.
+- (void)panelDidClose
+{
+	[self clearCell];
+	[controller returnKeyToViewer];
+}
+
 -(BOOL)isVisible
 {
 	if ([panel isVisible]) return YES;
@@ -1032,11 +1043,11 @@
 
 
 
-- (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod
+- (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod repeating:(BOOL)repeating
 {
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft]];
-	if (!binding) return;
+	if (!binding || (repeating && COIsBookNavigation(binding.action))) return;
 	switch (binding.action) {
 		case 0:
 			[self next:self];
@@ -1060,6 +1071,10 @@
 			[controller prevSubFolder];
 			[self showThumbnail:[controller nowPage]];
 			break;
+		case COViewerFirstFolder: [controller firstFolder]; break;
+		case COViewerLastFolder: [controller lastFolder]; break;
+		case COViewerOpenSelectedItem: [controller openSelectedItem]; break;
+		case COViewerParentFolder: [controller openParentFolder]; break;
 		case 8:
 			[controller nextFolder];
 			break;
@@ -1077,7 +1092,7 @@
 -(void)appleRemoteAction:(NSString*)characters
 {
     unichar character = [characters characterAtIndex:0];
-	[self co_performThumbnailKeyAction:character modifier:100];
+	[self co_performThumbnailKeyAction:character modifier:100 repeating:NO];
 }
 
 -(void)action:(NSEvent*)event
@@ -1118,7 +1133,8 @@
 			[panel performClose:self];
 			return;
 		}
-		[self co_performThumbnailKeyAction:character modifier:cMod];
+		if (character == NSBackspaceCharacter) character = NSDeleteCharacter;
+		[self co_performThumbnailKeyAction:character modifier:cMod repeating:event.isARepeat];
 	}
 }
 

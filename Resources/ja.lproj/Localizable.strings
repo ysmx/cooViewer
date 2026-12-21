@@ -220,13 +220,13 @@
 "NextBookmark" = "次のブックマークへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"NextFolder(Archive)" = "次のフォルダ・アーカイブへ";
+"NextFolder(Archive)" = "次の本";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "NextPage" = "次のページへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"NextSubFolder(Archive)" = "次のサブフォルダ・アーカイブへ";
+"NextSubFolder(Archive)" = "次のサブフォルダ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "No Scale" = "画面に合わせない";
@@ -277,13 +277,13 @@
 "PreviousBookmark" = "前のブックマークへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PreviousFolder(Archive)" = "前のフォルダ・アーカイブへ";
+"PreviousFolder(Archive)" = "前の本";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "PreviousPage" = "前のページへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PreviousSubFolder(Archive)" = "前のサブフォルダ・アーカイブへ";
+"PreviousSubFolder(Archive)" = "前のサブフォルダ";
 
 /* No comment provided by engineer. */
 "ReduceViewMode" = "表示モードを縮小";
@@ -474,3 +474,8 @@
 "Custom…" = "カスタム…";
 "Custom (%@)…" = "カスタム（%@）…";
 "Enter a value from 0.1 to 300 seconds." = "0.1〜300秒の範囲で入力してください。";
+
+"First Folder" = "最初の本";
+"Last Folder" = "最後の本";
+"Open Selected Item" = "選択項目を開く";
+"Enclosing Folder" = "親フォルダへ";

@@ -633,16 +633,16 @@
 "2401.title" = "File navigation";
 
 /* Class = "NSMenuItem"; title = "NextFolder(Archive)"; ObjectID = "2402"; */
-"2402.title" = "NextFolder(Archive)";
+"2402.title" = "Next Book";
 
 /* Class = "NSMenuItem"; title = "PreviousFolder(Archive)"; ObjectID = "2403"; */
-"2403.title" = "PreviousFolder(Archive)";
+"2403.title" = "Previous Book";
 
 /* Class = "NSMenuItem"; title = "NextSubFolder(Archive)"; ObjectID = "2404"; */
-"2404.title" = "NextSubFolder(Archive)";
+"2404.title" = "Next Subfolder";
 
 /* Class = "NSMenuItem"; title = "PreviousSubFolder(Archive)"; ObjectID = "2405"; */
-"2405.title" = "PreviousSubFolder(Archive)";
+"2405.title" = "Previous Subfolder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2409"; */
 "2409.title" = "Show in Finder(right)";
@@ -843,16 +843,16 @@
 "2607.title" = " ";
 
 /* Class = "NSMenuItem"; title = "NextFolder(Archive)"; ObjectID = "2614"; */
-"2614.title" = "NextFolder(Archive)";
+"2614.title" = "Next Book";
 
 /* Class = "NSMenuItem"; title = "PreviousFolder(Archive)"; ObjectID = "2615"; */
-"2615.title" = "PreviousFolder(Archive)";
+"2615.title" = "Previous Book";
 
 /* Class = "NSMenuItem"; title = "NextSubFolder(Archive)"; ObjectID = "2616"; */
-"2616.title" = "NextSubFolder(Archive)";
+"2616.title" = "Next Subfolder";
 
 /* Class = "NSMenuItem"; title = "PreviousSubFolder(Archive)"; ObjectID = "2617"; */
-"2617.title" = "PreviousSubFolder(Archive)";
+"2617.title" = "Previous Subfolder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2618"; */
 "2618.title" = "Show in Finder(right)";
@@ -1529,5 +1529,22 @@
 "mouse-switchback.title" = "Switchback";
 "nav-item-6.title" = "Next Bookmark";
 "nav-item-7.title" = "Previous Bookmark";
-"nav-item-8.title" = "Next Folder";
-"nav-item-9.title" = "Previous Folder";
+"nav-item-8.title" = "Next Book";
+"nav-item-9.title" = "Previous Book";
+
+"nav-item-55.title" = "First Book";
+"key-nav-55.title" = "First Book";
+"mouse-nav-55.title" = "First Book";
+"nav-item-56.title" = "Last Book";
+"key-nav-56.title" = "Last Book";
+"mouse-nav-56.title" = "Last Book";
+"nav-item-57.title" = "Open Selected Item";
+"key-nav-57.title" = "Open Selected Item";
+"mouse-nav-57.title" = "Open Selected Item";
+"nav-item-58.title" = "Enclosing Folder";
+"key-nav-58.title" = "Enclosing Folder";
+"mouse-nav-58.title" = "Enclosing Folder";
+
+"nav-item-35.title" = "Next Subfolder";
+
+"nav-item-36.title" = "Previous Subfolder";

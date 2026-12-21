@@ -7,15 +7,16 @@
 //
 
 #import <Cocoa/Cocoa.h>
-#import "XADWrapper.h"
+#import <XADMaster/XADArchive.h>
 
 
 @interface XADItem : NSObject {
 
 	NSString *path;
-	XADWrapper *wrapper;
+	XADArchive *archive;
+	int index;
 }
-- (id)initWithPath:(NSString *)inStr andWrapper:(XADWrapper*)inWrapper;
+- (id)initWithArchive:(XADArchive *)source index:(int)entry;
 -(NSString*)path;
 -(NSData*)data;
 @end

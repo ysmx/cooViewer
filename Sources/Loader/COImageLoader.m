@@ -13,6 +13,10 @@
 -(BOOL)co_appendFilteredPaths:(NSArray*)candidateArray toArray:(NSMutableArray*)pathArray pathPrefix:(NSString*)pathPrefix cancelContext:(NSString*)context;
 -(BOOL)co_shouldAbortContentLoad:(NSString*)context;
 @end
+@interface COImageLoader ()
+@property (nonatomic, readwrite, copy) NSSet<NSString *> *listedFolders;
+@end
+static const NSUInteger COCoverSearchLimit = 4096;
 static NSArray *_COImageLoader_fileTypes=nil;
 static NSArray *_COImageLoader_archiveTypes=nil;
 @implementation COImageLoader
@@ -117,6 +121,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(contentPathDic)[contentPathDic release];
 	if(filterArray)[filterArray release];
 	if(pdfRep)[pdfRep release];
+	[_listedFolders release];
 	//if(mode==4)CGPDFDocumentRelease(pdfDocument);
 	
 	[super dealloc];
@@ -136,6 +141,15 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 - (COImageLoaderMode)mode
 {
 	return mode;
+}
+
+// Finder and Trash must continue to target the real archive, never a temporary extraction.
+- (NSString *)openablePathAtIndex:(int)index
+{
+	for (COImageLoader *nested in inArchiveArray) {
+		if ([nested.pathArray containsObject:contentPathArray[index]]) return nested.filePath;
+	}
+	return [self itemPathAtIndex:index];
 }
 
 - (NSString*)itemPathAtIndex:(int)index
@@ -227,6 +241,81 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	return result;
 }
 
+// Discovery stops at a readable file. Only a requested cover tries decoding candidates.
+- (BOOL)visitBookFiles:(NSString *)directory depth:(NSUInteger)depth remaining:(NSUInteger *)remaining
+				 match:(BOOL (^)(NSString *))match
+{
+	if (!depth || !*remaining || [self co_shouldAbortContentLoad:@"cover"]) return NO;
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSURL *url = [NSURL fileURLWithPath:directory isDirectory:YES];
+	NSDictionary *info = [url resourceValuesForKeys:@[NSURLIsHiddenKey, NSURLIsSymbolicLinkKey, NSURLIsPackageKey] error:nil];
+	if (!info || [info[NSURLIsHiddenKey] boolValue] || [info[NSURLIsSymbolicLinkKey] boolValue] ||
+		([info[NSURLIsPackageKey] boolValue] && ![[COImageLoader fileTypes] containsObject:directory.pathExtension.lowercaseString])) return NO;
+	NSArray *names = [manager contentsOfDirectoryAtPath:directory error:nil];
+	for (NSString *name in [names sortedArrayUsingSelector:@selector(finderCompareS:)]) {
+		if (!*remaining || [self co_shouldAbortContentLoad:@"cover"]) return NO;
+		--*remaining;
+		if ([name hasPrefix:@"."]) continue;
+		NSString *path = [directory stringByAppendingPathComponent:name];
+		BOOL folder = NO;
+		if (![manager fileExistsAtPath:path isDirectory:&folder]) continue;
+		if (folder) {
+			if ([self visitBookFiles:path depth:depth - 1 remaining:remaining match:match]) return YES;
+		} else if ([filterArray containsObject:path.pathExtension.lowercaseString] &&
+				   [manager isReadableFileAtPath:path] &&
+				   [[[manager attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular] && match(path)) return YES;
+	}
+	return NO;
+}
+
+- (BOOL)findCoverInDirectory:(NSString *)directory match:(BOOL (^)(NSString *))match
+{
+	NSUInteger budget = COCoverSearchLimit;
+	return [self visitBookFiles:directory depth:32 remaining:&budget match:match];
+}
+
+- (BOOL)containsBookAtPath:(NSString *)directory
+{
+	return [self findCoverInDirectory:directory match:^BOOL(NSString *path) { return YES; }];
+}
+
+- (NSArray *)siblingBookPaths
+{
+	NSString *parent = filePath.stringByDeletingLastPathComponent;
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSMutableArray *paths = [NSMutableArray array];
+	for (NSString *name in [manager contentsOfDirectoryAtPath:parent error:nil]) {
+		if ([self co_shouldAbortContentLoad:@"siblings"]) return nil;
+		if ([name hasPrefix:@"."]) continue;
+		NSString *path = [parent stringByAppendingPathComponent:name];
+		BOOL folder = NO;
+		if (![manager fileExistsAtPath:path isDirectory:&folder]) continue;
+		if (folder ? [self containsBookAtPath:path] : [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString])
+			[paths addObject:path];
+	}
+	[paths sortUsingSelector:@selector(finderCompareS:)];
+	return paths;
+}
+
+- (NSImage *)coverAtPath:(NSString *)path pixelSize:(NSSize)size thumbnail:(NSImage **)thumbnail
+{
+	if ([[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]) {
+		COImageLoader *book = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:controller] autorelease];
+		if (book.mode < 0 || book.showsEmptyPlaceholder) return nil;
+		for (int i = 0; i < MIN(book.itemCount, (int)COCoverSearchLimit); ++i) {
+			if ([self shouldCancelContentLoad]) break;
+			NSImage *image = [book itemAtIndex:i allowPlaceholder:NO thumbnailPixelSize:size thumbnail:thumbnail];
+			if (image) return image;
+		}
+		return nil;
+	}
+	NSImage *image = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];
+	if (!image.isValid || !image.representations.count) return nil;
+	if (thumbnail && [path.pathExtension caseInsensitiveCompare:@"png"] == NSOrderedSame)
+		*thumbnail = COPNGThumbnail(image, path, nil, size);
+	return image;
+}
+
 - (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
 	  thumbnailPixelSize:(NSSize)pixelSize thumbnail:(NSImage **)thumbnail
 {
@@ -251,14 +340,18 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		if (entry != NSNotFound) data = [[[archiveContainer contents] objectAtIndex:entry] data];
 		if (data.length) image = [[[NSImage alloc] initWithData:data] autorelease];
 	} else {
-		if ([[COImageLoader fileTypes] containsObject:[[path pathExtension] lowercaseString]]) {
-			COImageLoader *inLoader = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:controller] autorelease];
-			if (inLoader && [inLoader mode] >= 0 && [inLoader itemCount] > 0) {
-				return [inLoader itemAtIndex:0 allowPlaceholder:allowPlaceholder
-						  thumbnailPixelSize:pixelSize thumbnail:thumbnail];
-			}
+		BOOL folder = NO;
+		[[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&folder];
+		__block NSImage *cover = nil;
+		if (folder) {
+			[self findCoverInDirectory:path match:^BOOL(NSString *candidate) {
+				cover = [self coverAtPath:candidate pixelSize:pixelSize thumbnail:thumbnail];
+				return cover != nil;
+			}];
+		} else {
+			cover = [self coverAtPath:path pixelSize:pixelSize thumbnail:thumbnail];
 		}
-		image = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];
+		if (cover) return cover;
 	}
 	if (image.isValid && image.representations) {
 		if (thumbnail && [path.pathExtension caseInsensitiveCompare:@"png"] == NSOrderedSame) {
@@ -271,6 +364,15 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 }
 
 #pragma mark -
+- (BOOL)hasMultipleFolders
+{
+	NSString *first = [contentPathArray.firstObject stringByDeletingLastPathComponent];
+	for (NSString *path in contentPathArray) {
+		if (![first isEqualToString:path.stringByDeletingLastPathComponent]) return YES;
+	}
+	return NO;
+}
+
 - (int)nextFolder:(int)now
 {
 	int i = now-1;
@@ -426,7 +528,8 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		  filePath,
 		  [[filePath pathExtension] lowercaseString],
 		  readSubFolder);
-	if (![[NSFileManager defaultManager] fileExistsAtPath:filePath]) {
+	BOOL directory = NO;
+	if (![[NSFileManager defaultManager] fileExistsAtPath:filePath isDirectory:&directory]) {
 		NSLog(@"cooViewer loader content missing path: path=%@", filePath);
 		return;
 	}
@@ -436,7 +539,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	}
 	
 	NSMutableArray *pathArray = [NSMutableArray array];
-	if ([[filePath pathExtension] compare:@"pdf" options:NSCaseInsensitiveSearch] == NSOrderedSame) {
+	if (!directory && [[filePath pathExtension] compare:@"pdf" options:NSCaseInsensitiveSearch] == NSOrderedSame) {
 		NSLog(@"cooViewer loader content branch: pdf path=%@", filePath);
 		mode=COImageLoaderModePDF;
 		pdfRep = [(COPDFImageRep *)[COPDFImageRep imageRepWithContentsOfFile:filePath] retain];
@@ -455,7 +558,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		}
 		return;
 		
-	} else if([[COImageLoader archiveTypes] containsObject:[[filePath pathExtension] lowercaseString]]) {
+	} else if (!directory && [[COImageLoader archiveTypes] containsObject:[[filePath pathExtension] lowercaseString]]) {
 		NSLog(@"cooViewer loader content branch: archive path=%@", filePath);
 		mode=COImageLoaderModeArchive;
         archiveContainer=[[XADWrapper alloc] initWithPath:filePath];
@@ -474,7 +577,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		}
 		return;
 		
-	} else if([[filePath pathExtension] compare:@"savedSearch" options:NSCaseInsensitiveSearch] == NSOrderedSame){
+	} else if (!directory && [[filePath pathExtension] compare:@"savedSearch" options:NSCaseInsensitiveSearch] == NSOrderedSame){
 		NSLog(@"cooViewer loader content branch: savedSearch path=%@", filePath);
 		mode=COImageLoaderModeError;
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 1040
@@ -529,7 +632,19 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 			if (readSubFolder) {
 				completeArray = [NSArray arrayWithArray:[[NSFileManager defaultManager] subpathsAtPath:filePath]];
 			} else {
-                completeArray = [NSArray arrayWithArray:[[NSFileManager defaultManager] contentsOfDirectoryAtPath:filePath error:nil]];
+				NSFileManager *manager = NSFileManager.defaultManager;
+				NSMutableArray *files = [NSMutableArray array];
+				for (NSString *name in [manager contentsOfDirectoryAtPath:filePath error:nil]) {
+					if ([self co_shouldAbortContentLoad:@"directory"]) return;
+					NSString *path = [filePath stringByAppendingPathComponent:name];
+					BOOL folder = NO;
+					if (![manager fileExistsAtPath:path isDirectory:&folder]) continue;
+					if (!folder) [files addObject:name];
+					else if (![name hasPrefix:@"."] && [self containsBookAtPath:path]) [pathArray addObject:path];
+				}
+				if ([self co_shouldAbortContentLoad:@"directory"]) return;
+				self.listedFolders = [NSSet setWithArray:pathArray];
+				completeArray = files;
 			}
 			completeArray = [completeArray pathsMatchingExtensions:filterArray];
 

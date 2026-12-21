@@ -114,6 +114,66 @@
 	}
 }
 
+- (void)testVerticalMigrationReplacesLegacyAliasesOnce
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSMutableArray *old = [NSMutableArray array];
+	for (NSArray *row in @[@[@8,@6,@"c",@"\uF701",@35], @[@9,@7,@"d",@"\uF700",@36]]) {
+		[old addObject:@{@"action":row[1], @"key":row[2], @"modifier":@0}];
+		[old addObject:@{@"action":row[1], @"key":row[3], @"modifier":@0}];
+		for (NSString *key in @[row[2],row[3]]) {
+			[old addObject:@{@"action":row[0], @"key":key, @"modifier":@4}];
+			[old addObject:@{@"action":row[4], @"key":key.uppercaseString, @"modifier":@5}];
+		}
+	}
+	[settings setObject:old forKey:@"KeyArray"];
+	[settings setObject:old forKey:@"KeyArrayMode2"];
+	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
+	NSArray *result = [settings arrayForKey:@"KeyArray"];
+	XCTAssertEqualObjects([result valueForKey:@"action"], (@[@6,@8,@7,@9,@35,@36]));
+	XCTAssertEqualObjects([result valueForKey:@"modifier"], (@[@0,@0,@0,@0,@1,@1]));
+	XCTAssertEqualObjects([result valueForKey:@"key"], (@[@"c",@"\uF701",@"d",@"\uF700",@"\uF701",@"\uF700"]));
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], old);
+	[settings setObject:old forKey:@"KeyArray"];
+	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], old);
+	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testVerticalMigrationPreservesReassignedKeys
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSArray *custom = @[@{@"action":@12, @"key":@"c", @"modifier":@4},
+		@{@"action":@7, @"key":@"\uF700", @"modifier":@1}];
+	[settings setObject:[custom arrayByAddingObject:@{@"action":@36, @"key":@"D", @"modifier":@5}] forKey:@"KeyArray"];
+	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], custom);
+	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testHierarchyMigrationHonorsAllModesAndInstallsBothParentKeysOnlyOnce
+{
+	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
+		NSString *suite = NSUUID.UUID.UUIDString;
+		NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+		[settings setObject:@[] forKey:@"KeyArray"];
+		NSArray *custom = @[@{@"action":@55, @"key":@"a", @"modifier":@0},
+			@{@"action":@7, @"key":@"\uF701", @"modifier":@2}];
+		[settings setObject:custom forKey:group];
+		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+		NSArray *common = [settings arrayForKey:@"KeyArray"];
+		NSUInteger start = [group isEqual:@"KeyArray"] ? 2 : 0;
+		XCTAssertEqualObjects([[settings arrayForKey:group] subarrayWithRange:NSMakeRange(0, 2)], custom);
+		XCTAssertEqualObjects([[common subarrayWithRange:NSMakeRange(start, common.count - start)] valueForKey:@"action"], (@[@57, @58, @58]));
+		[settings setObject:@[] forKey:@"KeyArray"];
+		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+		XCTAssertEqual([settings arrayForKey:@"KeyArray"].count, 0U);
+		[settings removePersistentDomainForName:suite];
+	}
+}
+
 - (void)testSwitchbackMigrationRunsOnceAndKeepsAUsersRemoval
 {
 	NSString *suite = NSUUID.UUID.UUIDString;

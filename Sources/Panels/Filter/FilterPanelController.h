@@ -38,6 +38,8 @@
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem;
 - (IBAction)openFilterPanel:(id)sender;
++ (NSDictionary<NSString *, CIFilter *> *)filtersFromArchive:(NSData *)data;
++ (NSData *)archiveForFilters:(NSDictionary<NSString *, CIFilter *> *)filters;
 @end
 
 @interface FilterPanelController(private)

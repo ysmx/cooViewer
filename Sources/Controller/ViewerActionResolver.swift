@@ -96,8 +96,13 @@ import Foundation
 			let modifier = (binding["modifier"] as? NSNumber)?.uint32Value ?? 0
 			guard modifier != 100, seen.insert(UInt64(modifier) << 16 | UInt64(code)).inserted,
 				  keyAction(binding, readFromLeft: readFromLeft) == action else { continue }
-			switch (action, code) {
-			case (0...1, 32), (4...5, 0xF702...0xF703), (21, 13): return binding
+			switch (action, code, modifier) {
+			case (0...1, 32, _), (4...5, 0xF702...0xF703, _), (21, 13, _),
+				 (8, 0xF701, 0), (9, 0xF700, 0),       // Next / previous book
+				 (35, 0xF701, 1), (36, 0xF700, 1),     // Shift — subfolders
+				 (55, 0xF700, 2), (56, 0xF701, 2),     // Option — first / last
+				 (57, 0xF701, 16), (58, 0xF700, 16):   // Command — open / parent
+				return binding
 			default: if fallback == nil { fallback = binding }
 			}
 		}

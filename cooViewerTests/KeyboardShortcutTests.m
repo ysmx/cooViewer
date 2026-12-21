@@ -36,7 +36,6 @@
 {
 	[self.actions addObject:@(action)];
 }
-- (BOOL)openArchiveAtCurrentMouseLocation { return NO; }
 - (void)nextOriginal { [self.actions addObject:@0]; }
 - (void)prevOriginal { [self.actions addObject:@1]; }
 - (void)displayPreviousRange:(NSRange)range { self.previousRange = range; }
@@ -110,6 +109,38 @@
 		XCTAssertEqual(index, saved.count);
 	}
 	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testDefaultKeysExcludeControlBookAndSubfolderShortcuts
+{
+	for (NSArray *group in self.groups) {
+		for (NSDictionary *binding in group) {
+			int mask = [binding[@"modifier"] intValue];
+			if (mask != 4 && mask != 5) continue;
+			XCTAssertFalse(([@[@"c", @"d", @"\uF700", @"\uF701"] containsObject:[binding[@"key"] lowercaseString]]));
+		}
+	}
+}
+
+- (void)testVerticalDefaultsAndBookNavigationRepeatSuppression
+{
+	NSDictionary *expected = @{@"down arrow":@8, @"up arrow":@9, @"shift+down arrow":@35, @"shift+up arrow":@36,
+		@"option+up arrow":@55, @"option+down arrow":@56, @"command+down arrow":@57, @"command+up arrow":@58, @"delete":@58};
+	NSMutableDictionary *actual = [NSMutableDictionary dictionary];
+	for (NSDictionary *binding in self.groups.firstObject) {
+		NSString *name = binding[@"keyname"];
+		if ([name hasSuffix:@"up arrow"] || [name hasSuffix:@"down arrow"] || [name isEqual:@"delete"]) {
+			actual[name] = binding[@"action"];
+			XCTAssertFalse([binding[@"switchAction"] boolValue]);
+		}
+		if (!COIsBookNavigation([binding[@"action"] integerValue])) continue;
+		NSEvent *event = [self eventForBinding:binding];
+		[self.viewer keyAction:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:event.modifierFlags
+			timestamp:0 windowNumber:0 context:nil characters:event.characters charactersIgnoringModifiers:event.charactersIgnoringModifiers
+			isARepeat:YES keyCode:0]];
+	}
+	XCTAssertEqualObjects(actual, expected);
+	XCTAssertEqual(self.viewer.actions.count, 0U);
 }
 
 - (void)testDefaultKeyboardBindingsAreUniqueWithinEachGroup

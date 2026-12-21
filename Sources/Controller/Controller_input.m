@@ -265,9 +265,9 @@
 
 #pragma mark action
 
-static BOOL COIsSwitchbackCommand(NSInteger action)
+static BOOL COIgnoresKeyRepeat(NSInteger action)
 {
-	return action == COViewerRememberPosition || action == COViewerSwitchback;
+	return COIsBookNavigation(action) || action == COViewerRememberPosition || action == COViewerSwitchback;
 }
 
 - (void)cancelRemoteInput
@@ -381,7 +381,8 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 			[window performClose:self];
 			return;
 		}
-	} else if (character == NSDeleteCharacter) {
+	} else if (character == NSDeleteCharacter || character == NSBackspaceCharacter) {
+		character = NSDeleteCharacter;
 		if ([imageView pageMover]) {
 			[imageView deletePageDigit];
 			return;
@@ -396,12 +397,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 	if (![imageView pageMover] &&
 		(character == NSCarriageReturnCharacter || character == NSEnterCharacter) &&
 		(cMod == 0 || cMod == COKeyModifierNumeric)) {
-		if ([self openArchiveAtCurrentMouseLocation]) return;
-	}
-	if (![imageView pageMover] &&
-		(character == NSDeleteCharacter || character == NSBackspaceCharacter) &&
-		cMod == 0) {
-		if ([self restorePreviousArchiveNavigation]) return;
+		if (sender.isARepeat || [self openSelectedItem]) return;
 	}
 	
 	[self dispatchKey:character mod:cMod slideshow:slideshow repeating:sender.isARepeat];
@@ -437,7 +433,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
 	if (!resolution) return NO;
-	if (repeating && COIsSwitchbackCommand(resolution.action)) return YES;
+	if (repeating && COIgnoresKeyRepeat(resolution.action)) return YES;
 	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
 	return YES;
 }
@@ -445,7 +441,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 - (IBAction)performViewerMenuAction:(NSMenuItem *)sender
 {
 	NSEvent *event = NSApp.currentEvent;
-	if (COIsSwitchbackCommand(sender.tag) && event.type == NSEventTypeKeyDown && event.isARepeat) return;
+	if (COIgnoresKeyRepeat(sender.tag) && event.type == NSEventTypeKeyDown && event.isARepeat) return;
 	[self stopSlideshow];
 	useComposedImage = NO;
 	[self performViewerAction:(int)sender.tag binding:nil slideshow:NO];
@@ -454,6 +450,10 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 - (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
 {
 	switch (action) {
+		case COViewerFirstFolder: [self firstFolder]; break;
+		case COViewerLastFolder: [self lastFolder]; break;
+		case COViewerOpenSelectedItem: [self openSelectedItem]; break;
+		case COViewerParentFolder: [self openParentFolder]; break;
 		case COViewerRememberPosition:
 			[self rememberCurrentPosition];
 			break;
@@ -966,6 +966,10 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 			int action = resolution.action;
 			NSDictionary *dic = resolution.binding;
 			switch (action) {
+				case COMouseFirstFolder: [self firstFolder]; break;
+				case COMouseLastFolder: [self lastFolder]; break;
+				case COMouseOpenSelectedItem: [self openSelectedItem]; break;
+				case COMouseParentFolder: [self openParentFolder]; break;
 				case COMouseRememberPosition:
 					[self rememberCurrentPosition];
 					break;
@@ -1566,7 +1570,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 
 	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
 	// A date sort can produce a new order even when the same menu item was chosen.
-	NSArray *previousOrder = !orderChanged && (mode == 2 || mode == 3) && (switchbackRange.length || screenCache > 0)
+	NSArray *previousOrder = !orderChanged && (mode == 2 || mode == 3) && (preservedCoverPage || switchbackRange.length || screenCache > 0)
 		? [completeMutableArray copy] : nil;
 	sortMode = mode;
 	sortDescending = descending;
@@ -1592,6 +1596,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		[completeMutableArray setArray:reversedArray];
 	}
 	if (orderChanged || (previousOrder && ![previousOrder isEqualToArray:completeMutableArray])) {
+		preservedCoverPage = 0;
 		[self forgetSwitchbackPositionsInCurrentBook];
 		[screenCacheArray removeAll];
 	}
@@ -1641,7 +1646,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 		if (scrollToEnd) [imageView scrollToLast];
 	} else if (loopCheck == 1 || loopCheck == 2) {
 		[self waitForInFlightLoad];
-		[self openPreviousFolderAtLastPage:loopCheck == 2 scrollToEnd:scrollToEnd];
+		[self openSiblingForAction:9 atCover:NO last:loopCheck == 2 scrollToEnd:scrollToEnd];
 	}
 }
 
@@ -1716,83 +1721,42 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 	if (target) [self co_jumpToBookmarkPage:target.intValue];
 }
 
--(void)nextFolder
+- (NSMenuItem *)siblingForAction:(NSInteger)action
 {
-	if ([[[openSameFolderMenuItem submenu] itemArray] count] > 0) {
-		NSArray *items = [[openSameFolderMenuItem submenu] itemArray];
-		NSEnumerator *enumerator = [items objectEnumerator];
-		id object;
-		while (object = [enumerator nextObject]) {
-			if ([object state] == NSControlStateValueOn){
-				[object setState:NSControlStateValueOff];
-				while (object = [enumerator nextObject]) {
-					if ([object isEnabled]) {
-						break;
-					}
-				}
-				if (!object) {
-					object = [[[openSameFolderMenuItem submenu] itemArray] objectAtIndex:0];
-				}
-				[object setState:NSControlStateValueOn];
-				break;
-			}
-		}
-		if (!object) {
-			enumerator = [items objectEnumerator];
-			while (object = [enumerator nextObject]) {
-				if ([object isEnabled]) {
-					[object setState:NSControlStateValueOn];
-					break;
-				}
-			}
-		}
-		if (!object) return;
-		[self openFromSameDir:object];
+	NSMutableArray *enabled = [NSMutableArray array];
+	NSUInteger current = NSNotFound;
+	for (NSMenuItem *item in openSameFolderMenuItem.submenu.itemArray) {
+		if (!item.enabled || !item.representedObject) continue;
+		if (item.state == NSControlStateValueOn) current = enabled.count;
+		[enabled addObject:item];
 	}
+	NSUInteger count = enabled.count;
+	if (!count || (count == 1 && (action == 8 || action == 9))) return nil;
+	NSUInteger target = 0;
+	if (action == COViewerLastFolder) target = count - 1;
+	else if (action == 8) target = current == NSNotFound ? 0 : (current + 1) % count;
+	else if (action == 9) target = current == NSNotFound || current == 0 ? count - 1 : current - 1;
+	NSMenuItem *item = enabled[target];
+	if (target == current || [item.representedObject isEqual:currentBookPath]) return nil;
+	return item;
 }
 
-- (void)backFolder
+- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd
 {
-	[self openPreviousFolderAtLastPage:NO scrollToEnd:NO];
+	NSMenuItem *item = [self siblingForAction:action];
+	// The ends step inward past a sibling that cannot be shown.
+	NSInteger step = action == 9 || action == COViewerLastFolder ? -1 : 1;
+	if (item) [self openFromSameDir:item last:last scrollToEnd:scrollToEnd atCover:atCover step:step];
 }
 
-- (void)openPreviousFolderAtLastPage:(BOOL)last scrollToEnd:(BOOL)scrollToEnd
-{
-	if ([[[openSameFolderMenuItem submenu] itemArray] count] > 0) {
-		NSArray *items = [[openSameFolderMenuItem submenu] itemArray];
-		NSEnumerator *enumerator = [items reverseObjectEnumerator];
-		id object;
-		while (object = [enumerator nextObject]) {
-			if ([object state] == NSControlStateValueOn){
-				[object setState:NSControlStateValueOff];
-				while (object = [enumerator nextObject]) {
-					if ([object isEnabled]) {
-						break;
-					}
-				}				
-				if (!object) {
-					object = [[[openSameFolderMenuItem submenu] itemArray] lastObject];
-				}
-				[object setState:NSControlStateValueOn];
-				break;
-			}
-		}
-		if (!object) {
-			enumerator = [items reverseObjectEnumerator];
-			while (object = [enumerator nextObject]) {
-				if ([object isEnabled]) {
-					[object setState:NSControlStateValueOn];
-					break;
-				}
-			}
-		}
-		if (!object) return;
-		[self openFromSameDir:object last:last scrollToEnd:scrollToEnd];
-	}
-}
+- (void)firstFolder { [self openSiblingForAction:COViewerFirstFolder atCover:YES last:NO scrollToEnd:NO]; }
+- (void)lastFolder { [self openSiblingForAction:COViewerLastFolder atCover:YES last:NO scrollToEnd:NO]; }
+- (void)nextFolder { [self openSiblingForAction:8 atCover:YES last:NO scrollToEnd:NO]; }
+- (void)backFolder { [self openSiblingForAction:9 atCover:YES last:NO scrollToEnd:NO]; }
 
 - (void)nextSubFolder
 {
+	if (![imageLoader hasMultipleFolders]) return;
 	[self waitForInFlightLoad];
 	int nextNow = [imageLoader nextFolder:nowPage];
 	[self goTo:nextNow array:nil];
@@ -1800,6 +1764,7 @@ static BOOL COIsSwitchbackCommand(NSInteger action)
 
 - (void)prevSubFolder
 {
+	if (![imageLoader hasMultipleFolders]) return;
 	[self waitForInFlightLoad];
 	int prevNow;
 	if (secondImage) {
@@ -1946,6 +1911,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		[self recordPairingAtPage:nowPage - 1 paired:YES];
 		[self composeImage];
 	}
+	preservedCoverPage = 0;
 	[self scheduleLookaheadComposing:readMode < 2];
 	[self setPageTextField];
 }
