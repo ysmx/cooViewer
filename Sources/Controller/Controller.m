@@ -95,6 +95,8 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 @implementation Controller
 static const int DIALOG_OK		= 128;
 static const int DIALOG_CANCEL	= 129;
+// Saved page numbers that count the child folders listed among a folder's pages.
+static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 + (void)initialize
 {
@@ -888,17 +890,72 @@ static const int DIALOG_CANCEL	= 129;
 }
 
 #pragma mark openFromAny
-- (NSNumber *)savedPageForBookAtPath:(NSString *)path
+- (NSDictionary *)savedPageEntryForBookAtPath:(NSString *)path
 {
 	if (!path) return nil;
 	// A recent first page (@0) takes precedence over an older LastPages entry.
 	NSDictionary *recent = [self searchFromRecentItems:path index:NULL];
-	return recent[@"page"] ?: [self searchFromLastPages:path index:NULL][@"page"];
+	if (recent[@"page"]) return recent;
+	NSDictionary *last = [self searchFromLastPages:path index:NULL];
+	return last[@"page"] ? last : nil;
+}
+
+- (NSNumber *)savedPageForBookAtPath:(NSString *)path
+{
+	return [self savedPageEntryForBookAtPath:path][@"page"];
+}
+
+// Earlier versions numbered a folder's pages without the child folders now listed among them.
+- (int)pageCountingFolders:(int)earlier
+{
+	NSSet *folders = imageLoader.listedFolders;
+	if (!folders.count || earlier < 0) return earlier;
+	int seen = 0;
+	for (int i = 0; i < (int)completeMutableArray.count; ++i) {
+		if ([folders containsObject:completeMutableArray[i]]) continue;
+		if (seen++ == earlier) return i;
+	}
+	return earlier;
+}
+
+- (int)savedPage:(int)page from:(NSDictionary *)record
+{
+	return [record[COPagesListFoldersKey] boolValue] ? page : [self pageCountingFolders:page];
+}
+
+- (NSArray *)bookmarksCountingFolders:(NSArray *)bookmarks
+{
+	NSMutableArray *converted = [NSMutableArray array];
+	for (NSDictionary *bookmark in bookmarks) {
+		NSMutableDictionary *entry = [[bookmark mutableCopy] autorelease];
+		int page = [bookmark[@"page"] intValue];
+		if (page > 0) {
+			int moved = [self pageCountingFolders:page - 1] + 1;
+			entry[@"page"] = [bookmark[@"page"] isKindOfClass:NSString.class] ? @(moved).stringValue : @(moved);
+		}
+		[converted addObject:entry];
+	}
+	return converted;
+}
+
+- (NSArray *)marksCountingFolders:(NSArray *)marks
+{
+	NSMutableArray *converted = [NSMutableArray array];
+	for (id mark in marks) {
+		int first = [mark isKindOfClass:NSString.class] ? [mark intValue] : 0;
+		if (first < 1) { [converted addObject:mark]; continue; }
+		int moved = [self pageCountingFolders:first - 1] + 1;
+		BOOL paired = [mark containsString:@"-"];
+		[converted addObject:paired ? [NSString stringWithFormat:@"%d-%d", moved, moved + 1] : @(moved).stringValue];
+	}
+	return converted;
 }
 
 - (NSNumber *)savedPageForCurrentBook
 {
-	return preservedCoverPage ? @(preservedCoverPage) : [self savedPageForBookAtPath:currentBookPath];
+	if (preservedCoverPage) return @(preservedCoverPage);
+	NSDictionary *record = listingParent ? nil : [self savedPageEntryForBookAtPath:currentBookPath];
+	return record ? @([self savedPage:[record[@"page"] intValue] from:record]) : nil;
 }
 
 - (BOOL)confirmResumeAtPage:(int)page
@@ -916,7 +973,7 @@ static const int DIALOG_CANCEL	= 129;
 		if (page) [self goTo:page.intValue array:nil];
 	} else {
 		NSDictionary *book = [defaults arrayForKey:@"RecentItems"].firstObject;
-		if (book) [self openBookAtPath:[self pathForBookEntry:book] page:book[@"page"] last:NO];
+		if (book) [self openRecentEntry:book];
 	}
 }
 
@@ -1014,8 +1071,14 @@ static const int DIALOG_CANCEL	= 129;
 
 -(void)openFromOpenRecent:(id)sender
 {	
-	NSDictionary *book = [sender representedObject];
-	[self openBookAtPath:[self pathForBookEntry:book] page:book[@"page"] last:NO];
+	[self openRecentEntry:[sender representedObject]];
+}
+
+- (void)openRecentEntry:(NSDictionary *)book
+{
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{@"parents": @[], @"last": @NO, @"scrollToEnd": @NO}];
+	if (book[@"page"]) [request addEntriesFromDictionary:@{@"page": book[@"page"], @"pageRecord": book}];
+	[self startOpeningBookAtPath:[self pathForBookEntry:book] request:request];
 }
 
 
@@ -1039,7 +1102,8 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (page < 1) return;
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"parents": @[], @"page": @(page - 1), @"requirePage": @YES
+		@"parents": @[], @"page": @(page - 1), @"requirePage": @YES,
+		@"pageRecord": [self searchFromBookSettings:path key:NULL] ?: @{}
 	}];
 	[self startOpeningBookAtPath:path request:request];
 }
@@ -1100,7 +1164,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)saveCurrentBookSettingsResettingOverrides:(BOOL)reset
 {
-	if (!currentBookPath || !currentBookReference) return;
+	if (!currentBookPath || !currentBookReference || listingParent) return;
 
 	NSString *key = nil;
 	NSDictionary *previous = [self searchFromBookSettings:currentBookPath key:&key];
@@ -1111,11 +1175,18 @@ static const int DIALOG_CANCEL	= 129;
 	if (reset) {
 		[settings removeObjectsForKeys:@[@"readMode", @"sortMode", @"sortDescending", @"marks"]];
 	} else {
+		if (![previous[COPagesListFoldersKey] boolValue] && !currentBookSetting[@"marks"] && settings[@"marks"])
+			settings[@"marks"] = [self marksCountingFolders:settings[@"marks"]];
 		[settings addEntriesFromDictionary:currentBookSetting];
 	}
 	[currentBookSetting removeAllObjects];
 	[settings addEntriesFromDictionary:currentBookReference];
 	NSDictionary *updated = [ViewerBookmarkBookList book:settings replacingBookmarks:bookmarks];
+	if (updated) {
+		NSMutableDictionary *numbered = [[updated mutableCopy] autorelease];
+		numbered[COPagesListFoldersKey] = @YES;
+		updated = numbered;
+	}
 	if (!updated && !key) return;
 	if ([previous isEqual:updated]) return;
 
@@ -1127,12 +1198,13 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)saveCurrentBook
 {
-	if (!currentBookPath || !currentBookReference) return;
+	if (!currentBookPath || !currentBookReference || listingParent) return;
 	[self saveCurrentBookSettingsResettingOverrides:NO];
 
 	int page = preservedCoverPage ?: [self restorePageForCurrentDisplay];
 	NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
 	entry[@"page"] = @(page);
+	entry[COPagesListFoldersKey] = @YES;
 	int index;
 	if (openRecentLimit > 0) {
 		NSNumber *existing = [self searchFromRecentItems:currentBookPath index:&index] ? @(index) : nil;
@@ -1230,7 +1302,8 @@ static const int DIALOG_CANCEL	= 129;
 	[self clearSwitchback];
 	// Saving the departing book can evict the destination from a short recent list.
 	BOOL siblingCover = [loadInfo[@"siblingCover"] boolValue];
-	int priorPage = siblingCover ? [self savedPageForBookAtPath:loadInfo[@"path"]].intValue : 0;
+	NSDictionary *priorRecord = siblingCover ? [self savedPageEntryForBookAtPath:loadInfo[@"path"]] : nil;
+	int priorPage = [priorRecord[@"page"] intValue];
 	if (imageLoader) {
 		[self saveCurrentBook];
 		[cacheArray removeAll];
@@ -1248,12 +1321,8 @@ static const int DIALOG_CANCEL	= 129;
 	[currentBookSetting removeAllObjects];
 	NSDictionary *settings = [self searchFromBookSettings:currentBookPath key:NULL more:YES];
 
-	if (siblingCover) {
-		page = 0;
-	} else if (goToLastPageMode < 2 && !last && !fromFileName && !loadInfo[@"page"]) {
-		page = [self savedPageForCurrentBook].intValue;
-		if (goToLastPageMode == 0 && page > 0 && ![self confirmResumeAtPage:page]) page = 0;
-	}
+	BOOL resumes = !siblingCover && goToLastPageMode < 2 && !last && !fromFileName && !loadInfo[@"page"];
+	if (siblingCover) page = 0;
 	if (openRecentLimit > 0 && currentBookReference) {
 		int index;
 		NSDictionary *recent = [self searchFromRecentItems:currentBookPath index:&index];
@@ -1263,6 +1332,7 @@ static const int DIALOG_CANCEL	= 129;
 		if (priorPage > 0 && !recent[@"page"]) {
 			NSMutableDictionary *restored = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
 			restored[@"page"] = @(priorPage);
+			if (priorRecord[COPagesListFoldersKey]) restored[COPagesListFoldersKey] = priorRecord[COPagesListFoldersKey];
 			entry = restored;
 		}
 		NSArray *items = [ViewerRecentItems updatedWithItems:[defaults arrayForKey:@"RecentItems"] ?: @[]
@@ -1290,7 +1360,14 @@ static const int DIALOG_CANCEL	= 129;
 	preShuffleSortMode = sortMode;
 	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
 	if (sortMode != 0 || sortDescending) [self setSortMode:sortMode page:-1];
-	preservedCoverPage = MAX(0, priorPage);
+	listingParent = readSubFolder && imageLoader.mode == COImageLoaderModeDirectory && ![loadInfo[@"readSubFolder"] boolValue];
+	preservedCoverPage = MAX(0, [self savedPage:priorPage from:priorRecord]);
+	if (loadInfo[@"pageRecord"]) page = [self savedPage:page from:loadInfo[@"pageRecord"]];
+	if (resumes && !listingParent) {
+		NSDictionary *record = [self savedPageEntryForBookAtPath:currentBookPath];
+		page = [self savedPage:[record[@"page"] intValue] from:record];
+		if (goToLastPageMode == 0 && page > 0 && ![self confirmResumeAtPage:page]) page = 0;
+	}
 	NSRange switchbackTarget = NSMakeRange(0, 0);
 	NSDictionary *switchbackDestination = [loadInfo[@"switchbackToReturn"] boolValue] ? previousReturnBook : previousBook;
 	if (switchbackItems) {
@@ -1318,9 +1395,11 @@ static const int DIALOG_CANCEL	= 129;
 	if (fromFileName) page = (int)[completeMutableArray indexOfObject:fromFileName];
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
 	readMode = settings[@"readMode"] ? [settings[@"readMode"] intValue] : (int)[defaults integerForKey:@"ReadMode"];
-	[marksArray setArray:settings[@"marks"] ?: @[]];
+	NSDictionary *numbered = listingParent ? @{} : settings;
+	BOOL earlier = ![numbered[COPagesListFoldersKey] boolValue];
+	[marksArray setArray:earlier ? [self marksCountingFolders:numbered[@"marks"]] : numbered[@"marks"] ?: @[]];
 	[self removeSupersededPagePairings];
-	[bookmarkArray setArray:settings[@"bookmarks"] ?: @[]];
+	[bookmarkArray setArray:earlier ? [self bookmarksCountingFolders:numbered[@"bookmarks"]] : numbered[@"bookmarks"] ?: @[]];
 
 	[imageView setPageString:nil];
 	[window setTitle:currentBookName];

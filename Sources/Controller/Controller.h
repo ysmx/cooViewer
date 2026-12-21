@@ -155,6 +155,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	int preservedCoverPage; // Positive saved index while browsing a sibling at its cover.
+	BOOL listingParent; // A folder reached with ⌘↑ listed without its nested folders; its saved reading is kept for the nested view.
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.

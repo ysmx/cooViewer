@@ -13,6 +13,9 @@
 -(BOOL)co_appendFilteredPaths:(NSArray*)candidateArray toArray:(NSMutableArray*)pathArray pathPrefix:(NSString*)pathPrefix cancelContext:(NSString*)context;
 -(BOOL)co_shouldAbortContentLoad:(NSString*)context;
 @end
+@interface COImageLoader ()
+@property (nonatomic, readwrite, copy) NSSet<NSString *> *listedFolders;
+@end
 static const NSUInteger COCoverSearchLimit = 4096;
 static NSArray *_COImageLoader_fileTypes=nil;
 static NSArray *_COImageLoader_archiveTypes=nil;
@@ -118,6 +121,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(contentPathDic)[contentPathDic release];
 	if(filterArray)[filterArray release];
 	if(pdfRep)[pdfRep release];
+	[_listedFolders release];
 	//if(mode==4)CGPDFDocumentRelease(pdfDocument);
 	
 	[super dealloc];
@@ -639,6 +643,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 					else if (![name hasPrefix:@"."] && [self containsBookAtPath:path]) [pathArray addObject:path];
 				}
 				if ([self co_shouldAbortContentLoad:@"directory"]) return;
+				self.listedFolders = [NSSet setWithArray:pathArray];
 				completeArray = files;
 			}
 			completeArray = [completeArray pathsMatchingExtensions:filterArray];

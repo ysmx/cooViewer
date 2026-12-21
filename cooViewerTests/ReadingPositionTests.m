@@ -992,6 +992,84 @@
 	XCTAssertEqual(self.viewer.nowPage, 3);
 }
 
+- (NSString *)addImage:(NSString *)name width:(int)width
+{
+	NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:width pixelsHigh:1000 bitsPerSample:8 samplesPerPixel:1 hasAlpha:NO
+		isPlanar:NO colorSpaceName:NSCalibratedWhiteColorSpace bytesPerRow:0 bitsPerPixel:0];
+	memset(image.bitmapData, 200, image.bytesPerPlane);
+	NSString *file = [self.directory stringByAppendingPathComponent:name];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:file.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([[image representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES]);
+	return file;
+}
+
+// Earlier versions numbered a folder's pages without its child folders.
+- (void)testEarlierPageNumbersKeepTheirImagesWhenChildFoldersAreListed
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600]];
+	[self addImage:@"A/0/1.png" width:600];
+	NSData *alias = [self.viewer aliasDataFromPath:folder];
+	[self.preferences setObject:@{@"A": @{@"alias": alias, @"temppath": folder, @"marks": @[@"2-3"],
+		@"bookmarks": @[@{@"name": @"old", @"page": @"2"}]}} forKey:@"BookSettings"];
+	[self.preferences setObject:@[@{@"alias": alias, @"temppath": folder, @"page": @2}] forKey:@"RecentItems"];
+	for (int visit = 0; visit < 2; ++visit) {
+		[self open:folder expectedPages:4];
+		XCTAssertEqual(self.viewer.nowPage, 4);
+		XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+		XCTAssertFalse([self.viewer isBookmarkedPage:2]);
+		XCTAssertEqualObjects([self.viewer valueForKey:@"marksArray"], (@[@"3-4"]));
+		[self closeBook];
+	}
+}
+
+- (void)testEarlierPageNumbersOpenFromTheBookmarkEditorAndRecentMenu
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600]];
+	[self addImage:@"A/0/1.png" width:600];
+	NSData *alias = [self.viewer aliasDataFromPath:folder];
+	NSDictionary *settings = @{@"A": @{@"alias": alias, @"temppath": folder, @"bookmarks": @[@{@"name": @"old", @"page": @2}]}};
+	NSDictionary *recent = @{@"alias": alias, @"temppath": folder, @"page": @2};
+	[self.preferences setObject:settings forKey:@"BookSettings"];
+	[self loadBook:^{ [self.viewer openBookmarkAtPath:folder page:2]; } expectedPages:4];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	[self closeBook];
+	[self.preferences setObject:settings forKey:@"BookSettings"];
+	NSMenuItem *item = [NSMenuItem new];
+	item.representedObject = recent;
+	[self loadBook:^{ [self.viewer openFromOpenRecent:item]; } expectedPages:4];
+	XCTAssertEqual(self.viewer.nowPage, 4);
+}
+
+// The parent listing reached with ⌘↑ shows a folder differently from reading it with nested folders.
+- (void)testParentListingLeavesTheNestedReadingOfThatFolderAlone
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	NSString *a = [self.directory stringByAppendingPathComponent:@"Shelf/A"];
+	for (NSString *name in @[@"Shelf/A/1.png", @"Shelf/A/2.png", @"Shelf/B/1.png", @"Shelf/B/2.png"]) [self addImage:name width:600];
+	NSString *shelf = a.stringByDeletingLastPathComponent;
+	[self open:shelf expectedPages:4];
+	[self.viewer goTo:2 array:nil];
+	[self.viewer addBookmarkWithPage:3];
+	[self open:a expectedPages:2];
+	NSDictionary *saved = [self.preferences dictionaryForKey:@"BookSettings"];
+	NSArray *recent = [self.preferences arrayForKey:@"RecentItems"];
+	[self loadBook:^{ XCTAssertTrue([self.viewer openParentFolder]); } expectedPages:2];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], shelf);
+	XCTAssertFalse([self.viewer isBookmarkedPage:1]);
+	[self open:a expectedPages:2];
+	XCTAssertEqualObjects([self.preferences dictionaryForKey:@"BookSettings"], saved);
+	NSPredicate *shelfEntry = [NSPredicate predicateWithFormat:@"temppath == %@", shelf];
+	XCTAssertEqualObjects([[[self.preferences arrayForKey:@"RecentItems"] filteredArrayUsingPredicate:shelfEntry] valueForKey:@"page"],
+		[[recent filteredArrayUsingPredicate:shelfEntry] valueForKey:@"page"]);
+	[self open:shelf expectedPages:4];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+}
+
 - (void)testOlderAliasOnlyRecordsStillOpen
 {
 	NSData *alias = [self.viewer aliasDataFromPath:self.book];

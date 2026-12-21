@@ -57,6 +57,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (int)itemCount;
 // Empty books have a displayable placeholder, but no page to bookmark.
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
+// Child folders listed as pages when nested folders are not read; earlier versions numbered pages without them.
+@property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;
