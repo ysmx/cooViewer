@@ -19,11 +19,22 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 
 A feature not found in the original version: move back and forth between two places in your reading, such as a character list or map and the page you are on.
 
-- Press `⌥B` (**Remember This Position**) to remember the current spread, then `B` (**Switchback**) to jump there. Press `B` again to return to where you were
-- The remembered spread stays put until you press `⌥B` again, even after moving on to the next book
+- Press `⌥B` (**Remember This Position**) to remember one page or spread at a time, then `B` (**Switchback**) to jump there. Press `B` again to return to where you were
+- `B` takes you back even after you have moved to another folder, archive, or PDF. Closing the window or quitting the app clears the remembered position
 - Spreads shifted by one page or paired with `S` come back exactly as they were
 
 See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する) for details.
+
+### Arrow-key navigation
+
+The arrow keys move along three axes: pages, the same level, and the folder hierarchy.
+
+- `←` / `→` move between pages, and `⌥←` / `⌥→` jump to the first or last page, depending on the reading direction
+- `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
+- `⌘↓` or `Return` goes into the folder, archive, or PDF shown as a page, and `⌘↑` or `⌫` goes back up one level
+- When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or previous subfolder
+
+See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.
 
 ### macOS integration
 
@@ -34,7 +45,6 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 - Natural sorting of numbers in filenames and support for descending order
 - More even distribution when shuffling images
-- Open an archive from the viewer and return to the previous page
 - Jump to pages, bookmarks, and adjacent folders from the Go menu
 - Menu shortcuts reflect your key bindings, reading direction, and zoom level
 - Change the interval in the Slideshow menu or choose Default to use the interval set in Preferences
