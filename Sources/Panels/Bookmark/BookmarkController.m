@@ -287,7 +287,10 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 	NSInteger row = allBookmarkTableView.selectedRow;
 	[controller stopSlideshow];
-	if (row >= 0) {
+	NSNumber *recursive = [self selectedBook][@"shelfReadSubFolder"];
+	if (recursive) {
+		[controller openShelfAtPath:path bookmark:[self bookmarkAtRow:row] recursive:recursive];
+	} else if (row >= 0) {
 		[controller openBookmarkAtPath:path page:[[self bookmarkAtRow:row][@"page"] intValue]];
 	} else {
 		[controller openBookAtPath:path page:nil last:NO];

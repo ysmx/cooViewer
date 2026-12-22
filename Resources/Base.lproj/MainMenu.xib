@@ -254,6 +254,11 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-20"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Position Key Hints" id="position-key-hints">
+                                <connections>
+                                    <action selector="togglePositionKeys:" target="484" id="toggle-position-key-hints"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="sep-page-bar"/>
                             <menuItem title="Toggle Fullscreen / Window" id="926">
                                 <connections>
@@ -598,7 +603,7 @@
                                                     <slider verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="473">
                                                         <rect key="frame" x="12" y="34" width="467" height="17"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <sliderCell key="cell" controlSize="small" continuous="YES" state="on" alignment="left" maxValue="300" tickMarkPosition="below" numberOfTickMarks="11" sliderType="linear" id="4370">
+                                                        <sliderCell key="cell" controlSize="small" continuous="YES" state="on" alignment="left" minValue="0.1" maxValue="300" doubleValue="3" tickMarkPosition="below" numberOfTickMarks="11" sliderType="linear" id="4370">
                                                             <font key="font" size="12" name="Helvetica"/>
                                                         </sliderCell>
                                                         <connections>
@@ -608,7 +613,7 @@
                                                     <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="474">
                                                         <rect key="frame" x="487" y="32" width="47" height="23"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" alignment="center" title="0.0" drawsBackground="YES" id="4371">
+                                                        <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" alignment="center" title="3.0" drawsBackground="YES" id="4371">
                                                             <numberFormatter key="formatter" formatterBehavior="10_0" positiveFormat="0.0" negativeFormat="-0.0" hasThousandSeparators="NO" thousandSeparator="," id="475">
                                                                 <attributedString key="attributedStringForZero">
                                                                     <fragment content="0.0">
@@ -620,7 +625,7 @@
                                                                         </attributes>
                                                                     </fragment>
                                                                 </attributedString>
-                                                                <real key="minimum" value="0.0"/>
+                                                                <real key="minimum" value="0.1"/>
                                                                 <decimal key="maximum" value="300"/>
                                                             </numberFormatter>
                                                             <font key="font" metaFont="system"/>
@@ -636,7 +641,7 @@
                                                         <autoresizingMask key="autoresizingMask"/>
                                                         <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="4372">
                                                             <font key="font" metaFont="smallSystem"/>
-                                                            <string key="title">0sec
+                                                            <string key="title">0.1sec
 </string>
                                                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -2584,13 +2589,13 @@ Gw
                         <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" state="on" alignment="left" drawsBackground="YES" id="4340">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="textColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="0.5" colorSpace="calibratedRGB"/>
+                            <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="0.88" colorSpace="calibratedRGB"/>
                         </textFieldCell>
                     </textField>
                     <matrix verticalHuggingPriority="750" fixedFrame="YES" mode="highlight" drawsBackground="YES" selectionByRect="NO" allowsEmptySelection="NO" translatesAutoresizingMaskIntoConstraints="NO" id="1175" customClass="ThumbnailMatrix">
                         <rect key="frame" x="0.0" y="0.0" width="608" height="355"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                        <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="0.5" colorSpace="calibratedRGB"/>
+                        <color key="backgroundColor" red="0.0" green="0.0" blue="0.0" alpha="0.88" colorSpace="calibratedRGB"/>
                         <size key="cellSize" width="608" height="71"/>
                         <buttonCell key="prototype" type="square" bezelStyle="shadowlessSquare" imagePosition="above" alignment="center" tag="-1" inset="2" id="4423">
                             <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -2752,6 +2757,7 @@ Gw
                 <outlet property="controller" destination="484" id="1274"/>
                 <outlet property="matrix" destination="1175" id="1213"/>
                 <outlet property="nameTextField" destination="2201" id="2203"/>
+                <outlet property="nextButton" destination="1345" id="CO4-th-001"/>
                 <outlet property="onlyBookmarkButton" destination="2232" id="2255"/>
                 <outlet property="panel" destination="1084" id="1116"/>
                 <outlet property="sortPopUpButton" destination="1245" id="1263"/>

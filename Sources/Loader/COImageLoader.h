@@ -27,6 +27,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	NSMutableArray *contentPathArray;
 	NSMutableArray *rawContentPathArray;
 	NSMutableDictionary *contentPathDic;
+	NSMutableDictionary<NSString *, NSNumber *> *coverPageCounts;
 	
 	//NSStringEncoding	nameEncoding;
 	NSString *password;
@@ -34,6 +35,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	NSArray *filterArray;
 	
 	BOOL readSubFolder;
+	NSOperation *previewOperation;
 	COImageLoaderMode mode;
 	
 	
@@ -43,6 +45,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 +(NSArray *)archiveTypes;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
+- (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
 //- (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo;
 //- (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo;
@@ -52,13 +55,27 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSString*)itemPathAtIndex:(int)index;
 - (NSString *)openablePathAtIndex:(int)index;
 - (NSString*)itemNameAtIndex:(int)index;
+- (NSString *)sectionAtIndex:(int)index;
 - (BOOL)canSortByDate;
+- (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;
 // Empty books have a displayable placeholder, but no page to bookmark.
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
 // Child folders listed as pages when nested folders are not read; earlier versions numbered pages without them.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
+@property (nonatomic, readonly) BOOL readSubFolder;
+// A child appears either as a mosaic or as its individual contents.
+@property (nonatomic, readonly) BOOL hasSubfolderContent;
+@property (nonatomic, readonly) BOOL isBookShelf;
+- (BOOL)isCoverAtIndex:(int)index;
+// Available after decoding a book cover. Zero means unknown or not a book.
+- (int)coverPageCountAtIndex:(int)index;
+// Path snapshots let previews finish independently of a sort or a change of book.
+- (NSImage *)previewCoverAtPath:(NSString *)path;
+- (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory pixelLimit:(NSInteger)limit
+								 cancelled:(BOOL (^)(void))cancelled;
+- (NSImage *)previewAtIndex:(int)index pixelLimit:(NSInteger)limit;
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;

@@ -2,12 +2,9 @@
 //  ViewerSpreadDrawRects.swift
 //  cooViewer
 //
-//  Pure geometry helper extracted from CustomImageView's
-//  -getDrawImagesInfo:and:. Given the already-scaled width/height/center
-//  values for a two-page spread plus the rotation mode and reading
-//  direction, decides where the "first"/"second" page rects (fRect/sRect,
-//  used for URL-rect hit testing) and the actual draw rects (drawRect1/
-//  drawRect2) go. Swift port of the tail of that method; see #93.
+//  drawRect1/2 follow reading order before rotation. fRect and sRect
+//  track the original left and right pages on screen for drawing,
+//  hit testing, link detection and the loupe.
 //
 
 import AppKit
@@ -36,44 +33,6 @@ import AppKit
 		let c2 = CGFloat(center2)
 		let xf = CGFloat(x)
 
-		let fRect: NSRect
-		let sRect: NSRect
-
-		switch rotateMode {
-		case 1:
-			if readFromLeft {
-				fRect = NSRect(x: c1, y: xf, width: h1, height: w1)
-				sRect = NSRect(x: c2, y: xf + w1, width: h2, height: w2)
-			} else {
-				fRect = NSRect(x: c2, y: xf, width: h2, height: w2)
-				sRect = NSRect(x: c1, y: xf + w2, width: h1, height: w1)
-			}
-		case 3:
-			if readFromLeft {
-				sRect = NSRect(x: c2, y: xf, width: h2, height: w2)
-				fRect = NSRect(x: c1, y: xf + w2, width: h1, height: w1)
-			} else {
-				sRect = NSRect(x: c1, y: xf, width: h1, height: w1)
-				fRect = NSRect(x: c2, y: xf + w1, width: h2, height: w2)
-			}
-		case 2:
-			if readFromLeft {
-				fRect = NSRect(x: xf, y: c2, width: w2, height: h2)
-				sRect = NSRect(x: xf + w2, y: c1, width: w1, height: h1)
-			} else {
-				sRect = NSRect(x: xf, y: c1, width: w1, height: h1)
-				fRect = NSRect(x: xf + w1, y: c2, width: w2, height: h2)
-			}
-		default:
-			if readFromLeft {
-				fRect = NSRect(x: xf, y: c1, width: w1, height: h1)
-				sRect = NSRect(x: xf + w1, y: c2, width: w2, height: h2)
-			} else {
-				fRect = NSRect(x: xf, y: c2, width: w2, height: h2)
-				sRect = NSRect(x: xf + w2, y: c1, width: w1, height: h1)
-			}
-		}
-
 		let drawRect1: NSRect
 		let drawRect2: NSRect
 		if readFromLeft {
@@ -84,6 +43,18 @@ import AppKit
 			drawRect2 = NSRect(x: xf, y: c2, width: w2, height: h2)
 		}
 
-		return ViewerSpreadDrawRects(fRect: fRect, sRect: sRect, drawRect1: drawRect1, drawRect2: drawRect2)
+		func screenRect(_ page: NSRect) -> NSRect {
+			// Reflect around the spread's center before swapping the axes.
+			let reversed = rotateMode == 2 || rotateMode == 3
+			let along = reversed ? 2 * xf + w1 + w2 - page.maxX : page.minX
+			if rotateMode == 1 || rotateMode == 3 {
+				return NSRect(x: page.minY, y: along, width: page.height, height: page.width)
+			}
+			return NSRect(x: along, y: page.minY, width: page.width, height: page.height)
+		}
+		let left = readFromLeft ? drawRect1 : drawRect2
+		let right = readFromLeft ? drawRect2 : drawRect1
+		return ViewerSpreadDrawRects(fRect: screenRect(left), sRect: screenRect(right),
+									 drawRect1: drawRect1, drawRect2: drawRect2)
 	}
 }

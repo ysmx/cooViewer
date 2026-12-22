@@ -25,6 +25,8 @@
 @class BookmarkController;
 @class PreferenceController;
 @class ImageBufferCache;
+@class COFolderPreview;
+@class COParentListing;
 
 // Stored action numbers are part of the user's key and mouse preferences.
 enum {
@@ -46,6 +48,12 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 {
 	return action == 8 || action == 9 || (action >= COViewerFirstFolder && action <= COViewerParentFolder);
 }
+
+typedef NS_ENUM(int, COShelfSlot) {
+	COShelfCenter = 0,
+	COShelfLeft,
+	COShelfRight,
+};
 
 @interface Controller : NSObject
 {
@@ -124,6 +132,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 	IBOutlet FullImagePanel *fullImagePanel;
 	IBOutlet FullImageView *fullImageView;
 	int originalPageIndex;
+	int shelfPointerPage; // One-based, valid during the mouse action and its context menu only.
 
 
 	IBOutlet NSMenuItem *openSameFolderMenuItem;
@@ -155,7 +164,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	int preservedCoverPage; // Positive saved index while browsing a sibling at its cover.
-	BOOL listingParent; // A folder reached with ⌘↑ listed without its nested folders; its saved reading is kept for the nested view.
+	BOOL temporaryPageList; // A direct listing whose positions must not replace the continuous reading history.
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
@@ -194,6 +203,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 	BOOL pendingViewerActivation;
 	BOOL restoreFullscreenDeactivateState;
 	unsigned long openPageLoadSequence;
+	BOOL openPageLoadPending;
 	NSMutableArray *archiveNavigationStack;
 	
 }
@@ -207,12 +217,13 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)openFromSameDir:(id)sender;
 - (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover;
 - (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step;
-// Sibling commands browse at the cover; reading past either end continues by the resume settings.
-- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd;
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
 - (void)openBookmarkAtPath:(NSString *)path page:(int)page;
+- (void)openShelfAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark recursive:(NSNumber *)recursive;
+- (NSDictionary *)shelfItemAtIndex:(int)index;
+- (void)remapShelfPositions;
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
@@ -287,9 +298,24 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)windowDidResize:(NSNotification *)aNotification;
 
 - (void)openLink:(NSURL *)url;
+@property (nonatomic, readonly) BOOL isBookShelf;
+- (BOOL)stepShelfBy:(int)step;
+- (int)shelfIndexForSlot:(COShelfSlot)slot;
+- (NSImage *)shelfCoverAtIndex:(int)index;
+- (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view;
+- (NSString *)coverNameAtIndex:(int)index;
+- (int)coverPageCountAtIndex:(int)index;
+- (BOOL)openShelfBookAtIndex:(int)index;
+- (void)readThumbnailAtIndex:(int)index paired:(BOOL)paired;
+@property (nonatomic, readonly) BOOL showsPositionKeys;
+- (IBAction)togglePositionKeys:(id)sender;
 - (NSString*)archivePathForDisplayedImageAtIndex:(int)displayedImageIndex;
+- (NSString *)archivePathAtIndex:(int)index;
 - (int)restorePageForCurrentDisplay;
 - (BOOL)openSelectedItem;
+@property (nonatomic, readonly) NSString *parentBookName;
+- (NSView *)parentPreviewHostForWindow:(NSWindow *)keyWindow;
+- (COParentListing *)parentListing;
 - (BOOL)openParentFolder;
 - (BOOL)openArchiveAtPath:(NSString*)path;
 - (BOOL)openArchiveAtPath:(NSString*)path restorePage:(int)restorePage;
@@ -338,6 +364,8 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 @end
 
 @interface Controller (Input) <NSMenuDelegate>
+- (unichar)positionKeyForShelfSlot:(COShelfSlot)slot;
+- (unichar)positionKeyForDisplayedImageAtIndex:(int)index;
 - (void)cancelRemoteInput;
 - (void)keyAction:(NSEvent*)sender;
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow;
@@ -424,7 +452,12 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)nextFolder;
 - (void)firstFolder;
 - (void)lastFolder;
+// Sibling commands browse at the cover. Reading past either end follows the resume settings.
 - (NSMenuItem *)siblingForAction:(NSInteger)action;
+- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd;
+- (BOOL)isOpeningBook;
+- (BOOL)wrapsWithinBook;
+- (BOOL)continueToSiblingForward:(BOOL)forward scrollToEnd:(BOOL)scrollToEnd;
 - (void)backFolder;
 - (NSNumber *)bookmarkPageForward:(BOOL)forward;
 - (void)nextBookmark;

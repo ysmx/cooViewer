@@ -12,6 +12,7 @@
 // inherited NSPanel/NSWindow methods, so the forward declaration alone is
 // enough - no separate #import is needed in ThumbnailController.m either.
 @class ThumbnailPanel;
+@class COThumbnailItem;
 
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
 typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackward };
@@ -26,7 +27,15 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	
 	COGridFill fillState;
 	COGridMove pendingMove;
+	int gridStart;
 	int cellCount;
+	BOOL hasDisplayedGrid;
+	BOOL bookNameNeedsUpdate;
+	NSMutableArray<COThumbnailItem *> *pendingItems;
+	int pendingShelfPage;
+	int bookmarkGridCount;
+	NSDictionary<NSString *, COThumbnailCell *> *positionCells;
+	NSInteger firstSlot, currentSlot;
 	BOOL mangaMode;
 	
     IBOutlet Controller *controller;
@@ -40,6 +49,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	NSButton *sortDescendingButton;
     IBOutlet NSTextField *stateTextField;
     IBOutlet COPopUpTextField *nameTextField;
+	IBOutlet NSButton *nextButton;
     IBOutlet NSButton *onlyBookmarkButton;
     IBOutlet NSButton *comicModeButton;
     IBOutlet NSMenu *contextMenu;
@@ -67,6 +77,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 -(BOOL)isVisible;
+- (NSWindow *)thumbnailWindow;
 - (BOOL)isViewerFullScreen;
 - (void)panelDidClose;
 
@@ -75,7 +86,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)showThumbnail:(int)nowPage;
 -(void)setImageCells:(BOOL)back;
 -(void)setImageCellsMethod:(NSNumber*)backValue;
--(void)setImageCellWithInfo:(id)info;
+-(void)setImageCellWithInfo:(NSDictionary *)info;
 
 -(void)setImageToCellAtRow:(int)row column:(int)col back:(BOOL)back;
 -(void)setThumbnailControlsVisible:(BOOL)visible;
@@ -88,10 +99,10 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)wheelSetting:(float)set;
 
 -(void)setPageKey:(NSArray*)array;
+- (void)updatePositionKeyVisibility;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;
 -(IBAction)prev:(id)sender;
--(void)mangaModePrev;
 
 
 -(IBAction)onlyBookmark:(id)sender;

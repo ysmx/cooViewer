@@ -126,6 +126,14 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(NSString*)pageString;
 
 -(int)displayedImageIndexAtCurrentMouseLocation;
+- (int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
+- (NSRect)shelfRectForSlot:(COShelfSlot)slot;
+- (int)visibleShelfIndexForSlot:(COShelfSlot)slot;
+- (int)shelfIndexForEvent:(NSEvent *)event;
+@property (nonatomic, readonly) BOOL isShelfMoving;
+- (void)transitionShelfBy:(int)step;
+- (void)finishShelfMotion;
+@property (nonatomic, readonly) BOOL reversesSpreadOrder;
 -(void)setSlideshow:(BOOL)b;
 -(void)setInfoString:(NSString*)string;
 

@@ -61,6 +61,7 @@
 	BOOL autoHidedPageString;
 	NSAttributedString *pageString;
 	NSAttributedString *infoString;
+	BOOL hierarchyNotice;
 	
 	int tempPageNum;
 	int pageStringPosition;
@@ -72,6 +73,7 @@
 -(void)mouseMoved:(NSEvent*)theEvent;
 -(void)setSlideshow:(BOOL)b;
 -(void)setInfoString:(NSString*)string;
+- (void)showHierarchy:(NSArray<NSString *> *)names;
 -(NSRect)infoStringRect;
 
 - (void)resetTransientAccessories;
@@ -96,6 +98,7 @@
 -(int)tempPageNum;
 
 -(BOOL)isMouseInPageBar;
+@property (nonatomic, readonly) BOOL showsBarPreview;
 
 
 

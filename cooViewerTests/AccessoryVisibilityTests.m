@@ -159,6 +159,49 @@
 	XCTAssertTrue([self hasInkAtCenter:self.overlay.pageBarRect]);
 }
 
+- (void)testHierarchyYieldsToPreviewEntryAndOtherNotices
+{
+	PageOverlayTestWindow *window = [[PageOverlayTestWindow alloc] initWithContentRect:self.overlay.frame
+		styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+	window.contentView = self.overlay;
+	NSArray *names = @[@"作品集", @"海辺の旅"];
+	[self press:'o'];
+	[self.overlay showHierarchy:names];
+	XCTAssertFalse(NSIsEmptyRect(self.overlay.infoStringRect));
+	window.pointer = NSMakePoint(NSMidX(self.overlay.pageBarRect), NSMidY(self.overlay.pageBarRect));
+	XCTAssertTrue(NSIsEmptyRect(self.overlay.infoStringRect));
+	window.pointer = NSZeroPoint;
+	[self.overlay setInfoString:@"sort:name"];
+	[self.overlay showHierarchy:names];
+	XCTAssertEqualObjects([[self.overlay valueForKey:@"infoString"] string], @"sort:name");
+	[self.overlay setInfoString:@""];
+	[self.overlay showHierarchy:names];
+	[self.overlay beginPageEntry];
+	[self.overlay showHierarchy:names];
+	XCTAssertNil([self.overlay valueForKey:@"infoString"]);
+	[self.overlay cancelPageEntry];
+	window.contentView = nil;
+}
+
+- (void)testHierarchyAvoidsAllBarAndNumberPlacements
+{
+	for (int bar = 0; bar < 6; bar++) {
+		[self.overlay setValue:@(bar) forKey:@"pageBarPosition"];
+		for (int number = 0; number < 6; number++) {
+			[self.overlay setValue:@(number) forKey:@"pageStringPosition"];
+			for (int flags = 0; flags < 4; flags++) {
+				[self.viewer setValue:@((flags & 1) != 0) forKey:@"pageBar"];
+				[self.overlay setPageString:(flags & 2) ? @"#3/42 (03.png)" : nil];
+				[self.overlay showHierarchy:@[@"作品集", @"海辺の旅", @"取材写真"]];
+				NSRect info = self.overlay.infoStringRect;
+				XCTAssertFalse(NSIsEmptyRect(info), @"bar=%d number=%d flags=%d", bar, number, flags);
+				XCTAssertFalse(NSIntersectsRect(info, self.overlay.pageBarRect));
+				XCTAssertFalse(NSIntersectsRect(info, self.overlay.pageStringRect));
+			}
+		}
+	}
+}
+
 - (void)testStationaryPointerPreviewDisappearsWithBar
 {
 	PageOverlayTestWindow *window = [[PageOverlayTestWindow alloc] initWithContentRect:self.overlay.frame

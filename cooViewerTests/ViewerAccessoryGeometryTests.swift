@@ -8,6 +8,24 @@ import XCTest
 
 final class ViewerAccessoryGeometryTests: XCTestCase {
 
+	func testHierarchyFitsKeepingTheLastComponentAndWholeCharacters() {
+		let attributes: [NSAttributedString.Key: Any] = [.font: ViewerAccessoryGeometry.defaultPageNumberFont]
+		let path = ["作品集", "海辺の旅", "取材写真"]
+		XCTAssertEqual(ViewerAccessoryGeometry.hierarchyNotice(names: path, attributes: attributes, width: 400),
+					   "作品集  /  海辺の旅  /  取材写真")
+		for width: CGFloat in [92, 118, 143] {
+			let label = ViewerAccessoryGeometry.hierarchyNotice(names: path, attributes: attributes, width: width)
+			XCTAssertTrue(label?.hasSuffix("取材写真") == true)
+		}
+		let leaf = String(repeating: "👩🏽‍🎨", count: 24) + "終"
+		let label = ViewerAccessoryGeometry.hierarchyNotice(names: [leaf], attributes: attributes, width: 120) ?? ""
+		XCTAssertTrue(label.hasPrefix("👩🏽‍🎨"))
+		XCTAssertTrue(label.hasSuffix("終"))
+		XCTAssertTrue(label.contains("…"))
+		XCTAssertLessThan(NSAttributedString(string: label, attributes: attributes).co_sizeWithBG().width, 120)
+		XCTAssertNil(ViewerAccessoryGeometry.hierarchyNotice(names: path, attributes: attributes, width: 4))
+	}
+
 	func testPageBarLayoutRectTopCenterIsHorizontallyCentered() {
 		let contentFrame = NSRect(x: 0, y: 0, width: 400, height: 300)
 		let rect = ViewerAccessoryGeometry.pageBarLayoutRect(

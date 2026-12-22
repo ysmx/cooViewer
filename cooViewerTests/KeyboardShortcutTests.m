@@ -143,6 +143,16 @@
 	XCTAssertEqual(self.viewer.actions.count, 0U);
 }
 
+- (void)testHoldingFourthColumnKeysDoesNotToggleReaderControlsAfterOpeningAPage
+{
+	for (NSString *key in @[@"o", @"l"]) {
+		[self.viewer keyAction:[self key:key flags:0]];
+		[self.viewer keyAction:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+			timestamp:0 windowNumber:0 context:nil characters:key charactersIgnoringModifiers:key isARepeat:YES keyCode:0]];
+	}
+	XCTAssertEqualObjects(self.viewer.actions, (@[@20, @34]));
+}
+
 - (void)testDefaultKeyboardBindingsAreUniqueWithinEachGroup
 {
 	for (NSArray *group in self.groups) {

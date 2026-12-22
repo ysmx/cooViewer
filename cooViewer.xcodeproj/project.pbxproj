@@ -38,6 +38,9 @@
 		37BB54D31312CADE001710B4 /* Frameworks/UniversalDetector.framework in CopyFiles */ = {isa = PBXBuildFile; fileRef = 37BB532B1312C017001710B4 /* Frameworks/UniversalDetector.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		7601F5F807D5508700457A5B /* CustomImageView.h in Headers */ = {isa = PBXBuildFile; fileRef = 7601F5F607D5508700457A5B /* CustomImageView.h */; };
 		7601F5F907D5508700457A5B /* CustomImageView.m in Sources */ = {isa = PBXBuildFile; fileRef = 7601F5F707D5508700457A5B /* CustomImageView.m */; };
+		8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */ = {isa = PBXBuildFile; fileRef = 8D2BC27037F2D70D0A360DA2 /* COCoverDrawing.m */; };
+		FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */ = {isa = PBXBuildFile; fileRef = FAB66BA658E243909802D2B2 /* COParentPreview.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		F07D188625A64236AC41D901 /* COFolderPreview.m in Sources */ = {isa = PBXBuildFile; fileRef = F07D188625A64236AC41D902 /* COFolderPreview.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		761B469E0D61E95D00667B2A /* AccessoryView.h in Headers */ = {isa = PBXBuildFile; fileRef = 761B469C0D61E95D00667B2A /* AccessoryView.h */; };
 		761B469F0D61E95D00667B2A /* AccessoryView.m in Sources */ = {isa = PBXBuildFile; fileRef = 761B469D0D61E95D00667B2A /* AccessoryView.m */; };
 		13F55E4E41A24AA19C9B9769 /* ViewerPageGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69661E1AA37C4876894F1180 /* ViewerPageGeometry.swift */; };
@@ -239,6 +242,12 @@
 		37BB53451312C01C001710B4 /* Frameworks/XADMaster.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = Frameworks/XADMaster.framework; sourceTree = "<group>"; };
 		7601F5F607D5508700457A5B /* CustomImageView.h */ = {isa = PBXFileReference; fileEncoding = 0; lastKnownFileType = sourcecode.c.h; path = CustomImageView.h; sourceTree = "<group>"; };
 		7601F5F707D5508700457A5B /* CustomImageView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CustomImageView.m; sourceTree = "<group>"; };
+		8D2BC27037F2D70D0A360DA2 /* COCoverDrawing.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COCoverDrawing.m; sourceTree = "<group>"; };
+		8D2BC27037F2D70D0A360DA3 /* COCoverDrawing.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COCoverDrawing.h; sourceTree = "<group>"; };
+		FAB66BA658E243909802D2B2 /* COParentPreview.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COParentPreview.m; sourceTree = "<group>"; };
+		FAB66BA658E243909802D2B3 /* COParentPreview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COParentPreview.h; sourceTree = "<group>"; };
+		F07D188625A64236AC41D902 /* COFolderPreview.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COFolderPreview.m; sourceTree = "<group>"; };
+		F07D188625A64236AC41D903 /* COFolderPreview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COFolderPreview.h; sourceTree = "<group>"; };
 		76181B7D08BE17BC000A527E /* Resources/Credits.rtf */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; path = Resources/Credits.rtf; sourceTree = "<group>"; };
 		761B469C0D61E95D00667B2A /* AccessoryView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AccessoryView.h; sourceTree = "<group>"; };
 		761B469D0D61E95D00667B2A /* AccessoryView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AccessoryView.m; sourceTree = "<group>"; };
@@ -638,6 +647,12 @@
 				768E1DEB07CC6B740023AF61 /* CustomWindow.m */,
 				7601F5F607D5508700457A5B /* CustomImageView.h */,
 				7601F5F707D5508700457A5B /* CustomImageView.m */,
+				8D2BC27037F2D70D0A360DA3 /* COCoverDrawing.h */,
+				8D2BC27037F2D70D0A360DA2 /* COCoverDrawing.m */,
+				FAB66BA658E243909802D2B3 /* COParentPreview.h */,
+				FAB66BA658E243909802D2B2 /* COParentPreview.m */,
+				F07D188625A64236AC41D903 /* COFolderPreview.h */,
+				F07D188625A64236AC41D902 /* COFolderPreview.m */,
 				761B46A20D61E97900667B2A /* AccessoryWindow.h */,
 				761B46A30D61E97900667B2A /* AccessoryWindow.m */,
 				761B469C0D61E95D00667B2A /* AccessoryView.h */,
@@ -982,6 +997,9 @@
 				76B19AC407C9C15A00A6FB97 /* Controller.m in Sources */,
 				768E1DED07CC6B740023AF61 /* CustomWindow.m in Sources */,
 				7601F5F907D5508700457A5B /* CustomImageView.m in Sources */,
+				8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */,
+				FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */,
+				F07D188625A64236AC41D901 /* COFolderPreview.m in Sources */,
 				76F0929B07DBF79E00643E4F /* BookmarkController.m in Sources */,
 				76EA136707E3FC39008EB0E1 /* BookmarkPanel.m in Sources */,
 				76EF3E3607FC11CB008D6B37 /* FullImageView.m in Sources */,
@@ -1454,7 +1472,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1479,7 +1497,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = YES;
 			};
@@ -1529,7 +1547,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1552,7 +1570,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = YES;
 			};
@@ -1603,7 +1621,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1627,7 +1645,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;
 			};
@@ -1639,7 +1657,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1661,7 +1679,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;
 			};
@@ -1672,7 +1690,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1687,7 +1705,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 			};
 			name = Default;
@@ -1766,7 +1784,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.7.9;
+				CURRENT_PROJECT_VERSION = 1.8.0b9;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1788,7 +1806,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer.beta;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;
 			};
@@ -1832,7 +1850,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1858,7 +1876,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1884,7 +1902,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1910,7 +1928,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1936,7 +1954,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1962,7 +1980,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.thumbnail";
 				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -1988,7 +2006,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -2014,7 +2032,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -2040,7 +2058,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -2066,7 +2084,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -2092,7 +2110,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
@@ -2118,7 +2136,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
-				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
+				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.beta.preview";
 				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";

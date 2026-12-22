@@ -2,17 +2,8 @@
 //  ViewerThumbnailGridStep.swift
 //  cooViewer
 //
-//  Pure grid-advance logic shared by ThumbnailController's cell-fill
-//  animation (setImageCellWithInfo:/setBookmarkImageCellWithInfo:),
-//  which previously inlined four mirror variants (back x readFromLeft)
-//  of the same "step one cell, wrap at the row edge, stop past the last
-//  row" walk, plus two more in the bookmark variant. The performSelector
-//  recursion and doCount/stop cancellation stay in the controller - this
-//  type only answers "where is the next cell, and are we off the grid?".
-//
-//  Direction mapping (matching the original branches): reading
-//  left-to-right walks columns rightward and rows downward; right-to-left
-//  walks columns leftward. Paging back reverses both axes.
+//  Thumbnails fill each row in reading order. Paging back reverses both
+//  axes. The position keys always follow the physical rows and columns.
 //
 
 import Foundation
@@ -48,5 +39,38 @@ import Foundation
 			}
 		}
 		return ViewerThumbnailGridStep(column: newColumn, row: newRow, done: false)
+	}
+}
+
+@objc final class ViewerThumbnailKeys: NSObject {
+	/// Input slots follow reading order. Values are physical, row-major matrix indices.
+	/// Partial backward fills can start in the middle of the last row.
+	@objc(positionsWithColumns:rows:first:count:current:readFromLeft:)
+	static func positions(columns: Int, rows: Int, first: Int, count: Int,
+						  current: Int, readFromLeft: Bool) -> [String: Int] {
+		guard columns > 0, rows > 0, first >= 0, count > 0, first < columns * rows else { return [:] }
+		let end = min(columns * rows, first + count)
+		let anchor = (first..<end).contains(current) ? current : first
+		let width = min(columns, 4)
+		let start = min(max(0, anchor % columns - 1), columns - width)
+		let left = readFromLeft ? start : columns - start - width
+		let top = min(anchor / columns, max(0, (end - 1) / columns - 1))
+		let upper: [String], lower: [String]
+		switch width {
+		case 1: upper = ["u"]; lower = ["j"]
+		case 2: upper = ["y", "i"]; lower = ["h", "k"]
+		default: upper = ["y", "u", "i", "o"]; lower = ["h", "j", "k", "l"]
+		}
+		var positions: [String: Int] = [:]
+		for row in top..<min(rows, top + 2) {
+			let keys = row == top && rows > 1 ? upper : lower
+			for column in left..<(left + width) {
+				let slot = row * columns + (readFromLeft ? column : columns - 1 - column)
+				if (first..<end).contains(slot) {
+					positions[keys[column - left]] = row * columns + column
+				}
+			}
+		}
+		return positions
 	}
 }

@@ -1339,11 +1339,11 @@
 /* Class = "NSTextFieldCell"; title = "Read from:"; ObjectID = "4369"; */
 "4369.title" = "ページ方向：";
 
-/* Class = "NSTextFieldCell"; title = "0.0"; ObjectID = "4371"; */
-"4371.title" = "0.0";
+/* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
+"4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0sec\n"; ObjectID = "4372"; */
-"4372.title" = "0秒";
+/* Class = "NSTextFieldCell"; title = "0.1sec\n"; ObjectID = "4372"; */
+"4372.title" = "0.1秒";
 
 /* Class = "NSTextFieldCell"; title = "300sec\n"; ObjectID = "4373"; */
 "4373.title" = "300秒";
@@ -1480,6 +1480,7 @@
 "nav-item-34.title" = "ルーペ";
 "nav-item-12.title" = "ページ番号";
 "nav-item-20.title" = "ページバー";
+"position-key-hints.title" = "位置キーの表示";
 "nav-item-10.title" = "ブックマークを追加";
 "nav-item-19.title" = "ページ方向を切り替え";
 "nav-item-0.title" = "次のページ";

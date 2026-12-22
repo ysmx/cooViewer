@@ -2,6 +2,7 @@
 #import "XADItem.h"
 #import "Controller.h"
 #import "COImageLoader.h"
+#import "cooViewer-Swift.h"
 #import <ImageIO/ImageIO.h>
 
 @interface COImageLoader(private)
@@ -20,6 +21,7 @@ static const NSUInteger COCoverSearchLimit = 4096;
 static NSArray *_COImageLoader_fileTypes=nil;
 static NSArray *_COImageLoader_archiveTypes=nil;
 @implementation COImageLoader
+@synthesize readSubFolder;
 +(NSArray *)fileTypes
 {
 	//COImageLoaderで読み込める種類(スマートフォルダとフォルダ以外)
@@ -60,7 +62,8 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	return displayPath;
 }
 
-- (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
+- (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
+	previewOperation:(NSOperation *)operation
 {
 	
 	self = [super init];
@@ -86,7 +89,18 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		rawContentPathArray = [[NSMutableArray alloc] init];
 		pdfRep = nil;
 		
+		previewOperation = operation;
 		[self content];
+		previewOperation = nil;
+		if (mode == COImageLoaderModeDirectory && contentPathArray.count) {
+			_isBookShelf = YES;
+			for (int i = 0; i < self.itemCount; ++i) {
+				if (![self isCoverAtIndex:i]) {
+					_isBookShelf = NO;
+					break;
+				}
+			}
+		}
 	}
 	if ([self itemCount]==0) {
 		_showsEmptyPlaceholder = YES;
@@ -97,6 +111,16 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		[contentPathArray addObject:[[NSBundle mainBundle] pathForResource:@"empty" ofType:@"png"]];
 	}
     return self;	
+}
+
+- (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation
+{
+	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil previewOperation:operation];
+}
+
+- (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
+{
+	return [self initWithPath:path displayPath:dispPath readSubFolder:boo controller:ctr previewOperation:nil];
 }
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
@@ -119,6 +143,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(archiveContainer)[archiveContainer release];
 	if(contentPathArray)[contentPathArray release];
 	if(contentPathDic)[contentPathDic release];
+	[coverPageCounts release];
 	if(filterArray)[filterArray release];
 	if(pdfRep)[pdfRep release];
 	[_listedFolders release];
@@ -138,6 +163,21 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(contentPathArray)	return (int)[contentPathArray count];
 	return 0;
 }
+
+- (BOOL)isCoverAtIndex:(int)index
+{
+	if (mode != COImageLoaderModeDirectory || index < 0 || index >= self.itemCount) return NO;
+	NSString *path = contentPathArray[index];
+	return [self.listedFolders containsObject:path] || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString];
+}
+
+- (int)coverPageCountAtIndex:(int)index
+{
+	if (mode != COImageLoaderModeDirectory || index < 0 || index >= self.itemCount) return 0;
+	NSString *path = contentPathArray[index];
+	@synchronized (self) { return [coverPageCounts[path] intValue]; }
+}
+
 - (COImageLoaderMode)mode
 {
 	return mode;
@@ -176,6 +216,16 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	return [contentPathArray objectAtIndex:index];
 }
 
+// Continuous reading keeps the folder's single page sequence. Only the label changes.
+- (NSString *)sectionAtIndex:(int)index
+{
+	if (!readSubFolder || mode != COImageLoaderModeDirectory || self.showsEmptyPlaceholder ||
+		index < 0 || index >= self.itemCount) return nil;
+	NSString *parent = [contentPathArray[index] stringByDeletingLastPathComponent];
+	NSString *prefix = [filePath hasSuffix:@"/"] ? filePath : [filePath stringByAppendingString:@"/"];
+	return [parent hasPrefix:prefix] && parent.length > prefix.length ? [parent substringFromIndex:prefix.length] : nil;
+}
+
 - (BOOL)canSortByDate
 {
 	if ([inArchiveArray count]>0) {
@@ -185,6 +235,17 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		return YES;
 	}
 	return NO;
+}
+
+// Fresh loaders already have natural order. Restoring saved order, including
+// for a read-only parent preview, is not an interactive sort command.
+- (void)applyInitialSort:(NSInteger)order descending:(BOOL)descending
+{
+	if ((order == 2 || order == 3) && self.canSortByDate) {
+		NSFileAttributeKey key = order == 2 ? NSFileCreationDate : NSFileModificationDate;
+		[contentPathArray setArray:[ViewerFileSort paths:contentPathArray sortedByDate:key]];
+	}
+	if (descending) [contentPathArray setArray:contentPathArray.reverseObjectEnumerator.allObjects];
 }
 
 - (NSString *)password
@@ -243,9 +304,9 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 
 // Discovery stops at a readable file. Only a requested cover tries decoding candidates.
 - (BOOL)visitBookFiles:(NSString *)directory depth:(NSUInteger)depth remaining:(NSUInteger *)remaining
-				 match:(BOOL (^)(NSString *))match
+				 limit:(NSUInteger)limit cancelled:(BOOL (^)(void))cancelled match:(BOOL (^)(NSString *))match
 {
-	if (!depth || !*remaining || [self co_shouldAbortContentLoad:@"cover"]) return NO;
+	if (!depth || !*remaining || (cancelled && cancelled()) || [self co_shouldAbortContentLoad:@"cover"]) return NO;
 	NSFileManager *manager = NSFileManager.defaultManager;
 	NSURL *url = [NSURL fileURLWithPath:directory isDirectory:YES];
 	NSDictionary *info = [url resourceValuesForKeys:@[NSURLIsHiddenKey, NSURLIsSymbolicLinkKey, NSURLIsPackageKey] error:nil];
@@ -253,17 +314,17 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		([info[NSURLIsPackageKey] boolValue] && ![[COImageLoader fileTypes] containsObject:directory.pathExtension.lowercaseString])) return NO;
 	NSArray *names = [manager contentsOfDirectoryAtPath:directory error:nil];
 	for (NSString *name in [names sortedArrayUsingSelector:@selector(finderCompareS:)]) {
-		if (!*remaining || [self co_shouldAbortContentLoad:@"cover"]) return NO;
+		if (!*remaining || (cancelled && cancelled()) || [self co_shouldAbortContentLoad:@"cover"]) return NO;
 		--*remaining;
 		if ([name hasPrefix:@"."]) continue;
 		NSString *path = [directory stringByAppendingPathComponent:name];
 		BOOL folder = NO;
 		if (![manager fileExistsAtPath:path isDirectory:&folder]) continue;
-		if (folder) {
-			if ([self visitBookFiles:path depth:depth - 1 remaining:remaining match:match]) return YES;
-		} else if ([filterArray containsObject:path.pathExtension.lowercaseString] &&
-				   [manager isReadableFileAtPath:path] &&
-				   [[[manager attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular] && match(path)) return YES;
+		// A nested folder contributes just one cover, regardless of its page count.
+		BOOL found = folder ? [self visitBookFiles:path depth:depth - 1 remaining:remaining limit:1 cancelled:cancelled match:match]
+			: [filterArray containsObject:path.pathExtension.lowercaseString] && [manager isReadableFileAtPath:path] &&
+			  [[[manager attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular] && match(path);
+		if (found && --limit == 0) return YES;
 	}
 	return NO;
 }
@@ -271,7 +332,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 - (BOOL)findCoverInDirectory:(NSString *)directory match:(BOOL (^)(NSString *))match
 {
 	NSUInteger budget = COCoverSearchLimit;
-	return [self visitBookFiles:directory depth:32 remaining:&budget match:match];
+	return [self visitBookFiles:directory depth:32 remaining:&budget limit:1 cancelled:nil match:match];
 }
 
 - (BOOL)containsBookAtPath:(NSString *)directory
@@ -297,15 +358,19 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	return paths;
 }
 
-- (NSImage *)coverAtPath:(NSString *)path pixelSize:(NSSize)size thumbnail:(NSImage **)thumbnail
+- (NSImage *)coverAtPath:(NSString *)path pixelSize:(NSSize)size thumbnail:(NSImage **)thumbnail pageCount:(int *)count
 {
 	if ([[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]) {
-		COImageLoader *book = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:controller] autorelease];
+		// Browsing a folder must not prompt for passwords for unopened books.
+		COImageLoader *book = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil] autorelease];
 		if (book.mode < 0 || book.showsEmptyPlaceholder) return nil;
 		for (int i = 0; i < MIN(book.itemCount, (int)COCoverSearchLimit); ++i) {
 			if ([self shouldCancelContentLoad]) break;
 			NSImage *image = [book itemAtIndex:i allowPlaceholder:NO thumbnailPixelSize:size thumbnail:thumbnail];
-			if (image) return image;
+			if (image) {
+				if (count) *count = book.itemCount;
+				return image;
+			}
 		}
 		return nil;
 	}
@@ -314,6 +379,84 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	if (thumbnail && [path.pathExtension caseInsensitiveCompare:@"png"] == NSOrderedSame)
 		*thumbnail = COPNGThumbnail(image, path, nil, size);
 	return image;
+}
+
+- (NSImage *)coverForEntry:(NSString *)path pixelSize:(NSSize)size thumbnail:(NSImage **)thumbnail
+{
+	BOOL folder = NO;
+	[[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&folder];
+	if (!folder) {
+		int pages = 0;
+		NSImage *image = [self coverAtPath:path pixelSize:size thumbnail:thumbnail pageCount:&pages];
+		// Lookahead and shelf previews share this loader. Key by path so a sort cannot
+		// move a count to another book, and never register a folder's sample as its total.
+		if (pages || !image) {
+			@synchronized (self) {
+				if (pages && !coverPageCounts) coverPageCounts = [NSMutableDictionary new];
+				coverPageCounts[path] = pages ? @(pages) : nil;
+			}
+		}
+		return image;
+	}
+	__block NSImage *cover = nil;
+	[self findCoverInDirectory:path match:^BOOL(NSString *candidate) {
+		cover = [self coverAtPath:candidate pixelSize:size thumbnail:thumbnail pageCount:NULL];
+		return cover != nil;
+	}];
+	return cover;
+}
+
+- (NSImage *)previewCoverAtPath:(NSString *)path
+{
+	return [self coverForEntry:path pixelSize:NSZeroSize thumbnail:NULL] ?: [NSImage imageNamed:@"broken"];
+}
+
+// Keep only a reduced bitmap. In particular, a preview must not retain an open
+// PDF or six full-size image representations, or share their mutable page state.
+static NSImage *COReducedImage(NSImage *image, NSInteger limit)
+{
+	NSSize size = image.size;
+	if (size.width <= 0 || size.height <= 0 || limit <= 0) return nil;
+	CGFloat scale = MIN(1, limit / MAX(size.width, size.height));
+	NSInteger w = MAX(1, round(size.width * scale)), h = MAX(1, round(size.height * scale));
+	NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
+		bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+		bytesPerRow:0 bitsPerPixel:0] autorelease];
+	if (!bitmap) return nil;
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+	NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+	[image drawInRect:NSMakeRect(0, 0, w, h) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+	[NSGraphicsContext restoreGraphicsState];
+	NSImage *result = [[[NSImage alloc] initWithSize:NSMakeSize(w, h)] autorelease];
+	[result addRepresentation:bitmap];
+	return result;
+}
+
+- (NSImage *)previewAtIndex:(int)index pixelLimit:(NSInteger)limit
+{
+	NSImage *small = nil;
+	NSImage *image = [self itemAtIndex:index allowPlaceholder:YES thumbnailPixelSize:NSMakeSize(limit, limit) thumbnail:&small];
+	return COReducedImage(small ?: image, limit);
+}
+
+- (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory pixelLimit:(NSInteger)limit
+								 cancelled:(BOOL (^)(void))cancelled
+{
+	NSMutableArray *samples = [NSMutableArray arrayWithCapacity:6];
+	// Use the same ordering and file checks as the first cover, taking one
+	// sample per direct child even when a child is itself a directory.
+	NSUInteger budget = COCoverSearchLimit;
+	[self visitBookFiles:directory depth:32 remaining:&budget limit:6 cancelled:cancelled match:^BOOL(NSString *candidate) {
+		@autoreleasepool {
+			NSImage *small = nil;
+			NSImage *original = [self coverAtPath:candidate pixelSize:NSMakeSize(limit, limit) thumbnail:&small pageCount:NULL];
+			NSImage *sample = COReducedImage(small ?: original, limit);
+			if (sample) [samples addObject:sample];
+			return sample != nil;
+		}
+	}];
+	return samples;
 }
 
 - (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder
@@ -340,17 +483,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		if (entry != NSNotFound) data = [[[archiveContainer contents] objectAtIndex:entry] data];
 		if (data.length) image = [[[NSImage alloc] initWithData:data] autorelease];
 	} else {
-		BOOL folder = NO;
-		[[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&folder];
-		__block NSImage *cover = nil;
-		if (folder) {
-			[self findCoverInDirectory:path match:^BOOL(NSString *candidate) {
-				cover = [self coverAtPath:candidate pixelSize:pixelSize thumbnail:thumbnail];
-				return cover != nil;
-			}];
-		} else {
-			cover = [self coverAtPath:path pixelSize:pixelSize thumbnail:thumbnail];
-		}
+		NSImage *cover = [self coverForEntry:path pixelSize:pixelSize thumbnail:thumbnail];
 		if (cover) return cover;
 	}
 	if (image.isValid && image.representations) {
@@ -479,6 +612,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 @implementation COImageLoader(private)
 - (BOOL)shouldCancelContentLoad
 {
+	if (previewOperation.cancelled) return YES;
 	NSNumber *sequenceNumber = [[[NSThread currentThread] threadDictionary] objectForKey:@"COOpenPageLoadSequence"];
 	if (!sequenceNumber || !controller || ![controller respondsToSelector:@selector(isCurrentOpenPageLoadSequence:)]) {
 		return NO;
@@ -514,6 +648,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 			return NO;
 		}
 		if (pathPrefix) {
+			if (readSubFolder && !_hasSubfolderContent && [path containsString:@"/"]) _hasSubfolderContent = YES;
 			path = [pathPrefix stringByAppendingPathComponent:path];
 		}
 		[pathArray addObject:path];
@@ -644,6 +779,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 				}
 				if ([self co_shouldAbortContentLoad:@"directory"]) return;
 				self.listedFolders = [NSSet setWithArray:pathArray];
+				_hasSubfolderContent = pathArray.count > 0;
 				completeArray = files;
 			}
 			completeArray = [completeArray pathsMatchingExtensions:filterArray];

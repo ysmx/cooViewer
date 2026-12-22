@@ -5,8 +5,9 @@
 @interface COPopUpTextField : NSTextField
 {
 	NSPopUpButton *pb;
-	NSSize maxSize;
+	NSButton *parentButton;
 }
-- (void)setMaxSize:(NSSize)size;
+- (void)setParentName:(NSString *)parent currentName:(NSString *)name maxWidth:(CGFloat)width
+			   target:(id)target action:(SEL)action;
 
 @end

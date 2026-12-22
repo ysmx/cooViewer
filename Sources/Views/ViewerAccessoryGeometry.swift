@@ -109,6 +109,33 @@ import AppKit
 
 	@objc static var defaultPageNumberFont: NSFont { .controlContentFont(ofSize: 11) }
 
+	// Preserve the destination first. Truncate on character boundaries, including emoji.
+	@objc(hierarchyNoticeWithNames:attributes:width:)
+	static func hierarchyNotice(names: [String], attributes: [NSAttributedString.Key: Any], width: CGFloat) -> String? {
+		func fits(_ text: String) -> Bool {
+			NSAttributedString(string: text, attributes: attributes).co_sizeWithBG().width + 5 <= width
+		}
+		guard let leaf = names.last, !leaf.isEmpty else { return nil }
+		let separator = "  /  "
+		if fits(leaf) {
+			var result = leaf
+			for ancestor in names.dropLast().reversed() {
+				let next = ancestor + separator + result
+				if !fits(next) {
+					let shorter = "…" + separator + result
+					return fits(shorter) ? shorter : result
+				}
+				result = next
+			}
+			return result
+		}
+		for length in stride(from: leaf.count - 1, through: 2, by: -1) {
+			let text = leaf.prefix((length + 1) / 2) + "…" + leaf.suffix(length / 2)
+			if fits(String(text)) { return String(text) }
+		}
+		return nil
+	}
+
 	private static func pageStringBackground(_ string: NSAttributedString, at point: NSPoint) -> NSRect {
 		let pill = string.co_pillRect(at: point)
 		return NSRect(origin: pill.origin, size: NSSize(width: ceil(pill.width), height: ceil(pill.height)))

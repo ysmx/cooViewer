@@ -1868,7 +1868,7 @@ static const int DIALOG_CANCEL	= 129;
 	BOOL fitOriginal = [defaults boolForKey:@"FitOriginal"];
 	BOOL rememberBookSettings = [defaults boolForKey:@"RememberBookSettings"];
 	NSDictionary *thumbnail = [defaults dictionaryForKey:@"Thumbnail"];
-	float sliderValue = [defaults floatForKey:@"SlideshowDelay"];
+	double sliderValue = COSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"]);
 	int loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 
 	int maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
@@ -2021,7 +2021,7 @@ static const int DIALOG_CANCEL	= 129;
 		[enlargePopUpButton selectItemAtIndex:4];
 	}
 
-	[slideshowSlider setFloatValue:sliderValue];
+	[slideshowSlider setDoubleValue:sliderValue];
 	[slideshowTextField setStringValue:[NSString stringWithFormat:@"%.1f", sliderValue]];
 }
 
@@ -2155,8 +2155,7 @@ static const int DIALOG_CANCEL	= 129;
 		[NSNumber numberWithInt:col],@"column",nil];
 	[defaults setObject:thumbnail forKey:@"Thumbnail"];
 
-	float sliderValue = [[slideshowTextField stringValue] floatValue];
-	[defaults setFloat:sliderValue forKey:@"SlideshowDelay"];
+	[defaults setDouble:COSlideshowDelay(slideshowTextField.doubleValue) forKey:@"SlideshowDelay"];
 
 
 	int prevPageAction = (int)[prevPageActionPopUpButton indexOfSelectedItem];
@@ -2276,7 +2275,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)setValueToSlider:(id)sender
 {
-    [slideshowSlider setFloatValue:[[slideshowTextField stringValue] intValue]];
+	slideshowSlider.doubleValue = COSlideshowDelay(slideshowTextField.doubleValue);
 }
 
 - (IBAction)sliderMoved:(id)sender

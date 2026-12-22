@@ -7,6 +7,19 @@
 #import "CustomWindow.h"
 #import "AccessorySettingView.h"
 
+static const NSTimeInterval CODefaultSlideshowDelay = 3.0;
+
+static inline BOOL COIsValidSlideshowDelay(NSTimeInterval seconds)
+{
+	return seconds >= 0.1 && seconds <= 300.0;
+}
+
+static inline NSTimeInterval COSlideshowDelay(NSTimeInterval seconds)
+{
+	// Older preferences can contain zero, which schedules a near-continuous timer.
+	return COIsValidSlideshowDelay(seconds) ? seconds : CODefaultSlideshowDelay;
+}
+
 @interface PreferenceController : NSObject
 {
 

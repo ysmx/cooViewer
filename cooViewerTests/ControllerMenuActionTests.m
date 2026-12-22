@@ -28,9 +28,11 @@
 @end
 
 @interface ControlledBookViewer : Controller
+@property NSUInteger displayCount;
 @end
 @implementation ControlledBookViewer
 - (void)openPageLoadThread:(NSDictionary *)info {} // Completions are driven by the test.
+- (void)imageDisplay { self.displayCount++; }
 @end
 
 @interface RemoteEventRecorder : NSObject
@@ -220,6 +222,42 @@
 	XCTAssertEqual(standard.state, NSControlStateValueOn);
 	XCTAssertGreaterThan(standard.title.length, 0U);
 	XCTAssertEqual(menu.itemArray.lastObject.action, @selector(customSlideshowInterval:));
+}
+
+- (void)testSlideshowUsesSafeIntervalForMissingOrZeroPreferences
+{
+	Controller *viewer = [Controller new];
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:NSUUID.UUID.UUIDString];
+	[viewer setValue:settings forKey:@"defaults"];
+	XCTAssertEqual(viewer.slideshowInterval, 3);
+	for (NSArray<NSNumber *> *pair in @[@[@0, @3], @[@(-1), @3], @[@0.01, @3], @[@301, @3],
+			@[@0.1, @0.1], @[@2.5, @2.5], @[@300, @300]]) {
+		[settings setDouble:pair.firstObject.doubleValue forKey:@"SlideshowDelay"];
+		[viewer scheduleSlideshowTimer];
+		NSTimer *timer = [viewer valueForKey:@"timer"];
+		XCTAssertEqualWithAccuracy(timer.timeInterval, pair.lastObject.doubleValue, 0.00001);
+		[viewer stopSlideshow];
+	}
+	[settings removeObjectForKey:@"SlideshowDelay"];
+}
+
+- (void)testSlideshowWaitsForTheLatestBookLoad
+{
+	ControlledBookViewer *viewer = [ControlledBookViewer new];
+	[viewer setValue:@"/A" forKey:@"currentBookPath"];
+	[viewer scheduleSlideshowTimer];
+	NSTimer *timer = [viewer valueForKey:@"timer"];
+	[viewer openBookAtPath:@"/B" page:nil last:NO];
+	[timer fire];
+	XCTAssertEqual(viewer.displayCount, 0U);
+	[viewer openBookAtPath:@"/C" page:nil last:NO];
+	[viewer openPageLoadDidFinish:@{@"sequence": @1, @"path": @"/B"}];
+	[timer fire];
+	XCTAssertEqual(viewer.displayCount, 0U);
+	[viewer openPageLoadDidFinish:@{@"sequence": @2, @"path": @"/C"}];
+	[timer fire];
+	XCTAssertEqual(viewer.displayCount, 1U);
+	[viewer stopSlideshow];
 }
 
 - (void)testSlideshowIntervalOverrideAndReset

@@ -44,7 +44,9 @@ import Foundation
 	@objc(bookmarksWithNameBookmarks:atIndex:updatedTo:)
 	static func updatingName(bookmarks: [NSDictionary], atIndex index: Int32, updatedTo name: NSString) -> [NSDictionary] {
 		return replacing(bookmarks: bookmarks, atIndex: index) { entry in
-			["name": name, "page": entry["page"] as Any]
+			var updated = entry as? [String: Any] ?? [:]
+			updated["name"] = name
+			return updated
 		}
 	}
 

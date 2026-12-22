@@ -1388,11 +1388,11 @@
 /* Class = "NSTextFieldCell"; title = "Read from:"; ObjectID = "4369"; */
 "4369.title" = "Read from:";
 
-/* Class = "NSTextFieldCell"; title = "0.0"; ObjectID = "4371"; */
-"4371.title" = "0.0";
+/* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
+"4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0sec\n"; ObjectID = "4372"; */
-"4372.title" = "0sec\n";
+/* Class = "NSTextFieldCell"; title = "0.1sec\n"; ObjectID = "4372"; */
+"4372.title" = "0.1sec\n";
 
 /* Class = "NSTextFieldCell"; title = "300sec\n"; ObjectID = "4373"; */
 "4373.title" = "300sec\n";
@@ -1514,6 +1514,7 @@
 "nav-item-34.title" = "Loupe";
 "nav-item-12.title" = "Page Number";
 "nav-item-20.title" = "Page Bar";
+"position-key-hints.title" = "Position Key Hints";
 "nav-item-10.title" = "Add Bookmark";
 "nav-item-19.title" = "Cycle Reading Direction";
 "nav-item-0.title" = "Next Page";

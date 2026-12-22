@@ -576,6 +576,7 @@
 
 -(void)setZeroInfoString
 {
+	hierarchyNotice = NO;
 	[infoStringTimer invalidate];
 	infoStringTimer = nil;
 	NSRect oldRect=NSUnionRect(infoStringRect,pageStringRect);
@@ -605,6 +606,19 @@
 
 -(void)setInfoString:(NSString*)string
 {
+	[self setNotice:string hierarchy:NO];
+}
+
+- (void)showHierarchy:(NSArray<NSString *> *)names
+{
+	if (pageMover || slideshow || (infoString && !hierarchyNotice)) return;
+	NSString *label = [ViewerAccessoryGeometry hierarchyNoticeWithNames:names
+		attributes:pageStringAttr ?: @{} width:NSWidth(self.bounds)];
+	if (label) [self setNotice:label hierarchy:YES];
+}
+
+- (void)setNotice:(NSString *)string hierarchy:(BOOL)hierarchy
+{
 	if (!string) {
 		return;
 	}
@@ -616,6 +630,7 @@
 	NSAttributedString *notice = [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr];
 	[infoString release];
 	infoString = notice;
+	hierarchyNotice = hierarchy;
 	[infoStringTimer invalidate];
 	infoStringTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
 		if (timer == infoStringTimer) [self setZeroInfoString];
@@ -631,6 +646,7 @@
 -(NSRect)infoStringRect
 {
 	if (!infoString) return NSZeroRect;
+	if (hierarchyNotice && (pageMover || imageView.isLoupeVisible || self.showsBarPreview)) return NSZeroRect;
 
 	NSRect contentFrame = [self frame];
 	NSRect rect = NSMakeRect(0,0,[infoString sizeWithBG].width,[infoString sizeWithBG].height);
@@ -660,7 +676,10 @@
 	if (rect.origin.y < 2) rect.origin.y = 2;
 	if (NSMaxY(rect) > contentFrame.size.height-2) rect.origin.y = contentFrame.size.height-rect.size.height-2;
 
-	return [ViewerAccessoryGeometry intRect:rect];
+	rect = [ViewerAccessoryGeometry intRect:rect];
+	if (hierarchyNotice && (!NSContainsRect(self.bounds, rect) || NSIntersectsRect(rect, [self pageBarRect]) ||
+		(pageString && NSIntersectsRect(rect, self.pageStringRect)))) return NSZeroRect;
+	return rect;
 }
 
 #pragma mark accessory
@@ -800,6 +819,7 @@
 
 - (void)updatePageEntry:(int)value active:(BOOL)active
 {
+	if (active && hierarchyNotice) [self setZeroInfoString];
 	NSRect previous = pageMoverRect;
 	pageMover = active;
 	tempPageNum = value;
@@ -851,5 +871,10 @@
 - (BOOL)isMouseInPageBar
 {
 	return NSPointInRect([[self window] mouseLocationOutsideOfEventStream], [self pageBarRect]);
+}
+
+- (BOOL)showsBarPreview
+{
+	return !autoHidedPageBar && [self isMouseInPageBar];
 }
 @end

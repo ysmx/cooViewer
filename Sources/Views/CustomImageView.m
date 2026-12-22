@@ -1,15 +1,29 @@
 #import "CustomImageView.h"
+#import "COCoverDrawing.h"
 #import "NSBezierPath_Adding.h"
 #import "NSAttributedString_Adding.h"
 #import "AccessoryView.h"
 #import "AccessoryWindow.h"
 #import "cooViewer-Swift.h"
 
+@interface CustomImageView ()
+{
+	id shelfClock;
+	CFTimeInterval shelfStartTime;
+	BOOL shelfRetargeted;
+	CGFloat shelfOrigin, shelfPosition;
+	int shelfDestination;
+	NSMutableDictionary<NSNumber *, NSImage *> *departingCovers;
+	NSMutableDictionary<NSNumber *, COShelfSlideLayer *> *shelfLayers;
+}
+- (NSRect)shelfRectAtIndex:(int)index;
+- (CGFloat)shelfCenter;
+- (void)layoutMovingShelf;
+@end
+
 @interface CustomImageView(private)
 -(void)setUrlRect;
 -(NSURL*)urlWithPoint:(NSPoint)pt;
--(int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
--(void)setPendingDoubleClickArchivePath:(NSString*)path;
 @end
 
 @implementation CustomImageView
@@ -34,7 +48,20 @@
 }
 - (void)setTarget:(id)tar
 {
+	[self finishShelfMotion];
 	target = tar;
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow
+{
+	if (newWindow != self.window) [self finishShelfMotion];
+	[super viewWillMoveToWindow:newWindow];
+}
+
+- (void)viewWillStartLiveResize
+{
+	[self finishShelfMotion];
+	[super viewWillStartLiveResize];
 }
 
 - (void)viewDidEndLiveResize
@@ -138,11 +165,47 @@
 	[self mouseUp:event];
 }
 
+- (int)shelfIndexAtPoint:(NSPoint)point
+{
+	if (!self.isShelfMoving) {
+		for (int slot = COShelfCenter; slot <= COShelfRight; slot++) {
+			if (NSPointInRect(point, [self shelfRectForSlot:slot])) return [target shelfIndexForSlot:slot];
+		}
+		return -1;
+	}
+	// An outgoing cover can still be on screen after the controller has
+	// dropped it from the three destination slots. Only hit drawn artwork.
+	int hit = -1;
+	for (NSNumber *index in shelfLayers) {
+		CALayer *tile = shelfLayers[index];
+		CALayer *shown = tile.presentationLayer ?: tile;
+		if (!shown.contents || shown.hidden || shown.opacity <= 0 || !NSPointInRect(point, shown.frame)) continue;
+		if (hit >= 0) return -1;
+		hit = index.intValue;
+	}
+	return hit;
+}
+
+- (int)shelfIndexForEvent:(NSEvent *)event
+{
+	// A cover may have moved to another slot between mouse-down and mouse-up.
+	if (event.type == NSEventTypeLeftMouseUp && event.clickCount == 1 && pendingDoubleClickArchivePath)
+		return pendingDoubleClickRestorePage;
+	return [self shelfIndexAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
+}
+
 - (int)displayedImageIndexAtWindowPoint:(NSPoint)pt
 {
 	NSPoint viewPoint = [self convertPoint:pt fromView:nil];
-	if (!NSIsEmptyRect(fRect) && NSPointInRect(viewPoint, fRect)) return 0;
-	if (!NSIsEmptyRect(sRect) && NSPointInRect(viewPoint, sRect)) return 1;
+	if (target.isBookShelf) {
+		for (int slot = COShelfCenter; slot <= COShelfRight; ++slot)
+			if (NSPointInRect(viewPoint, [self shelfRectForSlot:slot])) return slot;
+		return -1;
+	}
+	// fRect follows the page that was on the left before rotation.
+	BOOL reversed = images && !target.readFromLeft;
+	if (!NSIsEmptyRect(fRect) && NSPointInRect(viewPoint, fRect)) return reversed ? 1 : 0;
+	if (!NSIsEmptyRect(sRect) && NSPointInRect(viewPoint, sRect)) return reversed ? 0 : 1;
 	return -1;
 }
 
@@ -181,13 +244,14 @@
 	
 	int button = (int)[event buttonNumber];
 	if (button == 0 && [event clickCount] == 1) {
-		NSString *path = nil;
-		int displayedIndex = [self displayedImageIndexAtWindowPoint:[event locationInWindow]];
-		if (displayedIndex >= 0) {
-			path = [target archivePathForDisplayedImageAtIndex:displayedIndex];
+		if (target.isBookShelf) {
+			pendingDoubleClickRestorePage = [self shelfIndexForEvent:event];
+			[self setPendingDoubleClickArchivePath:[target archivePathAtIndex:pendingDoubleClickRestorePage]];
+		} else {
+			int index = [self displayedImageIndexAtWindowPoint:event.locationInWindow];
+			[self setPendingDoubleClickArchivePath:index >= 0 ? [target archivePathForDisplayedImageAtIndex:index] : nil];
+			pendingDoubleClickRestorePage = [target restorePageForCurrentDisplay];
 		}
-		[self setPendingDoubleClickArchivePath:path];
-		pendingDoubleClickRestorePage = [target restorePageForCurrentDisplay];
 	}
 	
 	unsigned int cMod = 100;
@@ -264,7 +328,7 @@
 					int restorePage = pendingDoubleClickRestorePage;
 					[self setPendingDoubleClickArchivePath:nil];
 					pendingDoubleClickRestorePage = -1;
-					if ([target openArchiveAtPath:path restorePage:restorePage]) {
+					if ([target openArchiveAtPath:path restorePage:restorePage] || target.isBookShelf) {
 						[path release];
 						cursorMoved = NSMakePoint(0,0);
 						return;
@@ -643,6 +707,7 @@
 
 -(void)setImage:(NSImage *)image
 {		
+	[urlRectArray removeAllObjects];
 	images = NO;
 	[_image autorelease];
 	_image = [image retain];
@@ -706,6 +771,242 @@
 
 #pragma mark draw
 
+- (BOOL)reversesSpreadOrder
+{
+	// On a vertical spread, H is the top and K is the bottom.
+	return rotateMode == 1 || rotateMode == 2;
+}
+
+- (CGFloat)shelfLabelWidth
+{
+	return NSWidth(self.bounds) * 0.29;
+}
+
+// All books share one continuously varying center in reading order. The
+// controller has already committed the destination, even in the first frame.
+- (BOOL)allowsShelfMotion
+{
+	return self.layer && self.window.isVisible && !self.inLiveResize &&
+		!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
+- (BOOL)isShelfMoving
+{
+	return shelfClock != nil;
+}
+
+- (CFTimeInterval)shelfTime
+{
+	return CACurrentMediaTime();
+}
+
+- (void)finishShelfMotion
+{
+	if (!shelfClock) return;
+	[shelfClock invalidate];
+	[shelfClock release];
+	shelfClock = nil;
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+	for (CALayer *tile in shelfLayers.allValues) [tile removeFromSuperlayer];
+	[CATransaction commit];
+	[shelfLayers release];
+	shelfLayers = nil;
+	[departingCovers release];
+	departingCovers = nil;
+	self.needsDisplay = YES;
+}
+
+- (void)updateShelfAtTime:(CFTimeInterval)now
+{
+	if (!shelfClock) return;
+	CFTimeInterval duration = shelfRetargeted ? 0.085 : 0.18;
+	CGFloat progress = (now - shelfStartTime) / duration;
+	if (progress >= 1 || !self.allowsShelfMotion) {
+		[self finishShelfMotion];
+		return;
+	}
+	// An isolated step eases in and out. During repeats we are already
+	// moving, so only decelerate towards the latest destination.
+	CGFloat t = MAX(0, progress);
+	CGFloat travel = shelfRetargeted ? 1 - pow(1 - t, 3) : t * t * (3 - 2 * t);
+	shelfPosition = shelfOrigin + (shelfDestination - shelfOrigin) * travel;
+	[self layoutMovingShelf];
+}
+
+- (void)tickShelf:(id)sender
+{
+	if (sender != shelfClock) return;
+	[self updateShelfAtTime:self.shelfTime];
+}
+
+- (void)transitionShelfBy:(int)step
+{
+	if (!step || !self.allowsShelfMotion) {
+		[self finishShelfMotion];
+		return;
+	}
+	int center = target.co_firstImagePageIndex;
+	int previous = center - step;
+	// Retarget from the displayed position, without queuing intermediate stops.
+	shelfRetargeted = self.isShelfMoving;
+	shelfOrigin = shelfRetargeted ? MIN(center + 2, MAX(center - 2, shelfPosition)) : previous;
+	if (fabs(shelfOrigin - center) < 0.001) {
+		[self finishShelfMotion];
+		return;
+	}
+	shelfDestination = center;
+	shelfPosition = shelfOrigin;
+	if (!shelfRetargeted) {
+		shelfLayers = [NSMutableDictionary new];
+		departingCovers = [NSMutableDictionary new];
+		if (@available(macOS 14.0, *)) {
+			CADisplayLink *link = [self displayLinkWithTarget:self selector:@selector(tickShelf:)];
+			shelfClock = [link retain];
+			[link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+		} else {
+			NSTimer *clock = [NSTimer timerWithTimeInterval:1.0/60 target:self selector:@selector(tickShelf:) userInfo:nil repeats:YES];
+			shelfClock = [clock retain];
+			[NSRunLoop.mainRunLoop addTimer:clock forMode:NSRunLoopCommonModes];
+		}
+	}
+	// One more cover is visible at the trailing edge until it leaves the view.
+	int exiting = previous - step;
+	NSImage *image = [target shelfCoverAtIndex:exiting];
+	if (image) departingCovers[@(exiting)] = image;
+	for (NSNumber *item in departingCovers.allKeys) {
+		if (abs(item.intValue - center) > 3) [departingCovers removeObjectForKey:item];
+	}
+	[self layoutMovingShelf];
+	shelfStartTime = self.shelfTime;
+}
+
+- (CGFloat)shelfCenter
+{
+	return shelfClock ? shelfPosition : target.co_firstImagePageIndex;
+}
+
+- (NSImage *)shelfImageAtIndex:(int)index
+{
+	return [target shelfCoverAtIndex:index] ?: departingCovers[@(index)];
+}
+
+- (NSPoint)shelfAnchorAtOffset:(CGFloat)offset
+{
+	return NSMakePoint(NSMidX(self.bounds) + offset * NSWidth(self.bounds) * 0.31,
+		NSMidY(self.bounds) + NSHeight(self.bounds) * 0.027);
+}
+
+- (int)visibleShelfIndexForSlot:(COShelfSlot)slot
+{
+	if (slot < COShelfCenter || slot > COShelfRight) return -1;
+	if (!self.isShelfMoving) {
+		int index = [target shelfIndexForSlot:slot];
+		return [target shelfCoverAtIndex:index] ? index : -1;
+	}
+	// H/J/K stay in screen order even when the reading direction changes.
+	// A key in the space between two covers must not open either one.
+	CGFloat offset = slot == COShelfLeft ? -1 : (slot == COShelfRight ? 1 : 0);
+	return [self shelfIndexAtPoint:[self shelfAnchorAtOffset:offset]];
+}
+
+- (NSRect)shelfRectAtIndex:(int)index
+{
+	NSImage *image = [self shelfImageAtIndex:index];
+	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
+	NSSize size = folder ? folder.size : image.size;
+	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
+	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
+	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
+	CGFloat maxHeight = MIN(height * 0.76, MAX(0, height - label - 4));
+	CGFloat distance = index - self.shelfCenter;
+	CGFloat scale = MIN(width * 0.316 / size.width, maxHeight / size.height);
+	scale *= 1 - MIN(1, fabs(distance)) * 0.315;
+	NSPoint anchor = [self shelfAnchorAtOffset:target.readFromLeft ? distance : -distance];
+	CGFloat w = floor(size.width * scale), h = floor(size.height * scale);
+	CGFloat y = MAX(NSMinY(self.bounds) + label, anchor.y - h / 2);
+	return NSMakeRect(round(anchor.x - w / 2), round(y), w, h);
+}
+
+- (NSRect)shelfRectForSlot:(COShelfSlot)slot
+{
+	return [self shelfRectAtIndex:[target shelfIndexForSlot:slot]];
+}
+
+- (NSColor *)coverInk
+{
+	NSColor *background = [self.window.backgroundColor colorUsingColorSpace:NSColorSpace.genericGrayColorSpace];
+	return [NSColor colorWithWhite:background.whiteComponent > 0.55 ? 0.14 : 0.93 alpha:1];
+}
+
+// Keep the normal, full-quality drawing path at rest. Only the moving
+// shelf uses layers, so page rendering and the thumbnail matrix are unchanged.
+- (void)layoutMovingShelf
+{
+	if (!self.layer) return;
+	CGFloat position = self.shelfCenter;
+	int first = (int)floor(position) - 1, last = (int)ceil(position) + 1;
+	CGFloat keyAlpha = MAX(0, 1 - fabs(position - shelfDestination) * 45);
+	NSColor *ink = self.coverInk;
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+	for (NSNumber *number in shelfLayers.allKeys) {
+		if (number.intValue < first || number.intValue > last) {
+			[shelfLayers[number] removeFromSuperlayer];
+			[shelfLayers removeObjectForKey:number];
+		}
+	}
+	for (int index = first; index <= last; ++index) {
+		NSImage *image = [self shelfImageAtIndex:index];
+		if (!image) continue;
+		NSRect rect = [self shelfRectAtIndex:index];
+		if (NSIsEmptyRect(rect)) continue;
+		COShelfSlideLayer *tile = shelfLayers[@(index)];
+		if (!tile) {
+			tile = [COShelfSlideLayer layer];
+			tile.contentsScale = MAX(1, self.window.backingScaleFactor);
+			shelfLayers[@(index)] = tile;
+			[self.layer addSublayer:tile];
+		}
+		CGFloat distance = fabs(index - position);
+		tile.opacity = MIN(1, 2 - distance);
+		// Keys belong to slots, not individual books. Reveal the new key
+		// only when the book is settling into its destination.
+		int slot = index == shelfDestination ? COShelfCenter :
+			((index < shelfDestination) == target.readFromLeft ? COShelfLeft : COShelfRight);
+		unichar key = target.showsPositionKeys ? [target positionKeyForShelfSlot:slot] : 0;
+		[tile layoutImage:image folder:[target folderPreviewAtIndex:index inView:self] pages:[target coverPageCountAtIndex:index]
+			inRect:rect title:[target coverNameAtIndex:index] width:self.shelfLabelWidth key:key keyAlpha:abs(index - shelfDestination) <= 1 ? keyAlpha : 0
+			ink:ink readFromLeft:target.readFromLeft selected:distance < 0.5];
+	}
+	[CATransaction commit];
+}
+
+- (void)drawShelf
+{
+	if (self.isShelfMoving) return;
+	fRect = [self shelfRectForSlot:COShelfCenter];
+	sRect = NSZeroRect;
+	for (int slot = COShelfCenter; slot <= COShelfRight; ++slot) {
+		int index = [target shelfIndexForSlot:slot];
+		NSImage *image = [target shelfCoverAtIndex:index];
+		if (!image) continue;
+		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;
+		CODrawShelfCover(image, [target folderPreviewAtIndex:index inView:self], [target coverPageCountAtIndex:index], [self shelfRectForSlot:slot],
+			[target coverNameAtIndex:index], self.shelfLabelWidth,
+			key, self.coverInk, target.readFromLeft, slot == COShelfCenter);
+	}
+}
+
+- (void)drawPage:(NSImage *)image atIndex:(int)index inRect:(NSRect)rect
+{
+	NSString *name = [target coverNameAtIndex:index];
+	unichar key = name && target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:index - target.co_firstImagePageIndex] : 0;
+	COFolderPreview *folder = name ? [target folderPreviewAtIndex:index inView:self] : nil;
+	CODrawPageOrCover(image, folder, name ? [target coverPageCountAtIndex:index] : 0, rect, name, key,
+		name ? self.coverInk : nil, target.readFromLeft, rotateMode);
+}
+
 -(void)drawRect:(NSRect)frameRect
 {
     if (_image == nil) {
@@ -726,7 +1027,9 @@
                 [gc setImageInterpolation:NSImageInterpolationDefault];
                 break;
         }
-        if ([target firstImage] && images) {
+        if (target.isBookShelf) {
+            [self drawShelf];
+        } else if ([target firstImage] && images) {
             [self drawImages:[target image1] and:[target image2]];
         } else {
             //single & oldscroll
@@ -866,76 +1169,15 @@
         y = screenHeightValue-height;
         y = y/2;
     }
-    NSRect drawRect;
-    if (rotateMode==1||rotateMode==3) {
-        drawRect = NSMakeRect((int)y,(int)x,(int)height,(int)width);
-    } else {
-        drawRect = NSMakeRect((int)x,(int)y,(int)width,(int)height);
-    }
-    [infodic setObject:[NSString stringWithFormat:@"%f",x] forKey:@"x"];
-    [infodic setObject:[NSString stringWithFormat:@"%f",y] forKey:@"y"];
-    [infodic setObject:[NSString stringWithFormat:@"%f",width] forKey:@"width"];
-    [infodic setObject:[NSString stringWithFormat:@"%f",height] forKey:@"height"];
-    [infodic setObject:NSStringFromRect(drawRect) forKey:@"drawRect"];
-    return infodic;
-}
-/*
- Builds the rotateMode-dependent NSAffineTransform used to draw rotated
- pages, applies it to the current graphics context (-concat), and
- returns it so the caller can invert-and-reconcat afterward to restore
- the context. Shared by -drawImage:/-drawImages:and:, which built and
- applied this identical switch independently. Returns nil for
- rotateMode 0, which callers must not invert/reconcat (matching the
- original code, where `transform` was left uninitialized in that case
- and only ever touched behind an `if (rotateMode!=0)` guard).
- */
-- (NSAffineTransform *)co_applyRotationTransformForMode:(int)mode
-{
-	NSAffineTransform *transform = nil;
-	switch (mode) {
-		case 1:
-			transform = [NSAffineTransform transform];
-			[transform translateXBy:NSWidth([self bounds]) yBy:0];
-			[transform rotateByDegrees:90];
-			[transform concat];
-			break;
-		case 2:
-			transform = [NSAffineTransform transform];
-			[transform translateXBy:NSWidth([self bounds]) yBy:NSHeight([self bounds])];
-			[transform rotateByDegrees:180];
-			[transform concat];
-			break;
-		case 3:
-			transform = [NSAffineTransform transform];
-			[transform translateXBy:0 yBy:NSHeight([self bounds])];
-			[transform rotateByDegrees:270];
-			[transform concat];
-			break;
-		default:
-			break;
-	}
-	return transform;
+	infodic[@"drawRect"] = [NSValue valueWithRect:NSMakeRect((int)x, (int)y, (int)width, (int)height)];
+	return infodic;
 }
 
 - (void)drawImage:(NSImage*)image
 {
-    NSDictionary *infodic = [self getDrawImageInfo:image];
-    NSRect drawRect = NSRectFromString([infodic objectForKey:@"drawRect"]);
-
-	NSAffineTransform *transform = [self co_applyRotationTransformForMode:rotateMode];
-    [image drawInRect:drawRect
-              fromRect:NSMakeRect(0,0,[image size].width,[image size].height)
-             operation:NSCompositingOperationSourceOver fraction:1.0];
-	if (rotateMode!=0) {
-		[transform invert];
-		[transform concat];
-	}
-    float x = [[infodic objectForKey:@"x"] floatValue];
-    float y = [[infodic objectForKey:@"y"] floatValue];
-    float width = [[infodic objectForKey:@"width"] floatValue];
-    float height = [[infodic objectForKey:@"height"] floatValue];
-	fRect = NSMakeRect((int)x,(int)y,(int)width,(int)height);
+	fRect = [[self getDrawImageInfo:image][@"drawRect"] rectValue];
 	sRect = NSZeroRect;
+	[self drawPage:image atIndex:target.co_firstImagePageIndex inRect:fRect];
 }
 
 /*
@@ -1124,41 +1366,15 @@
                                                                                    x:x];
     fRect = spreadRects.fRect;
     sRect = spreadRects.sRect;
-    NSRect drawRect1 = spreadRects.drawRect1;
-    NSRect drawRect2 = spreadRects.drawRect2;
-
-    [infodic setObject:[NSString stringWithFormat:@"%i",widthValue01] forKey:@"widthValue01"];
-    [infodic setObject:[NSString stringWithFormat:@"%i",widthValue02] forKey:@"widthValue02"];
-    [infodic setObject:[NSString stringWithFormat:@"%i",heightValue01] forKey:@"heightValue01"];
-    [infodic setObject:[NSString stringWithFormat:@"%i",heightValue02] forKey:@"heightValue02"];
-    [infodic setObject:NSStringFromRect(drawRect1) forKey:@"drawRect1"];
-    [infodic setObject:NSStringFromRect(drawRect2) forKey:@"drawRect2"];
-    [infodic setObject:NSStringFromRect(fullscreenRect) forKey:@"fullscreenRect"];
-    return infodic;
+	return infodic;
 }
+
 - (void)drawImages:(NSImage*)image1 and:(NSImage*)image2
 {
-    NSDictionary *infodic = [self getDrawImagesInfo:image1 and:image2];
-    int widthValue01 = [[infodic objectForKey:@"widthValue01"] intValue];
-    int widthValue02 = [[infodic objectForKey:@"widthValue02"] intValue];
-    int heightValue01 = [[infodic objectForKey:@"heightValue01"] intValue];
-    int heightValue02 = [[infodic objectForKey:@"heightValue02"] intValue];
-    NSRect drawRect1 = NSRectFromString([infodic objectForKey:@"drawRect1"]);
-    NSRect drawRect2 = NSRectFromString([infodic objectForKey:@"drawRect2"]);
-    NSRect fullscreenRect = NSRectFromString([infodic objectForKey:@"fullscreenRect"]);
-	
-	NSAffineTransform *transform = [self co_applyRotationTransformForMode:rotateMode];
-	[image2 drawInRect:drawRect2
-			  fromRect:NSMakeRect(0,0,widthValue02,heightValue02)
-			 operation:NSCompositingOperationSourceOver fraction:1.0];
-	[image1 drawInRect:drawRect1
-			  fromRect:NSMakeRect(0,0,widthValue01,heightValue01)
-			 operation:NSCompositingOperationSourceOver fraction:1.0];
-
-	if (rotateMode!=0) {
-		[transform invert];
-		[transform concat];
-	}
+	// Use the same on-screen rectangles as the click and link handlers.
+	[self getDrawImagesInfo:image1 and:image2];
+	[self drawPage:image2 atIndex:target.co_secondImagePageIndex inRect:target.readFromLeft ? sRect : fRect];
+	[self drawPage:image1 atIndex:target.co_firstImagePageIndex inRect:target.readFromLeft ? fRect : sRect];
 }
 #pragma mark slideshow
 -(void)setSlideshow:(BOOL)b
@@ -1433,6 +1649,7 @@
 -(void)setUrlRect
 {
 	[urlRectArray removeAllObjects];
+	if (target.isBookShelf) return;
 	if ([target openLinkMode]<2) {
 		if (!NSIsEmptyRect(fRect)) {
 			NSImage *image;
@@ -1445,7 +1662,8 @@
 			} else {
 				image = [target image1];
 			}
-			[self co_addUrlRectsForRect:fRect image:image];
+			int index = images && !target.readFromLeft ? target.co_secondImagePageIndex : target.co_firstImagePageIndex;
+			if (![target coverNameAtIndex:index]) [self co_addUrlRectsForRect:fRect image:image];
 		}
 		if (!NSIsEmptyRect(sRect)) {
 			NSImage *image;
@@ -1458,7 +1676,8 @@
 			} else {
 				image = [target image1];
 			}
-			[self co_addUrlRectsForRect:sRect image:image];
+			int index = images && !target.readFromLeft ? target.co_firstImagePageIndex : target.co_secondImagePageIndex;
+			if (![target coverNameAtIndex:index]) [self co_addUrlRectsForRect:sRect image:image];
 		}
 	}
 }

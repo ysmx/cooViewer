@@ -1,18 +1,22 @@
 #import "COPopUpTextField.h"
 
 @implementation COPopUpTextField
-- (void)setMaxSize:(NSSize)size
+
+- (void)dealloc
 {
-	if (size.width > maxSize.width || size.height > maxSize.height) {
-		maxSize = size;
-	}
-	
+	[pb release];
+	[super dealloc];
 }
 
 - (void)awakeFromNib
 {
+	[super awakeFromNib];
 	pb = [[NSPopUpButton alloc] init];
-	//maxSize = NSZeroSize;
+	parentButton = [NSButton buttonWithTitle:@"" target:nil action:NULL];
+	parentButton.bordered = NO;
+	parentButton.focusRingType = NSFocusRingTypeNone;
+	parentButton.font = self.font;
+	[self addSubview:parentButton];
 }
 
 - (void)setMenu:(NSMenu *)aMenu
@@ -20,70 +24,65 @@
 	[pb setMenu:aMenu];
 }
 
-- (void)drawRect:(NSRect)aRect
-{
-	[super drawRect:aRect];
-	
-	NSImage *image = [NSImage imageNamed:@"updown"];
-	NSImageRep *rep = [[image representations] objectAtIndex:0];
-	NSRect tempRect = NSMakeRect(aRect.size.width-25,-6,25,25);
-	tempRect = NSMakeRect(aRect.size.width-25,-6,25,25);
-	
-	
-	[image drawInRect:tempRect
-			 fromRect:NSMakeRect(0,0,[rep pixelsWide],[rep pixelsHigh])
-			operation:NSCompositingOperationSourceOver fraction:1.0];
-}
+static const CGFloat COPopupArrowWidth = 25;
 
-- (void)sizeToFit
+- (void)setParentName:(NSString *)parent currentName:(NSString *)name maxWidth:(CGFloat)width
+			   target:(id)target action:(SEL)action
 {
-	[self setHidden:YES];
-	[super sizeToFit];
-	NSRect tempRect = [self frame];
-	NSSize tempSize = tempRect.size;
-	/*
-	if (tempSize.height>maxSize.height) {
-		tempRect = NSMakeRect(tempRect.origin.x,tempRect.origin.y,maxSize.width,19)
-	}*/
-	if (tempSize.width > maxSize.width) {
-		tempRect = NSMakeRect(tempRect.origin.x,tempRect.origin.y,maxSize.width-25,19);
+	self.stringValue = name ?: @"";
+	self.toolTip = parent.length ? [NSString stringWithFormat:@"%@  /  %@", parent, name] : name;
+	parentButton.target = target;
+	parentButton.action = action;
+	parentButton.toolTip = parent;
+	parentButton.accessibilityLabel = parent;
+
+	NSDictionary *attrs = @{ NSFontAttributeName:self.font ?: [NSFont systemFontOfSize:NSFont.smallSystemFontSize],
+		NSForegroundColorAttributeName:[NSColor colorWithWhite:1 alpha:0.68] };
+	CGFloat nameWidth = ceil([self.stringValue sizeWithAttributes:attrs].width) + 6;
+	CGFloat room = MAX(0, width - COPopupArrowWidth);
+	CGFloat parentWidth = 0;
+	if (parent.length) {
+		for (NSString *prefix in @[parent, @"…"]) {
+			NSString *label = [prefix stringByAppendingString:@"  / "];
+			CGFloat needed = ceil([label sizeWithAttributes:attrs].width) + 4;
+			if (needed + MIN(nameWidth, MAX(54, room * 0.5)) > room) continue;
+			parentButton.attributedTitle = [[[NSAttributedString alloc] initWithString:label attributes:attrs] autorelease];
+			parentWidth = needed;
+			break;
+		}
 	}
-	[self setFrame:NSMakeRect(tempRect.origin.x,tempRect.origin.y,tempRect.size.width+25,19)];
-	[self setFrame:NSMakeRect(tempRect.origin.x,tempRect.origin.y,tempRect.size.width+25,19)];
-	[self setHidden:NO];
+	parentButton.hidden = parentWidth == 0;
+	[self setFrameSize:NSMakeSize(MAX(0, MIN(width, parentWidth + nameWidth + COPopupArrowWidth)), 19)];
+	parentButton.frame = NSMakeRect(0, 0, parentWidth, NSHeight(self.bounds));
+	self.needsDisplay = YES;
 }
 
-- (void)mouseDown:(NSEvent *)theEvent
+- (NSRect)nameRect
 {
-	/*
-	NSEvent *aMenuEvent;
-	NSPoint aMenuLoc;
-	aMenuLoc = [self frame].origin;
-	aMenuEvent = [ NSEvent mouseEventWithType:[ theEvent type ] 
-									 location: aMenuLoc
-								modifierFlags:[ theEvent modifierFlags ] 
-									timestamp:[ theEvent timestamp ] 
-								 windowNumber:[ theEvent windowNumber ]
-									  context:[ theEvent context ] 
-								  eventNumber:[ theEvent eventNumber ] 
-								   clickCount:[ theEvent clickCount ] 
-									 pressure:[ theEvent pressure ]];
-	
-	[ NSMenu popUpContextMenu:[ self menu ] withEvent:aMenuEvent forView:self ];
-	 */
-	NSRect temp;
-	temp = NSMakeRect([self visibleRect].origin.x+8,
-					  [self visibleRect].origin.y+20,
-					  [self visibleRect].size.width,
-					  [self visibleRect].size.height);
-	[[pb cell] performClickWithFrame:temp inView:self];
-	//[self display];
-	//[[pb cell] attachPopUpWithFrame:[self visibleRect]  inView:self];
+	CGFloat left = NSMaxX(parentButton.frame);
+	// The button centers its title, while NSTextFieldCell draws at the top.
+	CGFloat height = MIN(NSHeight(self.bounds), ceil(self.cell.cellSize.height));
+	return NSMakeRect(left, floor(NSMidY(self.bounds) - height / 2),
+		MAX(0, NSWidth(self.bounds) - left - COPopupArrowWidth), height);
 }
-/*
-- (void)mouseUp:(NSEvent *)theEvent
+
+- (void)drawRect:(NSRect)dirtyRect
 {
-	[[pb cell] dismissPopUp];
+	NSRect name = self.nameRect;
+	[self.cell drawWithFrame:name inView:self];
+	NSRect arrow = NSMakeRect(NSMaxX(self.bounds) - COPopupArrowWidth, NSMinY(name) - 6, COPopupArrowWidth, 25);
+	[[NSImage imageNamed:@"updown"] drawInRect:arrow fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
 }
-*/
+
+- (void)resetCursorRects
+{
+	[super resetCursorRects];
+	if (!parentButton.hidden) [self addCursorRect:parentButton.frame cursor:NSCursor.pointingHandCursor];
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+	[[pb cell] performClickWithFrame:NSOffsetRect(self.nameRect, 8, 20) inView:self];
+}
+
 @end

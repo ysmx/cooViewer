@@ -1,0 +1,18 @@
+#import <Cocoa/Cocoa.h>
+
+@class Controller;
+
+// Read-only snapshot of the destination of the existing parent command.
+@interface COParentListing : NSObject
+- (instancetype)initWithChild:(NSString *)child archive:(NSDictionary *)archive defaults:(NSUserDefaults *)defaults;
+- (BOOL)prepareForOperation:(NSOperation *)operation;
+@property (nonatomic, readonly) NSString *parentPath;
+@property (nonatomic, readonly) NSArray<NSString *> *paths;
+@property (nonatomic, readonly) NSUInteger selectedSlot;
+@property (nonatomic, readonly) BOOL readFromLeft;
+@end
+
+@interface COParentPreview : NSObject
+- (instancetype)initWithController:(Controller *)controller;
+- (void)cancel;
+@end

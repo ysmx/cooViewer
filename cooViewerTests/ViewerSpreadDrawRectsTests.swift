@@ -68,8 +68,8 @@ final class ViewerSpreadDrawRectsTests: XCTestCase {
 
 	func testRotateMode2ReadFromLeft() {
 		let r = assign(rotateMode: 2, readFromLeft: true)
-		XCTAssertEqual(r.fRect, NSRect(x: 7, y: 6, width: 30, height: 40))
-		XCTAssertEqual(r.sRect, NSRect(x: 37, y: 5, width: 10, height: 20))
+		XCTAssertEqual(r.fRect, NSRect(x: 37, y: 5, width: 10, height: 20))
+		XCTAssertEqual(r.sRect, NSRect(x: 7, y: 6, width: 30, height: 40))
 		XCTAssertEqual(r.drawRect1, NSRect(x: 7, y: 5, width: 10, height: 20))
 		XCTAssertEqual(r.drawRect2, NSRect(x: 17, y: 6, width: 30, height: 40))
 	}
