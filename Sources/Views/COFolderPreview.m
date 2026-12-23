@@ -38,34 +38,98 @@ static const NSInteger COShelfTileLimit = 320;
 	self.samples = [_tiles valueForKey:@"image"];
 }
 
-- (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
+// Both views use the same sample sizes. The thumbnail list also measures
+// the visible rows so partial previews can be centred like single images.
+static NSSize COFolderTileSize(NSSize canvas, NSInteger count, CGFloat gap)
 {
-	NSArray *items = _samples.count ? _samples : (image ? @[image] : @[]);
-	NSInteger count = MIN(6, items.count);
-	if (!count || NSIsEmptyRect(rect)) return;
 	NSInteger columns = MIN(count, 3), rows = count > 3 ? 2 : 1;
-	CGFloat gap = MIN(6, MAX(1, NSWidth(rect) * 0.018));
-	CGFloat w = (NSWidth(rect) - gap * (columns - 1)) / columns;
-	CGFloat h = (NSHeight(rect) - gap * (rows - 1)) / rows;
+	CGFloat w = (canvas.width - gap * (columns - 1)) / columns;
+	CGFloat h = (canvas.height - gap * (rows - 1)) / rows;
 	if (count == 1) { w *= 0.65; h *= 0.89; }
 	if (count == 2) { w *= 0.93; h *= 0.78; }
 	if (count == 3) h *= 0.5;
-	if (w <= 0 || h <= 0) return;
+	return NSMakeSize(w, h);
+}
+
+static NSSize COFitFolderSample(NSSize sample, NSSize tile)
+{
+	if (sample.width <= 0 || sample.height <= 0 || tile.width <= 0 || tile.height <= 0) return NSZeroSize;
+	CGFloat scale = MIN(tile.width / sample.width, tile.height / sample.height);
+	return NSMakeSize(MAX(1, floor(sample.width * scale)), MAX(1, floor(sample.height * scale)));
+}
+
+- (COFolderPreviewLayout)thumbnailLayoutInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
+{
+	COFolderPreviewLayout layout = {0};
+	NSInteger count = _samples.count ? MIN(COFolderPreviewMaxSamples, _samples.count) : (image ? 1 : 0);
+	if (!count || NSIsEmptyRect(rect)) return layout;
+
+	CGFloat aspect = self.size.width;
+	CGFloat height = MIN(NSHeight(rect), NSWidth(rect) / aspect);
+	NSSize canvas = NSMakeSize(floor(height * aspect), floor(height));
+	CGFloat gap = MIN(6, MAX(1, floor(canvas.width * 0.018)));
+	NSSize tile = COFolderTileSize(canvas, count, gap);
+
+	// Measure the actual rows first. The representative image, a partial
+	// row and the completed mosaic all share the same centre.
+	NSSize rows[2] = {0};
 	for (NSInteger i = 0; i < count; i++) {
+		NSImage *sample = _samples.count ? _samples[i] : image;
+		NSSize size = COFitFolderSample(sample.size, tile);
+		layout.tiles[i].size = size;
+		NSSize *row = &rows[i / 3];
+		row->width += size.width + (i % 3 ? gap : 0);
+		row->height = MAX(row->height, size.height);
+	}
+	CGFloat span = rows[0].height + (count > 3 ? gap + rows[1].height : 0);
+	CGFloat top = round(NSMidY(rect) - span / 2);
+	for (NSInteger start = 0; start < count; start += 3) {
+		NSSize row = rows[start / 3];
+		CGFloat x = round(NSMidX(rect) - row.width / 2) + (ltr ? 0 : row.width);
+		for (NSInteger i = start; i < MIN(count, start + 3); i++) {
+			NSRect *sample = &layout.tiles[i];
+			sample->origin.x = ltr ? x : x - NSWidth(*sample);
+			CGFloat y = top + round((row.height - NSHeight(*sample)) / 2);
+			sample->origin.y = flipped ? y : 2 * NSMidY(rect) - y - NSHeight(*sample);
+			layout.bounds = NSUnionRect(layout.bounds, *sample);
+			x += (ltr ? 1 : -1) * (NSWidth(*sample) + gap);
+		}
+		top += row.height + gap;
+	}
+	return layout;
+}
+
+- (void)drawLayout:(COFolderPreviewLayout)layout fallback:(NSImage *)image flipped:(BOOL)flipped
+{
+	NSArray *items = _samples.count ? _samples : (image ? @[image] : @[]);
+	for (NSInteger i = 0; i < MIN(COFolderPreviewMaxSamples, items.count); i++) {
+		NSRect tile = layout.tiles[i];
+		if (NSIsEmptyRect(tile)) continue;
 		NSImage *sample = items[i];
-		NSSize size = sample.size;
-		if (size.width <= 0 || size.height <= 0) continue;
-		CGFloat scale = MIN(w / size.width, h / size.height);
-		CGFloat x = NSMidX(rect) + (ltr ? 1 : -1) * (i % columns - (columns - 1) / 2.0) * (w + gap);
-		CGFloat y = NSMidY(rect) + (flipped ? 1 : -1) * (i / columns - (rows - 1) / 2.0) * (h + gap);
-		CGFloat width = MAX(1, floor(size.width * scale)), height = MAX(1, floor(size.height * scale));
-		NSRect tile = NSMakeRect(round(x - width / 2), round(y - height / 2), width, height);
 		if (flipped) {
 			[sample drawInRect:tile fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 		} else {
 			[sample drawInRect:tile fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
 		}
 	}
+}
+
+- (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
+{
+	NSInteger count = _samples.count ? MIN(COFolderPreviewMaxSamples, _samples.count) : (image ? 1 : 0);
+	if (!count || NSIsEmptyRect(rect)) return;
+	NSInteger columns = MIN(count, 3), rows = count > 3 ? 2 : 1;
+	CGFloat gap = MIN(6, MAX(1, NSWidth(rect) * 0.018));
+	NSSize tile = COFolderTileSize(rect.size, count, gap);
+	COFolderPreviewLayout layout = {0};
+	for (NSInteger i = 0; i < count; i++) {
+		NSImage *sample = _samples.count ? _samples[i] : image;
+		NSSize size = COFitFolderSample(sample.size, tile);
+		CGFloat x = NSMidX(rect) + (ltr ? 1 : -1) * (i % columns - (columns - 1) / 2.0) * (tile.width + gap);
+		CGFloat y = NSMidY(rect) + (flipped ? 1 : -1) * (i / columns - (rows - 1) / 2.0) * (tile.height + gap);
+		layout.tiles[i] = NSMakeRect(round(x - size.width / 2), round(y - size.height / 2), size.width, size.height);
+	}
+	[self drawLayout:layout fallback:image flipped:flipped];
 }
 
 @end

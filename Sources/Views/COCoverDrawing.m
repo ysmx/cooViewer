@@ -219,7 +219,7 @@ static void CODrawCover(NSImage *image, COFolderPreview *folder, int pageCount, 
 		[folder drawInRect:rect fallback:image readFromLeft:readFromLeft flipped:NO];
 	} else {
 		CODrawArtwork(image, rect, turns);
-		CODrawCoverFold(rect, pageCount, NO);
+		if (title.length) CODrawCoverFold(rect, pageCount, NO);
 	}
 	CGFloat fontSize = COCoverFontSize(width, selected);
 	NSRect caption = NSMakeRect(round(NSMidX(rect) - width / 2), NSMinY(rect) - COCoverLabelSpace(width, selected),
@@ -324,7 +324,8 @@ static CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect)
 		}
 		self.contents = (id)art;
 	}
-	if (!folder) {
+	corner.hidden = folder != nil || !title.length;
+	if (!corner.hidden) {
 		CGFloat edge = MIN(NSWidth(rect), NSHeight(rect));
 		CGFloat extent = ceil(COFoldSide(edge) * 1.25);
 		if (extent != NSWidth(corner.bounds) || pages != pageCount) {

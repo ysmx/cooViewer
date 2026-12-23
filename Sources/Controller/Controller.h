@@ -235,7 +235,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
 - (void)openBookmarkAtPath:(NSString *)path page:(int)page;
-- (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark recursive:(NSNumber *)recursive;
+- (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark settings:(NSDictionary *)settings;
 - (NSDictionary *)shelfItemAtIndex:(int)index;
 - (void)remapShelfPositions;
 - (void)renewReadingSequence;
@@ -319,6 +319,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 
 - (void)openLink:(NSURL *)url;
 @property (nonatomic, readonly) BOOL isBookShelf;
+@property (nonatomic, readonly) BOOL readsSpreads;
 - (BOOL)stepShelfBy:(int)step;
 - (int)shelfIndexForSlot:(COShelfSlot)slot;
 - (NSImage *)shelfCoverAtIndex:(int)index;

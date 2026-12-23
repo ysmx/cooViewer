@@ -62,7 +62,7 @@ import Foundation
 		let updated = NSMutableDictionary(dictionary: book)
 		updated["bookmarks"] = bookmarks
 		let keys = Set(updated.allKeys.compactMap { $0 as? String })
-		return keys.isSubset(of: ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive"]) ? nil : updated
+		return keys.isSubset(of: ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive", "photoSequence"]) ? nil : updated
 	}
 
 	/// Unregister the book in the editor, preserving its other settings.

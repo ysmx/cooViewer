@@ -4,10 +4,48 @@
 #import "NSAttributedString_Adding.h"
 #import "COCoverDrawing.h"
 
-static CGFloat COSectionHeight(NSSize cell)
+typedef struct {
+	NSRect bounds;
+	COFolderPreviewLayout folder;
+} COThumbnailArtwork;
+
+typedef struct {
+	COThumbnailArtwork first, second;
+	NSRect image, caption;
+	CGFloat fontSize, ringInset;
+	BOOL keyOnly;
+} COThumbnailLayout;
+
+static NSRect COFitThumbnail(NSSize size, NSRect area)
 {
-	if (cell.width < 72 || cell.height < 82) return 0;
-	return MIN(24, MAX(16, floor(cell.height * 0.075)));
+	if (size.width <= 0 || size.height <= 0 || NSIsEmptyRect(area)) return NSZeroRect;
+	CGFloat fit = MIN(NSWidth(area) / size.width, NSHeight(area) / size.height);
+	CGFloat width = MAX(1, floor(size.width * fit)), height = MAX(1, floor(size.height * fit));
+	return NSMakeRect(round(NSMidX(area) - width / 2), round(NSMidY(area) - height / 2), width, height);
+}
+
+static COThumbnailArtwork COThumbnailArt(NSImage *image, COFolderPreview *folder, NSRect area, BOOL ltr)
+{
+	COThumbnailArtwork art = {0};
+	if (folder) {
+		art.folder = [folder thumbnailLayoutInRect:area fallback:image readFromLeft:ltr flipped:YES];
+		art.bounds = art.folder.bounds;
+	} else {
+		art.bounds = COFitThumbnail(image.size, area);
+	}
+	return art;
+}
+
+static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderPreview *folder, BOOL cover, int pages)
+{
+	if (NSIsEmptyRect(art.bounds)) return;
+	if (folder) {
+		[folder drawLayout:art.folder fallback:image flipped:YES];
+	} else {
+		[image drawInRect:art.bounds fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+			fraction:1 respectFlipped:YES hints:nil];
+		if (cover) CODrawCoverFold(art.bounds, pages, YES);
+	}
 }
 
 @implementation COThumbnailCell
@@ -17,7 +55,7 @@ static CGFloat COSectionHeight(NSSize cell)
 	[_position release];
 	[_pairedPosition release];
 	[_folderPreview release];
-	[_sectionName release];
+	[_pairedImage release];
 	[super dealloc];
 }
 
@@ -28,71 +66,89 @@ static CGFloat COSectionHeight(NSSize cell)
 	return self.alternateTitle.length && self.image;
 }
 
-// NSMatrix is flipped. Drawing, bookmark placement, clicks and hover all
-// consult imageRectForBounds:, even when a caption takes up part of a cell.
-- (NSRect)captionForFrame:(NSRect)frame imageRect:(NSRect *)imageRect fontSize:(CGFloat *)fontSize
+- (BOOL)paired
 {
-	*imageRect = NSZeroRect;
-	if (!self.hasPage) return NSZeroRect;
-	if (self.sectionName.length) {
-		CGFloat heading = COSectionHeight(frame.size);
-		frame.origin.y += heading;
-		frame.size.height -= heading;
+	return self.pairedImage != nil;
+}
+
+// Pages meet at the spine. Give each side half the width when both pages fill it.
+- (void)layoutSpread:(COThumbnailLayout *)layout inRect:(NSRect)area
+{
+	BOOL ltr = self.readFromLeft;
+	NSSize first = self.image.size, second = self.pairedImage.size;
+	if (first.height <= 0 || second.height <= 0) return;
+	CGFloat a = first.width / first.height, b = second.width / second.height;
+	if (a <= 0 || b <= 0) return;
+	if (MIN(a, b) * NSHeight(area) >= NSWidth(area) / 2) {
+		NSRect left, right;
+		NSDivideRect(area, &left, &right, floor(NSWidth(area) / 2), NSMinXEdge);
+		layout->first.bounds = COFitThumbnail(first, ltr ? left : right);
+		layout->second.bounds = COFitThumbnail(second, ltr ? right : left);
+	} else {
+		NSRect pair = COFitThumbnail(NSMakeSize(a + b, 1), area);
+		CGFloat split = round(NSWidth(pair) * a / (a + b));
+		NSDivideRect(pair, &layout->first.bounds, &layout->second.bounds,
+			MIN(NSWidth(pair) - 1, MAX(1, split)), ltr ? NSMinXEdge : NSMaxXEdge);
 	}
+	layout->image = NSUnionRect(layout->first.bounds, layout->second.bounds);
+}
+
+// NSMatrix is flipped. Measure the visible artwork first, then attach a
+// single line to its lower edge. Drawing and hit testing use this same layout.
+- (COThumbnailLayout)layoutForFrame:(NSRect)frame
+{
+	COThumbnailLayout layout = {0};
+	if (!self.hasPage) return layout;
 	CGFloat w = NSWidth(frame), h = NSHeight(frame);
-	CGFloat font = MIN(13, MAX(9, floor(MIN(w, h) / 7)));
-	BOOL cover = self.title.length > 0;
-	BOOL caption = (cover || !self.hidesPositionKeys) && w >= 17 && h >= 16;
-	BOOL beside = caption && h < 54 && w >= h + 20;
-	CGFloat margin = cover ? MIN(12, floor(MIN(w, h) * 0.11)) : (caption ? MIN(6, floor(h * 0.04)) : 0);
-	NSRect available = NSInsetRect(frame, margin, margin), label = NSZeroRect;
-	CGFloat line = COCaptionHeight(font);
-	CGFloat gap = cover ? margin + 4 : margin;
-	if (beside) {
-		// In a very short row, put the hint beside the image.
-		available.size.width = MIN(available.size.width, h - margin * 2);
-		label = NSMakeRect(NSMaxX(available) + margin + 1, NSMidY(frame) - line / 2,
-			NSWidth(frame) - h - 2, line);
-	} else if (caption && h >= 34) {
-		available.size.height -= line + gap;
+	layout.fontSize = MIN(13, MAX(9, floor(MIN(w, h) / 7)));
+	CGFloat line = COCaptionHeight(layout.fontSize);
+	BOOL caption = (self.title.length || !self.hidesPositionKeys) && w >= 17 && h >= 16;
+	CGFloat gap = MIN(8, MAX(2, floor(h * 0.04)));
+	CGFloat margin = MIN(gap + 4, MAX(gap + 1, floor(h / 4) - line - gap));
+	CGFloat inset = MIN(line + gap + margin, floor(h / 3));
+	BOOL below = caption && inset > line + gap;
+	NSRect available = frame;
+	if (below) {
+		available = NSInsetRect(frame, MIN(gap, floor(w * 0.1)), inset);
+	} else if (caption && !self.hidesPositionKeys && w >= 32) {
+		// In a very short row keep just the key beside the picture.
+		CGFloat width = MIN(h, w - 20);
+		CGFloat x = floor(NSMidX(frame) - (width + 20) / 2);
+		available = NSInsetRect(NSMakeRect(x, NSMinY(frame), width, h), gap, gap);
+		layout.caption = NSMakeRect(x + width + 1, NSMidY(frame) - line / 2, 18, line);
+		layout.keyOnly = YES;
 	}
-	NSSize size = self.folderPreview ? self.folderPreview.size : self.image.size;
-	if (size.width <= 0 || size.height <= 0 || NSIsEmptyRect(available)) return NSZeroRect;
-	CGFloat fit = MIN(NSWidth(available) / size.width, NSHeight(available) / size.height);
-	CGFloat width = MAX(1, floor(size.width * fit)), height = MAX(1, floor(size.height * fit));
-	*imageRect = NSMakeRect(round(NSMidX(available) - width / 2), round(NSMidY(available) - height / 2), width, height);
-	if (caption && !beside && h >= 34) {
-		label = NSMakeRect(NSMinX(frame) + 1, NSMaxY(*imageRect) + gap, w - 2, line);
+	if (NSIsEmptyRect(available)) return (COThumbnailLayout){0};
+	if (self.paired) {
+		[self layoutSpread:&layout inRect:available];
+	} else {
+		layout.first = COThumbnailArt(self.image, self.folderPreview, available, self.readFromLeft);
+		layout.image = layout.first.bounds;
 	}
-	if (fontSize) *fontSize = font;
-	return label;
+	if (NSIsEmptyRect(layout.image)) return (COThumbnailLayout){0};
+	if (below) {
+		layout.caption = NSMakeRect(NSMinX(frame) + 1, NSMaxY(layout.image) + gap, w - 2, line);
+	}
+	layout.ringInset = MAX(0, gap - 2);
+	return layout;
 }
 
 - (NSRect)imageRectForBounds:(NSRect)bounds
 {
-	NSRect imageRect;
-	[self captionForFrame:bounds imageRect:&imageRect fontSize:NULL];
-	return imageRect;
+	return [self layoutForFrame:bounds].image;
 }
 
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
 	ThumbnailMatrix *matrix = (ThumbnailMatrix *)view;
-	NSRect imageRect;
-	CGFloat fontSize;
-	NSRect caption = [self captionForFrame:frame imageRect:&imageRect fontSize:&fontSize];
-	if (NSIsEmptyRect(imageRect)) return;
+	COThumbnailLayout layout = [self layoutForFrame:frame];
+	if (NSIsEmptyRect(layout.image)) return;
 	BOOL selected = self.position && self.position.index + 1 == matrix.selectedShelfPage;
-	if (self.folderPreview) {
-		[self.folderPreview drawInRect:imageRect fallback:self.image readFromLeft:matrix.readFromLeft flipped:YES];
-	} else {
-		[self.image drawInRect:imageRect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
-			fraction:1 respectFlipped:YES hints:nil];
-		if (self.title.length) CODrawCoverFold(imageRect, self.coverPageCount, YES);
-	}
+	CODrawThumbnailArt(layout.first, self.image, self.folderPreview, self.position.cover, self.coverPageCount);
+	if (self.paired) CODrawThumbnailArt(layout.second, self.pairedImage, nil, NO, 0);
 	if (selected) {
-		CGFloat inset = MIN(8, floor(MIN(NSWidth(frame), NSHeight(frame)) * 0.10));
-		NSBezierPath *ring = [NSBezierPath bezierPathWithRect:NSInsetRect(imageRect, -inset, -inset)];
+		CGFloat inset = layout.ringInset;
+		NSBezierPath *ring = [NSBezierPath bezierPathWithRect:NSInsetRect(layout.image, -inset, -inset)];
 		[[NSColor colorWithWhite:0 alpha:0.7] setStroke];
 		ring.lineWidth = inset > 4 ? 4 : 2;
 		[ring stroke];
@@ -100,7 +156,7 @@ static CGFloat COSectionHeight(NSSize cell)
 		ring.lineWidth = inset > 4 ? 2 : 1;
 		[ring stroke];
 	}
-	CODrawCaption(self.title, self.hidesPositionKeys ? 0 : self.positionKey, caption, fontSize,
+	CODrawCaption(layout.keyOnly ? nil : self.title, self.hidesPositionKeys ? 0 : self.positionKey, layout.caption, layout.fontSize,
 		NSColor.whiteColor, selected);
 }
 
@@ -147,43 +203,9 @@ static CGFloat COSectionHeight(NSSize cell)
 	lastRect = NSZeroRect;
 }
 
-- (NSRect)sectionStripInRow:(NSInteger)row
-{
-	NSRect frame = [self cellFrameAtRow:row column:0];
-	return NSMakeRect(NSMinX(self.bounds), NSMinY(frame), NSWidth(self.bounds), COSectionHeight(frame.size));
-}
-
-- (void)invalidateSectionNamesInRow:(NSInteger)row
-{
-	[self setNeedsDisplayInRect:[self sectionStripInRow:row]];
-}
-
-// When continuous reading crosses a folder boundary, label each run once.
-// A header is never a cell and cannot consume a page or a position key.
-- (void)drawSectionNamesInRect:(NSRect)dirty
-{
-	if (!self.numberOfColumns || !COSectionHeight(self.cellSize)) return;
-	for (NSInteger row = 0; row < self.numberOfRows; ++row) {
-		NSRect strip = [self sectionStripInRow:row];
-		if (!NSIntersectsRect(strip, dirty)) continue;
-		for (NSInteger col = 0; col < self.numberOfColumns;) {
-			COThumbnailCell *first = [self cellAtRow:row column:col];
-			NSInteger start = col++;
-			if (![first isKindOfClass:COThumbnailCell.class] || !first.sectionName.length) continue;
-			while (col < self.numberOfColumns &&
-				[first.sectionName isEqualToString:[[self cellAtRow:row column:col] sectionName]]) col++;
-			NSRect group = NSUnionRect([self cellFrameAtRow:row column:start], [self cellFrameAtRow:row column:col - 1]);
-			group.size.height = NSHeight(strip);
-			CODrawCaption(first.sectionName, 0, NSInsetRect(group, 4, 0), MIN(13, floor(NSHeight(strip) / 1.5)),
-				[NSColor colorWithWhite:0.78 alpha:1], NO);
-		}
-	}
-}
-
 - (void)drawRect:(NSRect)rect
 {
 	[super drawRect:rect];
-	[self drawSectionNamesInRect:rect];
 
 	id object;
 	int index;

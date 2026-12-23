@@ -1,7 +1,6 @@
 #import "ThumbnailController.h"
 #import "Controller.h"
 #import "ThumbnailMatrix.h"
-#import "COCoverDrawing.h"
 #import "cooViewer-Swift.h"
 
 // A cached bitmap has no authority to select a page. Only the live grid
@@ -65,7 +64,7 @@
 // Keep decoded images independent of the live matrix until the whole grid is ready.
 @interface COThumbnailItem : NSObject
 @property (nonatomic) int row, column, firstIndex, lastIndex;
-@property (nonatomic, retain) NSImage *image;
+@property (nonatomic, retain) NSImage *image, *pairedImage;
 @property (nonatomic, retain) COImageSource *folderCover;
 @property (nonatomic, retain) COReadingPosition *position, *pairedPosition;
 @property (nonatomic, retain) NSDictionary *bookmark;
@@ -75,6 +74,7 @@
 - (void)dealloc
 {
 	[_image release];
+	[_pairedImage release];
 	[_folderCover release];
 	[_position release];
 	[_pairedPosition release];
@@ -113,7 +113,7 @@
 
 - (BOOL)usesSpreads
 {
-	return mangaMode && !imageLoader.isBookShelf;
+	return mangaMode && imageLoader.supportsSpreads;
 }
 
 - (void)awakeFromNib
@@ -174,7 +174,9 @@
 	bookNameNeedsUpdate = NO;
 	if (!nameTextField) return;
 	CGFloat available = NSMinX(nextButton.frame) - NSMinX(nameTextField.frame) - 4;
-	[nameTextField setParentName:controller.parentBookName currentName:imageLoader.displayPath.lastPathComponent
+	NSString *name = imageLoader.isPhotoSequence ? [controller positionAtIndex:controller.co_firstImagePageIndex].item.lastPathComponent
+		: imageLoader.displayPath.lastPathComponent;
+	[nameTextField setParentName:controller.parentBookName currentName:name
 		maxWidth:available target:self action:@selector(showParent:)];
 	[nameTextField setMenu:[controller openSameFolderMenuItem]];
 }
@@ -196,15 +198,13 @@
 - (void)resetGridContent
 {
 	[self clearPositionKeys];
-	matrix.readFromLeft = controller.readFromLeft;
 	for (COThumbnailCell *cell in matrix.cells) {
 		cell.image = nil;
 		cell.folderPreview = nil;
 		cell.coverPageCount = 0;
-		cell.paired = NO;
+		cell.pairedImage = nil;
 		cell.position = nil;
 		cell.pairedPosition = nil;
-		cell.sectionName = nil;
 		cell.title = @"";
 		cell.alternateTitle = @"";
 		cell.representedObject = nil;
@@ -322,7 +322,7 @@
 	self.gridPage = 0;
 	if (!hasDisplayedGrid) matrix.selectedShelfPage = 0;
 	gridStart = 0;
-	[comicModeButton setEnabled:!loader.isBookShelf];
+	[comicModeButton setEnabled:loader.supportsSpreads];
 	[comicModeButton setState:self.usesSpreads ? NSControlStateValueOn : NSControlStateValueOff];
 	now = 0;
 }
@@ -489,134 +489,30 @@ static CGFloat COThumbnailScale(void)
 	}];
 }
 
-// -back and -!back used to be two ~90-line mirror-image blocks (same rate/
-// size math, only the left/right draw order and index offsets swapped).
-// Unified here, parameterized by back - the index/boundary/left-right
-// decisions are pure functions of (index, back, readMode, count), so
-// they're pulled out to ViewerThumbnailMangaLayout (Swift) where they're
-// unit tested against all four (back, readMode) combinations the original
-// branches covered.
-//
-// Note: the original back branch's "not small enough to pair" fallback
-// (the final `else` below) leaked image2 - only the !back branch released
-// it. Fixed here since unifying the two forced a single, explicit answer.
--(id)loadMangaImage:(int)index back:(BOOL)back
+// Only pages inside an archive or PDF can occupy the same cell.
+- (void)loadImagesForItem:(COThumbnailItem *)item atIndex:(int)index back:(BOOL)back
 {
-	NSImage *image,*image2;
+	NSSize size;
+	item.image = [self loadImage:index originalSize:&size];
+	if (!item.image || !self.usesSpreads || controller.readMode > 1 ||
+		[ViewerThumbnailMangaLayout isAtBoundaryWithIndex:index back:back count:(int)pathArray.count] ||
+		![controller isSmallImageOfSize:size page:index + 1]) return;
+
 	int otherIndex = [ViewerThumbnailMangaLayout pairIndexWithIndex:index back:back];
-	int otherSmallCheckPage = [ViewerThumbnailMangaLayout smallCheckPageWithIndex:index back:back];
-	BOOL atBoundary = [ViewerThumbnailMangaLayout isAtBoundaryWithIndex:index back:back count:(int)[pathArray count]];
-
-	NSSize firstSize, otherSize;
-	image = [[self loadImage:index originalSize:&firstSize] retain];
-	if (!image || atBoundary || [controller readMode] > 1 || ![controller isSmallImageOfSize:firstSize page:index+1]) {
-		return [image autorelease];
-	} else {
-		image2 = [[self loadImage:otherIndex originalSize:&otherSize] retain];
-		if (image2 && [controller isSmallImageOfSize:otherSize page:otherSmallCheckPage]) {
-			int widthValue1 = [image size].width;
-			int heightValue1 = [image size].height;
-			int widthValue2 = [image2 size].width;
-			int heightValue2 = [image2 size].height;
-			float screenWidthValue = [matrix cellSize].width;
-			float screenHeightValue = [matrix cellSize].height;
-			screenWidthValue /= 2;
-			float rate1 = screenWidthValue/widthValue1;
-			float sRate1 = screenHeightValue/heightValue1;
-
-			float rate2 = screenWidthValue/widthValue2;
-			float sRate2 = screenHeightValue/heightValue2;
-
-			if (rate1 > sRate1) {
-				rate1 = sRate1;
-			}
-			if (rate2 > sRate2) {
-				rate2 = sRate2;
-			}
-
-			widthValue1 = widthValue1*rate1;
-			heightValue1 = heightValue1*rate1;
-
-			widthValue2 = widthValue2*rate2;
-			heightValue2 = heightValue2*rate2;
-
-			if (widthValue1+widthValue2 < [matrix cellSize].width){
-				if (heightValue1 != screenHeightValue) {
-					rate1 = screenHeightValue/[image size].height;
-					widthValue1 = [image size].width*rate1;
-					heightValue1 = [image size].height*rate1;
-				}
-				if (heightValue2 != screenHeightValue) {
-					rate2 = screenHeightValue/[image2 size].height;
-					widthValue2 = [image2 size].width*rate2;
-					heightValue2 = [image2 size].height*rate2;
-				}
-				if (widthValue1+widthValue2 > [matrix cellSize].width){
-					float rates = [matrix cellSize].width/(widthValue1+widthValue2);
-
-					widthValue1 = widthValue1*rates;
-					heightValue1 = heightValue1*rates;
-					widthValue2 = widthValue2*rates;
-					heightValue2 = heightValue2*rates;
-				}
-			}
-			int height;
-			if (heightValue1 > heightValue2) {
-				height = heightValue1;
-			} else {
-				height = heightValue2;
-			}
-			int center1 = (height-heightValue1)/2;
-			int center2 = (height-heightValue2)/2;
-
-			BOOL imageOnLeft = [ViewerThumbnailMangaLayout imageOnLeftWithReadMode:[controller readMode] back:back];
-			// A mixed spread keeps its two page positions and one shortcut.
-			// Decorate only the halves that are themselves books.
-			NSRect firstRect = NSMakeRect(imageOnLeft ? 0 : widthValue2, center1, widthValue1, heightValue1);
-			NSRect otherRect = NSMakeRect(imageOnLeft ? widthValue1 : 0, center2, widthValue2, heightValue2);
-			COFolderPreview *folder = [controller folderPreviewAtIndex:index inView:matrix];
-			COFolderPreview *otherFolder = [controller folderPreviewAtIndex:otherIndex inView:matrix];
-			NSString *name = [controller coverNameAtIndex:index], *otherName = [controller coverNameAtIndex:otherIndex];
-			int pages = name ? [imageLoader coverPageCountAtIndex:index] : 0;
-			int otherPages = otherName ? [imageLoader coverPageCountAtIndex:otherIndex] : 0;
-			BOOL ltr = controller.readFromLeft;
-			NSSize size = NSMakeSize(widthValue1 + widthValue2, height);
-			BOOL (^drawPair)(NSRect) = ^BOOL(NSRect frame) {
-				NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationLow;
-				CODrawPageOrCover(image, folder, pages, firstRect, name, 0, NSColor.whiteColor, ltr, 0);
-				CODrawPageOrCover(image2, otherFolder, otherPages, otherRect, otherName, 0, NSColor.whiteColor, ltr, 0);
-				return YES;
-			};
-			NSImage *newImage;
-			if (folder || otherFolder) {
-				// Folder samples arrive asynchronously. Redraw just the artwork,
-				// without pairing pages again or advancing the grid cursor.
-				newImage = [NSImage imageWithSize:size flipped:NO drawingHandler:drawPair];
-				newImage.cacheMode = NSImageCacheNever;
-			} else {
-				newImage = [[[NSImage alloc] initWithSize:size] autorelease];
-				[newImage lockFocus];
-				drawPair(NSZeroRect);
-				[newImage unlockFocus];
-			}
-			[image release];
-			[image2 release];
-
-			if (back) {
-				now--;
-			} else {
-				now++;
-			}
-			return newImage;
-		} else {
-			[image2 release];
-			return [image autorelease];
-		}
-	}
+	int otherPage = [ViewerThumbnailMangaLayout smallCheckPageWithIndex:index back:back];
+	NSImage *other = [self loadImage:otherIndex originalSize:&size];
+	if (!other || ![controller isSmallImageOfSize:size page:otherPage]) return;
+	item.pairedImage = back ? item.image : other;
+	if (back) item.image = other;
+	now = otherIndex;
 }
 
-
-
+- (COImageSource *)preparedCoverForPosition:(COReadingPosition *)position
+{
+	if (!position.folder) return nil;
+	COThumbnailPage *page = preparedPages[position.item];
+	return [COImageSource folderCover:page.bitmap path:page.coverPath];
+}
 
 #pragma mark -
 - (void)prepareThumbnailPanel
@@ -844,16 +740,13 @@ static CGFloat COThumbnailScale(void)
 	item.row = row;
 	item.column = col;
 	item.bookmark = bookmark;
-	item.image = self.usesSpreads ? [self loadMangaImage:index back:back] : [self loadImage:index];
+	[self loadImagesForItem:item atIndex:index back:back];
 	item.firstIndex = MIN(index, now);
 	item.lastIndex = MAX(index, now);
 	if (item.image) {
 		item.position = [controller positionAtIndex:item.firstIndex];
-		if (item.position.folder && item.firstIndex == item.lastIndex) {
-			COThumbnailPage *page = preparedPages[item.position.item];
-			item.folderCover = [COImageSource folderCover:page.bitmap path:page.coverPath];
-		}
-		if (item.firstIndex != item.lastIndex) item.pairedPosition = [controller positionAtIndex:item.lastIndex];
+		item.folderCover = [self preparedCoverForPosition:item.position];
+		if (item.pairedImage) item.pairedPosition = [controller positionAtIndex:item.lastIndex];
 	}
 	if (self.usesSpreads && fillState == COGridPages) {
 		int page = (self.gridPage ?: controller.nowPage) - 1;
@@ -870,6 +763,13 @@ static CGFloat COThumbnailScale(void)
 	}
 }
 
+// A slot has one key and one caption. Photos only identify their
+// containing section when the directory is being read continuously.
+- (NSString *)thumbnailNameAtIndex:(int)index
+{
+	return [controller coverNameAtIndex:index] ?: [imageLoader sectionAtIndex:index];
+}
+
 - (void)displayThumbnailItem:(COThumbnailItem *)item
 {
 	int row = item.row, col = item.column;
@@ -877,16 +777,10 @@ static CGFloat COThumbnailScale(void)
 	BOOL paired = first != last;
 	BOOL left = controller.readFromLeft;
 	NSString *string = [imageLoader itemNameAtIndex:first].lastPathComponent;
-	NSString *section = [imageLoader sectionAtIndex:first];
+	NSString *title = [self thumbnailNameAtIndex:first];
 	if (paired) {
 		NSString *otherName = [imageLoader itemNameAtIndex:last].lastPathComponent;
 		string = [NSString stringWithFormat:@"%@ | %@", left ? string : otherName, left ? otherName : string];
-		NSString *other = [imageLoader sectionAtIndex:last];
-		if ((section || other) && ![section isEqualToString:other]) {
-			NSString *root = imageLoader.displayPath.lastPathComponent;
-			section = [NSString stringWithFormat:@"%@   ·   %@", (left ? section : other) ?: root,
-				(left ? other : section) ?: root];
-		}
 	}
 	if (item.bookmark) {
 		string = [NSString stringWithFormat:@"%@\n%@", item.bookmark[@"name"], string];
@@ -911,18 +805,15 @@ static CGFloat COThumbnailScale(void)
 		}
 	}
 	COThumbnailCell *cell = [matrix cellAtRow:row column:col];
-	if (cell.sectionName || section) {
-		cell.sectionName = section;
-		[matrix invalidateSectionNamesInRow:row];
-	}
+	cell.title = title ?: @"";
+	cell.readFromLeft = left;
 	cell.hidesPositionKeys = !controller.showsPositionKeys;
-	cell.paired = paired;
 	cell.position = item.position;
 	cell.pairedPosition = item.pairedPosition;
-	cell.title = paired ? @"" : ([controller coverNameAtIndex:first] ?: @"");
-	cell.folderPreview = paired ? nil : [controller folderPreviewAtIndex:first inView:matrix cover:item.folderCover];
-	cell.coverPageCount = cell.title.length ? [imageLoader coverPageCountAtIndex:first] : 0;
+	cell.folderPreview = item.position.folder ? [controller folderPreviewAtIndex:first inView:matrix cover:item.folderCover] : nil;
+	cell.coverPageCount = item.position.cover ? [imageLoader coverPageCountAtIndex:first] : 0;
 	cell.image = item.image;
+	cell.pairedImage = item.pairedImage;
 	cell.target = self;
 	cell.action = @selector(imageSelected:);
 	cell.alternateTitle = item.image ? @(first).stringValue : @"";
@@ -1065,6 +956,7 @@ static CGFloat COThumbnailScale(void)
 	item.firstIndex = cell.position.index;
 	item.lastIndex = cell.pairedPosition ? cell.pairedPosition.index : item.firstIndex;
 	item.image = cell.image;
+	item.pairedImage = cell.pairedImage;
 	[self displayThumbnailItem:item];
 }
 
@@ -1180,13 +1072,21 @@ static CGFloat COThumbnailScale(void)
 	[panel performClose:self];
 }
 
+- (void)openCell:(COThumbnailCell *)cell
+{
+	if (cell.position.cover) {
+		if ([self canSelectCell:cell]) [controller openPosition:cell.position restorePage:cell.position.index];
+	} else {
+		[self showPageInCell:cell];
+	}
+}
 
 - (void)openSelectedCell
 {
 	if (!imageLoader.isBookShelf || !matrix.selectedShelfPage) return;
 	for (COThumbnailCell *cell in matrix.cells) {
 		if (!cell.position || cell.position.index + 1 != matrix.selectedShelfPage) continue;
-		if ([self canSelectCell:cell]) [controller openPosition:cell.position restorePage:cell.position.index];
+		[self openCell:cell];
 		return;
 	}
 }
@@ -1196,10 +1096,7 @@ static CGFloat COThumbnailScale(void)
 	if (cMod == 0) {
 		COThumbnailCell *cell = positionCells[[NSString stringWithFormat:@"%C", character]];
 		if (cell) {
-			if (repeating || ![self canSelectCell:cell]) return;
-			if (imageLoader.isBookShelf || cell.position.folder)
-				[controller openPosition:cell.position restorePage:cell.position.index];
-			else [self showPageInCell:cell];
+			if (!repeating) [self openCell:cell];
 			return;
 		}
 	}
@@ -1351,7 +1248,7 @@ static CGFloat COThumbnailScale(void)
 }
 -(IBAction)comicMode:(id)sender
 {
-	if (imageLoader.isBookShelf) return;
+	if (!imageLoader.supportsSpreads) return;
 	if ([sender state] == NSControlStateValueOn) {
 		mangaMode = YES;
 		[self showThumbnail:[controller nowPage]];

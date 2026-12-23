@@ -47,8 +47,10 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 }
 +(NSArray *)fileTypes;
 +(NSArray *)archiveTypes;
++ (BOOL)isPhotoPath:(NSString *)path;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
+- (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
 //- (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo;
@@ -66,12 +68,14 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (int)itemCount;
 // Empty books have a displayable placeholder, but no page to bookmark.
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
-// Child folders listed as pages when nested folders are not read; earlier versions numbered pages without them.
+// A shelf always keeps each visible child folder in its own slot.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 @property (nonatomic, readonly) BOOL readSubFolder;
-// A child appears either as a mosaic or as its individual contents.
+// Only a photo sequence can include images below this folder.
 @property (nonatomic, readonly) BOOL hasSubfolderContent;
 @property (nonatomic, readonly) BOOL isBookShelf;
+@property (nonatomic, readonly) BOOL isPhotoSequence;
+@property (nonatomic, readonly) BOOL supportsSpreads;
 - (BOOL)isCoverAtIndex:(int)index;
 // Available after decoding a book cover. Zero means unknown or not a book.
 - (int)coverPageCountAtIndex:(int)index;

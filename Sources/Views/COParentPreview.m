@@ -87,7 +87,7 @@
 			priority:COReadPreview owner:operation].image ?: [NSImage imageNamed:@"broken"];
 	}
 	item.pageCount = [_loader coverPageCountAtIndex:index];
-	if ([_loader isCoverAtIndex:index] || slot == _selectedSlot)
+	if ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot))
 		item.title = slot == _selectedSlot ? _child.lastPathComponent : path.lastPathComponent;
 	return item;
 }

@@ -18,27 +18,25 @@
 	_loader = loader;
 	_root = loader.filePath;
 	_recursive = loader.readSubFolder;
-	_listing = [COReadingSequence isListing:loader];
+	_listing = loader.isBookShelf;
 	_outerArchive = [archive copy];
 	_items = loader.showsEmptyPlaceholder ? @[] : [loader.pathArray copy];
 	return self;
 }
 
-+ (BOOL)isListing:(COImageLoader *)loader
-{
-	return loader.isBookShelf || loader.listedFolders.count > 0;
-}
-
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive
 {
 	NSNumber *traversal = settings[@"directoryRecursive"];
+	// The same directory can back a shelf and a separate sequence of photos.
+	// Before b16 a recursive directory with no shelf flag was a continuous read.
+	BOOL photos = [settings[@"photoSequence"] boolValue] || (traversal.boolValue && !settings[@"shelfReadSubFolder"]);
+	if (photos != loader.isPhotoSequence) return NO;
+	// A folder that temporarily has no displayable entries still owns its
+	// shelf bookmarks, even while the viewer shows the empty placeholder.
+	if (settings[@"shelfReadSubFolder"]) return loader.mode == COImageLoaderModeDirectory && !loader.isPhotoSequence;
 	if (traversal) return loader.mode == COImageLoaderModeDirectory && loader.readSubFolder == traversal.boolValue;
-	// b9 had separate shelf records. A flat directory has the same contents either way.
-	NSNumber *shelf = settings[@"shelfReadSubFolder"];
-	if (shelf) return loader.isBookShelf && (!loader.hasSubfolderContent || shelf.boolValue == loader.readSubFolder);
-	// Older numeric records belong to the user's normal reading order, never a
-	// temporary listing reached through Command-Up while reading recursively.
-	return !loader.isBookShelf && !(recursive && loader.listedFolders.count);
+	// Do not assign a legacy recursive page number to a child folder.
+	return !(recursive && loader.listedFolders.count);
 }
 
 - (COReadingPosition *)positionAtIndex:(int)index
@@ -62,7 +60,7 @@
 	_folder = [loader.listedFolders containsObject:_item];
 	_cover = [loader isCoverAtIndex:index];
 	NSString *path = [loader openablePathAtIndex:index];
-	if (![path isEqual:sequence.root] && (_cover || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]))
+	if (![path isEqual:sequence.root] && (loader.isBookShelf || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]))
 		_openPath = path;
 	return self;
 }

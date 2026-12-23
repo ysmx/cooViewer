@@ -27,11 +27,11 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 ### Arrow-key navigation
 
-The arrow keys move along three axes: pages, the same level, and the folder hierarchy.
+Folders show their immediate contents on a three-slot shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
 
 - `←` / `→` move between pages, and `⌥←` / `⌥→` jump to the first or last page, depending on the reading direction
 - `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
-- `⌘↓` or `Return` goes into the folder, archive, or PDF shown as a page, and `⌘↑` or `⌫` goes back up one level
+- `⌘↓` or `Return` opens the center item on the shelf, and `⌘↑` or `⌫` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or previous subfolder
 
 See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.

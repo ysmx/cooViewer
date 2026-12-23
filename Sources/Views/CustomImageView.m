@@ -951,7 +951,8 @@
 
 - (void)drawSelectedShelfTitle
 {
-	NSString *title = [target coverNameAtIndex:target.co_firstImagePageIndex];
+	// A filename is only a temporary cue while a photo is loading.
+	NSString *title = [target positionAtIndex:target.co_firstImagePageIndex].item.lastPathComponent;
 	CODrawCaption(title, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
 		[self.coverInk colorWithAlphaComponent:0.65], YES);
 }

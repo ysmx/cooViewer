@@ -305,7 +305,10 @@
 
 - (void)testRestoringASpreadComposesTheSamePagesThatAreDisplayed
 {
-	[self.viewer setValue:@[@"1.png", @"2.png", @"3.png"] forKey:@"completeMutableArray"];
+	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"zip"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	[self.viewer setValue:loader forKey:@"imageLoader"];
+	[self.viewer setValue:loader.pathArray forKey:@"completeMutableArray"];
 	[self.viewer setValue:[NSImage new] forKey:@"firstImage"];
 	[self.viewer setValue:[NSImage new] forKey:@"secondImage"];
 	[self.viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];

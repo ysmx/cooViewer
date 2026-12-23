@@ -2,12 +2,22 @@
 
 @class COImageLoader, COImageSource;
 
+enum { COFolderPreviewMaxSamples = 6 };
+
+typedef struct {
+	NSRect bounds;
+	NSRect tiles[COFolderPreviewMaxSamples];
+} COFolderPreviewLayout;
+
 // A folder remains one page. Only the view knows about these six samples.
 @interface COFolderPreview : NSObject
 @property (nonatomic, readonly) NSArray<NSImage *> *samples;
 @property (nonatomic, readonly) NSSize size;
 - (instancetype)initWithSamples:(NSArray<NSImage *> *)samples;
 - (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped;
+// The visible tiles form one centred image in a thumbnail slot.
+- (COFolderPreviewLayout)thumbnailLayoutInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped;
+- (void)drawLayout:(COFolderPreviewLayout)layout fallback:(NSImage *)image flipped:(BOOL)flipped;
 @end
 
 @interface COFolderPreviewCache : NSObject

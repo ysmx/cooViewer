@@ -67,7 +67,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 }
 
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
-	previewOperation:(NSOperation *)operation
+	photosOnly:(BOOL)photosOnly previewOperation:(NSOperation *)operation
 {
 	
 	self = [super init];
@@ -83,6 +83,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		[tempArray addObjectsFromArray:[NSImage imageFileTypes]];
 		
 		filterArray = [[NSArray arrayWithArray:tempArray] retain];
+		_isPhotoSequence = photosOnly;
 		readSubFolder=boo;
 		mode=COImageLoaderModeError;
 		password=nil;
@@ -97,15 +98,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 		previewOperation = operation;
 		[self content];
 		previewOperation = nil;
-		if (mode == COImageLoaderModeDirectory && contentPathArray.count) {
-			_isBookShelf = YES;
-			for (int i = 0; i < self.itemCount; ++i) {
-				if (![self isCoverAtIndex:i]) {
-					_isBookShelf = NO;
-					break;
-				}
-			}
-		}
+		_isBookShelf = mode == COImageLoaderModeDirectory && !photosOnly && contentPathArray.count > 0;
 	}
 	if ([self itemCount]==0) {
 		_showsEmptyPlaceholder = YES;
@@ -121,12 +114,17 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation
 {
-	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil previewOperation:operation];
+	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil photosOnly:NO previewOperation:operation];
+}
+
+- (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller
+{
+	return [self initWithPath:path displayPath:path readSubFolder:recursive controller:controller photosOnly:YES previewOperation:nil];
 }
 
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
 {
-	return [self initWithPath:path displayPath:dispPath readSubFolder:boo controller:ctr previewOperation:nil];
+	return [self initWithPath:path displayPath:dispPath readSubFolder:boo controller:ctr photosOnly:NO previewOperation:nil];
 }
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
@@ -175,9 +173,26 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 
 - (BOOL)isCoverAtIndex:(int)index
 {
-	if (mode != COImageLoaderModeDirectory || index < 0 || index >= self.itemCount) return NO;
+	if (!self.isBookShelf || index < 0 || index >= self.itemCount) return NO;
 	NSString *path = contentPathArray[index];
 	return [self.listedFolders containsObject:path] || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString];
+}
+
++ (BOOL)isPhotoPath:(NSString *)path
+{
+	static NSSet *extensions;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		NSMutableSet *types = [NSMutableSet setWithArray:[NSImage imageFileTypes]];
+		[types minusSet:[NSSet setWithArray:[COImageLoader fileTypes]]];
+		extensions = [types copy];
+	});
+	return path.length && [extensions containsObject:path.pathExtension.lowercaseString];
+}
+
+- (BOOL)supportsSpreads
+{
+	return mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
 }
 
 - (int)coverPageCountAtIndex:(int)index
@@ -792,11 +807,42 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	return YES;
 }
 
-// Shared by the directory and savedSearch branches of -content: both enumerate an
-// already-extension-filtered candidate list, checking for cancellation on every item since
-// these arrays can be large, and append the (optionally prefix-resolved) result. Returns NO if
-// the load was cancelled mid-enumeration, in which case mode has already been reset to
-// COImageLoaderModeError and the caller must return from -content immediately.
+// A photo opens a sequence of individual images, never the books next to it.
+// Only this view of a directory can descend into its subfolders.
+- (void)collectPhotos
+{
+	NSURL *root = [NSURL fileURLWithPath:filePath isDirectory:YES];
+	NSDirectoryEnumerationOptions options = NSDirectoryEnumerationSkipsPackageDescendants;
+	if (!readSubFolder) options |= NSDirectoryEnumerationSkipsSubdirectoryDescendants;
+	NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey];
+	NSDirectoryEnumerator *files = [NSFileManager.defaultManager enumeratorAtURL:root
+		includingPropertiesForKeys:keys options:options errorHandler:nil];
+	for (NSURL *entry in files) {
+		if ([self co_shouldAbortContentLoad:@"photos"]) return;
+		NSDictionary *info = [entry resourceValuesForKeys:keys error:nil];
+		if ([info[NSURLIsDirectoryKey] boolValue]) {
+			if ([entry.lastPathComponent hasPrefix:@"."]) [files skipDescendants];
+			continue;
+		}
+		if (![COImageLoader isPhotoPath:entry.path]) continue;
+		if (![info[NSURLIsRegularFileKey] boolValue]) {
+			BOOL directory = NO;
+			if (![info[NSURLIsSymbolicLinkKey] boolValue] ||
+				![NSFileManager.defaultManager fileExistsAtPath:entry.path isDirectory:&directory] || directory) continue;
+		}
+		// NSURL may resolve a prefix such as /var to /private/var. Keep
+		// the same root spelling as the shelf and its saved positions.
+		NSString *relative = entry.lastPathComponent;
+		NSUInteger depth = files.level;
+		if (depth > 1) {
+			_hasSubfolderContent = YES;
+			NSArray *components = entry.pathComponents;
+			relative = [NSString pathWithComponents:[components subarrayWithRange:NSMakeRange(components.count - depth, depth)]];
+		}
+		[contentPathArray addObject:[filePath stringByAppendingPathComponent:relative]];
+	}
+}
+
 - (BOOL)co_appendFilteredPaths:(NSArray*)candidateArray toArray:(NSMutableArray*)pathArray pathPrefix:(NSString*)pathPrefix cancelContext:(NSString*)context
 {
 	NSEnumerator *enu = [candidateArray objectEnumerator];
@@ -805,10 +851,7 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 		if ([self co_shouldAbortContentLoad:context]) {
 			return NO;
 		}
-		if (pathPrefix) {
-			if (readSubFolder && !_hasSubfolderContent && [path containsString:@"/"]) _hasSubfolderContent = YES;
-			path = [pathPrefix stringByAppendingPathComponent:path];
-		}
+		if (pathPrefix) path = [pathPrefix stringByAppendingPathComponent:path];
 		[pathArray addObject:path];
 	}
 	return YES;
@@ -826,6 +869,7 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 		NSLog(@"cooViewer loader content missing path: path=%@", filePath);
 		return;
 	}
+	if (_isPhotoSequence && !directory) return;
 	if ([self shouldCancelContentLoad]) {
 		NSLog(@"cooViewer loader content cancelled before load: path=%@", filePath);
 		return;
@@ -927,35 +971,32 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 #endif
 	} else {
 		mode=COImageLoaderModeDirectory;
-		if (directory) {
+		if (directory && _isPhotoSequence) {
+			[self collectPhotos];
+		} else if (directory) {
+			readSubFolder = NO;
 			NSLog(@"cooViewer loader content branch: directory path=%@ readSubFolder=%d", filePath, readSubFolder);
-			NSArray *completeArray;
-			if (readSubFolder) {
-				completeArray = [NSArray arrayWithArray:[[NSFileManager defaultManager] subpathsAtPath:filePath]];
-			} else {
-				NSFileManager *manager = NSFileManager.defaultManager;
-				NSMutableArray *files = [NSMutableArray array];
-				// Fetch entry types with the directory listing. Only links need
-				// an extra lookup to preserve the original target classification.
-				NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey];
-				NSURL *root = [NSURL fileURLWithPath:filePath isDirectory:YES];
-				for (NSURL *entry in [manager contentsOfDirectoryAtURL:root includingPropertiesForKeys:keys options:0 error:nil]) {
-					if ([self co_shouldAbortContentLoad:@"directory"]) return;
-					NSDictionary *info = [entry resourceValuesForKeys:keys error:nil];
-					NSString *name = entry.lastPathComponent;
-					NSString *path = [filePath stringByAppendingPathComponent:name];
-					BOOL folder = [info[NSURLIsDirectoryKey] boolValue];
-					if ((!info[NSURLIsDirectoryKey] || [info[NSURLIsSymbolicLinkKey] boolValue]) &&
-						![manager fileExistsAtPath:path isDirectory:&folder]) continue;
-					if (!folder) [files addObject:name];
-					else if (![name hasPrefix:@"."] && [self containsBookAtPath:path operation:nil]) [pathArray addObject:path];
-				}
+			NSFileManager *manager = NSFileManager.defaultManager;
+			NSMutableArray *files = [NSMutableArray array];
+			// Fetch entry types with the directory listing. Only links need
+			// an extra lookup to preserve the original target classification.
+			NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey];
+			NSURL *root = [NSURL fileURLWithPath:filePath isDirectory:YES];
+			for (NSURL *entry in [manager contentsOfDirectoryAtURL:root includingPropertiesForKeys:keys options:0 error:nil]) {
 				if ([self co_shouldAbortContentLoad:@"directory"]) return;
-				self.listedFolders = [NSSet setWithArray:pathArray];
-				_hasSubfolderContent = pathArray.count > 0;
-				completeArray = files;
+				NSDictionary *info = [entry resourceValuesForKeys:keys error:nil];
+				NSString *name = entry.lastPathComponent;
+				NSString *path = [filePath stringByAppendingPathComponent:name];
+				BOOL folder = [info[NSURLIsDirectoryKey] boolValue];
+				if ((!info[NSURLIsDirectoryKey] || [info[NSURLIsSymbolicLinkKey] boolValue]) &&
+					![manager fileExistsAtPath:path isDirectory:&folder]) continue;
+				if (!folder) [files addObject:name];
+				else if (![name hasPrefix:@"."] && [self containsBookAtPath:path operation:nil]) [pathArray addObject:path];
 			}
-			completeArray = [completeArray pathsMatchingExtensions:filterArray];
+			if ([self co_shouldAbortContentLoad:@"directory"]) return;
+			self.listedFolders = [NSSet setWithArray:pathArray];
+			_hasSubfolderContent = pathArray.count > 0;
+			NSArray *completeArray = [files pathsMatchingExtensions:filterArray];
 
 			if (![self co_appendFilteredPaths:completeArray toArray:pathArray pathPrefix:filePath cancelContext:@"directory"]) {
 				return;

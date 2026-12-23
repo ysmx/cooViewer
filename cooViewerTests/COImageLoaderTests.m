@@ -76,14 +76,21 @@
 	NSImage *image = [loader itemAtIndex:3 allowPlaceholder:NO thumbnailPixelSize:NSMakeSize(1, 1) thumbnail:&thumbnail];
 	XCTAssertNotNil(image);
 	XCTAssertNotNil(thumbnail);
-	COImageLoader *flat = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil];
+	COImageLoader *shelf = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil];
+	XCTAssertTrue(shelf.isBookShelf);
+	XCTAssertFalse(shelf.readSubFolder);
+	XCTAssertEqualObjects(loader.pathArray, shelf.pathArray);
+	COImageLoader *flat = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	XCTAssertTrue(flat.isPhotoSequence);
+	XCTAssertFalse(flat.supportsSpreads);
+	XCTAssertEqual(flat.itemCount, 6);
 	XCTAssertFalse([flat.pathArray containsObject:child.stringByDeletingLastPathComponent]);
 	XCTAssertTrue([flat.pathArray containsObject:[child stringByAppendingPathComponent:@"2.png"]]);
 }
 
 - (void)testPreviousFolderUsesThePageImmediatelyBeforeTheCurrentPage
 {
-	COImageLoader *loader = [[COImageLoader alloc] initWithPath:[self makeTempDirectoryWithSampleImages]
+	COImageLoader *loader = [[COImageLoader alloc] initForPhotosInDirectory:[self makeTempDirectoryWithSampleImages]
 												 readSubFolder:YES controller:nil];
 	[loader.pathArray setArray:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
 	XCTAssertEqual([loader prevFolder:1], 3);

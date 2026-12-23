@@ -132,7 +132,7 @@
 - (void)co_performChangeReadMode
 {
 	[self collectReadyPages];
-	[self changeReadMode:self.isBookShelf ? (readMode ^ 1) : [ViewerReadMode nextWithCurrent:readMode]];
+	[self changeReadMode:imageLoader.supportsSpreads ? [ViewerReadMode nextWithCurrent:readMode] : (readMode ^ 1)];
 }
 
 - (void)co_performShowPageBar
@@ -236,7 +236,7 @@
 {
 	if ([self stepShelfBy:1]) return;
 	if (readerLoad && !readerLoad.prefetch) {
-		if (readMode < 2) {
+		if (self.readsSpreads) {
 			// A pair's width is unknown until both page sizes are available.
 			[readerLoad deferStep:COReaderNext];
 		} else if (readerLoad.index + 1 < self.pageCount) {
@@ -1638,6 +1638,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember
 {
+	if (imageLoader && !imageLoader.supportsSpreads && !self.isBookShelf) mode |= 2;
 	if (readMode == mode) {
 		return;
 	}
@@ -1793,7 +1794,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		return;
 	}
 	NSRange range = [ViewerPageNavigation previousRangeForEnd:pending ? readerLoad.index + 1 : nowPage count:[self pageCount]
-		paired:!pending && secondImage != nil spread:(!self.isBookShelf && readMode <= 1) half:half wrap:self.wrapsWithinBook];
+		paired:!pending && secondImage != nil spread:self.readsSpreads half:half wrap:self.wrapsWithinBook];
 	if (range.length) {
 		[self displayPreviousRange:range scrollToEnd:scrollToEnd];
 	} else {
@@ -1809,7 +1810,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	if (nowPage >= [self pageCount] && (!readerLoad || readerLoad.prefetch)) return;
 	useComposedImage = NO;
 	NSUInteger count = [self pageCount];
-	NSUInteger width = MIN(count, self.isBookShelf || readMode > 1 ? 1 : 2);
+	NSUInteger width = MIN(count, self.readsSpreads ? 2 : 1);
 	[self displayPreviousRange:NSMakeRange(count - width, width)];
 }
 -(void)goToFirst
@@ -2081,7 +2082,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 
 - (IBAction)switchSingle:(id)sender
 {
-	if (self.isBookShelf) return;
+	if (!imageLoader.supportsSpreads) return;
 	[self collectReadyPages];
 	if (readerLoad && !readerLoad.prefetch) {
 		readerLoad.pairOnArrival = !readerLoad.pairOnArrival;
@@ -2116,7 +2117,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	}
 	preservedCoverPage = 0;
 	displayedEnd = nowPage;
-	[self scheduleLookaheadComposing:readMode < 2];
+	[self scheduleLookaheadComposing:self.readsSpreads];
 	[self setPageTextField];
 }
 
@@ -2268,7 +2269,7 @@ static NSString *COIntervalTitle(double seconds)
 
 - (void)switchSingleWithPage:(int)page
 {
-	if (self.isBookShelf) return;
+	if (!imageLoader.supportsSpreads) return;
 	if (secondImage && page == [self nowPage]) {
 		[self switchSingle:nil];
 	} else {
@@ -2279,7 +2280,7 @@ static NSString *COIntervalTitle(double seconds)
 
 - (void)switchBindWithPage:(int)page
 {
-	if (self.isBookShelf) return;
+	if (!imageLoader.supportsSpreads) return;
 	int count = [self pageCount];
 	if (page < 1 || page > count || count < 2) return;
 	int first = page == count ? page - 1 : page;
