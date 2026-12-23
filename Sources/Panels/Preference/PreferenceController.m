@@ -43,8 +43,9 @@
 {
 	BOOL didInstallAppearanceLayout;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
+	IBOutlet NSTabViewItem *advancedTab;
 	NSButton *storePreviewsCheck, *clearPreviewsButton;
-	NSTextField *previewUsage;
+	NSTextField *previewUsage, *previewLimitField;
 	NSUInteger previewUsageRequest;
 	BOOL clearingPreviews;
 }
@@ -1558,17 +1559,42 @@ static const int DIALOG_CANCEL	= 129;
 	if (!pane || storePreviewsCheck) return;
 	CGFloat mid = NSMidY(thumbnailCacheTextField.frame) - 29;
 	storePreviewsCheck = [NSButton checkboxWithTitle:NSLocalizedString(@"Save previews to disk", @"")
-		target:nil action:NULL];
+		target:self action:@selector(co_updatePreviewLimitEnabled:)];
 	storePreviewsCheck.toolTip = NSLocalizedString(@"Preview storage details", @"");
 	[storePreviewsCheck sizeToFit];
 	[storePreviewsCheck setFrameOrigin:NSMakePoint(17, round(mid - NSHeight(storePreviewsCheck.frame) / 2))];
 	[pane addSubview:storePreviewsCheck];
 
+	NSTextField *limit = [NSTextField labelWithString:NSLocalizedString(@"Preview limit", @"")];
+	[limit sizeToFit];
+	[self co_placeView:limit afterView:storePreviewsCheck spacing:16];
+	[self co_centerView:limit onReferenceView:storePreviewsCheck];
+	[pane addSubview:limit];
+
+	previewLimitField = [NSTextField textFieldWithString:@""];
+	previewLimitField.controlSize = NSControlSizeSmall;
+	previewLimitField.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	previewLimitField.alignment = NSTextAlignmentRight;
+	previewLimitField.usesSingleLineMode = YES;
+	previewLimitField.frame = NSMakeRect(0, 0, 84, NSHeight(thumbnailCacheTextField.frame));
+	[previewLimitField setAccessibilityLabel:NSLocalizedString(@"Preview storage limit in MB", @"")];
+	[self co_placeView:previewLimitField afterView:limit spacing:5];
+	[self co_centerView:previewLimitField onReferenceView:storePreviewsCheck];
+	[pane addSubview:previewLimitField];
+
+	NSTextField *unit = [NSTextField labelWithString:@"MB"];
+	[unit sizeToFit];
+	[self co_placeView:unit afterView:previewLimitField spacing:4];
+	[self co_centerView:unit onReferenceView:storePreviewsCheck];
+	[pane addSubview:unit];
+
 	previewUsage = [NSTextField labelWithString:@""];
 	previewUsage.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	previewUsage.textColor = NSColor.secondaryLabelColor;
 	previewUsage.alignment = NSTextAlignmentRight;
-	previewUsage.frame = NSMakeRect(NSMaxX(storePreviewsCheck.frame) + 8, 0, 92, ceil(previewUsage.intrinsicContentSize.height));
+	previewUsage.frame = NSMakeRect(NSMaxX(unit.frame) + 12, 0, 92, ceil(previewUsage.intrinsicContentSize.height));
+	previewUsage.toolTip = NSLocalizedString(@"Preview storage used", @"");
+	[previewUsage setAccessibilityLabel:previewUsage.toolTip];
 	[self co_centerView:previewUsage onReferenceView:storePreviewsCheck];
 	[pane addSubview:previewUsage];
 
@@ -1582,6 +1608,22 @@ static const int DIALOG_CANCEL	= 129;
 	[self co_placeView:clearPreviewsButton afterView:previewUsage spacing:8];
 	[self co_centerView:clearPreviewsButton onReferenceView:storePreviewsCheck];
 	[pane addSubview:clearPreviewsButton];
+}
+
+- (void)co_updatePreviewLimitEnabled:(id)sender
+{
+	previewLimitField.enabled = storePreviewsCheck.state == NSControlStateValueOn;
+}
+
+- (NSUInteger)co_previewByteLimit
+{
+	// Reject partial numbers: interpreting “2 GB” as 2 MB would discard previews.
+	NSString *text = [previewLimitField.stringValue stringByApplyingTransform:NSStringTransformFullwidthToHalfwidth reverse:NO];
+	NSScanner *scanner = [NSScanner scannerWithString:text];
+	long long megabytes;
+	if (![scanner scanLongLong:&megabytes] || !scanner.isAtEnd || megabytes < 1 ||
+		megabytes > INT64_MAX / (int64_t)COPreviewMegabyte) return 0;
+	return (NSUInteger)megabytes * COPreviewMegabyte;
 }
 
 - (void)co_showPreviewUsage:(int64_t)bytes
@@ -1624,6 +1666,8 @@ static const int DIALOG_CANCEL	= 129;
 {
 	if (storePreviewsCheck) {
 		storePreviewsCheck.state = self.co_previewCache.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+		previewLimitField.stringValue = [NSString stringWithFormat:@"%lu", self.co_previewCache.byteLimit / COPreviewMegabyte];
+		[self co_updatePreviewLimitEnabled:nil];
 		[self co_updatePreviewUsage];
 	}
 	int imageCache = (int)[defaults integerForKey:@"ImageCache"];
@@ -1636,7 +1680,11 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)co_saveCacheSettings
 {
-	if (storePreviewsCheck) self.co_previewCache.enabled = storePreviewsCheck.state == NSControlStateValueOn;
+	if (storePreviewsCheck) {
+		BOOL enabled = storePreviewsCheck.state == NSControlStateValueOn;
+		if (enabled) self.co_previewCache.byteLimit = [self co_previewByteLimit];
+		self.co_previewCache.enabled = enabled;
+	}
 	int imageCache = [[imageCacheTextField stringValue] intValue];
 	[defaults setInteger:imageCache forKey:@"ImageCache"];
 	int screenCache = [[screenCacheTextField stringValue] intValue];
@@ -2355,6 +2403,15 @@ static const int DIALOG_CANCEL	= 129;
 
 - (IBAction)sheetOk:(id)sender
 {
+	if (previewLimitField.currentEditor && ![preferences makeFirstResponder:nil]) return;
+	if (storePreviewsCheck.state == NSControlStateValueOn && ![self co_previewByteLimit]) {
+		[advancedTab.tabView selectTabViewItem:advancedTab];
+		NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+		alert.messageText = NSLocalizedString(@"Enter a whole number of at least 1 MB for the preview limit.", @"");
+		[alert runModal];
+		[previewLimitField selectText:nil];
+		return;
+	}
 	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_OK];
 }
 

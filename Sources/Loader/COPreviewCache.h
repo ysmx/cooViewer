@@ -1,11 +1,16 @@
 #import <Foundation/Foundation.h>
 
+// Match the decimal units used by Finder and NSByteCountFormatter.
+static const NSUInteger COPreviewMegabyte = 1000000;
+
 // A disposable store for rendered previews. A generation is captured before
 // reading the original, so a late result cannot populate a cleared cache.
 @interface COPreviewCache : NSObject
 + (instancetype)sharedCache;
+- (instancetype)initWithDirectory:(NSURL *)directory defaults:(NSUserDefaults *)defaults;
 - (instancetype)initWithDirectory:(NSURL *)directory byteLimit:(NSUInteger)byteLimit defaults:(NSUserDefaults *)defaults;
 @property (nonatomic, getter=isEnabled) BOOL enabled;
+@property (nonatomic) NSUInteger byteLimit;
 @property (nonatomic, readonly) NSObject *generation;
 - (NSObject *)generationForOperation:(NSOperation *)operation;
 

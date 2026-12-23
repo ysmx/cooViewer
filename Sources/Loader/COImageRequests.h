@@ -22,6 +22,7 @@ FOUNDATION_EXPORT NSImage *COImageForRendering(NSImage *image);
 
 @interface COImageSource : NSObject
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path;
++ (instancetype)folderCover:(NSImage *)image path:(NSString *)path version:(NSArray *)version;
 @property (nonatomic, readonly) NSImage *image;
 @property (nonatomic, readonly) NSString *coverPath;
 @property (nonatomic, readonly) NSArray *version, *coverVersion;

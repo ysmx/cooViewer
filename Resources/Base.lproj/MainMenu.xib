@@ -2016,7 +2016,7 @@ go to the last page always.</string>
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="sheetOk:" target="484" id="913"/>
+                            <action selector="sheetOk:" target="1673" id="913"/>
                         </connections>
                     </button>
                     <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="883">
@@ -2030,7 +2030,7 @@ Gw
 </string>
                         </buttonCell>
                         <connections>
-                            <action selector="sheetCancel:" target="484" id="914"/>
+                            <action selector="sheetCancel:" target="1673" id="914"/>
                         </connections>
                     </button>
                 </subviews>
@@ -2944,6 +2944,7 @@ Gw
             <connections>
                 <outlet property="accessorySettingPanel" destination="2863" id="2865"/>
                 <outlet property="accessorySettingView" destination="2866" id="2867"/>
+                <outlet property="advancedTab" destination="1607" id="preview-limit-advanced-tab"/>
                 <outlet property="alwaysRememberLastCheck" destination="2013" id="2042"/>
                 <outlet property="bufferingModePopUpButton" destination="1610" id="1687"/>
                 <outlet property="canScrollActionPopUpButton" destination="1862" id="1877"/>

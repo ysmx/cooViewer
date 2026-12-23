@@ -2467,6 +2467,258 @@
 	XCTAssertEqual(view.shelfCenter, 6);
 }
 
+// The view draws the pending title, while moving covers live in separate layers.
+// Sample the center of the view without compositing those layers.
+- (NSData *)shelfCenterDrawing
+{
+	NSBitmapImageRep *pixels = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:100 pixelsHigh:100 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+		isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:400 bitsPerPixel:32];
+	[NSGraphicsContext saveGraphicsState];
+	NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:pixels];
+	CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+	CGContextClearRect(context, CGRectMake(0, 0, 100, 100));
+	CGContextTranslateCTM(context, 50 - NSMidX(self.canvas.bounds), 50 - NSMidY(self.canvas.bounds));
+	[self.canvas drawRect:self.canvas.bounds];
+	[NSGraphicsContext restoreGraphicsState];
+	NSData *drawing = [NSData dataWithBytes:pixels.bitmapData length:pixels.bytesPerPlane];
+	return [drawing isEqualToData:[NSMutableData dataWithLength:drawing.length]] ? nil : drawing;
+}
+
+- (void)testShelfTitleTracksRepeatedArrowsUntilCoversCatchUp
+{
+	MovingShelfCanvas *view = [self movingShelfWithBooks:19];
+	for (int step = -1; step <= 1; step += 2) {
+		[self.viewer goTo:9 array:nil];
+		[self waitForShelf];
+		NSOperationQueue *queue = [self.viewer valueForKey:@"coverQueue"];
+		queue.suspended = YES;
+		@try {
+			unichar key = step > 0 ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey;
+			NSData *previous = nil;
+			for (int n = 1; n <= 6; n++) {
+				[self.viewer keyAction:[self navigationKey:key flags:0 repeating:n > 1]];
+				[view advance:n == 1 ? 0.25 : 1.0 / 30];
+				if (n < 3) continue;
+				XCTAssertEqual(self.viewer.co_firstImagePageIndex, 9 + n * step);
+				XCTAssertNil([self.viewer displayedPositionAtIndex:COShelfCenter]);
+				NSData *title = [self shelfCenterDrawing];
+				XCTAssertNotNil(title);
+				XCTAssertFalse([title isEqualToData:previous]);
+				previous = title;
+			}
+			[view advance:0.25];
+			XCTAssertTrue([previous isEqualToData:[self shelfCenterDrawing]]);
+			NSNumber *before = [self.viewer valueForKey:@"openPageLoadSequence"];
+			for (int i = 0; i < 3; ++i) [self.viewer keyAction:[self navigationKey:"hjk"[i] flags:0]];
+			XCTAssertEqualObjects([self.viewer valueForKey:@"openPageLoadSequence"], before);
+		} @finally { queue.suspended = NO; }
+		[self waitForShelf];
+		XCTAssertEqual([self.viewer displayedPositionAtIndex:COShelfCenter].index, 9 + 6 * step);
+	}
+}
+
+- (void)testShelfTitleClearsWhenTheIncomingCoverArrivesDuringMotion
+{
+	MovingShelfCanvas *view = [self movingShelfWithBooks:10];
+	[self.viewer goTo:3 array:nil];
+	[self waitForShelf];
+	NSOperationQueue *queue = [self.viewer valueForKey:@"coverQueue"];
+	queue.suspended = YES;
+	@try {
+		[self.viewer co_performNextPage];
+		[view advance:0.25];
+		[self.viewer co_performNextPage];
+		[view advance:1.0 / 30];
+		XCTAssertNil([self shelfCenterDrawing]); // The previous cover is still in the middle.
+		[self.viewer co_performNextPage];
+		[view advance:1.0 / 30];
+		XCTAssertTrue(view.isShelfMoving);
+		XCTAssertNotNil([self shelfCenterDrawing]); // Only the trailing cover is left.
+	} @finally { queue.suspended = NO; }
+	[self waitForShelf];
+	[view advance:1.0 / 60];
+	XCTAssertTrue(view.isShelfMoving);
+	XCTAssertNil([self shelfCenterDrawing]);
+	XCTAssertEqual([self.viewer displayedPositionAtIndex:COShelfCenter].index, 6);
+}
+
+- (void)testShelfKeepsTheSameCoversAcrossReversalsWithNoNewReads
+{
+	MovingShelfCanvas *view = [self movingShelfWithBooks:15];
+	[self.viewer goTo:7 array:nil];
+	[self waitForShelf];
+	NSArray *initial = @[[self.viewer shelfCoverAtIndex:6], [self.viewer shelfCoverAtIndex:7], [self.viewer shelfCoverAtIndex:8]];
+	NSOperationQueue *queue = [self.viewer valueForKey:@"coverQueue"];
+	queue.suspended = YES;
+	@try {
+		for (int direction = 0; direction < 2; ++direction) {
+			unichar out = direction ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey;
+			unichar back = direction ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey;
+			for (NSNumber *interval in @[@0.04, @0.25]) {
+				for (int steps = 1; steps <= 3; ++steps) {
+					for (int n = 0; n < steps * 2; ++n) {
+						[self.viewer keyAction:[self navigationKey:n < steps ? out : back flags:0]];
+						[view advance:interval.doubleValue];
+					}
+					[view advance:0.2];
+					XCTAssertEqual(self.viewer.nowPage, 8);
+					for (int i = 0; i < 3; ++i) XCTAssertEqual([self.viewer shelfCoverAtIndex:6+i], initial[i]);
+					XCTAssertEqual([view visibleShelfIndexForSlot:COShelfLeft], 8);
+					XCTAssertEqual([view visibleShelfIndexForSlot:COShelfRight], 6);
+				}
+			}
+		}
+	} @finally { queue.suspended = NO; }
+	[self waitForShelf];
+}
+
+- (void)testShelfKeepsSixRecentCoversButOnlyExposesVisibleSlots
+{
+	MovingShelfCanvas *view = [self movingShelfWithBooks:12];
+	[self.viewer goTo:3 array:nil];
+	[self waitForShelf];
+	NSImage *oldest = [self.viewer shelfCoverAtIndex:2];
+	for (int i = 0; i < 3; ++i) {
+		[self.viewer co_performNextPage];
+		[view advance:0.25];
+		[self waitForShelf];
+	}
+	XCTAssertNil([self.viewer shelfCoverAtIndex:2]);
+	XCTAssertNil([view shelfImageAtIndex:2]);
+	NSOperationQueue *queue = [self.viewer valueForKey:@"coverQueue"];
+	queue.suspended = YES;
+	@try {
+		for (int i = 0; i < 3; ++i) {
+			[self.viewer prevPage];
+			[view advance:0.25];
+		}
+		XCTAssertEqual([self.viewer shelfCoverAtIndex:2], oldest);
+		[self.viewer prevPage];
+		[view advance:0.25];
+		XCTAssertNil([self.viewer shelfCoverAtIndex:1]);
+		XCTAssertNil([self.viewer displayedPositionAtIndex:COShelfRight]);
+	} @finally { queue.suspended = NO; }
+	[self waitForShelf];
+	// The seventh distinct cover (index 1) displaced the least recent one (7).
+	XCTAssertNotNil([self.viewer shelfCoverAtIndex:1]);
+	queue.suspended = YES;
+	@try {
+		for (int i = 0; i < 4; ++i) {
+			[self.viewer co_performNextPage];
+			[view advance:0.25];
+		}
+		XCTAssertNotNil([self.viewer shelfCoverAtIndex:5]);
+		XCTAssertNotNil([self.viewer shelfCoverAtIndex:6]);
+		XCTAssertNil([self.viewer shelfCoverAtIndex:7]);
+		XCTAssertNil([self.viewer displayedPositionAtIndex:COShelfLeft]);
+	} @finally { queue.suspended = NO; }
+	[self waitForShelf];
+}
+
+// Inspect the main-thread handoff before a newly queued cover can arrive.
+- (void)returnToShelf:(NSString *)shelf count:(int)count firstFrame:(void (^)(ReadingPositionViewer *))check
+{
+	__weak ReadingPositionViewer *viewer = self.viewer;
+	self.viewer.interceptLoad = ^(NSDictionary *info) {
+		viewer.interceptLoad = nil;
+		[viewer openPageLoadDidFinish:info];
+		check(viewer);
+	};
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:shelf count:count];
+	[self waitForShelf];
+}
+
+- (void)testParentRestoresTheVisibleBooksByPathAndKeepsTheirPageCounts
+{
+	[self enableSiblingKeys];
+	NSString *shelf = [self.directory stringByAppendingPathComponent:@"Books"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:shelf withIntermediateDirectories:YES attributes:nil error:nil]);
+	for (int i = 1; i <= 5; ++i) [self copyBook:[NSString stringWithFormat:@"Books/%02d.cbz", i]];
+	[self open:shelf expectedPages:5];
+	[self.viewer goTo:2 array:nil];
+	[self waitForShelf];
+	NSArray *covers = @[[self.viewer shelfCoverAtIndex:1], [self.viewer shelfCoverAtIndex:2], [self.viewer shelfCoverAtIndex:3]];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:[shelf stringByAppendingPathComponent:@"03.cbz"] count:3];
+	[self copyBook:@"Books/00.cbz"];
+	[self returnToShelf:shelf count:6 firstFrame:^(ReadingPositionViewer *viewer) {
+		XCTAssertEqual(viewer.nowPage, 4);
+		for (int i = 0; i < 3; ++i) {
+			XCTAssertEqual([viewer shelfCoverAtIndex:2+i], covers[i]);
+			XCTAssertEqual([viewer coverPageCountAtIndex:2+i], 3);
+		}
+		XCTAssertEqualObjects([viewer displayedPositionAtIndex:COShelfCenter].item.lastPathComponent, @"03.cbz");
+		XCTAssertEqual(viewer.image1, covers[1]);
+	}];
+}
+
+- (void)testParentReusesTheFolderRowButRejectsChangedCoversAndSamples
+{
+	[self enableSiblingKeys];
+	NSString *shelf = [self shelfWithBooks:5];
+	for (int i = 2; i <= 6; ++i) [self addImage:[NSString stringWithFormat:@"Shelf/03/%02d.png",i] width:600+i];
+	[self open:shelf expectedPages:5];
+	[self.viewer goTo:2 array:nil];
+	[self waitForShelf];
+	NSImage *middle = [self.viewer shelfCoverAtIndex:2];
+	NSImage *unchanged = [self.viewer shelfCoverAtIndex:1];
+	COFolderPreview *preview = [self.viewer folderPreviewAtIndex:2 inView:self.canvas];
+	[[self.viewer valueForKeyPath:@"folderPreviews.queue"] waitUntilAllOperationsAreFinished];
+	[self waitForShelf];
+	XCTAssertEqual(preview.samples.count, 6U);
+	NSString *child = [shelf stringByAppendingPathComponent:@"03"];
+	NSString *neighbor = [shelf stringByAppendingPathComponent:@"04"];
+	NSArray *neighborVersion = COFileVersion(neighbor);
+	NSView *canvas = self.canvas;
+	[self navigate:NSCarriageReturnCharacter flags:0 path:child count:6];
+	NSData *replacement = [NSData dataWithContentsOfFile:[self addImage:@"other.png" width:944]];
+	XCTAssertTrue([replacement writeToFile:[neighbor stringByAppendingPathComponent:@"01.png"] atomically:NO]);
+	XCTAssertEqualObjects(COFileVersion(neighbor), neighborVersion);
+	[self returnToShelf:shelf count:5 firstFrame:^(ReadingPositionViewer *viewer) {
+		XCTAssertEqual([viewer shelfCoverAtIndex:1], unchanged);
+		XCTAssertEqual([viewer shelfCoverAtIndex:2], middle);
+		XCTAssertEqualObjects([viewer folderPreviewAtIndex:2 inView:canvas].samples, preview.samples);
+		XCTAssertNil([viewer shelfCoverAtIndex:3]);
+	}];
+	XCTAssertEqual([self.viewer shelfCoverAtIndex:3].size.width, 944);
+	[self navigate:NSCarriageReturnCharacter flags:0 path:child count:6];
+	NSArray *version = COFileVersion(child);
+	replacement = [NSData dataWithContentsOfFile:[self addImage:@"other.png" width:1200]];
+	XCTAssertTrue([replacement writeToFile:[child stringByAppendingPathComponent:@"05.png"] atomically:NO]);
+	XCTAssertEqualObjects(COFileVersion(child), version);
+	[self returnToShelf:shelf count:5 firstFrame:^(ReadingPositionViewer *viewer) {
+		XCTAssertEqualObjects([viewer folderPreviewAtIndex:2 inView:canvas].samples,
+			[preview.samples subarrayWithRange:NSMakeRange(0, 3)]);
+	}];
+	[[self.viewer valueForKeyPath:@"folderPreviews.queue"] waitUntilAllOperationsAreFinished];
+	[self waitForShelf];
+	COFolderPreview *updated = [self.viewer folderPreviewAtIndex:2 inView:canvas];
+	XCTAssertEqual(updated.samples.count, 6U);
+	XCTAssertEqual(updated.samples[4].size.width, 320);
+	XCTAssertEqual(updated.samples.firstObject, preview.samples.firstObject);
+}
+
+- (void)testParentRestoresTheDepartingBookSelectedDuringMotion
+{
+	MovingShelfCanvas *view = [self movingShelfWithBooks:8];
+	NSString *shelf = self.viewer.readingSequence.root;
+	[self.viewer goTo:3 array:nil];
+	[self waitForShelf];
+	NSArray *covers = @[[self.viewer shelfCoverAtIndex:2], [self.viewer shelfCoverAtIndex:3], [self.viewer shelfCoverAtIndex:4]];
+	[self.viewer co_performNextPage];
+	[view advance:0.25];
+	[self waitForShelf];
+	[self.viewer co_performNextPage];
+	[view advance:0.02];
+	XCTAssertNil([self.viewer shelfCoverAtIndex:3]);
+	XCTAssertEqual([view visibleShelfIndexForSlot:COShelfRight], 3);
+	[self navigate:'k' flags:0 path:[shelf stringByAppendingPathComponent:@"04"] count:1];
+	[self returnToShelf:shelf count:8 firstFrame:^(ReadingPositionViewer *viewer) {
+		XCTAssertEqual(viewer.nowPage, 4);
+		for (int i = 0; i < 3; ++i) XCTAssertEqual([viewer shelfCoverAtIndex:2+i], covers[i]);
+	}];
+}
+
 - (void)testShelfMotionSkipsJumpsWrapAndReducedMotion
 {
 	MovingShelfCanvas *view = [self movingShelfWithBooks:2];
@@ -3246,22 +3498,54 @@
 	XCTAssertEqualObjects(order, (@[@(COReadSelected), @(COReadVisible), @(COReadNeighbor), @(COReadPreview)]));
 }
 
-- (void)testFullSizeReplacesOnlyTheSelectedDiskCoverWhenThePreviousReadArrivesLate
+- (GatedImageLoader *)loaderWithStoredCoversAtPath:(NSString *)path
 {
-	[self addImage:@"Large/01/cover.png" width:3000];
-	[self addImage:@"Large/02/cover.png" width:2600];
-	NSString *path = [self.directory stringByAppendingPathComponent:@"Large"];
 	NSURL *cacheURL = [NSURL fileURLWithPath:[self.directory stringByAppendingPathComponent:@".cache"]];
 	COPreviewCache *cache = [[COPreviewCache alloc] initWithDirectory:cacheURL byteLimit:8000000 defaults:self.preferences];
 	COImageLoader *cold = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
 	cold.requests.previewCache = cache;
 	for (NSString *entry in cold.pathArray)
 		XCTAssertNotNil([cold.requests shelfCoverForItem:entry priority:COReadVisible owner:nil].image);
-	XCTestExpectation *saved = [self expectationWithDescription:@"two reduced covers saved"];
+	XCTestExpectation *saved = [self expectationWithDescription:@"reduced covers saved"];
 	[cache measureWithCompletion:^(int64_t bytes) { XCTAssertGreaterThan(bytes, 0); [saved fulfill]; }];
 	[self waitForExpectations:@[saved] timeout:5];
 	GatedImageLoader *loader = [self gatedLoaderForPath:path];
 	loader.requests.previewCache = cache;
+	return loader;
+}
+
+- (void)testParentRestoresStoredCoversAndRejectsAReplacedArchive
+{
+	[self enableSiblingKeys];
+	NSString *pdf = [self.directory stringByAppendingPathComponent:@"C.pdf"];
+	NSString *sample = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"];
+	XCTAssertTrue([NSFileManager.defaultManager copyItemAtPath:sample toPath:pdf error:nil]);
+	[self loaderWithStoredCoversAtPath:self.directory];
+	[self open:self.directory expectedPages:3];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	NSImage *book = [self.viewer shelfCoverAtIndex:1];
+	NSImage *pdfCover = [self.viewer shelfCoverAtIndex:2];
+	XCTAssertTrue([book isKindOfClass:COStoredCover.class]);
+	XCTAssertTrue([pdfCover isKindOfClass:COStoredCover.class]);
+	[self navigate:NSCarriageReturnCharacter flags:0 path:self.other count:3];
+	XCTAssertTrue([[NSData dataWithContentsOfFile:self.other] writeToFile:self.book atomically:YES]);
+	[self returnToShelf:self.directory count:3 firstFrame:^(ReadingPositionViewer *viewer) {
+		XCTAssertNil([viewer shelfCoverAtIndex:0]);
+		XCTAssertEqual([viewer coverPageCountAtIndex:0], 0);
+		XCTAssertEqual([viewer shelfCoverAtIndex:1], book);
+		XCTAssertEqual([viewer shelfCoverAtIndex:2], pdfCover);
+		XCTAssertEqual([viewer coverPageCountAtIndex:2], 3);
+	}];
+	XCTAssertEqual([self.viewer coverPageCountAtIndex:0], 3);
+}
+
+- (void)testFullSizeReplacesOnlyTheSelectedDiskCoverWhenThePreviousReadArrivesLate
+{
+	[self addImage:@"Large/01/cover.png" width:3000];
+	[self addImage:@"Large/02/cover.png" width:2600];
+	NSString *path = [self.directory stringByAppendingPathComponent:@"Large"];
+	GatedImageLoader *loader = [self loaderWithStoredCoversAtPath:path];
 	[self open:path expectedPages:2];
 	[self waitForShelf];
 	for (int i = 0; i < 2; i++) {
@@ -3366,6 +3650,23 @@
 	XCTAssertEqual(self.viewer.nowPage, 5);
 	XCTAssertEqual(samples.count, 3U);
 	XCTAssertEqual(preview.samples.count, 3U);
+	loader.beforeItem = ^(NSString *item) {
+		if ([item.stringByDeletingLastPathComponent.lastPathComponent isEqual:@"01"])
+			XCTAssertGreaterThanOrEqual(item.lastPathComponent.intValue, 4);
+	};
+	[self.viewer goTo:0 array:nil];
+	COFolderPreview *resumed = [self.viewer folderPreviewAtIndex:0 inView:self.canvas];
+	XCTAssertEqualObjects(resumed.samples, preview.samples);
+	[queue waitUntilAllOperationsAreFinished];
+	// A redraw can run after the worker finishes but before its main-queue delivery.
+	queue.suspended = YES;
+	@try {
+		XCTAssertEqual([self.viewer folderPreviewAtIndex:0 inView:self.canvas], resumed);
+		XCTAssertEqual(queue.operationCount, 0U);
+	} @finally { queue.suspended = NO; }
+	[self waitForShelf];
+	XCTAssertEqual(resumed.samples.count, 6U);
+	XCTAssertEqualObjects([resumed.samples subarrayWithRange:NSMakeRange(0, 3)], preview.samples);
 	loader.beforeItem = nil;
 }
 

@@ -463,7 +463,11 @@
 "Enclosing Folder" = "Enclosing Folder";
 
 "Save previews to disk" = "Save previews to disk";
-"Preview storage details" = "Reuse covers and thumbnails after reopening cooViewer. Up to 512 MB.";
+"Preview storage details" = "Reuse covers and thumbnails after reopening cooViewer.";
+"Preview limit" = "Limit";
+"Preview storage limit in MB" = "Preview storage limit in MB";
+"Preview storage used" = "Preview storage used";
+"Enter a whole number of at least 1 MB for the preview limit." = "Enter a whole number of at least 1 MB for the preview limit.";
 "Clear previews" = "Clear";
 "Clear saved previews now" = "Clear saved previews now";
 "Clear failed" = "Couldn’t clear";

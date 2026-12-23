@@ -5,6 +5,7 @@
 #import <stdlib.h>
 
 static NSString *const COStorePreviews = @"StorePreviewsOnDisk";
+static NSString *const COPreviewLimit = @"PreviewCacheByteLimit";
 
 // Paths and archive member names are needed only to identify an entry.
 static NSData *COStorageKey(NSArray *components)
@@ -37,16 +38,23 @@ static NSData *COStorageKey(NSArray *components)
 	dispatch_once(&once, ^{
 		NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
 		NSURL *directory = [root URLByAppendingPathComponent:NSBundle.mainBundle.bundleIdentifier isDirectory:YES];
-		cache = [[self alloc] initWithDirectory:directory byteLimit:512000000 defaults:NSUserDefaults.standardUserDefaults];
+		cache = [[self alloc] initWithDirectory:directory defaults:NSUserDefaults.standardUserDefaults];
 	});
 	return cache;
+}
+
+- (instancetype)initWithDirectory:(NSURL *)directory defaults:(NSUserDefaults *)defaults
+{
+	return [self initWithDirectory:directory byteLimit:512 * COPreviewMegabyte defaults:defaults];
 }
 
 - (instancetype)initWithDirectory:(NSURL *)directory byteLimit:(NSUInteger)byteLimit defaults:(NSUserDefaults *)defaults
 {
 	if ((self = [super init])) {
 		_directory = directory;
-		_limit = byteLimit;
+		id saved = [defaults objectForKey:COPreviewLimit];
+		int64_t limit = [saved isKindOfClass:NSNumber.class] ? [saved longLongValue] : 0;
+		_limit = limit >= (int64_t)COPreviewMegabyte ? (NSUInteger)limit : byteLimit;
 		_defaults = defaults;
 		[defaults registerDefaults:@{COStorePreviews: @YES}];
 		_enabled = [defaults boolForKey:COStorePreviews];
@@ -55,6 +63,8 @@ static NSData *COStorageKey(NSArray *components)
 		_storage = dispatch_queue_create("cooViewer.previewStorage", DISPATCH_QUEUE_SERIAL);
 		_encoder = dispatch_queue_create("cooViewer.previewEncoding",
 			dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+		// A previous session may have quit before a requested reduction finished.
+		if (_enabled && saved) [self scheduleTrim];
 	}
 	return self;
 }
@@ -77,6 +87,25 @@ static NSData *COStorageKey(NSArray *components)
 		_generation = [NSObject new];
 		[_defaults setBool:enabled forKey:COStorePreviews];
 	}
+	if (enabled) [self scheduleTrim];
+}
+
+- (NSUInteger)byteLimit
+{
+	@synchronized (self) { return _limit; }
+}
+
+- (void)setByteLimit:(NSUInteger)limit
+{
+	if (limit < COPreviewMegabyte || limit > INT64_MAX) return;
+	BOOL trim;
+	@synchronized (self) {
+		if (_limit == limit) return;
+		trim = _enabled && limit < _limit;
+		_limit = limit;
+		[_defaults setInteger:limit forKey:COPreviewLimit];
+	}
+	if (trim) [self scheduleTrim];
 }
 
 - (NSObject *)generation
@@ -177,7 +206,7 @@ static NSData *COStorageKey(NSArray *components)
 		sqlite3_bind_blob(query, 1, key.bytes, (int)key.length, SQLITE_TRANSIENT);
 		if (sqlite3_step(query) == SQLITE_ROW) {
 			int length = sqlite3_column_bytes(query, 0);
-			if (length > 0 && length <= _limit)
+			if (length > 0 && length <= self.byteLimit)
 				data = [NSData dataWithBytes:sqlite3_column_blob(query, 0) length:length];
 		}
 	}
@@ -200,7 +229,7 @@ static NSData *COStorageKey(NSArray *components)
 	return [record isKindOfClass:NSDictionary.class] ? record : nil;
 }
 
-- (BOOL)trimToLimit
+- (BOOL)trimToLimitAfterInsert:(BOOL)inserting
 {
 	// SQLite already maintains page counts. Check them in constant time
 	// instead of scanning every thumbnail on every insert.
@@ -208,16 +237,52 @@ static NSData *COStorageKey(NSArray *components)
 		"FROM pragma_page_count, pragma_freelist_count, pragma_page_size";
 	int64_t bytes = [self scalar:usage];
 	if (bytes < 0) return NO;
-	if (bytes <= _limit) return YES;
-	// Evict in batches until a little room is available for subsequent writes.
-	do {
-		if (sqlite3_exec(_db, "DELETE FROM preview WHERE key IN "
-			"(SELECT key FROM recent ORDER BY used LIMIT "
-			"(SELECT min(16,max(1,count(*)/10)) FROM recent))", NULL, NULL, NULL) != SQLITE_OK ||
-			sqlite3_changes(_db) == 0) return NO;
+	int64_t limit = (int64_t)self.byteLimit;
+	if (bytes <= limit) return YES;
+	if (!inserting) {
+		// A reduced limit may rule out whole covers. Discard those before
+		// evicting smaller previews by age. SQLite reads only the blob lengths.
+		sqlite3_stmt *oversized = NULL;
+		if (sqlite3_prepare_v2(_db, "DELETE FROM preview WHERE length(data)>?1", -1, &oversized, NULL) != SQLITE_OK) return NO;
+		sqlite3_bind_int64(oversized, 1, limit);
+		BOOL success = sqlite3_step(oversized) == SQLITE_DONE;
+		sqlite3_finalize(oversized);
+		if (!success) return NO;
 		bytes = [self scalar:usage];
-	} while (bytes > 0 && bytes > _limit * 0.95);
-	return bytes >= 0;
+		if (bytes <= limit) return bytes >= 0;
+	}
+
+	// Leave some headroom during normal writes. A setting change only
+	// needs to reach the new limit, even when it is reduced by several GB.
+	int64_t target = inserting ? limit - limit / 20 : limit;
+	int64_t count = [self scalar:"SELECT count(*) FROM recent"];
+	sqlite3_stmt *evict = NULL;
+	if (sqlite3_prepare_v2(_db, "DELETE FROM preview WHERE key IN "
+		"(SELECT key FROM recent ORDER BY used LIMIT ?1)", -1, &evict, NULL) != SQLITE_OK) return NO;
+	while (bytes > target && count > 0) {
+		// If the new preview cannot fit even by itself with the SQLite
+		// metadata, roll back the insert and keep the previous contents.
+		if (inserting && count == 1) break;
+		sqlite3_bind_int64(evict, 1, MIN(16, MAX(1, count / 10)));
+		if (sqlite3_step(evict) != SQLITE_DONE || sqlite3_changes(_db) == 0) {
+			bytes = -1;
+			break;
+		}
+		count -= sqlite3_changes(_db);
+		sqlite3_reset(evict);
+		bytes = [self scalar:usage];
+	}
+	sqlite3_finalize(evict);
+	return bytes >= 0 && bytes <= limit;
+}
+
+- (void)scheduleTrim
+{
+	dispatch_async(_storage, ^{
+		if (![self openForWriting:NO] || sqlite3_exec(self->_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return;
+		if (![self trimToLimitAfterInsert:NO] || sqlite3_exec(self->_db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
+			sqlite3_exec(self->_db, "ROLLBACK", NULL, NULL, NULL);
+	});
 }
 
 - (void)writeData:(NSData *)data key:(NSData *)key
@@ -232,7 +297,7 @@ static NSData *COStorageKey(NSArray *components)
 		success = sqlite3_step(insert) == SQLITE_DONE;
 	}
 	sqlite3_finalize(insert);
-	if (!success || ![self touchKey:key] || ![self trimToLimit] || sqlite3_exec(_db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
+	if (!success || ![self touchKey:key] || ![self trimToLimitAfterInsert:YES] || sqlite3_exec(_db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
 		sqlite3_exec(_db, "ROLLBACK", NULL, NULL, NULL);
 }
 
@@ -253,9 +318,9 @@ static NSData *COStorageKey(NSArray *components)
 				NSData *digest = COStorageKey(key);
 				NSData *data = [NSPropertyListSerialization dataWithPropertyList:record
 					format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-				if (digest && data.length && data.length <= self->_limit && data.length <= INT_MAX)
+				if (digest && data.length && data.length <= INT_MAX)
 					dispatch_sync(self->_storage, ^{
-						if (generation == self.generation) [self writeData:data key:digest];
+						if (generation == self.generation && data.length <= self.byteLimit) [self writeData:data key:digest];
 					});
 			}
 			@synchronized (self) { self->_pendingCost -= cost; }

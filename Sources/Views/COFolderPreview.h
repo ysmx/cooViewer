@@ -11,6 +11,8 @@
 @end
 
 @interface COFolderPreviewCache : NSObject
+- (NSArray<COImageSource *> *)shelfTilesForItem:(NSString *)item;
+- (void)restoreShelfTiles:(NSArray<COImageSource *> *)tiles forItem:(NSString *)item complete:(BOOL)complete;
 - (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view
 							 cover:(COImageSource *)cover start:(BOOL)start;
 - (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view;

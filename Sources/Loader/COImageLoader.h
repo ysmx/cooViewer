@@ -78,6 +78,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (int)coverPageCountForItem:(NSString *)item;
 - (void)setCoverPageCount:(int)count forItem:(NSString *)item;
 - (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation;
+- (NSArray<NSString *> *)previewCandidatesAtPath:(NSString *)path limit:(NSUInteger)limit operation:(NSOperation *)operation;
 - (BOOL)allowsPersistentPreviewForItem:(NSString *)item;
 @property (nonatomic, readonly) NSArray *documentVersion;
 @property (nonatomic, readonly) COImageRequests *requests;
@@ -85,6 +86,10 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath;
 - (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress;
+// Each tile retains its reduced pixels and the identity of the file they came from.
+- (NSArray<COImageSource *> *)folderTilesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
+									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row
+									 progress:(void (^)(NSArray<COImageSource *> *))progress;
 // Uses the captured item, never the mutable sort order or the reader's PDF cursor.
 - (NSImage *)thumbnailForItem:(NSString *)item pixels:(NSSize)pixels originalSize:(NSSize *)originalSize
 				   coverPath:(NSString **)coverPath;

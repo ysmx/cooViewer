@@ -26,10 +26,15 @@ NSArray *COFileVersion(NSString *path)
 @implementation COImageSource
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path
 {
+	return [self folderCover:image path:path version:nil];
+}
++ (instancetype)folderCover:(NSImage *)image path:(NSString *)path version:(NSArray *)version
+{
 	if (!image || !path) return nil;
 	COImageSource *cover = [self new];
 	cover.image = image;
 	cover.coverPath = path;
+	cover.coverVersion = version;
 	return cover;
 }
 @end

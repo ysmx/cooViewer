@@ -5,6 +5,7 @@
 #import "CustomImageView.h"
 #import "AccessoryView.h"
 #import "COFolderPreview.h"
+#import "COShelfCache.h"
 #import "COParentPreview.h"
 #import "FullImagePanel.h"
 #import "FullImageView.h"
@@ -74,6 +75,8 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	int shelfStep;
 	int suspendedFitScreenMode;
 	NSMutableDictionary<NSString *, NSImage *> *shelfCovers;
+	COShelfCache *recentShelf;
+	COShelfSnapshot *parentShelf;
 	NSString *lastReadingLocation;
 	COFolderPreviewCache *folderPreviews;
 	COParentPreview *parentPreview;
@@ -1240,6 +1243,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	loadInfo[@"sequence"] = @(sequence);
 	loadInfo[@"path"] = path;
+	if (loadInfo[@"child"] && parentShelf) loadInfo[@"parentShelf"] = parentShelf;
 	if (!loadInfo[@"readSubFolder"]) loadInfo[@"readSubFolder"] = @(readSubFolder);
 	loadInfo[@"startTime"] = @(openPageStartTime);
 	if (fromFileName) loadInfo[@"fromFileName"] = fromFileName;
@@ -1264,6 +1268,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	NSMutableDictionary *resultInfo = [NSMutableDictionary dictionaryWithDictionary:loadInfo];
 	if (newImageLoader) {
 		[resultInfo setObject:newImageLoader forKey:@"loader"];
+		if (loadInfo[@"parentShelf"]) {
+			resultInfo[@"validatedShelf"] = [loadInfo[@"parentShelf"] validatedForLoader:newImageLoader];
+			[resultInfo removeObjectForKey:@"parentShelf"];
+		}
 	}
 	// The disk worker is reused by thumbnails and other books. It must
 	// neither inherit this open's cancellation context nor wait on the UI.
@@ -1459,7 +1467,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	int priorPage = [priorRecord[@"page"] intValue];
 	if (imageLoader) {
 		NSDictionary *parent = [loadInfo[@"parents"] lastObject];
-		[self saveCurrentBookSelectingPath:[parent[@"path"] isEqual:currentBookPath] ? loadInfo[@"path"] : nil];
+		BOOL enteringChild = [parent[@"path"] isEqual:currentBookPath];
+		[self saveCurrentBookSelectingPath:enteringChild ? loadInfo[@"path"] : nil];
+		[parentShelf release];
+		parentShelf = enteringChild ? [[recentShelf snapshotForLoader:imageLoader selection:loadInfo[@"path"]
+			folders:folderPreviews] retain] : nil;
 		[self cancelInFlightLoad];
 		[self clearShelfCovers];
 		[cacheArray removeAll];
@@ -1525,6 +1537,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
 	[imageLoader applyInitialSort:sortMode descending:sortDescending];
 	[self renewReadingSequence];
+	if (child && loadInfo[@"validatedShelf"]) {
+		recentShelf = [COShelfCache new];
+		if (imageLoader.listedFolders.count) folderPreviews = [COFolderPreviewCache new];
+		[loadInfo[@"validatedShelf"] restoreToCache:recentShelf folders:folderPreviews];
+	}
 	preservedCoverPage = !priorRecord ? 0 : MAX(0, readingSequence.listing ? [self savedShelfIndexFromRecord:priorRecord]
 		: priorRecord[@"pageItem"] ? [self indexForShelfItem:priorRecord[@"pageItem"] loader:imageLoader]
 		: [self savedPage:priorPage from:priorRecord]);
@@ -1999,6 +2016,15 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return index >= 0 && index < self.pageCount ? shelfCovers[completeMutableArray[index]] : nil;
 }
 
+// Only the display pass can promote a recent image to a visible cover.
+- (NSImage *)readyShelfCoverAtIndex:(int)index
+{
+	if (!self.isBookShelf || index < 0 || index >= self.pageCount) return nil;
+	NSString *item = completeMutableArray[index];
+	if (shelfCovers && !shelfStep) return shelfCovers[item];
+	return shelfCovers[item] ?: [recentShelf imageForItem:item];
+}
+
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view
 {
 	return [self folderPreviewAtIndex:index inView:view cover:nil];
@@ -2010,7 +2036,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (!folderPreviews) folderPreviews = [COFolderPreviewCache new];
 	if (!cover && view == imageView) {
 		NSImage *image = [self shelfCoverAtIndex:index];
-		if ([image isKindOfClass:COStoredCover.class])
+		if (image) cover = [recentShelf sourceForItem:completeMutableArray[index]];
+		if (!cover && [image isKindOfClass:COStoredCover.class])
 			cover = [COImageSource folderCover:image path:((COStoredCover *)image).coverPath];
 	}
 	BOOL start = view != imageView || (!imageView.isShelfMoving && ![thumController isVisible]);
@@ -2036,6 +2063,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	coverQueue = nil;
 	[shelfCovers release];
 	shelfCovers = nil;
+	[recentShelf release];
+	recentShelf = nil;
 }
 
 // The reading buffer only consumes the center. Keep the three visible covers
@@ -2048,6 +2077,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		coverQueue.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
 	[coverQueue cancelAllOperations];
+	if (!recentShelf) recentShelf = [COShelfCache new];
 	int center = self.co_firstImagePageIndex;
 	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:3];
 	NSOperation *centerRead = nil;
@@ -2056,9 +2086,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		COReadingPosition *position = [self positionAtIndex:index];
 		if (!position) continue;
 		NSString *path = position.item;
-		NSImage *cached = index == center ? firstImage : shelfCovers[path] ?: [self co_cachedImageForIndex:index];
+		NSImage *cached = index == center ? firstImage : [self readyShelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
 		if (cached) {
 			visible[path] = cached;
+			[recentShelf rememberImage:cached source:nil forItem:path];
 			continue;
 		}
 		NSBlockOperation *load = [[position.sequence.loader.requests newPreviewOperation] autorelease];
@@ -2072,6 +2103,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 				[NSOperationQueue.mainQueue addOperationWithBlock:^{
 					if (visible != shelfCovers || ![position belongsTo:readingSequence] || !cover) return;
 					visible[path] = cover;
+					[recentShelf rememberImage:cover source:source forItem:path];
 					if (index == center) {
 						[firstImage release];
 						firstImage = [cover retain];
@@ -2088,6 +2120,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		else if (centerRead) [load addDependency:centerRead];
 		[coverQueue addOperation:load];
 	}
+	if (!shelfStep) [recentShelf keepOnlyItems:visible.allKeys];
 	// The view still has access to the outgoing cover until the swap.
 	[imageView transitionShelfBy:shelfStep];
 	[shelfCovers release];
@@ -2175,7 +2208,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	while (imageMutableArray.count < capacity) {
 		int index = nowPage + (int)imageMutableArray.count;
 		if (index < 0 || index >= self.pageCount) break;
-		NSImage *image = [self shelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
+		NSImage *image = [self readyShelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
 		if (imageLoader.showsEmptyPlaceholder) image = [NSImage imageNamed:@"empty"];
 		else if (!image && !self.isBookShelf) image = [imageLoader.requests recentSourceForItem:completeMutableArray[index]].image;
 		if (!image) break;
@@ -3877,6 +3910,8 @@ static NSString *COShortBookTitle(NSString *name)
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[archiveNavigationStack removeAllObjects];
+	[parentShelf release];
+	parentShelf = nil;
 	[progressIndicator stopAnimation:self];
 	[self stopSlideshow];
 	[[imageView accessoryView] resetTransientAccessories];

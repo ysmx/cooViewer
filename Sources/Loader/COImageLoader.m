@@ -391,15 +391,21 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 
 - (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation
 {
+	return [self previewCandidatesAtPath:path limit:1 operation:operation].firstObject;
+}
+
+- (NSArray<NSString *> *)previewCandidatesAtPath:(NSString *)path limit:(NSUInteger)limit operation:(NSOperation *)operation
+{
 	// Re-resolve in Finder order. A change inside a nested directory need
 	// not change the version of the folder shown on the shelf.
+	if (!limit) return @[];
 	NSUInteger budget = COCoverSearchLimit;
-	__block NSString *first = nil;
-	[self visitBookFiles:path depth:32 remaining:&budget limit:1 operation:operation match:^BOOL(NSString *candidate) {
-		first = candidate;
+	NSMutableArray *paths = [NSMutableArray arrayWithCapacity:limit];
+	[self visitBookFiles:path depth:32 remaining:&budget limit:limit operation:operation match:^BOOL(NSString *candidate) {
+		[paths addObject:candidate];
 		return YES;
 	}];
-	return first;
+	return paths;
 }
 
 - (BOOL)containsBookAtPath:(NSString *)directory operation:(NSOperation *)operation
@@ -558,10 +564,19 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 - (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress
 {
-	NSMutableArray *samples = [NSMutableArray arrayWithCapacity:6];
+	NSArray *tiles = [self folderTilesAtPath:directory cover:cover pixelLimit:limit operation:operation resuming:nil
+		progress:^(NSArray *row) { if (progress) progress([row valueForKey:@"image"]); }];
+	return [tiles valueForKey:@"image"];
+}
+
+- (NSArray<COImageSource *> *)folderTilesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
+									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row
+									 progress:(void (^)(NSArray<COImageSource *> *))progress
+{
+	NSMutableArray *tiles = [NSMutableArray arrayWithCapacity:6];
 	NSSize pixels = NSMakeSize(limit, limit);
-	COImageSource *first = cover ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
-	if (!first.coverPath || operation.cancelled) return samples;
+	COImageSource *first = cover ?: row.firstObject ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
+	if (!first.coverPath || operation.cancelled) return tiles;
 	// Match the accepted cover, not the first filename. Unreadable images
 	// and nested directories must count exactly as they did for the shelf.
 	NSUInteger budget = COCoverSearchLimit;
@@ -571,21 +586,23 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 			// Earlier candidates failed when the cover was chosen.
 			if (!reachedCover && ![candidate isEqual:first.coverPath]) return NO;
 			reachedCover = YES;
-			NSImage *sample;
-			if ([candidate isEqual:first.coverPath]) {
-				sample = cover ? COReducedImage(COImageForRendering(first.image), limit) : first.image;
-			} else {
-				sample = [_requests previewForItem:candidate pixels:pixels priority:COReadPreview owner:operation].image;
+			COImageSource *tile = tiles.count < row.count ? row[tiles.count] : nil;
+			if (![candidate isEqual:tile.coverPath]) {
+				if ([candidate isEqual:first.coverPath]) {
+					NSImage *image = cover ? COReducedImage(COImageForRendering(first.image), limit) : first.image;
+					tile = [COImageSource folderCover:image path:candidate version:first.coverVersion];
+				} else {
+					COImageSource *sample = [_requests previewForItem:candidate pixels:pixels priority:COReadPreview owner:operation];
+					tile = [COImageSource folderCover:sample.image path:candidate version:sample.version];
+				}
 			}
-			if (operation.cancelled) return NO;
-			if (sample) {
-				[samples addObject:sample];
-				if (samples.count == 3 && progress) progress([NSArray arrayWithArray:samples]);
-			}
-			return sample != nil;
+			if (!tile || operation.cancelled) return NO;
+			[tiles addObject:tile];
+			if (tiles.count == 3 && progress && ![tiles isEqual:row]) progress([NSArray arrayWithArray:tiles]);
+			return YES;
 		}
 	}];
-	return samples;
+	return tiles;
 }
 
 - (NSImage *)itemAtIndex:(int)index allowPlaceholder:(BOOL)allowPlaceholder

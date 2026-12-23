@@ -8,11 +8,13 @@
 - (void)co_installPreviewCacheControls;
 - (void)co_loadCacheSettings;
 - (void)co_saveCacheSettings;
+- (NSUInteger)co_previewByteLimit;
 - (COPreviewCache *)co_previewCache;
 @end
 
 @interface COTestPreviewPreferences : PreferenceController
 @property (nonatomic, strong) COPreviewCache *cache;
+@property (nonatomic, strong) NSView *pane;
 @end
 
 @implementation COTestPreviewPreferences
@@ -340,6 +342,103 @@
 	XCTAssertGreaterThan(self.size, 0);
 }
 
+- (void)testChangingTheLimitTrimsExistingPreviewsAndPersistsAcrossLaunches
+{
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	XCTAssertEqual(self.cache.byteLimit, 512 * COPreviewMegabyte);
+	self.cache.byteLimit = 5000 * COPreviewMegabyte;
+	XCTAssertFalse([NSFileManager.defaultManager fileExistsAtPath:self.root.path]);
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	XCTAssertEqual(self.cache.byteLimit, 5000 * COPreviewMegabyte);
+	NSData *tile = [NSMutableData dataWithLength:400000];
+	for (int i = 0; i < 4; ++i) {
+		[self.cache storeForKey:@[@(i)] generation:self.cache.generation cost:1 produce:^NSDictionary *{
+			return @{@"image":tile};
+		}];
+	}
+	XCTAssertGreaterThan(self.size, (int64_t)COPreviewMegabyte);
+	XCTAssertNotNil([self.cache recordForKey:@[@0] generation:self.cache.generation]);
+	self.cache.byteLimit = COPreviewMegabyte;
+	XCTAssertLessThanOrEqual(self.size, (int64_t)COPreviewMegabyte);
+	NSURL *database = [self.root URLByAppendingPathComponent:@"Previews-v1.sqlite"];
+	XCTAssertLessThanOrEqual([NSFileManager.defaultManager attributesOfItemAtPath:database.path error:nil].fileSize, COPreviewMegabyte);
+	XCTAssertNotNil([self.cache recordForKey:@[@0] generation:self.cache.generation]);
+	XCTAssertNotNil([self.cache recordForKey:@[@3] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@1] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@2] generation:self.cache.generation]);
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	XCTAssertEqual(self.cache.byteLimit, COPreviewMegabyte);
+	XCTAssertNotNil([self.cache recordForKey:@[@3] generation:self.cache.generation]);
+	[self clear];
+	XCTAssertEqual(self.cache.byteLimit, COPreviewMegabyte);
+}
+
+- (void)testPendingWriteUsesTheNewLimitWithoutFlushingSmallerPreviews
+{
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	[self.cache storeForKey:@[@"small"] generation:self.cache.generation cost:1 produce:^NSDictionary *{ return @{@"a":@1}; }];
+	int64_t saved = self.size;
+	XCTAssertGreaterThan(saved, 0);
+	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
+	XCTestExpectation *encoding = [self expectationWithDescription:@"large preview encoding"];
+	[self.cache storeForKey:@[@"large"] generation:self.cache.generation cost:1 produce:^NSDictionary *{
+		[encoding fulfill];
+		XCTAssertEqual(dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0);
+		return @{@"image":[NSMutableData dataWithLength:2 * COPreviewMegabyte]};
+	}];
+	[self waitForExpectations:@[encoding] timeout:2];
+	self.cache.byteLimit = COPreviewMegabyte;
+	dispatch_semaphore_signal(resume);
+	XCTAssertEqual(self.size, saved);
+	XCTAssertNotNil([self.cache recordForKey:@[@"small"] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@"large"] generation:self.cache.generation]);
+}
+
+- (void)testOversizedCoverDoesNotDisplaceSmallerPreviewsWhenShrinkingOrWriting
+{
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	[self.cache storeForKey:@[@"small"] generation:self.cache.generation cost:1 produce:^NSDictionary *{ return @{@"a":@1}; }];
+	int64_t saved = self.size;
+	XCTAssertGreaterThan(saved, 0);
+	[self.cache storeForKey:@[@"large"] generation:self.cache.generation cost:1 produce:^NSDictionary *{
+		return @{@"image":[NSMutableData dataWithLength:2 * COPreviewMegabyte]};
+	}];
+	XCTAssertGreaterThan(self.size, (int64_t)COPreviewMegabyte);
+	self.cache.byteLimit = COPreviewMegabyte;
+	XCTAssertEqual(self.size, saved);
+	XCTAssertNil([self.cache recordForKey:@[@"large"] generation:self.cache.generation]);
+
+	// The serialized image alone fits, but its SQLite pages and indexes do not.
+	[self.cache storeForKey:@[@"nearLimit"] generation:self.cache.generation cost:1 produce:^NSDictionary *{
+		return @{@"image":[NSMutableData dataWithLength:COPreviewMegabyte - 1000]};
+	}];
+	XCTAssertEqual(self.size, saved);
+	XCTAssertNotNil([self.cache recordForKey:@[@"small"] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@"nearLimit"] generation:self.cache.generation]);
+}
+
+- (void)testSavedLimitIsEnforcedOnLaunchAndWhenStorageIsReenabled
+{
+	for (NSNumber *enabled in @[@YES, @NO]) {
+		self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+		self.cache.byteLimit = 4 * COPreviewMegabyte;
+		[self.cache storeForKey:@[@"big"] generation:self.cache.generation cost:1 produce:^NSDictionary *{
+			return @{@"image":[NSMutableData dataWithLength:2 * COPreviewMegabyte]};
+		}];
+		XCTAssertGreaterThan(self.size, (int64_t)COPreviewMegabyte);
+		self.cache.enabled = enabled.boolValue;
+		self.cache = nil;
+		// Simulate quitting after saving the limit but before the trim completes.
+		[self.settings setInteger:COPreviewMegabyte forKey:@"PreviewCacheByteLimit"];
+		self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+		if (!enabled.boolValue) {
+			XCTAssertGreaterThan(self.size, (int64_t)COPreviewMegabyte);
+			self.cache.enabled = YES;
+		}
+		XCTAssertEqual(self.size, 0);
+	}
+}
+
 - (void)testAdvancedPreferencesPlaceDiskPreviewsBetweenThumbnailsAndPDFLinks
 {
 	PreferenceController *preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
@@ -348,16 +447,27 @@
 	NSButton *check = [preferences valueForKey:@"storePreviewsCheck"];
 	NSButton *button = [preferences valueForKey:@"clearPreviewsButton"];
 	NSTextField *usage = [preferences valueForKey:@"previewUsage"];
+	NSTextField *limit = [preferences valueForKey:@"previewLimitField"];
 	NSTextField *field = [preferences valueForKey:@"thumbnailCacheTextField"];
 	NSPopUpButton *links = [preferences valueForKey:@"openLinkPopUpButton"];
 	XCTAssertNotNil(check);
 	XCTAssertNotNil(button);
 	XCTAssertNotNil(usage);
-	if (!check || !button || !usage) return;
+	XCTAssertNotNil(limit);
+	if (!check || !button || !usage || !limit) return;
+	NSTabViewItem *advanced = [preferences valueForKey:@"advancedTab"];
+	XCTAssertEqual(advanced.view, field.superview);
+	NSButton *ok = nil;
+	for (NSView *view in advanced.tabView.window.contentView.subviews)
+		if ([view isKindOfClass:NSButton.class] && [(NSButton *)view action] == @selector(sheetOk:)) ok = (NSButton *)view;
+	XCTAssertEqual(ok.target, preferences);
 	XCTAssertEqual(check.superview, field.superview);
-	XCTAssertLessThan(NSMaxX(check.frame), NSMinX(usage.frame));
+	XCTAssertTrue(limit.isEditable);
+	XCTAssertGreaterThan(limit.accessibilityLabel.length, 0U);
+	XCTAssertLessThan(NSMaxX(check.frame), NSMinX(limit.frame));
+	XCTAssertLessThan(NSMaxX(limit.frame), NSMinX(usage.frame));
 	XCTAssertLessThan(NSMaxX(usage.frame), NSMinX(button.frame));
-	for (NSView *view in @[check, usage, button]) {
+	for (NSView *view in @[check, limit, usage, button]) {
 		XCTAssertTrue(NSContainsRect(field.superview.bounds, view.frame));
 		XCTAssertLessThan(NSMaxY(view.frame), NSMinY(field.frame));
 		XCTAssertGreaterThan(NSMinY(view.frame), NSMaxY(links.frame));
@@ -366,30 +476,66 @@
 	}
 }
 
-- (void)testPreferencesApplyOnSaveAndClearImmediatelyEvenWhenDisabled
+- (COTestPreviewPreferences *)previewPreferences
 {
-	[self.cache storeForKey:@[@"a"] generation:self.cache.generation cost:1 produce:^NSDictionary *{ return @{@"a": @2}; }];
-	int64_t saved = self.size;
-	XCTAssertGreaterThan(saved, 0);
 	COTestPreviewPreferences *preferences = [COTestPreviewPreferences new];
 	preferences.cache = self.cache;
 	[preferences setValue:self.settings forKey:@"defaults"];
-	NSView *pane = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 587, 488)];
+	preferences.pane = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 587, 488)];
 	NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(158, 307, 33, 19)];
-	[pane addSubview:field];
+	[preferences.pane addSubview:field];
 	[preferences setValue:field forKey:@"thumbnailCacheTextField"];
 	[preferences co_installPreviewCacheControls];
 	[preferences co_loadCacheSettings];
+	return preferences;
+}
+
+- (void)testPreviewLimitAcceptsOnlyWholeMegabytesOnSave
+{
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	COTestPreviewPreferences *preferences = [self previewPreferences];
+	NSTextField *limit = [preferences valueForKey:@"previewLimitField"];
+	XCTAssertEqualObjects(limit.stringValue, @"512");
+	XCTAssertTrue(limit.isEnabled);
+	limit.stringValue = @"1000";
+	XCTAssertEqual(self.cache.byteLimit, 512 * COPreviewMegabyte);
+	[preferences co_loadCacheSettings]; // Reopen after cancelling the edit.
+	XCTAssertEqualObjects(limit.stringValue, @"512");
+	for (NSString *invalid in @[@"", @"0", @"-2", @"1.5", @"2 GB", @"2,5", @"1e6", @"9223372036855", @"99999999999999999999999"]) {
+		limit.stringValue = invalid;
+		XCTAssertEqual(preferences.co_previewByteLimit, 0U, @"%@", invalid);
+		[preferences co_saveCacheSettings];
+		XCTAssertEqual(self.cache.byteLimit, 512 * COPreviewMegabyte);
+	}
+	limit.stringValue = @" １２３４ ";
+	[preferences co_saveCacheSettings];
+	XCTAssertEqual(self.cache.byteLimit, 1234 * COPreviewMegabyte);
+	[preferences co_loadCacheSettings];
+	XCTAssertEqualObjects(limit.stringValue, @"1234");
+}
+
+- (void)testPreferencesApplyOnSaveAndClearImmediatelyEvenWhenDisabled
+{
+	self.cache = [[COPreviewCache alloc] initWithDirectory:self.root defaults:self.settings];
+	[self.cache storeForKey:@[@"a"] generation:self.cache.generation cost:1 produce:^NSDictionary *{ return @{@"a": @2}; }];
+	int64_t saved = self.size;
+	XCTAssertGreaterThan(saved, 0);
+	COTestPreviewPreferences *preferences = [self previewPreferences];
 	NSButton *check = [preferences valueForKey:@"storePreviewsCheck"];
 	NSButton *button = [preferences valueForKey:@"clearPreviewsButton"];
 	NSTextField *usage = [preferences valueForKey:@"previewUsage"];
+	NSTextField *limit = [preferences valueForKey:@"previewLimitField"];
 	XCTAssertEqual(check.state, NSControlStateValueOn);
-	check.state = NSControlStateValueOff;
+	limit.stringValue = @"1";
+	[check performClick:nil];
+	XCTAssertFalse(limit.isEnabled);
 	XCTAssertTrue(self.cache.isEnabled);
 	[preferences co_saveCacheSettings];
 	XCTAssertFalse(self.cache.isEnabled);
 	[preferences co_loadCacheSettings];
 	XCTAssertEqual(check.state, NSControlStateValueOff);
+	XCTAssertFalse(limit.isEnabled);
+	XCTAssertEqualObjects(limit.stringValue, @"512");
 	XCTAssertEqual(self.size, saved);
 	XCTAssertEqualObjects(usage.stringValue, [NSByteCountFormatter stringFromByteCount:saved countStyle:NSByteCountFormatterCountStyleFile]);
 	XCTAssertTrue(button.enabled);
@@ -398,6 +544,9 @@
 	XCTAssertEqual(self.size, 0);
 	XCTAssertEqualObjects(usage.stringValue, [NSByteCountFormatter stringFromByteCount:0 countStyle:NSByteCountFormatterCountStyleFile]);
 	XCTAssertFalse(button.enabled);
+	XCTAssertFalse(self.cache.isEnabled);
+	[check performClick:nil];
+	XCTAssertTrue(limit.isEnabled);
 	XCTAssertFalse(self.cache.isEnabled);
 }
 

@@ -1,8 +1,12 @@
 #import "COFolderPreview.h"
 #import "COImageLoader.h"
 
+static const NSInteger COShelfTileLimit = 320;
+
 @interface COFolderPreview ()
 @property (nonatomic, copy) NSArray<NSImage *> *samples;
+@property (nonatomic, copy) NSArray<COImageSource *> *tiles;
+// Pending and paused previews accept observers. A complete one is immutable.
 @property (nonatomic) NSHashTable<NSView *> *observers;
 @property (nonatomic, weak) NSOperation *operation;
 @end
@@ -26,6 +30,12 @@
 		landscape &= sample.size.width > sample.size.height * 1.15;
 	}
 	return NSMakeSize(landscape ? 2.08 : portrait ? 1.02 : 1.52, 1);
+}
+
+- (void)setTiles:(NSArray<COImageSource *> *)tiles
+{
+	_tiles = [tiles copy];
+	self.samples = [_tiles valueForKey:@"image"];
 }
 
 - (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
@@ -86,6 +96,25 @@
 	[_previews removeAllObjects];
 }
 
+- (NSArray<COImageSource *> *)shelfTilesForItem:(NSString *)item
+{
+	NSArray *key = @[item, @(COShelfTileLimit)];
+	return (_loading[key] ?: [_previews objectForKey:key]).tiles;
+}
+
+- (void)storeTiles:(NSArray<COImageSource *> *)tiles forKey:(NSArray *)key complete:(BOOL)complete
+{
+	COFolderPreview *preview = [[COFolderPreview alloc] initWithSamples:nil];
+	preview.tiles = tiles;
+	if (complete) preview.observers = nil;
+	[_previews setObject:preview forKey:key];
+}
+
+- (void)restoreShelfTiles:(NSArray<COImageSource *> *)tiles forItem:(NSString *)item complete:(BOOL)complete
+{
+	[self storeTiles:tiles forKey:@[item, @(COShelfTileLimit)] complete:complete];
+}
+
 - (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view
 {
 	for (NSArray *key in _loading.allKeys) {
@@ -95,7 +124,9 @@
 		if (!preview.observers.count) {
 			[preview.operation cancel];
 			[_loading removeObjectForKey:key];
-			[_previews removeObjectForKey:key];
+			// Reject any late deliveries by identity, retaining only the reduced row.
+			if (preview.tiles.count) [self storeTiles:preview.tiles forKey:key complete:NO];
+			else [_previews removeObjectForKey:key];
 		}
 	}
 }
@@ -108,11 +139,11 @@
 	if (![loader.listedFolders containsObject:path]) return nil;
 	// A dense grid can keep hundreds of cells alive at once. Decode just
 	// enough pixels for a tile, without lowering the resolution of the shelf.
-	NSInteger limit = 320;
+	NSInteger limit = COShelfTileLimit;
 	if ([view isKindOfClass:NSMatrix.class]) {
 		NSSize cell = [(NSMatrix *)view cellSize];
 		CGFloat side = MAX(cell.width / 3, cell.height / 2) * MAX(1, view.window.backingScaleFactor);
-		limit = MIN(320, MAX(48, ceil(side)));
+		limit = MIN(COShelfTileLimit, MAX(48, ceil(side)));
 	}
 	NSArray *key = @[path, @(limit)];
 	COFolderPreview *preview = _loading[key] ?: [_previews objectForKey:key];
@@ -120,7 +151,8 @@
 		preview = [[COFolderPreview alloc] initWithSamples:nil];
 		[_previews setObject:preview forKey:key];
 	}
-	if (start && !preview.operation && !preview.samples) {
+	// The worker can be released before the main queue accepts its last row.
+	if (start && !_loading[key] && preview.observers) {
 		NSBlockOperation *load = [loader.requests newPreviewOperation];
 		preview.operation = load;
 		_loading[key] = preview;
@@ -128,11 +160,11 @@
 		__weak NSBlockOperation *request = load;
 		// Keep the representative cover while building a row, then publish
 		// the remaining samples together to avoid resizing every tile six times.
-		void (^publish)(NSArray *, BOOL) = ^(NSArray *samples, BOOL finished) {
+		void (^publish)(NSArray *, BOOL) = ^(NSArray *tiles, BOOL finished) {
 			[NSOperationQueue.mainQueue addOperationWithBlock:^{
 				typeof(self) cache = weakSelf;
 				if (!cache || cache->_loading[key] != preview) return;
-				preview.samples = samples;
+				preview.tiles = tiles;
 				for (NSView *observer in preview.observers) observer.needsDisplay = YES;
 				if (finished) {
 					[cache->_loading removeObjectForKey:key];
@@ -143,11 +175,12 @@
 		};
 		// Keep the specific first sample across queueing and cache eviction.
 		COImageSource *first = cover ?: [loader.requests recentSourceForItem:path];
+		NSArray *row = preview.tiles;
 		[load addExecutionBlock:^{
 			@autoreleasepool {
-				NSArray *samples = [loader folderSamplesAtPath:path cover:first pixelLimit:limit operation:request
-					progress:^(NSArray *row) { publish(row, NO); }];
-				if (!request.cancelled) publish(samples, YES);
+				NSArray *tiles = [loader folderTilesAtPath:path cover:first pixelLimit:limit operation:request resuming:row
+					progress:^(NSArray *ready) { publish(ready, NO); }];
+				if (!request.cancelled) publish(tiles, YES);
 			}
 		}];
 		[_queue addOperation:load];

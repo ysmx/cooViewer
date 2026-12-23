@@ -11,6 +11,7 @@
 	id shelfClock;
 	CFTimeInterval shelfStartTime;
 	BOOL shelfRetargeted;
+	BOOL showMovingShelfTitle;
 	CGFloat shelfOrigin, shelfPosition;
 	int shelfDestination;
 	NSMutableDictionary<NSNumber *, NSImage *> *departingCovers;
@@ -806,6 +807,7 @@
 	[shelfClock invalidate];
 	[shelfClock release];
 	shelfClock = nil;
+	showMovingShelfTitle = NO;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	for (CALayer *tile in shelfLayers.allValues) [tile removeFromSuperlayer];
@@ -848,8 +850,12 @@
 	}
 	int center = target.co_firstImagePageIndex;
 	int previous = center - step;
+	int exiting = previous - step;
+	NSImage *image = [target shelfCoverAtIndex:exiting];
 	// Retarget from the displayed position, without queuing intermediate stops.
 	shelfRetargeted = self.isShelfMoving;
+	// Repeating through unloaded books only changes the title. No clock is needed.
+	if (!shelfRetargeted && !image && ![target shelfCoverAtIndex:previous] && ![target shelfCoverAtIndex:center]) return;
 	shelfOrigin = shelfRetargeted ? MIN(center + 2, MAX(center - 2, shelfPosition)) : previous;
 	if (fabs(shelfOrigin - center) < 0.001) {
 		[self finishShelfMotion];
@@ -871,8 +877,6 @@
 		}
 	}
 	// One more cover is visible at the trailing edge until it leaves the view.
-	int exiting = previous - step;
-	NSImage *image = [target shelfCoverAtIndex:exiting];
 	if (image) departingCovers[@(exiting)] = image;
 	for (NSNumber *item in departingCovers.allKeys) {
 		if (abs(item.intValue - center) > 3) [departingCovers removeObjectForKey:item];
@@ -939,6 +943,33 @@
 	return [NSColor colorWithWhite:background.whiteComponent > 0.55 ? 0.14 : 0.93 alpha:1];
 }
 
+- (NSRect)shelfTitleRect
+{
+	NSPoint anchor = [self shelfAnchorAtOffset:0];
+	return NSMakeRect(anchor.x - self.shelfLabelWidth / 2, anchor.y - 12, self.shelfLabelWidth, 24);
+}
+
+- (void)drawSelectedShelfTitle
+{
+	NSString *title = [target coverNameAtIndex:target.co_firstImagePageIndex];
+	CODrawCaption(title, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
+		[self.coverInk colorWithAlphaComponent:0.65], YES);
+}
+
+// The selection can outrun the artwork. Leave the middle clear for a passing
+// cover, and let the incoming book carry its own title once it is in view.
+- (BOOL)needsTitleInMovingShelf
+{
+	NSRect title = self.shelfTitleRect;
+	for (NSNumber *index in shelfLayers) {
+		COShelfSlideLayer *tile = shelfLayers[index];
+		if (!tile.contents || tile.hidden || tile.opacity <= 0) continue;
+		if (NSIntersectsRect(tile.frame, title)) return NO;
+		if (index.intValue == shelfDestination && NSPointInRect(tile.position, self.bounds)) return NO;
+	}
+	return YES;
+}
+
 // Keep the normal, full-quality drawing path at rest. Only the moving
 // shelf uses layers, so page rendering and the thumbnail matrix are unchanged.
 - (void)layoutMovingShelf
@@ -980,23 +1011,30 @@
 			ink:ink readFromLeft:target.readFromLeft selected:distance < 0.5];
 	}
 	[CATransaction commit];
+	if (!shelfLayers.count) {
+		[self finishShelfMotion];
+		return;
+	}
+	BOOL showTitle = [self needsTitleInMovingShelf];
+	if (showTitle != showMovingShelfTitle) {
+		showMovingShelfTitle = showTitle;
+		[self setNeedsDisplayInRect:self.shelfTitleRect];
+	}
 }
 
 - (void)drawShelf
 {
-	if (self.isShelfMoving) return;
+	if (self.isShelfMoving) {
+		if (showMovingShelfTitle) [self drawSelectedShelfTitle];
+		return;
+	}
 	fRect = [self shelfRectForSlot:COShelfCenter];
 	sRect = NSZeroRect;
 	for (int slot = COShelfCenter; slot <= COShelfRight; ++slot) {
 		int index = [target shelfIndexForSlot:slot];
 		NSImage *image = [target shelfCoverAtIndex:index];
 		if (!image) {
-			if (slot == COShelfCenter && index >= 0) {
-				NSPoint anchor = [self shelfAnchorAtOffset:0];
-				NSRect title = NSMakeRect(anchor.x - self.shelfLabelWidth / 2, anchor.y - 12, self.shelfLabelWidth, 24);
-				CODrawCaption([target coverNameAtIndex:index], 0, title, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
-					[self.coverInk colorWithAlphaComponent:0.65], YES);
-			}
+			if (slot == COShelfCenter) [self drawSelectedShelfTitle];
 			continue;
 		}
 		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;

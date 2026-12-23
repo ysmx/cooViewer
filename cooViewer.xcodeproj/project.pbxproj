@@ -44,6 +44,7 @@
 		FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */ = {isa = PBXBuildFile; fileRef = FAB66BA658E243909802D2B2 /* COParentPreview.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */ = {isa = PBXBuildFile; fileRef = EAA1000025A64236AC41D902 /* COImageRequests.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1000025A64236AC41D902 /* COReadingPosition.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1400025A64236AC41D902 /* COShelfCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB2000025A64236AC41D901 /* COReaderLoad.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB2000025A64236AC41D902 /* COReaderLoad.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		F07D188625A64236AC41D901 /* COFolderPreview.m in Sources */ = {isa = PBXBuildFile; fileRef = F07D188625A64236AC41D902 /* COFolderPreview.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		761B469E0D61E95D00667B2A /* AccessoryView.h in Headers */ = {isa = PBXBuildFile; fileRef = 761B469C0D61E95D00667B2A /* AccessoryView.h */; };
@@ -257,8 +258,10 @@
 		EAA1000025A64236AC41D902 /* COImageRequests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COImageRequests.m; sourceTree = "<group>"; };
 		EAA1000025A64236AC41D903 /* COImageRequests.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COImageRequests.h; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D902 /* COReadingPosition.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingPosition.m; sourceTree = "<group>"; };
+		CEB1400025A64236AC41D902 /* COShelfCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COShelfCache.m; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D902 /* COReaderLoad.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReaderLoad.m; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D903 /* COReadingPosition.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingPosition.h; sourceTree = "<group>"; };
+		CEB1400025A64236AC41D903 /* COShelfCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COShelfCache.h; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D903 /* COReaderLoad.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReaderLoad.h; sourceTree = "<group>"; };
 		F07D188625A64236AC41D902 /* COFolderPreview.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COFolderPreview.m; sourceTree = "<group>"; };
 		F07D188625A64236AC41D903 /* COFolderPreview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COFolderPreview.h; sourceTree = "<group>"; };
@@ -655,8 +658,10 @@
 				62E96203A8644E7B906D8EA4 /* ViewerBookmarkSearch.swift */,
 				FE7C0A8EC6364CE1BCF97B3B /* ViewerPageNavigationHost.swift */,
 				CEB1000025A64236AC41D903 /* COReadingPosition.h */,
+				CEB1400025A64236AC41D903 /* COShelfCache.h */,
 				CEB2000025A64236AC41D903 /* COReaderLoad.h */,
 				CEB1000025A64236AC41D902 /* COReadingPosition.m */,
+				CEB1400025A64236AC41D902 /* COShelfCache.m */,
 				CEB2000025A64236AC41D902 /* COReaderLoad.m */,
 				68792D22617C4BFBBD54290C /* ViewerPageNavigation.swift */,
 			);
@@ -1024,6 +1029,7 @@
 				8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */,
 				FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */,
 				CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */,
+				CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */,
 				CEB2000025A64236AC41D901 /* COReaderLoad.m in Sources */,
 				F07D188625A64236AC41D901 /* COFolderPreview.m in Sources */,
 				76F0929B07DBF79E00643E4F /* BookmarkController.m in Sources */,
@@ -1500,7 +1506,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1575,7 +1581,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1649,7 +1655,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1685,7 +1691,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1718,7 +1724,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1812,7 +1818,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b12;
+				CURRENT_PROJECT_VERSION = 1.8.0b14;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
