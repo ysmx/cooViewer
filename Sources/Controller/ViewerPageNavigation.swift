@@ -33,7 +33,7 @@ import Foundation
 			performSkip(host: host, value: 1)
 		} else {
 			// A single page uses normal advancement, including the end-of-book policy.
-			host.waitForInFlightLoad()
+			host.collectReadyPages()
 			host.imageDisplay()
 		}
 	}
@@ -71,7 +71,7 @@ import Foundation
 		host.imageDisplay()
 	}
 
-	/// Bookmark navigation has already joined the pending image load.
+	/// A bookmark supersedes any pending move.
 	@objc static func performBookmarkJump(host: ViewerPageNavigationHost, page: Int32, title: String?) {
 		// A bookmark may outlive a page removed from a folder or archive.
 		guard page > 0, page <= host.pageCount else { return }

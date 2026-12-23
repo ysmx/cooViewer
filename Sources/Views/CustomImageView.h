@@ -75,7 +75,7 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	float mt_rotation;
 	float mt_deltaZ;
 	BOOL mt_didAction;
-	NSString *pendingDoubleClickArchivePath;
+	COReadingPosition *pressedPosition;
 	int pendingDoubleClickRestorePage;
 }
 
@@ -127,9 +127,12 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 
 -(int)displayedImageIndexAtCurrentMouseLocation;
 - (int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
+- (NSImage *)shelfImageAtIndex:(int)index;
 - (NSRect)shelfRectForSlot:(COShelfSlot)slot;
 - (int)visibleShelfIndexForSlot:(COShelfSlot)slot;
-- (int)shelfIndexForEvent:(NSEvent *)event;
+- (COReadingPosition *)positionForEvent:(NSEvent *)event;
+- (COReadingPosition *)positionForSlot:(COShelfSlot)slot;
+- (COShelfSlot)slotForSpreadImage:(int)index;
 @property (nonatomic, readonly) BOOL isShelfMoving;
 - (void)transitionShelfBy:(int)step;
 - (void)finishShelfMotion;

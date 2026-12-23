@@ -344,7 +344,10 @@
 	[settings setInteger:2 forKey:@"ReadMode"];
 	[self.viewer setValue:settings forKey:@"defaults"];
 	[self.viewer setValue:@0 forKey:@"readMode"];
-	[self.viewer openPageLoadDidFinish:@{@"sequence":@0, @"path":path, @"loader":loader, @"parents":@[], @"last":@YES}];
+	// Simulate the pending request whose result is about to arrive.
+	[self.viewer setValue:@1 forKey:@"openPageLoadSequence"];
+	[self.viewer setValue:@YES forKey:@"openPageLoadPending"];
+	[self.viewer openPageLoadDidFinish:@{@"sequence":@1, @"path":path, @"loader":loader, @"parents":@[], @"last":@YES}];
 	XCTAssertTrue(NSEqualRanges(self.viewer.previousRange, NSMakeRange(2, 1)));
 	[settings removeObjectForKey:@"ReadMode"];
 }

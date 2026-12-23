@@ -4,6 +4,8 @@
 #import "NSString_Compare.h"
 
 #import "COImageLoader.h"
+#import "COReadingPosition.h"
+#import "COReaderLoad.h"
 
 #import "AppleRemote.h"
 #import "MultiClickRemoteBehavior.h"
@@ -48,6 +50,10 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 {
 	return action == 8 || action == 9 || (action >= COViewerFirstFolder && action <= COViewerParentFolder);
 }
+
+typedef NS_ENUM(NSInteger, COInputSurface) {
+	COInputReader, COInputThumbnails, COInputOriginal
+};
 
 typedef NS_ENUM(int, COShelfSlot) {
 	COShelfCenter = 0,
@@ -132,7 +138,8 @@ typedef NS_ENUM(int, COShelfSlot) {
 	IBOutlet FullImagePanel *fullImagePanel;
 	IBOutlet FullImageView *fullImageView;
 	int originalPageIndex;
-	int shelfPointerPage; // One-based, valid during the mouse action and its context menu only.
+	COReadingSequence *readingSequence;
+	COReadingPosition *pointerPosition; // Captured before a mouse action enters a menu tracking loop.
 
 
 	IBOutlet NSMenuItem *openSameFolderMenuItem;
@@ -164,7 +171,6 @@ typedef NS_ENUM(int, COShelfSlot) {
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	int preservedCoverPage; // Positive saved index while browsing a sibling at its cover.
-	BOOL temporaryPageList; // A direct listing whose positions must not replace the continuous reading history.
 	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
 	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
 	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
@@ -188,6 +194,8 @@ typedef NS_ENUM(int, COShelfSlot) {
 	
 	
 	NSOperationQueue *lookaheadQueue;
+	COReaderLoad *readerLoad;
+	int displayedEnd;
 	
 	NSImage *composedImage;
 	BOOL useComposedImage;
@@ -200,10 +208,15 @@ typedef NS_ENUM(int, COShelfSlot) {
 	int canScrollMode;
 	
 	NSDate *lastSameFolderMenuUpdate;
+	NSOperation *siblingScan;
+	NSInteger pendingSiblingAction;
+	BOOL pendingSiblingAtCover, pendingSiblingLast, pendingSiblingScroll;
 	BOOL pendingViewerActivation;
 	BOOL restoreFullscreenDeactivateState;
 	unsigned long openPageLoadSequence;
 	BOOL openPageLoadPending;
+	COReadingPosition *openingFromPosition;
+	NSMutableDictionary<NSNumber *, id> *keyPresses;
 	NSMutableArray *archiveNavigationStack;
 	
 }
@@ -221,10 +234,17 @@ typedef NS_ENUM(int, COShelfSlot) {
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
 - (void)openBookmarkAtPath:(NSString *)path page:(int)page;
-- (void)openShelfAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark recursive:(NSNumber *)recursive;
+- (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark recursive:(NSNumber *)recursive;
 - (NSDictionary *)shelfItemAtIndex:(int)index;
 - (void)remapShelfPositions;
+- (void)renewReadingSequence;
+@property (nonatomic, readonly) COReadingSequence *readingSequence;
+- (COReadingPosition *)positionAtIndex:(int)index;
+- (COReadingPosition *)displayedPositionAtIndex:(int)index;
+- (BOOL)openPosition:(COReadingPosition *)position restorePage:(int)page;
+
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber;
+- (void)cancelPendingNavigation;
 
 - (void)askInArchivePassword:(COImageLoader*)loader;
 - (IBAction)sheetCancel:(id)sender;
@@ -232,10 +252,10 @@ typedef NS_ENUM(int, COShelfSlot) {
 
 
 - (NSImage*)loadThumbnailImage:(int)index;
-- (NSImage*)loadImage:(int)index;
-- (NSImage *)loadImage:(int)index thumbnailPixelSize:(NSSize)pixelSize;
+- (void)cancelBarPreview;
 - (void)scheduleLookaheadComposing:(BOOL)compose;
 - (void)lookahead;
+- (void)collectReadyPages;
 - (void)lookaheadAndCompose;
 
 
@@ -245,9 +265,8 @@ typedef NS_ENUM(int, COShelfSlot) {
 - (void)composeImage;
 
 
-- (BOOL)imageDisplayIfHasScreenCache;
+- (void)clearDisplayedPages;
 - (void)imageDisplay;
-- (void)lockedImageDisplay;
 - (void)rememberCurrentPosition;
 - (void)performSwitchback;
 - (void)clearSwitchback;
@@ -302,15 +321,16 @@ typedef NS_ENUM(int, COShelfSlot) {
 - (BOOL)stepShelfBy:(int)step;
 - (int)shelfIndexForSlot:(COShelfSlot)slot;
 - (NSImage *)shelfCoverAtIndex:(int)index;
+- (void)cancelFolderPreviewsInView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view;
+- (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view cover:(COImageSource *)cover;
 - (NSString *)coverNameAtIndex:(int)index;
 - (int)coverPageCountAtIndex:(int)index;
 - (BOOL)openShelfBookAtIndex:(int)index;
-- (void)readThumbnailAtIndex:(int)index paired:(BOOL)paired;
+- (void)readThumbnail:(COReadingPosition *)position pairedWith:(COReadingPosition *)other;
 @property (nonatomic, readonly) BOOL showsPositionKeys;
 - (IBAction)togglePositionKeys:(id)sender;
 - (NSString*)archivePathForDisplayedImageAtIndex:(int)displayedImageIndex;
-- (NSString *)archivePathAtIndex:(int)index;
 - (int)restorePageForCurrentDisplay;
 - (BOOL)openSelectedItem;
 @property (nonatomic, readonly) NSString *parentBookName;
@@ -335,6 +355,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 - (int)pageCount;
 - (NSArray*)bookmarkArray;
 - (NSArray<NSDictionary *> *)availableBookmarks;
+- (BOOL)bookmark:(NSDictionary *)bookmark matchesPage:(int)page;
 - (id)openSameFolderMenuItem;
 - (int)sortMode;
 - (BOOL)sortDescending;
@@ -366,6 +387,10 @@ typedef NS_ENUM(int, COShelfSlot) {
 @interface Controller (Input) <NSMenuDelegate>
 - (unichar)positionKeyForShelfSlot:(COShelfSlot)slot;
 - (unichar)positionKeyForDisplayedImageAtIndex:(int)index;
+- (void)revealPosition:(COReadingPosition *)position;
+- (BOOL)acceptKeyEvent:(NSEvent *)event surface:(COInputSurface)surface;
+- (void)endKeyPress:(NSEvent *)event;
+- (void)endKeyRepeats;
 - (void)cancelRemoteInput;
 - (void)keyAction:(NSEvent*)sender;
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow;
@@ -424,7 +449,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 - (void)cancelWheelMove;
 - (void)cancelInFlightLoad;
 - (void)cancelInFlightLoadAndClearBuffer;
-- (void)waitForInFlightLoad;
+- (int)navigationPageIndex;
 - (void)clearBuffer;
 - (void)clearComposedImage;
 - (void)setInfoString:(NSString *)string;
@@ -432,6 +457,8 @@ typedef NS_ENUM(int, COShelfSlot) {
 // Shared by the key/mouse action switches' nextpage/halfnext/toppage/
 // skip/backskip cases (and goToPar:/goto%, via ViewerPageNavigation.swift).
 - (void)co_performNextPage;
+- (void)displayPreviousRange:(NSRange)range scrollToEnd:(BOOL)scrollToEnd;
+- (void)moveBackwardHalfStep:(BOOL)half scrollToEnd:(BOOL)scrollToEnd;
 - (void)co_performHalfNext;
 - (void)co_performTopPage;
 - (void)co_performSkip:(int)value;

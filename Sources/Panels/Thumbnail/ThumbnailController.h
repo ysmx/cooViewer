@@ -12,7 +12,7 @@
 // inherited NSPanel/NSWindow methods, so the forward declaration alone is
 // enough - no separate #import is needed in ThumbnailController.m either.
 @class ThumbnailPanel;
-@class COThumbnailItem;
+@class COThumbnailItem, COThumbnailPage;
 
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
 typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackward };
@@ -32,7 +32,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	BOOL hasDisplayedGrid;
 	BOOL bookNameNeedsUpdate;
 	NSMutableArray<COThumbnailItem *> *pendingItems;
-	int pendingShelfPage;
+	COReadingPosition *gridPosition;
 	int bookmarkGridCount;
 	NSDictionary<NSString *, COThumbnailCell *> *positionCells;
 	NSInteger firstSlot, currentSlot;
@@ -56,7 +56,12 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	
 	NSArray *keyArray;
 	
-	NSMutableArray *thumImageArray;
+	NSMutableArray<COThumbnailPage *> *thumImageArray;
+	NSOperationQueue *thumbnailQueue, *barQueue;
+	COReadingPosition *barPosition;
+	COThumbnailPage *barPage;
+	NSUInteger gridGeneration;
+	NSDictionary<NSString *, COThumbnailPage *> *preparedPages;
 	int maxCacheCount;
 	
 	float wheelSensitivity;
@@ -66,6 +71,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)setImageLoader:(COImageLoader*)loader;
 
 -(id)loadImage:(int)index;
+- (NSImage *)barImageAtIndex:(int)index inView:(NSView *)view;
+- (void)cancelBarPreview;
 
 
 
@@ -80,6 +87,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (NSWindow *)thumbnailWindow;
 - (BOOL)isViewerFullScreen;
 - (void)panelDidClose;
+- (void)endKeyPress:(NSEvent *)event;
+- (void)endKeyRepeats;
 
 -(void)setCellRow:(int)rowI column:(int)columnI;
 

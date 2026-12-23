@@ -12,6 +12,7 @@
 }
 
 -(id)initWithPDFRep:(COPDFImageRep*)rep page:(int)p;
+- (COPDFImage *)previewImage;
 -(void)setLinkList:(NSArray*)array;
 -(NSArray*)linkList;
 @end

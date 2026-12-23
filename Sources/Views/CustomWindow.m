@@ -235,6 +235,17 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 	[controller keyAction:theEvent];
 }
 
+- (void)keyUp:(NSEvent *)event
+{
+	[controller endKeyPress:event];
+}
+
+- (void)resignKeyWindow
+{
+	[controller endKeyRepeats];
+	[super resignKeyWindow];
+}
+
 - (void)flagsChanged:(NSEvent *)theEvent
 {
 	[super flagsChanged:theEvent];

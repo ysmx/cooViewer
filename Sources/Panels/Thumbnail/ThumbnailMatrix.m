@@ -1,4 +1,5 @@
 #import "ThumbnailMatrix.h"
+#import "COReadingPosition.h"
 #import "NSBezierPath_Adding.h"
 #import "NSAttributedString_Adding.h"
 #import "COCoverDrawing.h"
@@ -13,6 +14,8 @@ static CGFloat COSectionHeight(NSSize cell)
 
 - (void)dealloc
 {
+	[_position release];
+	[_pairedPosition release];
 	[_folderPreview release];
 	[_sectionName release];
 	[super dealloc];
@@ -79,7 +82,7 @@ static CGFloat COSectionHeight(NSSize cell)
 	CGFloat fontSize;
 	NSRect caption = [self captionForFrame:frame imageRect:&imageRect fontSize:&fontSize];
 	if (NSIsEmptyRect(imageRect)) return;
-	BOOL selected = matrix.selectedShelfPage && self.alternateTitle.intValue + 1 == matrix.selectedShelfPage;
+	BOOL selected = self.position && self.position.index + 1 == matrix.selectedShelfPage;
 	if (self.folderPreview) {
 		[self.folderPreview drawInRect:imageRect fallback:self.image readFromLeft:matrix.readFromLeft flipped:YES];
 	} else {
@@ -303,7 +306,11 @@ static CGFloat COSectionHeight(NSSize cell)
 		lastCell = [self cellAtRow:row column:col];
 		NSRect imageRect =[lastCell imageRectForBounds:[self cellFrameAtRow:row column:col]];
 		if (NSPointInRect([self convertPoint:[theEvent locationInWindow] fromView:nil],imageRect)){
+			_pressedPosition = [[(COThumbnailCell *)lastCell position] retain];
+			if (!_pressedPosition) return;
 			[super mouseDown:theEvent];
+			[_pressedPosition release];
+			_pressedPosition = nil;
 		}
 	}
 }
@@ -336,7 +343,10 @@ static CGFloat COSectionHeight(NSSize cell)
 		
 		NSRect imageRect =[lastCell imageRectForBounds:[self cellFrameAtRow:row column:col]];
 		if (NSPointInRect([self convertPoint:[theEvent locationInWindow] fromView:nil],imageRect)){
-			return menu;	
+			COReadingPosition *position = [(COThumbnailCell *)lastCell position];
+			if (!position) return nil;
+			for (NSMenuItem *item in [menu itemArray]) item.representedObject = position;
+			return menu;
 		}	
 	}
 	return nil;

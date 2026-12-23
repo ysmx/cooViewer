@@ -49,7 +49,7 @@ final class ViewerPageNavigationTests: XCTestCase {
 		let host = FakeViewerPageNavigationHost()
 		ViewerPageNavigation.performHalfNext(host: host)
 		XCTAssertNil(host.nextIndex)
-		XCTAssertEqual(host.waitForInFlightLoadCallCount, 1)
+		XCTAssertEqual(host.collectReadyPagesCallCount, 1)
 		XCTAssertEqual(host.imageDisplayCallCount, 1)
 	}
 
@@ -159,7 +159,7 @@ final class ViewerPageNavigationTests: XCTestCase {
 		ViewerPageNavigation.performBookmarkJump(host: host, page: 1, title: nil)
 
 		XCTAssertEqual(host.cancelInFlightLoadAndClearBufferCallCount, 0)
-		XCTAssertEqual(host.waitForInFlightLoadCallCount, 0)
+		XCTAssertEqual(host.collectReadyPagesCallCount, 0)
 	}
 
 	func testBookmarkJumpPassesThroughANilTitle() {

@@ -30,6 +30,12 @@
 	[super dealloc];
 }
 
+- (COPDFImage *)previewImage
+{
+	COPDFImageRep *rep = [[[COPDFImageRep alloc] initWithData:pdfRep.documentData] autorelease];
+	return rep ? [[[COPDFImage alloc] initWithPDFRep:rep page:page] autorelease] : nil;
+}
+
 - (NSArray *)representations
 {
 	[pdfRep setCurrentPage:page];

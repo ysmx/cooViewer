@@ -35,14 +35,16 @@
 - (BOOL)prepareForOperation:(NSOperation *)operation
 {
 	if (operation.cancelled) return NO;
-	_loader = _archive[@"owner"] ?: [[COImageLoader alloc] initForParentPreview:_parentPath operation:operation];
+	_loader = _archive[@"owner"] ?: [COImageRequests readWithPriority:COReadPreview owner:operation block:^id{
+		return [[COImageLoader alloc] initForParentPreview:self->_parentPath operation:operation];
+	}];
 	if (operation.cancelled || _loader.mode < 0 || _loader.showsEmptyPlaceholder) return NO;
 
 	// The regular settings lookup can repair aliases and write preferences.
 	// A preview reads a matching record only, without updating either history.
 	NSDictionary *settings = nil;
 	for (NSDictionary *record in [_defaults dictionaryForKey:@"BookSettings"].allValues) {
-		if ((record[@"shelfReadSubFolder"] != nil) == _loader.isBookShelf &&
+		if ([COReadingSequence settings:record matchLoader:_loader defaultRecursive:[_defaults boolForKey:@"ReadSubFolder"]] &&
 			[record[@"temppath"] isEqual:_parentPath.precomposedStringWithCanonicalMapping]) {
 			settings = record;
 			break;
@@ -77,11 +79,13 @@
 	COParentItem *item = [COParentItem new];
 	int index = (int)(_first + slot);
 	if ([_loader.listedFolders containsObject:path]) {
-		NSArray *samples = [_loader folderSamplesAtPath:path pixelLimit:240 cancelled:^BOOL{ return operation.cancelled; }];
+		NSArray *samples = [_loader folderSamplesAtPath:path cover:nil pixelLimit:240 operation:operation progress:nil];
 		item.folder = [[COFolderPreview alloc] initWithSamples:samples];
 	}
-	if (!item.folder.samples.count && !operation.cancelled)
-		item.image = [_loader previewAtIndex:index pixelLimit:640];
+	if (!item.folder.samples.count && !operation.cancelled) {
+		COImageSource *source = [_loader.requests sourceForItem:path priority:COReadPreview owner:operation];
+		if (!operation.cancelled) item.image = [_loader thumbnailForSource:source pixels:NSMakeSize(640, 640) originalSize:NULL];
+	}
 	item.pageCount = [_loader coverPageCountAtIndex:index];
 	if ([_loader isCoverAtIndex:index] || slot == _selectedSlot)
 		item.title = slot == _selectedSlot ? _child.lastPathComponent : path.lastPathComponent;

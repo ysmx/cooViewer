@@ -19,6 +19,7 @@
 	if (linkList) {
 		[linkList release];
 	}
+	[_documentData release];
 	[super dealloc];
 }
 
@@ -41,11 +42,13 @@
 
 + (id)imageRepWithContentsOfFile:(NSString *)filename
 {
-	id rep = [super imageRepWithContentsOfFile:filename];
+	NSData *data = [NSData dataWithContentsOfFile:filename];
+	COPDFImageRep *rep = data ? [[[self alloc] initWithData:data] autorelease] : nil;
+	if (!rep) return nil;
+	rep->_documentData = [data retain];
 	
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 1040
 	if([NSObject respondsToSelector:@selector(finalize)]){
-		NSData *data = [NSData dataWithContentsOfFile:filename];
 		
 		PDFPage		*page;
 		NSArray		*annotations;

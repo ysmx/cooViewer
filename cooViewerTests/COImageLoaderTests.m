@@ -275,6 +275,27 @@
 	XCTAssertTrue([[loader itemAtIndex:1 allowPlaceholder:NO] isKindOfClass:COPDFImage.class]);
 }
 
+- (void)testBackgroundPDFThumbnailHasIndependentPageAndBitmap
+{
+	NSString *path = [self fixturePathForResource:@"sample" ofType:@"pdf"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	NSImage *reading = [loader itemAtIndex:1 allowPlaceholder:NO];
+	NSPDFImageRep *visible = (NSPDFImageRep *)reading.representations.firstObject;
+	XCTAssertEqual(visible.currentPage, 1);
+	NSString *first = loader.pathArray.firstObject;
+	XCTestExpectation *done = [self expectationWithDescription:@"rendering the first page"];
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		NSSize size = NSZeroSize;
+		NSImage *thumbnail = [loader thumbnailForItem:first pixels:NSMakeSize(48, 48) originalSize:&size coverPath:NULL];
+		XCTAssertGreaterThan(size.width, 0);
+		XCTAssertTrue([thumbnail.representations.firstObject isKindOfClass:NSBitmapImageRep.class]);
+		XCTAssertLessThanOrEqual(MAX(thumbnail.size.width, thumbnail.size.height), 48);
+		[done fulfill];
+	});
+	[self waitForExpectationsWithTimeout:5 handler:nil];
+	XCTAssertEqual(visible.currentPage, 1);
+}
+
 #pragma mark - savedSearch mode
 
 // A .savedSearch file's scope only makes sense as an absolute path fixed at

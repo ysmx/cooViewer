@@ -16,6 +16,7 @@
 
 -(void)resignKeyWindow
 {
+	[target endKeyRepeats];
 	[self performClose:self];
 	[super resignKeyWindow];
 }
@@ -31,8 +32,11 @@
 }
 
 
+- (void)keyUp:(NSEvent *)event { [target endKeyPress:event]; }
+
 - (void)keyDown:(NSEvent *)event
 {
+	if (![target acceptKeyEvent:event surface:COInputOriginal]) return;
 	NSString *characters = [event charactersIgnoringModifiers];
 	if (!characters.length) return;
 	unichar character = [characters characterAtIndex:0];

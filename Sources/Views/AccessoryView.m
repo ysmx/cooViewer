@@ -277,7 +277,8 @@
 			int theight = 6;
 			int tMargin = 10;
 				int basemargin=7;
-				if (pageBarShowThumbnail) {
+			NSImage *thumbnail = pageBarShowThumbnail ? [controller loadThumbnailImage:page] : nil;
+			if (thumbnail.size.width >= 1 && thumbnail.size.height >= 1) {
 					if ([ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
 						pt.y+=tempRect.size.height/2;
 					} else {
@@ -286,7 +287,6 @@
 					twidth = 10;
 					theight = 10;
 				float rad = 10.0;
-				NSImage *thumbnail = [controller loadThumbnailImage:page];
 				
 				NSInteger widthValue = [thumbnail size].width;
 				NSInteger heightValue = [thumbnail size].height;
@@ -478,6 +478,7 @@
 			[self resetCursorRects];
 		}
 	}
+	if (NSIsEmptyRect(pageBarStringRect) || !pageBarShowThumbnail) [controller cancelBarPreview];
 }
 
 -(void)drawAccessory
@@ -499,7 +500,7 @@
 -(void)drawRect:(NSRect)frameRect
 {
 	// Keep the painted bounds until the next draw so we can erase the old layout.
-	BOOL hasImage = [imageView image] != nil;
+	BOOL hasImage = [imageView image] != nil || [controller isBookShelf];
 	pageBarRect = hasImage && !autoHidedPageBar ? [self pageBarRect] : NSZeroRect;
 	if (!NSIsEmptyRect(pageBarRect)) {
 		NSRect innerRect = NSInsetRect(pageBarRect, 1, 1);
@@ -570,6 +571,7 @@
 #pragma mark infoString
 - (void)resetTransientAccessories
 {
+	[controller cancelBarPreview];
 	[self hideAccessory];
 	[self setZeroInfoString];
 }

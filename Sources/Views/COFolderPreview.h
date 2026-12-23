@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 
-@class COImageLoader;
+@class COImageLoader, COImageSource;
 
 // A folder remains one page. Only the view knows about these six samples.
 @interface COFolderPreview : NSObject
@@ -11,6 +11,8 @@
 @end
 
 @interface COFolderPreviewCache : NSObject
-- (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view;
+- (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view
+							 cover:(COImageSource *)cover start:(BOOL)start;
+- (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view;
 - (void)clear;
 @end

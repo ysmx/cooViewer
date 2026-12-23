@@ -16,7 +16,7 @@ final class FakeViewerPageNavigationHost: NSObject, ViewerPageNavigationHost {
 	var pageCount: Int32 = 100
 	private(set) var nextIndex: Int32?
 	private(set) var cancelInFlightLoadAndClearBufferCallCount = 0
-	private(set) var waitForInFlightLoadCallCount = 0
+	private(set) var collectReadyPagesCallCount = 0
 	private(set) var clearBufferCallCount = 0
 	private(set) var clearComposedImageCallCount = 0
 	private(set) var lookaheadCallCount = 0
@@ -26,7 +26,7 @@ final class FakeViewerPageNavigationHost: NSObject, ViewerPageNavigationHost {
 	func firstPageIndex() -> Int32 { displayedIndex }
 	func setNextPageIndex(_ index: Int32) { nextIndex = index }
 	func cancelInFlightLoadAndClearBuffer() { cancelInFlightLoadAndClearBufferCallCount += 1 }
-	func waitForInFlightLoad() { waitForInFlightLoadCallCount += 1 }
+	func collectReadyPages() { collectReadyPagesCallCount += 1 }
 	func clearBuffer() { clearBufferCallCount += 1 }
 	func clearComposedImage() { clearComposedImageCallCount += 1 }
 	func lookahead() { lookaheadCallCount += 1 }

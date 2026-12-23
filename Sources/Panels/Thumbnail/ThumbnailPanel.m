@@ -51,7 +51,7 @@
 
 -(void)resignKeyWindow
 {
-	//[self performClose:self];
+	[target endKeyRepeats];
 	[super resignKeyWindow];
 }
 
@@ -77,7 +77,9 @@
 - (void)sendEvent:(NSEvent *)theEvent
 {
 	if ([theEvent type] == NSEventTypeKeyDown) {
-		[target performSelector:@selector(action:) withObject:theEvent];
+		[target action:theEvent];
+	} else if (theEvent.type == NSEventTypeKeyUp) {
+		[target endKeyPress:theEvent];
 	} else {
 		[super sendEvent:theEvent];
 	}

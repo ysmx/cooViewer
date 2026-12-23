@@ -43,7 +43,7 @@
 }
 - (void)dealloc
 {
-	[pendingDoubleClickArchivePath release];
+	[pressedPosition release];
 	[super dealloc];
 }
 - (void)setTarget:(id)tar
@@ -186,12 +186,29 @@
 	return hit;
 }
 
-- (int)shelfIndexForEvent:(NSEvent *)event
+- (COReadingPosition *)positionForEvent:(NSEvent *)event
 {
-	// A cover may have moved to another slot between mouse-down and mouse-up.
-	if (event.type == NSEventTypeLeftMouseUp && event.clickCount == 1 && pendingDoubleClickArchivePath)
-		return pendingDoubleClickRestorePage;
-	return [self shelfIndexAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
+	// Preserve even an empty hit across a slide or a change of book.
+	if (event.type == NSEventTypeLeftMouseUp || event.type == NSEventTypeRightMouseUp ||
+		event.type == NSEventTypeOtherMouseUp) return pressedPosition;
+	if (target.isBookShelf)
+		return [target positionAtIndex:[self shelfIndexAtPoint:[self convertPoint:event.locationInWindow fromView:nil]]];
+	return [target displayedPositionAtIndex:[self displayedImageIndexAtWindowPoint:event.locationInWindow]];
+}
+
+- (COShelfSlot)slotForSpreadImage:(int)index
+{
+	if (!target.hasSecondImage) return COShelfCenter;
+	BOOL firstOnLeft = target.readFromLeft != self.reversesSpreadOrder;
+	return ((index == 0) == firstOnLeft) ? COShelfLeft : COShelfRight;
+}
+
+- (COReadingPosition *)positionForSlot:(COShelfSlot)slot
+{
+	if (target.isBookShelf) return [target displayedPositionAtIndex:slot];
+	// A single page occupies both sides. On a vertical spread H/K mean top/bottom.
+	int index = target.hasSecondImage && [self slotForSpreadImage:0] != slot ? 1 : 0;
+	return [target displayedPositionAtIndex:index];
 }
 
 - (int)displayedImageIndexAtWindowPoint:(NSPoint)pt
@@ -217,17 +234,11 @@
 	return [self displayedImageIndexAtWindowPoint:point];
 }
 
-- (void)setPendingDoubleClickArchivePath:(NSString*)path
-{
-	if (pendingDoubleClickArchivePath == path) return;
-	[pendingDoubleClickArchivePath release];
-	pendingDoubleClickArchivePath = [path retain];
-}
-
 - (void)cancelPointerInteraction
 {
 	pointerPhase = COPointerIdle;
-	[self setPendingDoubleClickArchivePath:nil];
+	[pressedPosition release];
+	pressedPosition = nil;
 	pendingDoubleClickRestorePage = -1;
 	cursorMoved = NSZeroPoint;
 }
@@ -243,15 +254,9 @@
 	oldPoint=[event locationInWindow];
 	
 	int button = (int)[event buttonNumber];
-	if (button == 0 && [event clickCount] == 1) {
-		if (target.isBookShelf) {
-			pendingDoubleClickRestorePage = [self shelfIndexForEvent:event];
-			[self setPendingDoubleClickArchivePath:[target archivePathAtIndex:pendingDoubleClickRestorePage]];
-		} else {
-			int index = [self displayedImageIndexAtWindowPoint:event.locationInWindow];
-			[self setPendingDoubleClickArchivePath:index >= 0 ? [target archivePathForDisplayedImageAtIndex:index] : nil];
-			pendingDoubleClickRestorePage = [target restorePageForCurrentDisplay];
-		}
+	if (button != 0 || event.clickCount == 1) {
+		pressedPosition = [[self positionForEvent:event] retain];
+		pendingDoubleClickRestorePage = target.isBookShelf ? pressedPosition.index : [target restorePageForCurrentDisplay];
 	}
 	
 	unsigned int cMod = 100;
@@ -302,11 +307,10 @@
 
 	int gestureCode = [ViewerMouseGesture gestureCodeWithMovedX:cursorMoved.x movedY:cursorMoved.y];
 	if (gestureCode >= 0) {
-		[self cancelPointerInteraction];
 		[target gestureAction:event moved:gestureCode];
+		[self cancelPointerInteraction];
 	} else {
 		if (NSPointInRect([event locationInWindow], [accessoryView pageBarRect])){
-			[self cancelPointerInteraction];
 			if ([target indicator] && ![lensWindow isVisible]) {
 				[target goToPar:[ViewerMouseGesture pageBarFractionWithPointX:[event locationInWindow].x
 																	  barRect:[accessoryView pageBarRect]
@@ -314,6 +318,7 @@
 			} else {
 				[target mouseAction:event];
 			}
+			[self cancelPointerInteraction];
 		} else {
 			if ([event buttonNumber]==0) {
 				NSURL *url = [self urlWithPoint:[event locationInWindow]];
@@ -323,17 +328,12 @@
 					cursorMoved = NSMakePoint(0,0);
 					return;
 				}
-				if ([event clickCount] > 1 && pendingDoubleClickArchivePath != nil) {
-					NSString *path = [pendingDoubleClickArchivePath retain];
+				if (event.clickCount > 1 && pressedPosition.openPath) {
+					COReadingPosition *position = [[pressedPosition retain] autorelease];
 					int restorePage = pendingDoubleClickRestorePage;
-					[self setPendingDoubleClickArchivePath:nil];
-					pendingDoubleClickRestorePage = -1;
-					if ([target openArchiveAtPath:path restorePage:restorePage] || target.isBookShelf) {
-						[path release];
-						cursorMoved = NSMakePoint(0,0);
-						return;
-					}
-					[path release];
+					[self cancelPointerInteraction];
+					[target openPosition:position restorePage:restorePage];
+					return;
 				}
 			}
 			[target mouseAction:event];
@@ -990,7 +990,15 @@
 	for (int slot = COShelfCenter; slot <= COShelfRight; ++slot) {
 		int index = [target shelfIndexForSlot:slot];
 		NSImage *image = [target shelfCoverAtIndex:index];
-		if (!image) continue;
+		if (!image) {
+			if (slot == COShelfCenter && index >= 0) {
+				NSPoint anchor = [self shelfAnchorAtOffset:0];
+				NSRect title = NSMakeRect(anchor.x - self.shelfLabelWidth / 2, anchor.y - 12, self.shelfLabelWidth, 24);
+				CODrawCaption([target coverNameAtIndex:index], 0, title, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
+					[self.coverInk colorWithAlphaComponent:0.65], YES);
+			}
+			continue;
+		}
 		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;
 		CODrawShelfCover(image, [target folderPreviewAtIndex:index inView:self], [target coverPageCountAtIndex:index], [self shelfRectForSlot:slot],
 			[target coverNameAtIndex:index], self.shelfLabelWidth,
@@ -1009,7 +1017,7 @@
 
 -(void)drawRect:(NSRect)frameRect
 {
-    if (_image == nil) {
+    if (_image == nil && !target.isBookShelf) {
         [super drawRect:frameRect];
     } else {
         NSGraphicsContext *gc = [NSGraphicsContext currentContext];

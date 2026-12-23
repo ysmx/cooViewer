@@ -15,14 +15,14 @@ import Foundation
 @objc protocol ViewerPageNavigationHost: AnyObject {
 	/// Both positions are zero-based. Reading the current spread and setting the
 	/// next load position are distinct operations on Controller.
-	@objc(co_firstImagePageIndex) func firstPageIndex() -> Int32
+	@objc(navigationPageIndex) func firstPageIndex() -> Int32
 	func setNextPageIndex(_ index: Int32)
 	var hasSecondImage: Bool { get }
 	var pageCount: Int32 { get }
 
 	/// Cancel queued and active prefetches before discarding the buffer.
 	func cancelInFlightLoadAndClearBuffer()
-	func waitForInFlightLoad()
+	func collectReadyPages()
 
 	func clearBuffer()
 

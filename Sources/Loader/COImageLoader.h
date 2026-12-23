@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import "COImageRequests.h"
 #import "COPDFImage.h"
 #import "COPDFImageRep.h"
 
@@ -40,6 +41,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	
 	
 	COPDFImageRep	*pdfRep;
+
 }
 +(NSArray *)fileTypes;
 +(NSArray *)archiveTypes;
@@ -71,11 +73,15 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (BOOL)isCoverAtIndex:(int)index;
 // Available after decoding a book cover. Zero means unknown or not a book.
 - (int)coverPageCountAtIndex:(int)index;
-// Path snapshots let previews finish independently of a sort or a change of book.
-- (NSImage *)previewCoverAtPath:(NSString *)path;
-- (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory pixelLimit:(NSInteger)limit
-								 cancelled:(BOOL (^)(void))cancelled;
-- (NSImage *)previewAtIndex:(int)index pixelLimit:(NSInteger)limit;
+@property (nonatomic, readonly) COImageRequests *requests;
+// Worker entry point for the disk queue. The order may change during the read.
+- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath;
+- (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
+								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress;
+// Uses the captured item, never the mutable sort order or the reader's PDF cursor.
+- (NSImage *)thumbnailForItem:(NSString *)item pixels:(NSSize)pixels originalSize:(NSSize *)originalSize
+				   coverPath:(NSString **)coverPath;
+- (NSImage *)thumbnailForSource:(COImageSource *)source pixels:(NSSize)pixels originalSize:(NSSize *)originalSize;
 
 //NSImageを返す
 - (id)itemAtIndex:(int)index;
@@ -101,6 +107,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 
 - (BOOL)hasMultipleFolders;
 - (NSArray *)siblingBookPaths;
+- (NSArray *)siblingBookPathsForOperation:(NSOperation *)operation;
 - (int)nextFolder:(int)now;
 - (int)prevFolder:(int)now;
 

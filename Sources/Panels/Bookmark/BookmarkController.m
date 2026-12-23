@@ -225,6 +225,28 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 // separate text field.
 static const int kNewBookmarkPlaceholderPage = 1;
 
+- (void)setBookmarks:(NSArray *)bookmarks forBookNamed:(NSString *)name assigningPageAtRow:(NSInteger)row
+{
+	// Only an explicit edit can attach an item to a formerly numeric entry.
+	// A page number in another book must never use the active book's order.
+	COReadingSequence *sequence = controller.readingSequence;
+	if (sequence && sequence.loader.mode == COImageLoaderModeDirectory) {
+		NSString *active = nil;
+		[controller searchFromBookSettings:sequence.root key:&active];
+		if ([name isEqual:active]) {
+			NSDictionary *item = [controller shelfItemAtIndex:[bookmarks[row][@"page"] intValue] - 1];
+			if (item) {
+				NSMutableArray *entries = [[bookmarks mutableCopy] autorelease];
+				NSMutableDictionary *mark = [[entries[row] mutableCopy] autorelease];
+				mark[@"shelfItem"] = item;
+				entries[row] = mark;
+				bookmarks = entries;
+			}
+		}
+	}
+	[self setBookmarks:bookmarks forBookNamed:name];
+}
+
 - (IBAction)addNewBookmark:(id)sender
 {
 	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
@@ -237,7 +259,7 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		NSBeep();
 		return;
 	}
-	[self setBookmarks:updated forBookNamed:name];
+	[self setBookmarks:updated forBookNamed:name assigningPageAtRow:updated.count - 1];
 	[self co_beginEditingPageAtRow:(int)updated.count - 1 tableView:allBookmarkTableView];
 }
 
@@ -286,10 +308,12 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	}
 
 	NSInteger row = allBookmarkTableView.selectedRow;
+	if ([[self bookmarkAtRow:row][@"unresolvedImagePage"] boolValue]) { NSBeep(); return; }
 	[controller stopSlideshow];
-	NSNumber *recursive = [self selectedBook][@"shelfReadSubFolder"];
+	NSNumber *recursive = [self selectedBook][@"directoryRecursive"] ?: [self selectedBook][@"shelfReadSubFolder"]
+		?: [self bookmarkAtRow:row][@"shelfItem"][@"recursive"];
 	if (recursive) {
-		[controller openShelfAtPath:path bookmark:[self bookmarkAtRow:row] recursive:recursive];
+		[controller openDirectoryAtPath:path bookmark:[self bookmarkAtRow:row] recursive:recursive];
 	} else if (row >= 0) {
 		[controller openBookmarkAtPath:path page:[[self bookmarkAtRow:row][@"page"] intValue]];
 	} else {
@@ -373,7 +397,8 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	if ([column.identifier isEqualToString:@"name"]) {
 		[self setBookmarks:[ViewerBookmarkList bookmarksWithNameBookmarks:bookmarks atIndex:(int)row updatedTo:value] forBookNamed:name];
 	} else if ([column.identifier isEqualToString:@"page"]) {
-		[self setBookmarks:[ViewerBookmarkList bookmarksWithPageBookmarks:bookmarks atIndex:(int)row updatedTo:[value description]] forBookNamed:name];
+		NSArray *updated = [ViewerBookmarkList bookmarksWithPageBookmarks:bookmarks atIndex:(int)row updatedTo:[value description]];
+		[self setBookmarks:updated forBookNamed:name assigningPageAtRow:row];
 	}
 }
 

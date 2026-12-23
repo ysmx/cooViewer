@@ -4,6 +4,7 @@
 @interface COFolderPreview ()
 @property (nonatomic, copy) NSArray<NSImage *> *samples;
 @property (nonatomic) NSHashTable<NSView *> *observers;
+@property (nonatomic, weak) NSOperation *operation;
 @end
 
 @implementation COFolderPreview
@@ -62,6 +63,7 @@
 @implementation COFolderPreviewCache {
 	NSCache<NSArray *, COFolderPreview *> *_previews;
 	NSOperationQueue *_queue;
+	NSMutableDictionary<NSArray *, COFolderPreview *> *_loading;
 }
 
 - (instancetype)init
@@ -69,6 +71,7 @@
 	if ((self = [super init])) {
 		_previews = [NSCache new];
 		_previews.countLimit = 24;
+		_loading = [NSMutableDictionary new];
 		_queue = [NSOperationQueue new];
 		_queue.maxConcurrentOperationCount = 2;
 		_queue.qualityOfService = NSQualityOfServiceUserInitiated;
@@ -79,10 +82,26 @@
 - (void)clear
 {
 	[_queue cancelAllOperations];
+	[_loading removeAllObjects];
 	[_previews removeAllObjects];
 }
 
+- (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view
+{
+	for (NSArray *key in _loading.allKeys) {
+		if ([paths containsObject:key.firstObject]) continue;
+		COFolderPreview *preview = _loading[key];
+		[preview.observers removeObject:view];
+		if (!preview.observers.count) {
+			[preview.operation cancel];
+			[_loading removeObjectForKey:key];
+			[_previews removeObjectForKey:key];
+		}
+	}
+}
+
 - (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view
+							 cover:(COImageSource *)cover start:(BOOL)start
 {
 	if (!loader.listedFolders.count || index < 0 || index >= loader.itemCount) return nil;
 	NSString *path = [loader itemNameAtIndex:index];
@@ -96,28 +115,39 @@
 		limit = MIN(320, MAX(48, ceil(side)));
 	}
 	NSArray *key = @[path, @(limit)];
-	COFolderPreview *preview = [_previews objectForKey:key];
+	COFolderPreview *preview = _loading[key] ?: [_previews objectForKey:key];
 	if (!preview) {
 		preview = [[COFolderPreview alloc] initWithSamples:nil];
 		[_previews setObject:preview forKey:key];
-		// Use paths, not mutable page indices. Evicted entries with no visible
-		// cell, and requests for a previous book, can be discarded mid-load.
-		__weak COFolderPreview *pending = preview;
+	}
+	if (start && !preview.operation && !preview.samples) {
 		NSBlockOperation *load = [NSBlockOperation new];
+		preview.operation = load;
+		_loading[key] = preview;
+		__weak typeof(self) weakSelf = self;
 		__weak NSBlockOperation *request = load;
+		// Keep the representative cover while building a row, then publish
+		// the remaining samples together to avoid resizing every tile six times.
+		void (^publish)(NSArray *, BOOL) = ^(NSArray *samples, BOOL finished) {
+			[NSOperationQueue.mainQueue addOperationWithBlock:^{
+				typeof(self) cache = weakSelf;
+				if (!cache || cache->_loading[key] != preview) return;
+				preview.samples = samples;
+				for (NSView *observer in preview.observers) observer.needsDisplay = YES;
+				if (finished) {
+					[cache->_loading removeObjectForKey:key];
+					[cache->_previews setObject:preview forKey:key];
+					preview.observers = nil;
+				}
+			}];
+		};
+		// Keep the specific first sample across queueing and cache eviction.
+		COImageSource *first = cover ?: [loader.requests recentSourceForItem:path];
 		[load addExecutionBlock:^{
 			@autoreleasepool {
-				if (!pending) return;
-				NSArray *samples = [loader folderSamplesAtPath:path pixelLimit:limit cancelled:^BOOL{
-					return request.cancelled || !pending;
-				}];
-				if (request.cancelled) return;
-				[NSOperationQueue.mainQueue addOperationWithBlock:^{
-					COFolderPreview *result = pending;
-					result.samples = samples;
-					for (NSView *observer in result.observers) observer.needsDisplay = YES;
-					result.observers = nil;
-				}];
+				NSArray *samples = [loader folderSamplesAtPath:path cover:first pixelLimit:limit operation:request
+					progress:^(NSArray *row) { publish(row, NO); }];
+				if (!request.cancelled) publish(samples, YES);
 			}
 		}];
 		[_queue addOperation:load];

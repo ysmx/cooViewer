@@ -2,9 +2,7 @@
 //  ImageBufferCache.swift
 //  cooViewer
 //
-//  A small ordered key->image store shared by -[Controller loadImage:]'s
-//  per-page image cache and the composed-spread cache used by
-//  -composeImage/-lookaheadAndCompose/-imageDisplayIfHasScreenCache.
+//  An ordered key-to-image store for original pages and composed spreads.
 //  Replaces the two NSMutableArray-of-NSDictionary caches Controller used
 //  to maintain by hand, kept free of Controller state so it can be unit
 //  tested directly.
@@ -16,7 +14,7 @@ import AppKit
 
 @objc final class ImageBufferCache: NSObject {
 
-	// Thumbnail requests and lookahead share this cache. Even a hit updates the LRU order.
+	// Even a hit updates the LRU order.
 	private let lock = NSLock()
 	private var entries: [(key: String, image: NSImage)] = []
 
