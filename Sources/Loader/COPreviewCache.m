@@ -1,0 +1,300 @@
+#import "COPreviewCache.h"
+#import <CommonCrypto/CommonDigest.h>
+#import <sqlite3.h>
+#import <unistd.h>
+#import <stdlib.h>
+
+static NSString *const COStorePreviews = @"StorePreviewsOnDisk";
+
+// Paths and archive member names are needed only to identify an entry.
+static NSData *COStorageKey(NSArray *components)
+{
+	NSData *data = [NSPropertyListSerialization dataWithPropertyList:components
+		format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+	if (!data || data.length > UINT32_MAX) return nil;
+	unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+	CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+	return [NSData dataWithBytes:digest length:sizeof(digest)];
+}
+
+@implementation COPreviewCache {
+	NSURL *_directory;
+	NSUserDefaults *_defaults;
+	NSUInteger _limit;
+	dispatch_queue_t _storage, _encoder;
+	NSUInteger _pendingCost;
+	sqlite3 *_db;
+	BOOL _enabled, _corrupt;
+	NSUInteger _clearing;
+	NSObject *_generation;
+	NSMapTable<NSOperation *, NSObject *> *_operations;
+}
+
++ (instancetype)sharedCache
+{
+	static COPreviewCache *cache;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+		NSURL *directory = [root URLByAppendingPathComponent:NSBundle.mainBundle.bundleIdentifier isDirectory:YES];
+		cache = [[self alloc] initWithDirectory:directory byteLimit:512000000 defaults:NSUserDefaults.standardUserDefaults];
+	});
+	return cache;
+}
+
+- (instancetype)initWithDirectory:(NSURL *)directory byteLimit:(NSUInteger)byteLimit defaults:(NSUserDefaults *)defaults
+{
+	if ((self = [super init])) {
+		_directory = directory;
+		_limit = byteLimit;
+		_defaults = defaults;
+		[defaults registerDefaults:@{COStorePreviews: @YES}];
+		_enabled = [defaults boolForKey:COStorePreviews];
+		_generation = [NSObject new];
+		_operations = [NSMapTable weakToStrongObjectsMapTable];
+		_storage = dispatch_queue_create("cooViewer.previewStorage", DISPATCH_QUEUE_SERIAL);
+		_encoder = dispatch_queue_create("cooViewer.previewEncoding",
+			dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+	}
+	return self;
+}
+
+- (void)dealloc
+{
+	if (_db) sqlite3_close(_db);
+}
+
+- (BOOL)isEnabled
+{
+	@synchronized (self) { return _enabled; }
+}
+
+- (void)setEnabled:(BOOL)enabled
+{
+	@synchronized (self) {
+		if (_enabled == enabled) return;
+		_enabled = enabled;
+		_generation = [NSObject new];
+		[_defaults setBool:enabled forKey:COStorePreviews];
+	}
+}
+
+- (NSObject *)generation
+{
+	@synchronized (self) { return _enabled && !_clearing ? _generation : nil; }
+}
+
+- (NSObject *)generationForOperation:(NSOperation *)operation
+{
+	if (!operation) return self.generation;
+	// All tiles in a grid or mosaic share one operation. Clearing during
+	// its first read must also prevent its last tile from repopulating it.
+	@synchronized (self) {
+		NSObject *generation = [_operations objectForKey:operation];
+		if (!generation) {
+			generation = self.generation ?: NSNull.null;
+			[_operations setObject:generation forKey:operation];
+		}
+		return generation == self.generation ? generation : nil;
+	}
+}
+
+- (NSURL *)databaseURL
+{
+	return [_directory URLByAppendingPathComponent:@"Previews-v1.sqlite"];
+}
+
+// The connection is confined to _storage. A missing cache stays absent until
+// there is actually a preview worth writing.
+- (BOOL)openForWriting:(BOOL)writing
+{
+	if (_db) return YES;
+	NSURL *url = self.databaseURL;
+	if (!url.isFileURL) return NO;
+	NSFileManager *files = NSFileManager.defaultManager;
+	if (!writing && ![files fileExistsAtPath:url.path]) return NO;
+	if (writing && ![files createDirectoryAtURL:_directory withIntermediateDirectories:YES
+		attributes:@{NSFilePosixPermissions:@0700} error:nil]) return NO;
+	int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | (writing ? SQLITE_OPEN_CREATE : 0);
+#ifdef SQLITE_OPEN_NOFOLLOW
+	flags |= SQLITE_OPEN_NOFOLLOW;
+#endif
+	// SQLite rejects symlinks in every component with NOFOLLOW. macOS
+	// may hand us /var or /tmp, both aliases of paths under /private.
+	char parent[PATH_MAX];
+	if (!realpath(_directory.fileSystemRepresentation, parent)) return NO;
+	NSURL *resolved = [NSURL fileURLWithFileSystemRepresentation:parent isDirectory:YES relativeToURL:nil];
+	int status = sqlite3_open_v2([resolved URLByAppendingPathComponent:url.lastPathComponent].fileSystemRepresentation, &_db, flags, NULL);
+	if (status == SQLITE_OK) {
+		sqlite3_busy_timeout(_db, 50);
+		status = sqlite3_exec(_db,
+			"PRAGMA auto_vacuum=FULL;"
+			"PRAGMA synchronous=NORMAL;"
+			"PRAGMA foreign_keys=ON;"
+			"CREATE TABLE IF NOT EXISTS preview (key BLOB PRIMARY KEY, data BLOB NOT NULL);"
+			"CREATE TABLE IF NOT EXISTS recent (key BLOB PRIMARY KEY REFERENCES preview(key) ON DELETE CASCADE,"
+			" used REAL NOT NULL) WITHOUT ROWID;"
+			"CREATE INDEX IF NOT EXISTS oldest ON recent(used);", NULL, NULL, NULL);
+	}
+	if (status == SQLITE_OK) return YES;
+	_corrupt = (status == SQLITE_CORRUPT || status == SQLITE_NOTADB);
+	sqlite3_close(_db);
+	_db = NULL;
+	return NO;
+}
+
+- (int64_t)scalar:(const char *)sql
+{
+	sqlite3_stmt *statement = NULL;
+	int64_t value = -1;
+	if (sqlite3_prepare_v2(_db, sql, -1, &statement, NULL) == SQLITE_OK &&
+		sqlite3_step(statement) == SQLITE_ROW) value = sqlite3_column_int64(statement, 0);
+	sqlite3_finalize(statement);
+	return value;
+}
+
+// Keep access times separate so touching a cover never has to materialize
+// its multi-megabyte image a second time inside SQLite.
+- (BOOL)touchKey:(NSData *)key
+{
+	sqlite3_stmt *touch = NULL;
+	BOOL success = NO;
+	if (sqlite3_prepare_v2(_db, "INSERT OR REPLACE INTO recent(key,used) VALUES(?1,?2)", -1, &touch, NULL) == SQLITE_OK) {
+		sqlite3_bind_blob(touch, 1, key.bytes, (int)key.length, SQLITE_TRANSIENT);
+		sqlite3_bind_double(touch, 2, NSDate.timeIntervalSinceReferenceDate);
+		success = sqlite3_step(touch) == SQLITE_DONE;
+	}
+	sqlite3_finalize(touch);
+	return success;
+}
+
+- (NSData *)readKey:(NSData *)key
+{
+	if (![self openForWriting:NO]) return nil;
+	sqlite3_stmt *query = NULL;
+	NSData *data = nil;
+	if (sqlite3_prepare_v2(_db, "SELECT data FROM preview WHERE key=?1", -1, &query, NULL) == SQLITE_OK) {
+		sqlite3_bind_blob(query, 1, key.bytes, (int)key.length, SQLITE_TRANSIENT);
+		if (sqlite3_step(query) == SQLITE_ROW) {
+			int length = sqlite3_column_bytes(query, 0);
+			if (length > 0 && length <= _limit)
+				data = [NSData dataWithBytes:sqlite3_column_blob(query, 0) length:length];
+		}
+	}
+	sqlite3_finalize(query);
+	if (data) [self touchKey:key];
+	return data;
+}
+
+- (NSDictionary *)recordForKey:(NSArray *)key generation:(NSObject *)generation
+{
+	if (!generation || generation != self.generation) return nil;
+	NSData *digest = COStorageKey(key);
+	if (!digest) return nil;
+	__block NSData *data;
+	dispatch_sync(_storage, ^{
+		if (generation == self.generation) data = [self readKey:digest];
+	});
+	if (!data || generation != self.generation) return nil;
+	id record = [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:NULL error:nil];
+	return [record isKindOfClass:NSDictionary.class] ? record : nil;
+}
+
+- (BOOL)trimToLimit
+{
+	// SQLite already maintains page counts. Check them in constant time
+	// instead of scanning every thumbnail on every insert.
+	const char *usage = "SELECT (page_count-freelist_count)*page_size "
+		"FROM pragma_page_count, pragma_freelist_count, pragma_page_size";
+	int64_t bytes = [self scalar:usage];
+	if (bytes < 0) return NO;
+	if (bytes <= _limit) return YES;
+	// Evict in batches until a little room is available for subsequent writes.
+	do {
+		if (sqlite3_exec(_db, "DELETE FROM preview WHERE key IN "
+			"(SELECT key FROM recent ORDER BY used LIMIT "
+			"(SELECT min(16,max(1,count(*)/10)) FROM recent))", NULL, NULL, NULL) != SQLITE_OK ||
+			sqlite3_changes(_db) == 0) return NO;
+		bytes = [self scalar:usage];
+	} while (bytes > 0 && bytes > _limit * 0.95);
+	return bytes >= 0;
+}
+
+- (void)writeData:(NSData *)data key:(NSData *)key
+{
+	if (![self openForWriting:YES] || sqlite3_exec(_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return;
+	sqlite3_stmt *insert = NULL;
+	BOOL success = NO;
+	if (sqlite3_prepare_v2(_db, "INSERT OR REPLACE INTO preview(key,data) VALUES (?1,?2)",
+		-1, &insert, NULL) == SQLITE_OK) {
+		sqlite3_bind_blob(insert, 1, key.bytes, (int)key.length, SQLITE_TRANSIENT);
+		sqlite3_bind_blob(insert, 2, data.bytes, (int)data.length, SQLITE_TRANSIENT);
+		success = sqlite3_step(insert) == SQLITE_DONE;
+	}
+	sqlite3_finalize(insert);
+	if (!success || ![self touchKey:key] || ![self trimToLimit] || sqlite3_exec(_db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
+		sqlite3_exec(_db, "ROLLBACK", NULL, NULL, NULL);
+}
+
+- (void)storeForKey:(NSArray *)key generation:(NSObject *)generation cost:(NSUInteger)cost produce:(NSDictionary *(^)(void))produce
+{
+	// Never back-pressure the reader. Charge for pixels, with a minimum
+	// per job so even a very dense grid cannot enqueue unbounded work.
+	static const NSUInteger budget = 64 * 1024 * 1024;
+	cost = MAX(cost, 512 * 1024);
+	@synchronized (self) {
+		if (!generation || generation != self.generation || cost > budget - _pendingCost) return;
+		_pendingCost += cost;
+	}
+	dispatch_async(_encoder, ^{
+		@autoreleasepool {
+			NSDictionary *record = generation == self.generation ? produce() : nil;
+			if (record && generation == self.generation) {
+				NSData *digest = COStorageKey(key);
+				NSData *data = [NSPropertyListSerialization dataWithPropertyList:record
+					format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+				if (digest && data.length && data.length <= self->_limit && data.length <= INT_MAX)
+					dispatch_sync(self->_storage, ^{
+						if (generation == self.generation) [self writeData:data key:digest];
+					});
+			}
+			@synchronized (self) { self->_pendingCost -= cost; }
+		}
+	});
+}
+
+- (void)measureWithCompletion:(void (^)(int64_t))completion
+{
+	dispatch_async(_encoder, ^{
+		dispatch_async(self->_storage, ^{
+			int64_t bytes = 0;
+			if ([self openForWriting:NO]) bytes = [self scalar:"SELECT coalesce(sum(length(data)),0) FROM preview"];
+			else if ([NSFileManager.defaultManager fileExistsAtPath:self.databaseURL.path]) bytes = -1;
+			dispatch_async(dispatch_get_main_queue(), ^{ completion(bytes); });
+		});
+	});
+}
+
+- (void)clearWithCompletion:(void (^)(BOOL))completion
+{
+	@synchronized (self) {
+		_generation = [NSObject new];
+		_clearing++;
+	}
+	dispatch_async(_storage, ^{
+		// FULL auto-vacuum reclaims the payload pages on commit. Keep the
+		// connection usable by other windows and other running instances.
+		BOOL success;
+		if ([self openForWriting:NO]) {
+			success = sqlite3_exec(self->_db, "DELETE FROM preview", NULL, NULL, NULL) == SQLITE_OK;
+		} else {
+			NSFileManager *files = NSFileManager.defaultManager;
+			NSURL *url = self.databaseURL;
+			// Never recursively delete an unexpected directory at this path.
+			success = ![files fileExistsAtPath:url.path] || (self->_corrupt && unlink(url.fileSystemRepresentation) == 0);
+		}
+		@synchronized (self) { self->_clearing--; }
+		dispatch_async(dispatch_get_main_queue(), ^{ completion(success); });
+	});
+}
+@end

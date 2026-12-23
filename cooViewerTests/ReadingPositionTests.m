@@ -7,6 +7,16 @@
 #import "COParentPreview.h"
 #import "COFolderPreview.h"
 #import "COCoverDrawing.h"
+#import "COPreviewCache.h"
+#import "FullImagePanel.h"
+#import "FullImageView.h"
+
+@interface COVisibleOriginalPanel : FullImagePanel
+@end
+@implementation COVisibleOriginalPanel
+- (BOOL)isVisible { return YES; }
+- (void)setSelfMaxSize {}
+@end
 
 @interface Controller (ReadingPositionTesting)
 - (NSNumber *)savedPageForCurrentBook;
@@ -534,6 +544,8 @@
 		NSString *inner = [self.viewer valueForKey:@"currentBookPath"];
 		XCTAssertEqualObjects(inner.lastPathComponent, @"A.zip");
 		XCTAssertTrue([NSFileManager.defaultManager fileExistsAtPath:inner]);
+		COImageLoader *nested = self.viewer.readingSequence.loader;
+		XCTAssertFalse([nested allowsPersistentPreviewForItem:nested.pathArray.firstObject]);
 		XCTAssertEqualObjects([self.viewer positionAtIndex:0].originalPath, outer);
 		XCTAssertEqualObjects(self.viewer.parentBookName, @"outer.zip");
 		COParentListing *peek = self.viewer.parentListing;
@@ -3232,6 +3244,58 @@
 	dispatch_semaphore_signal(resume);
 	for (NSOperation *read in work) [read waitUntilFinished];
 	XCTAssertEqualObjects(order, (@[@(COReadSelected), @(COReadVisible), @(COReadNeighbor), @(COReadPreview)]));
+}
+
+- (void)testFullSizeReplacesOnlyTheSelectedDiskCoverWhenThePreviousReadArrivesLate
+{
+	[self addImage:@"Large/01/cover.png" width:3000];
+	[self addImage:@"Large/02/cover.png" width:2600];
+	NSString *path = [self.directory stringByAppendingPathComponent:@"Large"];
+	NSURL *cacheURL = [NSURL fileURLWithPath:[self.directory stringByAppendingPathComponent:@".cache"]];
+	COPreviewCache *cache = [[COPreviewCache alloc] initWithDirectory:cacheURL byteLimit:8000000 defaults:self.preferences];
+	COImageLoader *cold = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	cold.requests.previewCache = cache;
+	for (NSString *entry in cold.pathArray)
+		XCTAssertNotNil([cold.requests shelfCoverForItem:entry priority:COReadVisible owner:nil].image);
+	XCTestExpectation *saved = [self expectationWithDescription:@"two reduced covers saved"];
+	[cache measureWithCompletion:^(int64_t bytes) { XCTAssertGreaterThan(bytes, 0); [saved fulfill]; }];
+	[self waitForExpectations:@[saved] timeout:5];
+	GatedImageLoader *loader = [self gatedLoaderForPath:path];
+	loader.requests.previewCache = cache;
+	[self open:path expectedPages:2];
+	[self waitForShelf];
+	for (int i = 0; i < 2; i++) {
+		NSImage *image = [self.viewer shelfCoverAtIndex:i];
+		XCTAssertTrue([image isKindOfClass:COStoredCover.class]);
+		XCTAssertLessThan(image.representations.firstObject.pixelsWide, image.size.width);
+	}
+
+	COVisibleOriginalPanel *panel = [COVisibleOriginalPanel new];
+	FullImageView *full = [[FullImageView alloc] initWithFrame:NSZeroRect];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
+	[self.viewer setValue:full forKey:@"fullImageView"];
+	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
+	XCTestExpectation *reading = [self expectationWithDescription:@"first original on slow volume"];
+	loader.beforeItem = ^(NSString *item) {
+		if (![item.lastPathComponent isEqual:@"01"]) return;
+		[reading fulfill];
+		XCTAssertEqual(dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0);
+	};
+	[self.viewer displayOriginalPageAtIndex:0];
+	[self waitForExpectations:@[reading] timeout:3];
+	[self.viewer displayOriginalPageAtIndex:1];
+	XCTAssertEqual(full.image.size.width, 2600);
+	dispatch_semaphore_signal(resume);
+	[[self.viewer valueForKey:@"lookaheadQueue"] waitUntilAllOperationsAreFinished];
+	XCTestExpectation *done = [self expectationWithDescription:@"full size installed"];
+	[NSOperationQueue.mainQueue addOperationWithBlock:^{ [done fulfill]; }];
+	[self waitForExpectations:@[done] timeout:5];
+	XCTAssertFalse([full.image isKindOfClass:COStoredCover.class]);
+	XCTAssertEqual(full.image.representations.firstObject.pixelsWide, 2600);
+	XCTAssertEqualObjects([self.viewer valueForKey:@"originalPageIndex"], @1);
+	loader.beforeItem = nil;
+	[self.viewer setValue:nil forKey:@"fullImagePanel"];
+	[self.viewer setValue:nil forKey:@"fullImageView"];
 }
 
 - (void)testShelfAdoptsAnInFlightNeighborWithoutExposingAnEmptySlot

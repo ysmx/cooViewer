@@ -1,4 +1,5 @@
 #import "PreferenceController.h"
+#import "COPreviewCache.h"
 #import "COColorPopUpButton.h"
 #import "Controller.h"
 #import "AccessorySettingView.h"
@@ -42,11 +43,16 @@
 {
 	BOOL didInstallAppearanceLayout;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
-	}
+	NSButton *storePreviewsCheck, *clearPreviewsButton;
+	NSTextField *previewUsage;
+	NSUInteger previewUsageRequest;
+	BOOL clearingPreviews;
+}
 @property (retain) COSettingsCleanup *cleanup;
 @property (retain) NSDictionary *bindingBeingEdited;
 - (void)co_updateSortDescendingControl;
 - (void)co_installAppearanceLayoutIfNeeded;
+- (void)co_installPreviewCacheControls;
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField;
 - (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
 - (NSTextField *)co_labelForControl:(NSView *)control maximumGap:(CGFloat)maximumGap;
@@ -1133,6 +1139,12 @@ static const int DIALOG_CANCEL	= 129;
 		[self co_centerView:thumbnailCacheTextField onReferenceView:thumbnailCacheTextField];
 	}
 
+	[self co_installPreviewCacheControls];
+	if (storePreviewsCheck && openLinkPopUpButton) {
+		NSRect frame = openLinkPopUpButton.frame;
+		frame.origin.y -= 26;
+		openLinkPopUpButton.frame = frame;
+	}
 	if (advancedOpenLinkLabel) {
 		[self co_sizeLabelToFit:advancedOpenLinkLabel];
 		[self co_centerView:advancedOpenLinkLabel onReferenceView:openLinkPopUpButton];
@@ -1535,8 +1547,85 @@ static const int DIALOG_CANCEL	= 129;
 	[defaults setFloat:loupeRate forKey:@"LoupeRate"];
 }
 
+- (COPreviewCache *)co_previewCache
+{
+	return COPreviewCache.sharedCache;
+}
+
+- (void)co_installPreviewCacheControls
+{
+	NSView *pane = thumbnailCacheTextField.superview;
+	if (!pane || storePreviewsCheck) return;
+	CGFloat mid = NSMidY(thumbnailCacheTextField.frame) - 29;
+	storePreviewsCheck = [NSButton checkboxWithTitle:NSLocalizedString(@"Save previews to disk", @"")
+		target:nil action:NULL];
+	storePreviewsCheck.toolTip = NSLocalizedString(@"Preview storage details", @"");
+	[storePreviewsCheck sizeToFit];
+	[storePreviewsCheck setFrameOrigin:NSMakePoint(17, round(mid - NSHeight(storePreviewsCheck.frame) / 2))];
+	[pane addSubview:storePreviewsCheck];
+
+	previewUsage = [NSTextField labelWithString:@""];
+	previewUsage.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	previewUsage.textColor = NSColor.secondaryLabelColor;
+	previewUsage.alignment = NSTextAlignmentRight;
+	previewUsage.frame = NSMakeRect(NSMaxX(storePreviewsCheck.frame) + 8, 0, 92, ceil(previewUsage.intrinsicContentSize.height));
+	[self co_centerView:previewUsage onReferenceView:storePreviewsCheck];
+	[pane addSubview:previewUsage];
+
+	clearPreviewsButton = [NSButton buttonWithTitle:NSLocalizedString(@"Clear previews", @"")
+		target:self action:@selector(co_clearPreviews:)];
+	clearPreviewsButton.controlSize = NSControlSizeSmall;
+	clearPreviewsButton.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	clearPreviewsButton.toolTip = NSLocalizedString(@"Clear saved previews now", @"");
+	[clearPreviewsButton setAccessibilityLabel:clearPreviewsButton.toolTip];
+	[clearPreviewsButton sizeToFit];
+	[self co_placeView:clearPreviewsButton afterView:previewUsage spacing:8];
+	[self co_centerView:clearPreviewsButton onReferenceView:storePreviewsCheck];
+	[pane addSubview:clearPreviewsButton];
+}
+
+- (void)co_showPreviewUsage:(int64_t)bytes
+{
+	previewUsage.stringValue = bytes < 0 ? @"—" :
+		[NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile];
+	// If the database cannot be read, still allow the user to clear it.
+	clearPreviewsButton.enabled = bytes != 0;
+}
+
+- (void)co_updatePreviewUsage
+{
+	if (clearingPreviews) return;
+	NSUInteger request = ++previewUsageRequest;
+	previewUsage.stringValue = @"…";
+	clearPreviewsButton.enabled = NO;
+	[[self co_previewCache] measureWithCompletion:^(int64_t bytes) {
+		if (request == previewUsageRequest) [self co_showPreviewUsage:bytes];
+	}];
+}
+
+- (void)co_clearPreviews:(id)sender
+{
+	if (clearingPreviews) return;
+	clearingPreviews = YES;
+	++previewUsageRequest;
+	clearPreviewsButton.enabled = NO;
+	previewUsage.stringValue = @"…";
+	[[self co_previewCache] clearWithCompletion:^(BOOL success) {
+		clearingPreviews = NO;
+		if (success) [self co_showPreviewUsage:0];
+		else {
+			previewUsage.stringValue = NSLocalizedString(@"Clear failed", @"");
+			clearPreviewsButton.enabled = YES;
+		}
+	}];
+}
+
 - (void)co_loadCacheSettings
 {
+	if (storePreviewsCheck) {
+		storePreviewsCheck.state = self.co_previewCache.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+		[self co_updatePreviewUsage];
+	}
 	int imageCache = (int)[defaults integerForKey:@"ImageCache"];
 	[imageCacheTextField setStringValue:[NSString stringWithFormat:@"%i", imageCache]];
 	int screenCache = (int)[defaults integerForKey:@"ScreenCache"];
@@ -1547,6 +1636,7 @@ static const int DIALOG_CANCEL	= 129;
 
 - (void)co_saveCacheSettings
 {
+	if (storePreviewsCheck) self.co_previewCache.enabled = storePreviewsCheck.state == NSControlStateValueOn;
 	int imageCache = [[imageCacheTextField stringValue] intValue];
 	[defaults setInteger:imageCache forKey:@"ImageCache"];
 	int screenCache = [[screenCacheTextField stringValue] intValue];

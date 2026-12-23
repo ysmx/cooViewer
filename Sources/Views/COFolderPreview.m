@@ -121,7 +121,7 @@
 		[_previews setObject:preview forKey:key];
 	}
 	if (start && !preview.operation && !preview.samples) {
-		NSBlockOperation *load = [NSBlockOperation new];
+		NSBlockOperation *load = [loader.requests newPreviewOperation];
 		preview.operation = load;
 		_loading[key] = preview;
 		__weak typeof(self) weakSelf = self;

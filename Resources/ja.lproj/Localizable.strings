@@ -479,3 +479,9 @@
 "Last Folder" = "最後の本";
 "Open Selected Item" = "選択項目を開く";
 "Enclosing Folder" = "親フォルダへ";
+
+"Save previews to disk" = "プレビューをディスクに保存";
+"Preview storage details" = "表紙とサムネイルを最大512 MBまで保存し、次回起動時も再利用します。";
+"Clear previews" = "消去";
+"Clear saved previews now" = "保存済みのプレビューを今すぐ消去";
+"Clear failed" = "消去できません";

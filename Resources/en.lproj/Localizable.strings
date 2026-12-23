@@ -461,3 +461,9 @@
 "Last Folder" = "Last Book";
 "Open Selected Item" = "Open Selected Item";
 "Enclosing Folder" = "Enclosing Folder";
+
+"Save previews to disk" = "Save previews to disk";
+"Preview storage details" = "Reuse covers and thumbnails after reopening cooViewer. Up to 512 MB.";
+"Clear previews" = "Clear";
+"Clear saved previews now" = "Clear saved previews now";
+"Clear failed" = "Couldn’t clear";

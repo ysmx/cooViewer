@@ -29,6 +29,8 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXBuildFile section */
+		CAC1200125A64236AC41D901 /* COPreviewCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CAC1200125A64236AC41D902 /* COPreviewCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		CAC1200125A64236AC41D904 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CAC1200125A64236AC41D905 /* libsqlite3.tbd */; };
 		372911581316C60C0040B910 /* empty.png in Resources */ = {isa = PBXBuildFile; fileRef = 372911571316C60C0040B910 /* empty.png */; };
 		3740B9351311708D0084326B /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3740B9341311708D0084326B /* Localizable.strings */; };
 		37AD8316131AA9E600F0123C /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 37AD8315131AA9E600F0123C /* Quartz.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
@@ -232,6 +234,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CAC1200125A64236AC41D902 /* COPreviewCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COPreviewCache.m; sourceTree = "<group>"; };
+		CAC1200125A64236AC41D903 /* COPreviewCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COPreviewCache.h; sourceTree = "<group>"; };
+		CAC1200125A64236AC41D905 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
 		089C165DFE840E0CC02AAC07 /* InfoPlist.strings */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; path = InfoPlist.strings; sourceTree = "<group>"; };
 		1058C7A1FEA54F0111CA2CBB /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = /System/Library/Frameworks/Cocoa.framework; sourceTree = "<absolute>"; };
 		29B97316FDCFA39411CA2CEA /* main.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
@@ -413,6 +418,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8D11072F0486CEB800E47090 /* Cocoa.framework in Frameworks */,
+				CAC1200125A64236AC41D904 /* libsqlite3.tbd in Frameworks */,
 				7644B3240D6EE315007C8AFD /* System.framework in Frameworks */,
 				7644B3260D6EE322007C8AFD /* IOKit.framework in Frameworks */,
 				7644B3370D6EE434007C8AFD /* Carbon.framework in Frameworks */,
@@ -448,6 +454,7 @@
 				37BB53451312C01C001710B4 /* Frameworks/XADMaster.framework */,
 				37BB532B1312C017001710B4 /* Frameworks/UniversalDetector.framework */,
 				1058C7A1FEA54F0111CA2CBB /* Cocoa.framework */,
+				CAC1200125A64236AC41D905 /* libsqlite3.tbd */,
 			);
 			name = "Linked Frameworks";
 			sourceTree = "<group>";
@@ -528,6 +535,8 @@
 				76344C0909595C74003761DA /* COImageLoader.m */,
 				EAA1000025A64236AC41D903 /* COImageRequests.h */,
 				EAA1000025A64236AC41D902 /* COImageRequests.m */,
+				CAC1200125A64236AC41D903 /* COPreviewCache.h */,
+				CAC1200125A64236AC41D902 /* COPreviewCache.m */,
 				7655CDB1098068D600465FD1 /* pdf */,
 				768626690951473D006BFAAC /* archive */,
 			);
@@ -1027,6 +1036,7 @@
 				76C6BEA808C2927300377076 /* PreferenceController.m in Sources */,
 				76344C0B09595C74003761DA /* COImageLoader.m in Sources */,
 				EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */,
+				CAC1200125A64236AC41D901 /* COPreviewCache.m in Sources */,
 				76CB9075097B9E110009A972 /* Controller_input.m in Sources */,
 				76B88ED2097FC1D8006DDB12 /* COPDFImage.m in Sources */,
 				7655CDD009806A8F00465FD1 /* COPDFImageRep.m in Sources */,
@@ -1490,7 +1500,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1565,7 +1575,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1639,7 +1649,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1675,7 +1685,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1708,7 +1718,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1802,7 +1812,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.0b11;
+				CURRENT_PROJECT_VERSION = 1.8.0b12;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",

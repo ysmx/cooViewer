@@ -138,6 +138,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 	IBOutlet FullImagePanel *fullImagePanel;
 	IBOutlet FullImageView *fullImageView;
 	int originalPageIndex;
+	NSBlockOperation *originalCoverLoad;
 	COReadingSequence *readingSequence;
 	COReadingPosition *pointerPosition; // Captured before a mouse action enters a menu tracking loop.
 

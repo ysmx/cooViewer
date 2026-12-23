@@ -58,6 +58,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	
 	NSMutableArray<COThumbnailPage *> *thumImageArray;
 	NSOperationQueue *thumbnailQueue, *barQueue;
+	NSOperation *gridRead;
 	COReadingPosition *barPosition;
 	COThumbnailPage *barPage;
 	NSUInteger gridGeneration;

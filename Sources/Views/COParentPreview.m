@@ -83,8 +83,8 @@
 		item.folder = [[COFolderPreview alloc] initWithSamples:samples];
 	}
 	if (!item.folder.samples.count && !operation.cancelled) {
-		COImageSource *source = [_loader.requests sourceForItem:path priority:COReadPreview owner:operation];
-		if (!operation.cancelled) item.image = [_loader thumbnailForSource:source pixels:NSMakeSize(640, 640) originalSize:NULL];
+		item.image = [_loader.requests previewForItem:path pixels:NSMakeSize(640, 640)
+			priority:COReadPreview owner:operation].image ?: [NSImage imageNamed:@"broken"];
 	}
 	item.pageCount = [_loader coverPageCountAtIndex:index];
 	if ([_loader isCoverAtIndex:index] || slot == _selectedSlot)
@@ -228,7 +228,7 @@
 	if (!_source || NSApp.keyWindow != _source || ![_controller parentPreviewHostForWindow:_source]) return;
 	COParentListing *listing = [_controller parentListing];
 	if (!listing) return;
-	_request = [NSBlockOperation new];
+	_request = [_controller.readingSequence.loader.requests newPreviewOperation];
 	__weak NSBlockOperation *weakRequest = _request;
 	__weak typeof(self) weakSelf = self;
 	[_request addExecutionBlock:^{

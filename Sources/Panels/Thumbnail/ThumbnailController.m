@@ -32,22 +32,22 @@
 	if (cached.version) {
 		NSNumber *hit = [COImageRequests readWithPriority:priority owner:owner block:^id{
 			return @([cached.version isEqual:COFileVersion(position.originalPath)] &&
-				(!position.folder || [cached.coverVersion isEqual:COFileVersion(cached.coverPath)]));
+				(!position.folder || [cached.coverVersion isEqual:COFileVersion(
+					[position.sequence.loader firstPreviewCandidateAtPath:position.item operation:owner])]));
 		}];
 		if (owner.cancelled) return nil;
 		if (hit.boolValue) return cached;
 	}
 	COImageLoader *loader = position.sequence.loader;
-	COImageSource *original = [loader.requests sourceForItem:position.item priority:priority owner:owner];
+	COImageSource *original = [loader.requests previewForItem:position.item
+		pixels:NSMakeSize(size.width * scale, size.height * scale) priority:priority owner:owner];
 	if (!original || owner.cancelled) return nil;
 	COThumbnailPage *page = [[[self alloc] init] autorelease];
 	page.item = position.item;
 	page.cellSize = size;
 	page.scale = scale;
-	NSSize source = NSZeroSize;
-	page.bitmap = [loader thumbnailForSource:original pixels:NSMakeSize(size.width * scale, size.height * scale)
-		originalSize:&source];
-	if (owner.cancelled) return nil;
+	NSSize source = original.originalSize;
+	page.bitmap = original.image;
 	// The version must describe the bytes that were read, even if the
 	// original changes again while the worker is resizing the bitmap.
 	page.coverPath = original.coverPath;
@@ -87,6 +87,8 @@
 
 - (void)dealloc
 {
+	[gridRead cancel];
+	[gridRead release];
 	[thumbnailQueue cancelAllOperations];
 	[thumbnailQueue release];
 	[self cancelBarPreview];
@@ -237,6 +239,9 @@
 - (void)cancelGridFill
 {
 	++gridGeneration;
+	[gridRead cancel];
+	[gridRead release];
+	gridRead = nil;
 	[controller cancelFolderPreviewsInView:matrix];
 	[thumbnailQueue cancelAllOperations];
 	[NSObject cancelPreviousPerformRequestsWithTarget:self];
@@ -253,6 +258,9 @@
 {
 	[self cancelGridFill];
 	fillState = state;
+	// A grid is one cancellable read even though its cells are prepared
+	// sequentially. A clear halfway through also applies to later cells.
+	gridRead = [imageLoader.requests newPreviewOperation];
 	// On the first open there is no previous grid. Large grids can start
 	// showing images immediately, then page as a unit on subsequent moves.
 	if (hasDisplayedGrid) pendingItems = [[NSMutableArray alloc] init];
@@ -288,6 +296,8 @@
 	if (bookNameNeedsUpdate) [self updateBookName];
 	[self setThumbnailControlsVisible:YES];
 	hasDisplayedGrid = YES;
+	[gridRead release];
+	gridRead = nil;
 	fillState = COGridIdle;
 	pendingMove = COGridStay;
 	if (move == COGridForward) [self next:nil];
@@ -405,7 +415,7 @@ static CGFloat COThumbnailScale(void)
 		barQueue.maxConcurrentOperationCount = 1;
 		barQueue.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
-	NSBlockOperation *operation = [NSBlockOperation new];
+	NSBlockOperation *operation = [position.sequence.loader.requests newPreviewOperation];
 	__block NSBlockOperation *owner = operation;
 	[operation addExecutionBlock:^{
 		@autoreleasepool {
@@ -456,9 +466,8 @@ static CGFloat COThumbnailScale(void)
 		thumbnailQueue.maxConcurrentOperationCount = 1;
 		thumbnailQueue.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
-	NSBlockOperation *operation = [NSBlockOperation new];
-	__block NSBlockOperation *owner = operation;
-	[operation addExecutionBlock:^{
+	NSOperation *owner = gridRead;
+	[thumbnailQueue addOperationWithBlock:^{
 		@autoreleasepool {
 			NSMutableDictionary *pages = [NSMutableDictionary dictionary];
 			for (COReadingPosition *position in positions) {
@@ -478,8 +487,6 @@ static CGFloat COThumbnailScale(void)
 			}];
 		}
 	}];
-	[thumbnailQueue addOperation:operation];
-	[operation release];
 }
 
 // -back and -!back used to be two ~90-line mirror-image blocks (same rate/

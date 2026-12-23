@@ -1256,6 +1256,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	NSString *path = [loadInfo objectForKey:@"path"];
 	BOOL loadReadSubFolder = [[loadInfo objectForKey:@"readSubFolder"] boolValue];
 	COImageLoader *newImageLoader = [[COImageLoader alloc] initWithPath:path readSubFolder:loadReadSubFolder controller:self];
+	// An explicitly opened nested book gets a new loader for a temporary
+	// extraction, potentially from a password-protected outer archive.
+	for (NSDictionary *parent in loadInfo[@"parents"]) {
+		if (parent[@"owner"]) { [newImageLoader setInTempDir:YES]; break; }
+	}
 	NSMutableDictionary *resultInfo = [NSMutableDictionary dictionaryWithDictionary:loadInfo];
 	if (newImageLoader) {
 		[resultInfo setObject:newImageLoader forKey:@"loader"];
@@ -2003,6 +2008,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	if (!imageLoader.listedFolders.count) return nil;
 	if (!folderPreviews) folderPreviews = [COFolderPreviewCache new];
+	if (!cover && view == imageView) {
+		NSImage *image = [self shelfCoverAtIndex:index];
+		if ([image isKindOfClass:COStoredCover.class])
+			cover = [COImageSource folderCover:image path:((COStoredCover *)image).coverPath];
+	}
 	BOOL start = view != imageView || (!imageView.isShelfMoving && ![thumController isVisible]);
 	return [folderPreviews previewAtIndex:index loader:imageLoader inView:view cover:cover start:start];
 }
@@ -2014,6 +2024,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)clearShelfCovers
 {
+	[originalCoverLoad cancel];
+	[originalCoverLoad release];
+	originalCoverLoad = nil;
 	[imageView finishShelfMotion];
 	[folderPreviews clear];
 	[folderPreviews release];
@@ -2025,7 +2038,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	shelfCovers = nil;
 }
 
-// The reading buffer only consumes the center. Keep the three visible originals
+// The reading buffer only consumes the center. Keep the three visible covers
 // together so a single step can reuse both the old center and the new one.
 - (void)displayShelfCovers
 {
@@ -2048,11 +2061,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 			visible[path] = cached;
 			continue;
 		}
-		NSBlockOperation *load = [[[NSBlockOperation alloc] init] autorelease];
+		NSBlockOperation *load = [[position.sequence.loader.requests newPreviewOperation] autorelease];
 		__block NSBlockOperation *owner = load;
 		[load addExecutionBlock:^{
 			@autoreleasepool {
-				COImageSource *source = [position.sequence.loader.requests sourceForItem:path
+				COImageSource *source = [position.sequence.loader.requests shelfCoverForItem:path
 					priority:index == center ? COReadSelected : COReadNeighbor owner:owner];
 				if (owner.cancelled) return;
 				NSImage *cover = source.image ?: [NSImage imageNamed:@"broken"];
@@ -2100,7 +2113,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
  */
 - (void)co_insertImageCacheEntryForIndex:(int)index image:(NSImage *)image
 {
-	if (!image || cacheSize == 0) return;
+	if (!image || cacheSize == 0 || [image isKindOfClass:COStoredCover.class]) return;
 	[cacheArray insert:image forKey:[completeMutableArray objectAtIndex:index]];
 }
 

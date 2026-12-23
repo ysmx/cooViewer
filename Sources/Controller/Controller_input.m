@@ -1550,6 +1550,9 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 - (void)displayOriginalPageAtIndex:(int)index
 {
 	if (index < 0 || index >= [self pageCount]) return;
+	[originalCoverLoad cancel];
+	[originalCoverLoad release];
+	originalCoverLoad = nil;
 	if (readerLoad && !readerLoad.prefetch && (index == readerLoad.index || index == readerLoad.index + 1)) {
 		readerLoad.showOriginal = YES;
 		readerLoad.originalAtEnd = index != readerLoad.index;
@@ -1570,6 +1573,29 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@", [completeMutableArray[index] lastPathComponent]]];
 	if ([fullImagePanel isVisible]) [fullImagePanel setSelfMaxSize];
 	[fullImageView scrollToTop];
+	if ([source isKindOfClass:COStoredCover.class]) {
+		// Keep the panel's geometry and scroll position while Q/W fetches
+		// the actual full-resolution cover, even on a slow volume.
+		COReadingPosition *position = [self positionAtIndex:index];
+		originalCoverLoad = [NSBlockOperation new];
+		__block NSBlockOperation *owner = originalCoverLoad;
+		[originalCoverLoad addExecutionBlock:^{
+			@autoreleasepool {
+				NSOperation *request = owner;
+				NSImage *image = [position.sequence.loader.requests sourceForItem:position.item
+					priority:COReadSelected owner:request].image;
+				[NSOperationQueue.mainQueue addOperationWithBlock:^{
+					if (originalCoverLoad != request) return;
+					[originalCoverLoad release];
+					originalCoverLoad = nil;
+					if (![position belongsTo:readingSequence] || originalPageIndex != index || !fullImagePanel.isVisible) return;
+					[fullImageView setImage:[self co_imageForFullSizeDisplay:image ?: [NSImage imageNamed:@"broken"]]];
+					[fullImagePanel setSelfMaxSize];
+				}];
+			}
+		}];
+		[lookaheadQueue addOperation:originalCoverLoad];
+	}
 }
 
 - (void)showOriginal:(COReadingPosition *)position onRight:(BOOL)right

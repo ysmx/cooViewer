@@ -1,5 +1,7 @@
 #import "COImageRequests.h"
 #import "COImageLoader.h"
+#import "COPreviewCache.h"
+#import <ImageIO/ImageIO.h>
 #include <sys/stat.h>
 
 NSImage *COImageForRendering(NSImage *image)
@@ -19,6 +21,7 @@ NSArray *COFileVersion(NSString *path)
 @property (nonatomic, readwrite) NSImage *image;
 @property (nonatomic, readwrite, copy) NSString *coverPath;
 @property (nonatomic, readwrite) NSArray *version, *coverVersion;
+@property (nonatomic, readwrite) NSSize originalSize;
 @end
 @implementation COImageSource
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path
@@ -31,6 +34,12 @@ NSArray *COFileVersion(NSString *path)
 }
 @end
 
+@interface COStoredCover ()
+@property (nonatomic, readwrite, copy) NSString *coverPath;
+@end
+@implementation COStoredCover
+@end
+
 @interface COSharedRead : NSObject
 @property (nonatomic) NSBlockOperation *operation;
 @property (nonatomic) NSMutableArray<NSOperation *> *owners;
@@ -38,6 +47,93 @@ NSArray *COFileVersion(NSString *path)
 @end
 @implementation COSharedRead
 @end
+
+static NSString *COBackingPath(COImageLoader *loader, NSString *item)
+{
+	return loader.mode == COImageLoaderModeDirectory || loader.mode == COImageLoaderModeSavedSearch
+		? item : loader.filePath;
+}
+
+// Only pixels and file versions go on disk. Resolve a folder cover's path
+// from the current contents and never restore a reading position from here.
+static const NSInteger COMaxPreviewSide = 4096;
+static const NSInteger COShelfPreviewSide = 2048;
+
+static BOOL COUsableSize(NSSize size)
+{
+	return size.width > 0 && size.height > 0 && size.width <= INT_MAX && size.height <= INT_MAX;
+}
+
+static NSDictionary *COPreviewRecord(NSBitmapImageRep *bitmap, NSSize size, COImageSource *source, int pages)
+{
+	if (!bitmap || !COUsableSize(size) || bitmap.pixelsWide > COMaxPreviewSide ||
+		bitmap.pixelsHigh > COMaxPreviewSide) return nil;
+	NSData *data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+	if (!data.length) return nil;
+	return @{@"png":data, @"width":@(size.width), @"height":@(size.height),
+		@"version":source.version, @"cover":source.coverVersion ?: @[], @"pages":@(pages)};
+}
+
+static NSBitmapImageRep *COReadBitmap(NSData *data)
+{
+	if (![data isKindOfClass:NSData.class] || !data.length) return nil;
+	CGImageSourceRef file = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+	if (!file) return nil;
+	CGImageRef image = NULL;
+	CFStringRef type = CGImageSourceGetType(file);
+	if (type && CFEqual(type, CFSTR("public.png")) && CGImageSourceGetCount(file) == 1) {
+		NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(file, 0, NULL));
+		NSInteger w = [properties[(__bridge id)kCGImagePropertyPixelWidth] integerValue];
+		NSInteger h = [properties[(__bridge id)kCGImagePropertyPixelHeight] integerValue];
+		if (w > 0 && h > 0 && w <= COMaxPreviewSide && h <= COMaxPreviewSide &&
+			CGImageSourceGetStatusAtIndex(file, 0) == kCGImageStatusComplete) {
+			NSDictionary *options = @{(__bridge id)kCGImageSourceShouldCacheImmediately:@YES};
+			image = CGImageSourceCreateImageAtIndex(file, 0, (__bridge CFDictionaryRef)options);
+		}
+	}
+	CFRelease(file);
+	if (!image) return nil;
+	NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:image];
+	CGImageRelease(image);
+	return bitmap;
+}
+
+static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *loader, NSString *item,
+									  BOOL shelf, COReadPriority priority, NSOperation *owner)
+{
+	if (!record || owner.cancelled || ![record[@"width"] isKindOfClass:NSNumber.class] ||
+		![record[@"height"] isKindOfClass:NSNumber.class] || ![record[@"pages"] isKindOfClass:NSNumber.class]) return nil;
+	NSSize size = NSMakeSize([record[@"width"] doubleValue], [record[@"height"] doubleValue]);
+	if (!COUsableSize(size)) return nil;
+	COImageSource *result = [COImageRequests readWithPriority:priority owner:owner block:^id{
+		NSArray *version = COFileVersion(COBackingPath(loader, item));
+		if (![version isEqual:record[@"version"]] || (loader.documentVersion && ![version isEqual:loader.documentVersion])) return nil;
+		COImageSource *preview = [COImageSource new];
+		preview.version = version;
+		if ([loader.listedFolders containsObject:item]) {
+			preview.coverPath = [loader firstPreviewCandidateAtPath:item operation:owner];
+			preview.coverVersion = COFileVersion(preview.coverPath);
+			if (![preview.coverVersion isEqual:record[@"cover"]]) return nil;
+		} else if (![@[] isEqual:record[@"cover"]]) return nil;
+		return preview;
+	}];
+	if (!result || owner.cancelled) return nil;
+	NSBitmapImageRep *bitmap = COReadBitmap(record[@"png"]);
+	if (!bitmap || owner.cancelled) return nil;
+	result.originalSize = size;
+	if (shelf) {
+		COStoredCover *cover = [[COStoredCover alloc] initWithSize:size];
+		cover.coverPath = result.coverPath;
+		bitmap.size = size;
+		result.image = cover;
+	} else {
+		result.image = [[NSImage alloc] initWithSize:NSMakeSize(bitmap.pixelsWide, bitmap.pixelsHigh)];
+	}
+	[result.image addRepresentation:bitmap];
+	int pages = [record[@"pages"] intValue];
+	if (pages > 0 && !result.coverPath) [loader setCoverPageCount:pages forItem:item];
+	return result;
+}
 
 @implementation COImageRequests {
 	__weak COImageLoader *_loader;
@@ -49,6 +145,7 @@ NSArray *COFileVersion(NSString *path)
 {
 	if ((self = [super init])) {
 		_loader = loader;
+		_previewCache = COPreviewCache.sharedCache;
 		_pending = [NSMutableDictionary new];
 		// A short handoff between the reader, shelf and reduced previews.
 		// The reader's configured page cache remains separate.
@@ -57,6 +154,13 @@ NSArray *COFileVersion(NSString *path)
 		_recent.totalCostLimit = 48 * 1024 * 1024;
 	}
 	return self;
+}
+
+- (NSBlockOperation *)newPreviewOperation
+{
+	NSBlockOperation *operation = [NSBlockOperation new];
+	[self.previewCache generationForOperation:operation];
+	return operation;
 }
 
 + (NSOperationQueue *)disk
@@ -95,12 +199,12 @@ NSArray *COFileVersion(NSString *path)
 
 - (COImageSource *)readItem:(NSString *)item loader:(COImageLoader *)loader priority:(COReadPriority)priority
 {
-	NSString *path = loader.mode == COImageLoaderModeDirectory || loader.mode == COImageLoaderModeSavedSearch
-		? item : loader.filePath;
+	NSString *path = COBackingPath(loader, item);
 	NSArray *version = COFileVersion(path);
 	COImageSource *source = [_recent objectForKey:item];
 	if ([version isEqual:source.version] &&
-		(!source.coverPath || [source.coverVersion isEqual:COFileVersion(source.coverPath)])) return source;
+		(!source.coverPath || [source.coverVersion isEqual:COFileVersion(
+			[loader firstPreviewCandidateAtPath:item operation:nil])])) return source;
 
 	source = [COImageSource new];
 	NSString *cover = nil;
@@ -170,5 +274,71 @@ NSArray *COFileVersion(NSString *path)
 	}
 	[read.operation waitUntilFinished];
 	return owner.cancelled ? nil : read.result;
+}
+
+// The shelf can show a freshly decoded original immediately. Only the
+// background encoder needs its reduced version. Grids already have a bitmap.
+- (COImageSource *)previewForItem:(NSString *)item pixels:(NSSize)pixels shelf:(BOOL)shelf
+						 priority:(COReadPriority)priority owner:(NSOperation *)owner
+{
+	COImageLoader *loader = _loader;
+	if (!loader || !item.length || owner.cancelled || !COUsableSize(pixels)) return nil;
+	COPreviewCache *cache = self.previewCache;
+	NSObject *generation = [cache generationForOperation:owner];
+	NSArray *key = nil;
+	if (generation && [loader allowsPersistentPreviewForItem:item]) {
+		key = @[@(loader.mode), COBackingPath(loader, item), item, @(pixels.width), @(pixels.height), @(shelf)];
+		NSDictionary *record = [cache recordForKey:key generation:generation];
+		COImageSource *hit = CORestorePreview(record, loader, item, shelf, priority, owner);
+		if (hit && generation == cache.generation) return hit;
+	}
+
+	COImageSource *source = [self sourceForItem:item priority:priority owner:owner];
+	if (!source || owner.cancelled || (!source.image && priority == COReadPreview)) return nil;
+	COImageSource *result = source;
+	if (!shelf) {
+		result = [COImageSource new];
+		NSSize size = NSZeroSize;
+		result.image = [loader thumbnailForSource:source pixels:pixels originalSize:&size];
+		result.originalSize = size;
+		result.version = source.version;
+		result.coverPath = source.coverPath;
+		result.coverVersion = source.coverVersion;
+	}
+	if (owner.cancelled) return nil;
+	if (!key || !source.image || !source.version || !result.image ||
+		(loader.documentVersion && ![loader.documentVersion isEqual:source.version]) ||
+		([loader.listedFolders containsObject:item] && !source.coverVersion) ||
+		![loader allowsPersistentPreviewForItem:source.coverPath ?: item]) return result;
+	int pages = [loader coverPageCountForItem:item];
+	if (shelf) {
+		// Bound the number of retained originals to a shelf's worth.
+		[cache storeForKey:key generation:generation cost:COShelfPreviewSide * COShelfPreviewSide * 4 produce:^NSDictionary *{
+			NSSize size = NSZeroSize;
+			NSImage *image = [loader thumbnailForSource:source pixels:pixels originalSize:&size];
+			return COPreviewRecord((NSBitmapImageRep *)image.representations.firstObject, size, source, pages);
+		}];
+	} else {
+		// The grid changes NSImage.size after this method returns. Keep
+		// only the reduced pixels and metadata, never the original page.
+		NSBitmapImageRep *bitmap = (NSBitmapImageRep *)result.image.representations.firstObject;
+		if (![bitmap isKindOfClass:NSBitmapImageRep.class] || !bitmap.CGImage) return result;
+		NSBitmapImageRep *snapshot = [[NSBitmapImageRep alloc] initWithCGImage:bitmap.CGImage];
+		[cache storeForKey:key generation:generation cost:snapshot.bytesPerRow * snapshot.pixelsHigh produce:^NSDictionary *{
+			return COPreviewRecord(snapshot, result.originalSize, result, pages);
+		}];
+	}
+	return result;
+}
+
+- (COImageSource *)previewForItem:(NSString *)item pixels:(NSSize)pixels priority:(COReadPriority)priority owner:(NSOperation *)owner
+{
+	return [self previewForItem:item pixels:pixels shelf:NO priority:priority owner:owner];
+}
+
+- (COImageSource *)shelfCoverForItem:(NSString *)item priority:(COReadPriority)priority owner:(NSOperation *)owner
+{
+	return [self previewForItem:item pixels:NSMakeSize(COShelfPreviewSide, COShelfPreviewSide)
+		shelf:YES priority:priority owner:owner];
 }
 @end

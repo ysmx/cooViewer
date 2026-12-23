@@ -1,0 +1,19 @@
+#import <Foundation/Foundation.h>
+
+// A disposable store for rendered previews. A generation is captured before
+// reading the original, so a late result cannot populate a cleared cache.
+@interface COPreviewCache : NSObject
++ (instancetype)sharedCache;
+- (instancetype)initWithDirectory:(NSURL *)directory byteLimit:(NSUInteger)byteLimit defaults:(NSUserDefaults *)defaults;
+@property (nonatomic, getter=isEnabled) BOOL enabled;
+@property (nonatomic, readonly) NSObject *generation;
+- (NSObject *)generationForOperation:(NSOperation *)operation;
+
+// Only preview workers look up records. Compression and writes run separately.
+- (NSDictionary *)recordForKey:(NSArray *)key generation:(NSObject *)generation;
+- (void)storeForKey:(NSArray *)key generation:(NSObject *)generation cost:(NSUInteger)cost produce:(NSDictionary *(^)(void))produce;
+
+// Completions run on the main thread. A negative size indicates an I/O error.
+- (void)measureWithCompletion:(void (^)(int64_t bytes))completion;
+- (void)clearWithCompletion:(void (^)(BOOL success))completion;
+@end

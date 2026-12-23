@@ -29,6 +29,8 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	NSMutableArray *rawContentPathArray;
 	NSMutableDictionary *contentPathDic;
 	NSMutableDictionary<NSString *, NSNumber *> *coverPageCounts;
+	NSMutableSet<NSString *> *privateCovers;
+	BOOL protectedContents;
 	
 	//NSStringEncoding	nameEncoding;
 	NSString *password;
@@ -73,6 +75,11 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (BOOL)isCoverAtIndex:(int)index;
 // Available after decoding a book cover. Zero means unknown or not a book.
 - (int)coverPageCountAtIndex:(int)index;
+- (int)coverPageCountForItem:(NSString *)item;
+- (void)setCoverPageCount:(int)count forItem:(NSString *)item;
+- (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation;
+- (BOOL)allowsPersistentPreviewForItem:(NSString *)item;
+@property (nonatomic, readonly) NSArray *documentVersion;
 @property (nonatomic, readonly) COImageRequests *requests;
 // Worker entry point for the disk queue. The order may change during the read.
 - (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath;

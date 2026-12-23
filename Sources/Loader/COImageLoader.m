@@ -150,6 +150,8 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(contentPathArray)[contentPathArray release];
 	if(contentPathDic)[contentPathDic release];
 	[coverPageCounts release];
+	[privateCovers release];
+	[_documentVersion release];
 	if(filterArray)[filterArray release];
 	if(pdfRep)[pdfRep release];
 	[_requests release];
@@ -181,8 +183,26 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 - (int)coverPageCountAtIndex:(int)index
 {
 	if (mode != COImageLoaderModeDirectory || index < 0 || index >= self.itemCount) return 0;
-	NSString *path = contentPathArray[index];
-	@synchronized (self) { return [coverPageCounts[path] intValue]; }
+	return [self coverPageCountForItem:contentPathArray[index]];
+}
+
+- (int)coverPageCountForItem:(NSString *)item
+{
+	@synchronized (self) { return [coverPageCounts[item] intValue]; }
+}
+
+- (void)setCoverPageCount:(int)count forItem:(NSString *)item
+{
+	@synchronized (self) {
+		if (count && !coverPageCounts) coverPageCounts = [NSMutableDictionary new];
+		coverPageCounts[item] = count ? @(count) : nil;
+	}
+}
+
+- (BOOL)allowsPersistentPreviewForItem:(NSString *)item
+{
+	if (self.showsEmptyPlaceholder || self.isInTempDir || protectedContents || password.length) return NO;
+	@synchronized (self) { return ![privateCovers containsObject:item]; }
 }
 
 - (COImageLoaderMode)mode
@@ -369,6 +389,19 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	return result;
 }
 
+- (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation
+{
+	// Re-resolve in Finder order. A change inside a nested directory need
+	// not change the version of the folder shown on the shelf.
+	NSUInteger budget = COCoverSearchLimit;
+	__block NSString *first = nil;
+	[self visitBookFiles:path depth:32 remaining:&budget limit:1 operation:operation match:^BOOL(NSString *candidate) {
+		first = candidate;
+		return YES;
+	}];
+	return first;
+}
+
 - (BOOL)containsBookAtPath:(NSString *)directory operation:(NSOperation *)operation
 {
 	NSUInteger budget = COCoverSearchLimit;
@@ -414,7 +447,13 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	if ([[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]) {
 		// Browsing a folder must not prompt for passwords for unopened books.
 		COImageLoader *book = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil] autorelease];
-		if (book.mode < 0 || book.showsEmptyPlaceholder) return nil;
+		if (!book || book.mode < 0 || book.showsEmptyPlaceholder) return nil;
+		if (![book allowsPersistentPreviewForItem:path]) {
+			@synchronized (self) {
+				if (!privateCovers) privateCovers = [NSMutableSet new];
+				[privateCovers addObject:path];
+			}
+		}
 		for (int i = 0; i < MIN(book.itemCount, (int)COCoverSearchLimit); ++i) {
 			if ([self shouldCancelContentLoad]) break;
 			NSImage *image = [book itemAtIndex:i allowPlaceholder:NO thumbnailPixelSize:size thumbnail:thumbnail];
@@ -442,12 +481,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		NSImage *image = [self coverAtPath:path pixelSize:size thumbnail:thumbnail pageCount:&pages];
 		// Lookahead and shelf previews share this loader. Key by path so a sort cannot
 		// move a count to another book, and never register a folder's sample as its total.
-		if (pages || !image) {
-			@synchronized (self) {
-				if (pages && !coverPageCounts) coverPageCounts = [NSMutableDictionary new];
-				coverPageCounts[path] = pages ? @(pages) : nil;
-			}
-		}
+		if (pages || !image) [self setCoverPageCount:pages forItem:path];
 		return image;
 	}
 	__block NSImage *cover = nil;
@@ -474,7 +508,14 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 {
 	NSSize size = image.size;
 	if (size.width <= 0 || size.height <= 0 || limit <= 0) return nil;
-	CGFloat scale = MIN(1, limit / MAX(size.width, size.height));
+	// A PDF has no fixed pixel limit. A Retina bitmap can have more
+	// pixels than points, so preserve the extra detail on a large shelf.
+	CGFloat scale = MIN(limit, 4096) / MAX(size.width, size.height);
+	if (![image isKindOfClass:COPDFImage.class]) {
+		NSImageRep *rep = image.representations.firstObject;
+		CGFloat pixels = MAX(rep.pixelsWide, rep.pixelsHigh);
+		scale = MIN(scale, MAX(1, pixels / MAX(size.width, size.height)));
+	}
 	NSInteger w = MAX(1, round(size.width * scale)), h = MAX(1, round(size.height * scale));
 	NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
 		bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
@@ -493,9 +534,10 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 - (NSImage *)thumbnailForItem:(NSString *)item pixels:(NSSize)pixels originalSize:(NSSize *)originalSize
 				   coverPath:(NSString **)coverPath
 {
-	COImageSource *source = [_requests sourceForItem:item priority:COReadVisible owner:nil];
+	COImageSource *source = [_requests previewForItem:item pixels:pixels priority:COReadVisible owner:nil];
 	if (coverPath) *coverPath = source.coverPath;
-	return [self thumbnailForSource:source pixels:pixels originalSize:originalSize];
+	if (originalSize) *originalSize = source.originalSize;
+	return source.image;
 }
 
 - (NSImage *)thumbnailForSource:(COImageSource *)source pixels:(NSSize)pixels originalSize:(NSSize *)originalSize
@@ -517,7 +559,8 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress
 {
 	NSMutableArray *samples = [NSMutableArray arrayWithCapacity:6];
-	COImageSource *first = cover ?: [_requests sourceForItem:directory priority:COReadPreview owner:operation];
+	NSSize pixels = NSMakeSize(limit, limit);
+	COImageSource *first = cover ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
 	if (!first.coverPath || operation.cancelled) return samples;
 	// Match the accepted cover, not the first filename. Unreadable images
 	// and nested directories must count exactly as they did for the shelf.
@@ -528,11 +571,13 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 			// Earlier candidates failed when the cover was chosen.
 			if (!reachedCover && ![candidate isEqual:first.coverPath]) return NO;
 			reachedCover = YES;
-			COImageSource *source = [candidate isEqual:first.coverPath] ? first :
-				[_requests sourceForItem:candidate priority:COReadPreview owner:operation];
-			if (!source.image || operation.cancelled) return NO;
-			NSImage *image = COImageForRendering(source.image);
-			NSImage *sample = COReducedImage(image, limit);
+			NSImage *sample;
+			if ([candidate isEqual:first.coverPath]) {
+				sample = cover ? COReducedImage(COImageForRendering(first.image), limit) : first.image;
+			} else {
+				sample = [_requests previewForItem:candidate pixels:pixels priority:COReadPreview owner:operation].image;
+			}
+			if (operation.cancelled) return NO;
 			if (sample) {
 				[samples addObject:sample];
 				if (samples.count == 3 && progress) progress([NSArray arrayWithArray:samples]);
@@ -773,7 +818,13 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	if (!directory && [[filePath pathExtension] compare:@"pdf" options:NSCaseInsensitiveSearch] == NSOrderedSame) {
 		NSLog(@"cooViewer loader content branch: pdf path=%@", filePath);
 		mode=COImageLoaderModePDF;
+		_documentVersion = [COFileVersion(filePath) retain];
 		pdfRep = [(COPDFImageRep *)[COPDFImageRep imageRepWithContentsOfFile:filePath] retain];
+		CGDataProviderRef provider = pdfRep.documentData ? CGDataProviderCreateWithCFData((CFDataRef)pdfRep.documentData) : NULL;
+		CGPDFDocumentRef document = provider ? CGPDFDocumentCreateWithProvider(provider) : NULL;
+		protectedContents = !document || CGPDFDocumentIsEncrypted(document);
+		if (document) CGPDFDocumentRelease(document);
+		if (provider) CGDataProviderRelease(provider);
 		int pages = (int)[pdfRep pageCount];
 		
 		int i;
@@ -792,12 +843,16 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	} else if (!directory && [[COImageLoader archiveTypes] containsObject:[[filePath pathExtension] lowercaseString]]) {
 		NSLog(@"cooViewer loader content branch: archive path=%@", filePath);
 		mode=COImageLoaderModeArchive;
+		_documentVersion = [COFileVersion(filePath) retain];
         archiveContainer=[[XADWrapper alloc] initWithPath:filePath];
 		if (!archiveContainer) {
 			mode = COImageLoaderModeError;
 			return;
 		}
 		[self checkArchiveContainer:0];
+		protectedContents = [self crypted] || password.length;
+		for (COImageLoader *child in inArchiveArray)
+			if (child->protectedContents) protectedContents = YES;
 		NSTimeInterval elapsed = [NSDate timeIntervalSinceReferenceDate] - contentStartTime;
 		if (elapsed >= 1.0) {
 			NSLog(@"cooViewer loader content slow: branch=archive path=%@ elapsed=%.3f count=%lu raw=%lu",
