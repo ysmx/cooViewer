@@ -6,6 +6,7 @@
 @interface COShelfCache : NSObject
 @property (nonatomic) NSUInteger visibleColumns;
 - (NSImage *)imageForItem:(NSString *)item;
+- (CGImageRef)pdfCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation;
 - (COImageSource *)sourceForItem:(NSString *)item;
 - (void)rememberImage:(NSImage *)image source:(COImageSource *)source forItem:(NSString *)item;
 - (void)keepOnlyItems:(NSArray<NSString *> *)items;

@@ -135,6 +135,7 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 - (COShelfSlot)slotForSpreadImage:(int)index;
 @property (nonatomic, readonly) BOOL isShelfMoving;
 - (void)transitionShelfBy:(int)step;
+- (void)refreshMovingShelfKeys;
 - (void)finishShelfMotion;
 @property (nonatomic, readonly) BOOL reversesSpreadOrder;
 -(void)setSlideshow:(BOOL)b;

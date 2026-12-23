@@ -1,4 +1,5 @@
 #import "COFolderPreview.h"
+#import "COCoverDrawing.h"
 #import "COImageLoader.h"
 
 static const NSInteger COShelfTileLimit = 320;
@@ -11,7 +12,14 @@ static const NSInteger COShelfTileLimit = 320;
 @property (nonatomic, weak) NSOperation *operation;
 @end
 
-@implementation COFolderPreview
+@implementation COFolderPreview {
+	id _shelfImage;
+	__weak NSImage *_shelfFallback;
+	NSSize _shelfSize;
+	CGFloat _shelfScale;
+	BOOL _shelfReadFromLeft;
+	NSImageInterpolation _shelfInterpolation;
+}
 
 - (instancetype)initWithSamples:(NSArray<NSImage *> *)samples
 {
@@ -34,8 +42,34 @@ static const NSInteger COShelfTileLimit = 320;
 
 - (void)setTiles:(NSArray<COImageSource *> *)tiles
 {
+	if ([_tiles isEqualToArray:tiles]) return;
 	_tiles = [tiles copy];
 	self.samples = [_tiles valueForKey:@"image"];
+	_shelfImage = nil;
+}
+
+// The same raster travels from a side slot to the center and back. Keep
+// one per preview, without extending the lifetime of a full-size cover.
+- (CGImageRef)shelfImageAtSize:(NSSize)size scale:(CGFloat)scale fallback:(NSImage *)image
+                  readFromLeft:(BOOL)ltr interpolation:(NSImageInterpolation)interpolation
+{
+	if (size.width <= 0 || size.height <= 0) return NULL;
+	NSImage *fallback = _samples.count ? nil : image;
+	// A complete mosaic contains at most three 320-pixel tiles across.
+	scale = MIN(scale, 3 * COShelfTileLimit / MAX(size.width, size.height));
+	if (!_shelfImage || !NSEqualSizes(size, _shelfSize) || _shelfScale != scale ||
+		_shelfReadFromLeft != ltr || _shelfFallback != fallback || _shelfInterpolation != interpolation) {
+		_shelfImage = (__bridge id)COShelfBitmap(size, scale, ^(NSRect rect) {
+			NSGraphicsContext.currentContext.imageInterpolation = interpolation;
+			[self drawInRect:rect fallback:fallback readFromLeft:ltr flipped:NO];
+		});
+		_shelfSize = size;
+		_shelfScale = scale;
+		_shelfReadFromLeft = ltr;
+		_shelfFallback = fallback;
+		_shelfInterpolation = interpolation;
+	}
+	return (__bridge CGImageRef)_shelfImage;
 }
 
 // Both views use the same sample sizes. The thumbnail list also measures

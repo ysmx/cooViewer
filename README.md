@@ -29,7 +29,7 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 Folders show their immediate contents on a shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
 
-In **Preferences → Appearance → Layout**, choose the shelf size (default 3 slots) and the thumbnail grid for `T` (default 3 columns × 2 rows) independently.
+In **Preferences → Appearance → Layout**, choose the number of slots in the folder view (default 3) and the thumbnail grid for `T` (default 3 columns × 2 rows) independently.
 
 - `←` / `→` move between pages, and `⌥←` / `⌥→` jump to the first or last page, depending on the reading direction
 - `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one

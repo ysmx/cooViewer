@@ -6,14 +6,22 @@
 #import "AccessoryWindow.h"
 #import "cooViewer-Swift.h"
 
+// Distances are in slots, independent of the window width and reading direction.
+typedef struct {
+	CFTimeInterval start, duration;
+	CGFloat origin, velocity;
+	int destination;
+	CGFloat initialEmphasis, targetEmphasis;
+	CFTimeInterval hold;
+} COShelfMotion;
+
 @interface CustomImageView ()
 {
 	id shelfClock;
-	CFTimeInterval shelfStartTime;
-	BOOL shelfRetargeted;
+	COShelfMotion shelfMotion;
 	BOOL showMovingShelfTitle;
-	CGFloat shelfOrigin, shelfPosition;
-	int shelfDestination;
+	CGFloat shelfPosition, shelfEmphasis;
+	unichar movingShelfKeys[COMaxShelfColumns];
 	NSMutableDictionary<NSNumber *, NSImage *> *departingCovers;
 	NSMutableDictionary<NSNumber *, COShelfSlideLayer *> *shelfLayers;
 }
@@ -109,6 +117,7 @@
 	lensSize=(int)[defaults integerForKey:@"LoupeSize"];
 	lensRate=[defaults floatForKey:@"LoupeRate"];
 	
+	[self refreshMovingShelfKeys];
 	[self display];
 }
 -(void)setUseCalayer:(BOOL)use
@@ -785,9 +794,15 @@
 	return NSWidth(self.bounds) / target.shelfColumns;
 }
 
+- (CGFloat)shelfPitch
+{
+	return self.shelfColumnWidth * 0.93;
+}
+
 - (CGFloat)shelfLabelWidth
 {
-	return self.shelfColumnWidth * 0.87;
+	// Text and moving caption bitmaps must agree on the last pixel.
+	return round(self.shelfColumnWidth * 0.87);
 }
 
 // All books share one continuously varying center in reading order. The
@@ -806,6 +821,59 @@
 - (CFTimeInterval)shelfTime
 {
 	return CACurrentMediaTime();
+}
+
+// Cubic Hermite interpolation with zero terminal velocity. Sample the same
+// curve at key time and at display time, even when they fall between frames.
+static CGFloat COShelfPosition(COShelfMotion motion, CFTimeInterval now, CGFloat *velocity)
+{
+	CGFloat t = MIN(1, MAX(0, (now - motion.start) / motion.duration));
+	CGFloat distance = motion.destination - motion.origin;
+	if (velocity) {
+		*velocity = distance * 6 * t * (1 - t) / motion.duration +
+			motion.velocity * (1 - t) * (1 - 3 * t);
+	}
+	return motion.origin + distance * t * t * (3 - 2 * t) +
+		motion.velocity * motion.duration * t * (1 - t) * (1 - t);
+}
+
+// Wait just beyond the next expected repeat before restoring the center.
+// Sampling by elapsed time also handles a display link that skipped frames.
+static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
+{
+	CFTimeInterval elapsed = MAX(0, now - motion.start);
+	CGFloat change = MIN(elapsed, motion.hold) / 0.10;
+	CGFloat held = motion.initialEmphasis + MIN(change, MAX(-change, motion.targetEmphasis - motion.initialEmphasis));
+	CGFloat t = MIN(1, MAX(0, (elapsed - motion.hold) / 0.10));
+	return held + (1 - held) * t * t * (3 - 2 * t);
+}
+
+- (void)aimShelfAt:(int)center from:(int)previous atTime:(CFTimeInterval)now
+{
+	const CFTimeInterval singleStep = 0.24;
+	COShelfMotion next = { .start = now, .origin = previous, .destination = center, .duration = singleStep,
+		.initialEmphasis = 1, .targetEmphasis = 1 };
+	if (self.isShelfMoving) {
+		CFTimeInterval interval = now - shelfMotion.start;
+		CGFloat velocity;
+		CGFloat position = COShelfPosition(shelfMotion, now, &velocity);
+		// Keep at most two trailing slots, even after a burst of queued key events.
+		next.origin = MIN(center + 2, MAX(center - 2, position));
+		next.duration = MIN(singleStep, MAX(0.05, 2 * interval));
+		CGFloat remaining = center - next.origin;
+		// Stop on reversal. This slope bound keeps the cubic monotone.
+		if (velocity * remaining > 0)
+			next.velocity = copysign(MIN(fabs(velocity), 3 * fabs(remaining) / next.duration), velocity);
+		next.initialEmphasis = COShelfEmphasis(shelfMotion, now);
+		// Soften the zoom only when crossing another slot. A quick undo
+		// should just return the original cover to full size.
+		if (fabs(remaining) >= 1) {
+			// Keep a small cue at 30 repeats/s and full emphasis at 150 ms.
+			next.targetEmphasis = MIN(1, MAX(0.08, (interval - 0.03) / 0.12));
+			next.hold = MIN(0.16, MAX(0.05, interval + 0.01));
+		}
+	}
+	shelfMotion = next;
 }
 
 - (void)finishShelfMotion
@@ -829,24 +897,25 @@
 - (void)updateShelfAtTime:(CFTimeInterval)now
 {
 	if (!shelfClock) return;
-	CFTimeInterval duration = shelfRetargeted ? 0.085 : 0.18;
-	CGFloat progress = (now - shelfStartTime) / duration;
-	if (progress >= 1 || !self.allowsShelfMotion) {
+	shelfEmphasis = COShelfEmphasis(shelfMotion, now);
+	if ((now - shelfMotion.start >= shelfMotion.duration && shelfEmphasis >= 1) || !self.allowsShelfMotion) {
 		[self finishShelfMotion];
 		return;
 	}
-	// An isolated step eases in and out. During repeats we are already
-	// moving, so only decelerate towards the latest destination.
-	CGFloat t = MAX(0, progress);
-	CGFloat travel = shelfRetargeted ? 1 - pow(1 - t, 3) : t * t * (3 - 2 * t);
-	shelfPosition = shelfOrigin + (shelfDestination - shelfOrigin) * travel;
+	shelfPosition = COShelfPosition(shelfMotion, now, NULL);
+	if (fabs(shelfPosition - shelfMotion.destination) * self.shelfPitch * MAX(1, self.window.backingScaleFactor) < 0.5)
+		shelfPosition = shelfMotion.destination;
 	[self layoutMovingShelf];
 }
 
 - (void)tickShelf:(id)sender
 {
 	if (sender != shelfClock) return;
-	[self updateShelfAtTime:self.shelfTime];
+	if (@available(macOS 14.0, *)) {
+		[self updateShelfAtTime:((CADisplayLink *)sender).timestamp];
+	} else {
+		[self updateShelfAtTime:self.shelfTime];
+	}
 }
 
 - (void)transitionShelfBy:(int)step
@@ -860,22 +929,21 @@
 	int radius = target.shelfColumns / 2;
 	int exiting = previous - step * radius;
 	NSImage *image = [target shelfCoverAtIndex:exiting];
-	// Retarget from the displayed position, without queuing intermediate stops.
-	shelfRetargeted = self.isShelfMoving;
+	BOOL moving = self.isShelfMoving;
 	// Repeating through unloaded books only changes the title. No clock is needed.
-	if (!shelfRetargeted) {
+	if (!moving) {
 		int first = previous - radius, last = previous + radius;
 		while (first <= last && ![target shelfCoverAtIndex:first]) ++first;
 		if (first > last) return;
 	}
-	shelfOrigin = shelfRetargeted ? MIN(center + 2, MAX(center - 2, shelfPosition)) : previous;
-	if (fabs(shelfOrigin - center) < 0.001) {
+	[self aimShelfAt:center from:previous atTime:self.shelfTime];
+	if (moving && shelfMotion.origin == center && shelfPosition == center && shelfEmphasis == 1) {
 		[self finishShelfMotion];
 		return;
 	}
-	shelfDestination = center;
-	shelfPosition = shelfOrigin;
-	if (!shelfRetargeted) {
+	if (!moving) {
+		shelfPosition = previous;
+		shelfEmphasis = 1;
 		shelfLayers = [NSMutableDictionary new];
 		departingCovers = [NSMutableDictionary new];
 		if (@available(macOS 14.0, *)) {
@@ -887,14 +955,16 @@
 			shelfClock = [clock retain];
 			[NSRunLoop.mainRunLoop addTimer:clock forMode:NSRunLoopCommonModes];
 		}
+		[self refreshMovingShelfKeys];
 	}
 	// One more cover is visible at the trailing edge until it leaves the view.
 	if (image) departingCovers[@(exiting)] = image;
 	for (NSNumber *item in departingCovers.allKeys) {
 		if (abs(item.intValue - center) > radius + 2) [departingCovers removeObjectForKey:item];
 	}
-	[self layoutMovingShelf];
-	shelfStartTime = self.shelfTime;
+	// Only the first step replaces a still frame. Later key events change
+	// the trajectory without moving the layers between display refreshes.
+	if (!moving) [self layoutMovingShelf];
 }
 
 - (CGFloat)shelfCenter
@@ -909,7 +979,7 @@
 
 - (NSPoint)shelfAnchorAtOffset:(CGFloat)offset
 {
-	return NSMakePoint(NSMidX(self.bounds) + offset * self.shelfColumnWidth * 0.93,
+	return NSMakePoint(NSMidX(self.bounds) + offset * self.shelfPitch,
 		NSMidY(self.bounds) + NSHeight(self.bounds) * 0.027);
 }
 
@@ -920,27 +990,77 @@
 		int index = [target shelfIndexForSlot:slot];
 		return [target shelfCoverAtIndex:index] ? index : -1;
 	}
-	// H/J/K stay in screen order even when the reading direction changes.
+	// Position keys stay in screen order even when the reading direction changes.
 	// A key in the space between two covers must not open either one.
 	return [self shelfIndexAtPoint:[self shelfAnchorAtOffset:COShelfOffsetForSlot(slot)]];
 }
 
-- (NSRect)shelfRectAtIndex:(int)index
+- (NSImageInterpolation)imageInterpolation
 {
-	NSImage *image = [self shelfImageAtIndex:index];
+	switch (interpolation) {
+		case 1: return NSImageInterpolationNone;
+		case 2: return NSImageInterpolationLow;
+		case 3: return NSImageInterpolationHigh;
+		default: return NSImageInterpolationDefault;
+	}
+}
+
+// Snap the resting frames once. Rounding intermediate widths and origins
+// independently makes the center bounce by half a point as a cover grows.
+static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
+{
+	return NSMakeRect(round(anchor.x - size.width / 2), round(MAX(bottom, anchor.y - size.height / 2)),
+		size.width, size.height);
+}
+
+// Geometry and hit testing never create a bitmap. Both renderers request
+// the same center-sized artwork, even while the cover is in a side slot.
+- (NSRect)shelfRectAtIndex:(int)index image:(NSImage *)image artwork:(COShelfArtwork *)artwork
+{
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
+	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil };
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
 	CGFloat height = NSHeight(self.bounds);
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
 	CGFloat maxHeight = MIN(height * 0.76, MAX(0, height - label - 4));
-	CGFloat distance = index - self.shelfCenter;
+	CGFloat offset = (index - self.shelfCenter) * (target.readFromLeft ? 1 : -1);
 	CGFloat scale = MIN(self.shelfColumnWidth * 0.948 / size.width, maxHeight / size.height);
-	scale *= 1 - MIN(1, fabs(distance)) * 0.315;
-	NSPoint anchor = [self shelfAnchorAtOffset:target.readFromLeft ? distance : -distance];
-	CGFloat w = floor(size.width * scale), h = floor(size.height * scale);
-	CGFloat y = MAX(NSMinY(self.bounds) + label, anchor.y - h / 2);
-	return NSMakeRect(round(anchor.x - w / 2), round(y), w, h);
+	NSSize center = NSMakeSize(floor(size.width * scale), floor(size.height * scale));
+	if (artwork && center.width > 0 && center.height > 0) {
+		CGFloat density = MAX(1, self.window.backingScaleFactor);
+		if (folder) {
+			artwork->bitmap = [folder shelfImageAtSize:center scale:density fallback:image
+				readFromLeft:target.readFromLeft interpolation:self.imageInterpolation];
+		} else if ([image isKindOfClass:COPDFImage.class]) {
+			CGFloat limit = MIN(density, 1600 / MAX(center.width, center.height));
+			NSSize pixels = NSMakeSize(ceil(center.width * limit), ceil(center.height * limit));
+			CGImageRef cover = [target shelfPDFCoverForImage:image pixels:pixels interpolation:self.imageInterpolation];
+			// Preserve vector detail on a large, stationary Retina display.
+			if (self.isShelfMoving || limit == density) artwork->bitmap = cover;
+		}
+	}
+	NSSize side = NSMakeSize(floor(size.width * scale * 0.685), floor(size.height * scale * 0.685));
+	CGFloat bottom = NSMinY(self.bounds) + label;
+	if (!self.isShelfMoving) return COShelfRestingRect([self shelfAnchorAtOffset:offset], offset == 0 ? center : side, bottom);
+
+	CGFloat left = floor(offset), right = ceil(offset);
+	NSRect a = COShelfRestingRect([self shelfAnchorAtOffset:left], left == 0 ? center : side, bottom);
+	NSRect b = COShelfRestingRect([self shelfAnchorAtOffset:right], right == 0 ? center : side, bottom);
+	CGFloat x = NSMidX(a) + (NSMidX(b) - NSMidX(a)) * (offset - left);
+	// The horizontal path stays fixed when rapid repeats soften the zoom.
+	CGFloat weight = shelfEmphasis * MAX(0, 1 - fabs(offset));
+	CGFloat w = side.width + (center.width - side.width) * weight;
+	CGFloat h = side.height + (center.height - side.height) * weight;
+	NSPoint anchor = [self shelfAnchorAtOffset:0];
+	CGFloat y0 = NSMinY(COShelfRestingRect(anchor, side, bottom));
+	CGFloat y1 = NSMinY(COShelfRestingRect(anchor, center, bottom));
+	return NSMakeRect(x - w / 2, y0 + (y1 - y0) * weight, w, h);
+}
+
+- (NSRect)shelfRectAtIndex:(int)index
+{
+	return [self shelfRectAtIndex:index image:[self shelfImageAtIndex:index] artwork:NULL];
 }
 
 - (NSRect)shelfRectForSlot:(COShelfSlot)slot
@@ -977,20 +1097,40 @@
 		COShelfSlideLayer *tile = shelfLayers[index];
 		if (!tile.contents || tile.hidden || tile.opacity <= 0) continue;
 		if (NSIntersectsRect(tile.frame, title)) return NO;
-		if (index.intValue == shelfDestination && NSPointInRect(tile.position, self.bounds)) return NO;
+		if (index.intValue == shelfMotion.destination && NSPointInRect(tile.position, self.bounds)) return NO;
 	}
 	return YES;
 }
 
-// Keep the normal, full-quality drawing path at rest. Only the moving
-// shelf uses layers, so page rendering and the thumbnail matrix are unchanged.
+// Keep the key on the item over the slot's anchor. As it moves off the
+// anchor, fade it out before the gap, then fade in the next item's key.
+- (CGFloat)shelfKeyAlphaForRect:(NSRect)rect offset:(int)offset travel:(CGFloat)travel
+{
+	NSPoint anchor = [self shelfAnchorAtOffset:offset];
+	if (!NSPointInRect(anchor, rect)) return 0;
+	CGFloat t = MIN(1, 2 * travel * self.shelfPitch / NSWidth(rect));
+	return 1 - t * t * (3 - 2 * t);
+}
+
+// Resolving the shortcut table is independent of the animation frame.
+- (void)refreshMovingShelfKeys
+{
+	if (!self.isShelfMoving) return;
+	BOOL show = target.showsPositionKeys;
+	for (int slot = 0; slot < COMaxShelfColumns; ++slot)
+		movingShelfKeys[slot] = show ? [target positionKeyForShelfSlot:slot] : 0;
+}
+
 - (void)layoutMovingShelf
 {
 	if (!self.layer) return;
 	CGFloat position = self.shelfCenter;
 	int radius = target.shelfColumns / 2;
 	int first = (int)floor(position) - radius, last = (int)ceil(position) + radius;
-	CGFloat keyAlpha = MAX(0, 1 - fabs(position - shelfDestination) * 45);
+	int nearest = (int)round(position);
+	CGFloat travel = fabs(position - nearest);
+	int direction = target.readFromLeft ? 1 : -1;
+	const unichar *keys = movingShelfKeys;
 	NSColor *ink = self.coverInk;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
@@ -1003,7 +1143,8 @@
 	for (int index = first; index <= last; ++index) {
 		NSImage *image = [self shelfImageAtIndex:index];
 		if (!image) continue;
-		NSRect rect = [self shelfRectAtIndex:index];
+		COShelfArtwork artwork;
+		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
 		if (NSIsEmptyRect(rect)) continue;
 		COShelfSlideLayer *tile = shelfLayers[@(index)];
 		if (!tile) {
@@ -1014,13 +1155,17 @@
 		}
 		CGFloat distance = fabs(index - position);
 		tile.opacity = MIN(1, radius + 1 - distance);
-		// Keys belong to slots, not individual books. Reveal the new key
-		// only when the book is settling into its destination.
-		int offset = target.readFromLeft ? index - shelfDestination : shelfDestination - index;
-		unichar key = target.showsPositionKeys ? [target positionKeyForShelfSlot:COShelfSlotForOffset(offset)] : 0;
-		[tile layoutImage:image folder:[target folderPreviewAtIndex:index inView:self] pages:[target coverPageCountAtIndex:index]
-			inRect:rect title:[target coverNameAtIndex:index] width:self.shelfLabelWidth key:key keyAlpha:keyAlpha
-			ink:ink readFromLeft:target.readFromLeft selected:distance < 0.5];
+		int offset = (index - nearest) * direction;
+		int slot = COShelfSlotForOffset(offset);
+		int other = COShelfSlotForOffset(offset + (position < nearest ? direction : -direction));
+		unichar key = slot < COMaxShelfColumns ? keys[slot] : 0;
+		CGFloat keyAlpha = key ? [self shelfKeyAlphaForRect:rect offset:offset travel:travel] : 0;
+		// Keep the title still between two keyed slots. At the outside
+		// boundary let the space beside the title open or close gradually.
+		CGFloat keySpace = (key ? 1 - travel : 0) + (other < COMaxShelfColumns && keys[other] ? travel : 0);
+		[tile layoutImage:image artwork:artwork pages:[target coverPageCountAtIndex:index]
+			inRect:rect title:[target coverNameAtIndex:index] width:self.shelfLabelWidth key:key keyAlpha:keyAlpha keySpace:keySpace
+			ink:ink selected:index == nearest];
 	}
 	[CATransaction commit];
 	if (!shelfLayers.count) {
@@ -1040,7 +1185,7 @@
 		if (showMovingShelfTitle) [self drawSelectedShelfTitle];
 		return;
 	}
-	fRect = [self shelfRectForSlot:COShelfCenter];
+	fRect = NSZeroRect;
 	sRect = NSZeroRect;
 	for (int slot = 0; slot < target.shelfColumns; ++slot) {
 		int index = [target shelfIndexForSlot:slot];
@@ -1050,9 +1195,11 @@
 			continue;
 		}
 		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;
-		CODrawShelfCover(image, [target folderPreviewAtIndex:index inView:self], [target coverPageCountAtIndex:index], [self shelfRectForSlot:slot],
-			[target coverNameAtIndex:index], self.shelfLabelWidth,
-			key, self.coverInk, target.readFromLeft, slot == COShelfCenter);
+		COShelfArtwork artwork;
+		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
+		if (slot == COShelfCenter) fRect = rect;
+		CODrawShelfCover(image, artwork, [target coverPageCountAtIndex:index], rect,
+			[target coverNameAtIndex:index], self.shelfLabelWidth, key, self.coverInk, slot == COShelfCenter);
 	}
 }
 
@@ -1070,21 +1217,7 @@
     if (_image == nil && !target.isBookShelf) {
         [super drawRect:frameRect];
     } else {
-        NSGraphicsContext *gc = [NSGraphicsContext currentContext];
-        switch (interpolation) {
-            case 1:
-                [gc setImageInterpolation:NSImageInterpolationNone];
-                break;
-            case 2:
-                [gc setImageInterpolation:NSImageInterpolationLow];
-                break;
-            case 3:
-                [gc setImageInterpolation:NSImageInterpolationHigh];
-                break;
-            default:
-                [gc setImageInterpolation:NSImageInterpolationDefault];
-                break;
-        }
+        NSGraphicsContext.currentContext.imageInterpolation = self.imageInterpolation;
         if (target.isBookShelf) {
             [self drawShelf];
         } else if ([target firstImage] && images) {

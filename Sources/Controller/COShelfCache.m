@@ -1,4 +1,5 @@
 #import "COShelfCache.h"
+#import "COCoverDrawing.h"
 #import "COFolderPreview.h"
 #import "COImageLoader.h"
 
@@ -6,6 +7,8 @@
 @property (nonatomic, copy) NSString *item;
 @property (nonatomic) NSImage *image;
 @property (nonatomic) COImageSource *source;
+@property (nonatomic) id pdfCover;
+@property (nonatomic) NSImageInterpolation interpolation;
 @end
 
 @implementation COShelfEntry
@@ -45,6 +48,27 @@
 - (NSImage *)imageForItem:(NSString *)item
 {
 	return [self entryForItem:item].image;
+}
+
+// One display raster per recent cover. Its lifetime follows the original,
+// including a short reversal, but it never enters the reader's page cache.
+- (CGImageRef)pdfCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation
+{
+	for (COShelfEntry *entry in _entries) {
+		if (entry.image != image) continue;
+		CGImageRef bitmap = (__bridge CGImageRef)entry.pdfCover;
+		if (!bitmap || CGImageGetWidth(bitmap) != pixels.width || CGImageGetHeight(bitmap) != pixels.height ||
+			entry.interpolation != interpolation) {
+			bitmap = COShelfBitmap(pixels, 1, ^(NSRect bounds) {
+				NSGraphicsContext.currentContext.imageInterpolation = interpolation;
+				[image drawInRect:bounds fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+			});
+			entry.pdfCover = (__bridge id)bitmap;
+			entry.interpolation = interpolation;
+		}
+		return bitmap;
+	}
+	return NULL;
 }
 
 - (COImageSource *)sourceForItem:(NSString *)item

@@ -968,13 +968,13 @@ static const int DIALOG_CANCEL	= 129;
 	[container addSubview:secondaryDisplayBackgroundSyncCheck];
 }
 
-static NSPopUpButton *COCountMenu(NSString *label, int step)
+static NSPopUpButton *COCountMenu(NSString *label, int step, int maximum)
 {
 	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
 	menu.controlSize = NSControlSizeSmall;
 	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	menu.accessibilityLabel = label;
-	for (int n = 1; n <= COMaxLayoutDimension; n += step) {
+	for (int n = 1; n <= maximum; n += step) {
 		[menu addItemWithTitle:@(n).stringValue];
 		menu.lastItem.tag = n;
 	}
@@ -993,11 +993,11 @@ static NSTextField *COLayoutLabel(NSString *string)
 {
 	NSView *pane = layoutBox.contentView;
 	if (!pane || shelfColumnsButton) return;
-	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Shelf slots", @""), 2);
-	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1);
-	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1);
+	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder slots", @""), 2, COMaxShelfColumns);
+	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1, COMaxThumbnailColumns);
+	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1, COMaxThumbnailRows);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
-		@[COLayoutLabel(NSLocalizedString(@"Shelf", @"")), shelfColumnsButton,
+		@[COLayoutLabel(NSLocalizedString(@"Folder", @"")), shelfColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"slots", @"")), NSGridCell.emptyContentView, NSGridCell.emptyContentView],
 		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]

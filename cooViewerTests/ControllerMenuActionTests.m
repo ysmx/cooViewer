@@ -83,6 +83,7 @@
 		[tags addObject:@(item.tag)];
 	}
 	XCTAssertEqualObjects(tags, (@[@0, @1, @5, @4, @21, @53, @54, @6, @7, @8, @9, @55, @56, @35, @36, @57, @58]));
+	XCTAssertNil([go itemWithTag:59]);
 	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));
 	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switchback", @""));
 	for (NSNumber *tag in @[@18, @34, @12, @20]) {

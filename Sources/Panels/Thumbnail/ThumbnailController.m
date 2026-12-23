@@ -1,6 +1,7 @@
 #import "ThumbnailController.h"
 #import "Controller.h"
 #import "ThumbnailMatrix.h"
+#import "COPositionKeyboard.h"
 #import "cooViewer-Swift.h"
 
 // A cached bitmap has no authority to select a page. Only the live grid
@@ -213,6 +214,28 @@
 	[matrix setNeedsDisplay:YES];
 }
 
+- (unichar)positionLabelForCode:(unsigned short)code
+{
+	COPositionKeyboard *keyboard = controller.positionKeyboard;
+	unichar key = [keyboard characterForCode:code];
+	if (!key || [NSCharacterSet.decimalDigitCharacterSet characterIsMember:key]) return 0;
+	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key
+		modifier:0 bindings:keyArray ?: @[] readFromLeft:controller.readFromLeft];
+	// Page numbers, the page bar and the loupe are reader-only commands.
+	if (!binding || (key == 'p' && binding.action == 12) ||
+		(key == 'o' && binding.action == 20) || (key == 'l' && binding.action == 34)) return key;
+	return 0;
+}
+
+- (void)refreshPositionKeys
+{
+	// A layout change updates the legends and conflicts of the displayed
+	// cells, even during a fill. Never derive them from the decoding cursor.
+	for (NSNumber *code in positionCells)
+		positionCells[code].positionKey = [self positionLabelForCode:code.unsignedShortValue];
+	[matrix setNeedsDisplay:YES];
+}
+
 - (void)assignPositionKeysFrom:(NSInteger)first count:(NSInteger)count current:(NSInteger)current
 {
 	[self clearPositionKeys];
@@ -221,19 +244,12 @@
 	NSDictionary *slots = [ViewerThumbnailKeys positionsWithColumns:columns rows:matrix.numberOfRows
 		first:first count:count current:current readFromLeft:controller.readFromLeft];
 	NSMutableDictionary *assigned = [NSMutableDictionary dictionaryWithCapacity:slots.count];
-	for (NSString *key in slots) {
-		unichar character = [key characterAtIndex:0];
-		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
-			modifier:0 bindings:keyArray ?: @[] readFromLeft:controller.readFromLeft];
-		// O and L normally toggle the page bar and loupe in the reader only.
-		if (binding && !(character == 'o' && binding.action == 20) && !(character == 'l' && binding.action == 34)) continue;
+	for (NSNumber *key in slots) {
 		NSInteger index = [slots[key] integerValue];
-		COThumbnailCell *cell = [matrix cellAtRow:index / columns column:index % columns];
-		cell.positionKey = character;
-		assigned[key] = cell;
+		assigned[key] = [matrix cellAtRow:index / columns column:index % columns];
 	}
 	positionCells = [assigned copy];
-	[matrix setNeedsDisplay:YES];
+	[self refreshPositionKeys];
 }
 
 - (void)cancelGridFill
@@ -1114,13 +1130,6 @@ static CGFloat COThumbnailScale(void)
 
 - (void)co_performThumbnailKeyAction:(unichar)character modifier:(int)cMod repeating:(BOOL)repeating
 {
-	if (cMod == 0) {
-		COThumbnailCell *cell = positionCells[[NSString stringWithFormat:@"%C", character]];
-		if (cell) {
-			if (!repeating) [self openCell:cell];
-			return;
-		}
-	}
 	if (imageLoader.isBookShelf && (character == NSCarriageReturnCharacter || character == NSEnterCharacter) &&
 		(cMod == 0 || cMod == COKeyModifierNumeric)) {
 		if (!repeating) [self openSelectedCell];
@@ -1221,6 +1230,11 @@ static CGFloat COThumbnailScale(void)
 		[self setImageCells:NO];
 	} else {
 		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
+		COThumbnailCell *cell = cMod == 0 ? positionCells[@(event.keyCode)] : nil;
+		if (cell.positionKey) {
+			if (!event.isARepeat) [self openCell:cell];
+			return;
+		}
 		if (cMod == COKeyModifierCommand && character == 'w') {
 			[panel performClose:self];
 			return;
@@ -1253,6 +1267,7 @@ static CGFloat COThumbnailScale(void)
 {
 	[keyArray autorelease];
 	keyArray = [array retain];
+	[self refreshPositionKeys];
 }
 
 

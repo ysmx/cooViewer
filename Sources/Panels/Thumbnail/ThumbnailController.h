@@ -34,7 +34,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	NSMutableArray<COThumbnailItem *> *pendingItems;
 	COReadingPosition *gridPosition;
 	int bookmarkGridCount;
-	NSDictionary<NSString *, COThumbnailCell *> *positionCells;
+	NSDictionary<NSNumber *, COThumbnailCell *> *positionCells;
 	NSInteger firstSlot, currentSlot;
 	BOOL mangaMode;
 	
@@ -109,6 +109,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)setPageKey:(NSArray*)array;
 - (void)updatePositionKeyVisibility;
+- (void)refreshPositionKeys;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;
 -(IBAction)prev:(id)sender;

@@ -14,6 +14,8 @@ typedef struct {
 @property (nonatomic, readonly) NSArray<NSImage *> *samples;
 @property (nonatomic, readonly) NSSize size;
 - (instancetype)initWithSamples:(NSArray<NSImage *> *)samples;
+- (CGImageRef)shelfImageAtSize:(NSSize)size scale:(CGFloat)scale fallback:(NSImage *)image
+                  readFromLeft:(BOOL)ltr interpolation:(NSImageInterpolation)interpolation;
 - (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped;
 // The visible tiles form one centred image in a thumbnail slot.
 - (COFolderPreviewLayout)thumbnailLayoutInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped;

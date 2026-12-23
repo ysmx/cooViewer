@@ -37,9 +37,9 @@
 	NSPopUpButton *shelf = [preferences valueForKey:@"shelfColumnsButton"];
 	NSPopUpButton *columns = [preferences valueForKey:@"thumbnailColumnsButton"];
 	NSPopUpButton *rows = [preferences valueForKey:@"thumbnailRowsButton"];
-	XCTAssertEqualObjects([shelf.itemArray valueForKey:@"tag"], (@[@1, @3, @5, @7, @9]));
-	XCTAssertEqualObjects([columns.itemArray valueForKey:@"tag"], (@[@1, @2, @3, @4, @5, @6, @7, @8, @9]));
-	XCTAssertEqualObjects(rows.itemTitles, columns.itemTitles);
+	XCTAssertEqualObjects([shelf.itemArray valueForKey:@"tag"], (@[@1, @3, @5]));
+	XCTAssertEqualObjects([columns.itemArray valueForKey:@"tag"], (@[@1, @2, @3, @4, @5]));
+	XCTAssertEqualObjects([rows.itemArray valueForKey:@"tag"], (@[@1, @2, @3]));
 	if (!box || !shelf || !columns || !rows) return;
 	[box layoutSubtreeIfNeeded];
 	NSView *grid = shelf.superview;
@@ -77,22 +77,22 @@
 	[settings setObject:@{@"column": @"4", @"row": @100} forKey:@"Thumbnail"];
 	[settings setInteger:8 forKey:@"ShelfColumns"];
 	[preferences co_loadLayoutSettings];
-	XCTAssertEqual(shelf.selectedTag, 3);
+	XCTAssertEqual(shelf.selectedTag, 5);
 	XCTAssertEqual(columns.selectedTag, 4);
-	XCTAssertEqual(rows.selectedTag, 9);
-	[shelf selectItemWithTag:7];
+	XCTAssertEqual(rows.selectedTag, 3);
+	[shelf selectItemWithTag:5];
 	[columns selectItemWithTag:2];
-	[rows selectItemWithTag:8];
+	[rows selectItemWithTag:3];
 	XCTAssertEqualObjects([settings dictionaryForKey:@"Thumbnail"][@"row"], @100);
 	[preferences co_saveLayoutSettings];
 	[shelf selectItemWithTag:1];
-	[columns selectItemWithTag:9];
+	[columns selectItemWithTag:5];
 	[rows selectItemWithTag:1];
 	[preferences co_loadLayoutSettings];
-	XCTAssertEqual(shelf.selectedTag, 7);
+	XCTAssertEqual(shelf.selectedTag, 5);
 	XCTAssertEqual(columns.selectedTag, 2);
-	XCTAssertEqual(rows.selectedTag, 8);
-	XCTAssertEqualObjects([settings dictionaryForKey:@"Thumbnail"], (@{@"column": @2, @"row": @8}));
+	XCTAssertEqual(rows.selectedTag, 3);
+	XCTAssertEqualObjects([settings dictionaryForKey:@"Thumbnail"], (@{@"column": @2, @"row": @3}));
 	[settings removePersistentDomainForName:suite];
 }
 

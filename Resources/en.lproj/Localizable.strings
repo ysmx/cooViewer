@@ -473,11 +473,11 @@
 "Clear failed" = "Couldn’t clear";
 
 /* Appearance — layout */
-"Shelf" = "Shelf";
+"Folder" = "Folder";
 "slots" = "slots";
 "Thumbnails" = "Thumbnails";
 "cols ×" = "cols ×";
 "rows" = "rows";
-"Shelf slots" = "Shelf slots";
+"Folder slots" = "Folder slots";
 "Thumbnail columns" = "Thumbnail columns";
 "Thumbnail rows" = "Thumbnail rows";

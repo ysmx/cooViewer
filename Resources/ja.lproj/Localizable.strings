@@ -491,11 +491,11 @@
 "Clear failed" = "消去できません";
 
 /* Appearance — layout */
-"Shelf" = "本棚";
+"Folder" = "フォルダ";
 "slots" = "枠";
 "Thumbnails" = "サムネイル";
 "cols ×" = "列 ×";
 "rows" = "段";
-"Shelf slots" = "本棚の表示枠数";
+"Folder slots" = "フォルダの表示枠数";
 "Thumbnail columns" = "サムネイルの列数";
 "Thumbnail rows" = "サムネイルの段数";

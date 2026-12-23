@@ -8,6 +8,8 @@
 #import "FullImageView.h"
 #import "ThumbnailController.h"
 #import "PreferenceController.h"
+#import "COPositionKeyboard.h"
+#import <Carbon/Carbon.h>
 
 @interface Controller (SortPrivate)
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
@@ -283,9 +285,10 @@
 
 static BOOL COIgnoresKeyRepeat(NSInteger action)
 {
-	// A held fourth-column key must not toggle the page bar or loupe when the grid closes.
-	return COIsBookNavigation(action) || action == COViewerRememberPosition || action == COViewerSwitchback ||
-		action == 10 || action == 18 || action == 20 || action == 34;
+	// Holding a position key must not toggle reader controls after the grid closes.
+	return COIsBookNavigation(action) ||
+		action == COViewerRememberPosition || action == COViewerSwitchback ||
+		action == 10 || action == 12 || action == 18 || action == 20 || action == 34;
 }
 
 // Key code zero can also be supplied by events without a hardware code.
@@ -414,23 +417,33 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (unichar)availablePositionKey:(unichar)key
 {
+	if (!key) return 0;
 	NSArray *mode = fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
 	for (NSArray *bindings in @[mode ?: @[], keyArray ?: @[]]) {
-		if ([ViewerActionResolver resolveKeyActionWithCharacter:key modifier:0 bindings:bindings
-			readFromLeft:self.readFromLeft]) return 0;
+		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key modifier:0 bindings:bindings
+			readFromLeft:self.readFromLeft];
+		if (binding && !(self.isBookShelf && key == 'l' && binding.action == 34)) return 0;
 	}
 	return key;
 }
 
+static unsigned short COShelfKeyCode(COShelfSlot slot)
+{
+	switch (slot) {
+		case COShelfFarLeft: return kVK_ANSI_H;
+		case COShelfLeft: return kVK_ANSI_J;
+		case COShelfCenter: return kVK_ANSI_K;
+		case COShelfRight: return kVK_ANSI_L;
+		case COShelfFarRight: return kVK_ANSI_Semicolon;
+		default: return USHRT_MAX;
+	}
+}
+
 - (unichar)positionKeyForShelfSlot:(COShelfSlot)slot
 {
-	if (self.isBookShelf && slot >= self.shelfColumns) return 0;
-	switch (slot) {
-		case COShelfLeft: return [self availablePositionKey:'h'];
-		case COShelfCenter: return [self availablePositionKey:'j'];
-		case COShelfRight: return [self availablePositionKey:'k'];
-	}
-	return 0;
+	if (slot < 0 || (self.isBookShelf && slot >= self.shelfColumns)) return 0;
+	unsigned short code = COShelfKeyCode(slot);
+	return [self availablePositionKey:[self.positionKeyboard characterForCode:code]];
 }
 
 - (unichar)positionKeyForDisplayedImageAtIndex:(int)index
@@ -441,15 +454,16 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	return [self positionKeyForShelfSlot:[imageView slotForSpreadImage:index]];
 }
 
-- (BOOL)handleCoverPositionKey:(unichar)key repeating:(BOOL)repeating
+- (BOOL)handleCoverPositionKey:(NSEvent *)event
 {
-	if (key != 'h' && key != 'j' && key != 'k') return NO;
+	unsigned short code = event.keyCode;
 	BOOL shelf = self.isBookShelf;
-	int last = shelf ? MIN(COShelfRight, self.shelfColumns - 1) : (secondImage ? 1 : 0);
+	int last = shelf ? self.shelfColumns - 1 : (secondImage ? 1 : 0);
 	for (int index = 0; index <= last; index++) {
-		unichar assigned = shelf ? [self positionKeyForShelfSlot:index] : [self positionKeyForDisplayedImageAtIndex:index];
-		if (key != assigned) continue;
-		if (!repeating) {
+		COShelfSlot slot = shelf ? index : [imageView slotForSpreadImage:index];
+		if (COShelfKeyCode(slot) != code || !(shelf ? [self positionKeyForShelfSlot:slot] :
+			[self positionKeyForDisplayedImageAtIndex:index])) continue;
+		if (!event.isARepeat) {
 			COReadingPosition *position = [self displayedPositionAtIndex:index];
 			[self openPosition:position restorePage:shelf ? position.index : self.restorePageForCurrentDisplay];
 		}
@@ -491,7 +505,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	} 
 	
 	unsigned int cMod = COKeyModifierMaskForEvent(sender, character, YES);
-	if (!cMod && ![imageView pageMover] && [self handleCoverPositionKey:character repeating:sender.isARepeat]) return;
+	if (!cMod && ![imageView pageMover] && [self handleCoverPositionKey:sender]) return;
 	if (cMod == COKeyModifierCommand && character == 'w') {
 		[window performClose:self];
 		return;

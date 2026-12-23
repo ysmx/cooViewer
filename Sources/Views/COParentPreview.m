@@ -139,8 +139,11 @@
 		CGContextSetAlpha(context, selected ? 1 : 0.32);
 		CGContextBeginTransparencyLayer(context, NULL);
 		if (item.title.length) {
-			CODrawShelfCover(item.image, item.folder, item.pageCount, art, item.title, column * 0.94,
-				0, NSColor.whiteColor, _listing.readFromLeft, selected);
+			CGImageRef mosaic = [item.folder shelfImageAtSize:art.size scale:MAX(1, self.window.backingScaleFactor)
+				fallback:item.image readFromLeft:_listing.readFromLeft interpolation:NSImageInterpolationDefault];
+			COShelfArtwork artwork = { .bitmap = mosaic, .folder = item.folder != nil };
+			CODrawShelfCover(item.image, artwork, item.pageCount, art, item.title, column * 0.94,
+				0, NSColor.whiteColor, selected);
 		} else {
 			[item.image drawInRect:art];
 		}

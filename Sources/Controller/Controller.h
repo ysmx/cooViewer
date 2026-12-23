@@ -29,6 +29,7 @@
 @class ImageBufferCache;
 @class COFolderPreview;
 @class COParentListing;
+@class COPositionKeyboard;
 
 // Stored action numbers are part of the user's key and mouse preferences.
 enum {
@@ -56,12 +57,14 @@ typedef NS_ENUM(NSInteger, COInputSurface) {
 };
 
 // Slots are numbered outwards from the selection, alternating left and right.
-// The first three retain their identities for H/J/K and the side actions.
 typedef int COShelfSlot;
 enum {
 	COShelfCenter = 0,
 	COShelfLeft,
 	COShelfRight,
+	COShelfFarLeft,
+	COShelfFarRight,
+	COMaxShelfColumns,
 };
 
 static inline int COShelfOffsetForSlot(COShelfSlot slot)
@@ -339,6 +342,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)stepShelfBy:(int)step;
 - (int)shelfIndexForSlot:(COShelfSlot)slot;
 - (NSImage *)shelfCoverAtIndex:(int)index;
+- (CGImageRef)shelfPDFCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation;
 - (void)cancelFolderPreviewsInView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view cover:(COImageSource *)cover;
@@ -347,6 +351,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)openShelfBookAtIndex:(int)index;
 - (void)readThumbnail:(COReadingPosition *)position pairedWith:(COReadingPosition *)other;
 @property (nonatomic, readonly) BOOL showsPositionKeys;
+@property (nonatomic, readonly) COPositionKeyboard *positionKeyboard;
 - (IBAction)togglePositionKeys:(id)sender;
 - (NSString*)archivePathForDisplayedImageAtIndex:(int)displayedImageIndex;
 - (int)restorePageForCurrentDisplay;

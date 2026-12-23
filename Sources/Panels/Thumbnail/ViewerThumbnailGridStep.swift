@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Carbon.HIToolbox
 
 @objc final class ViewerThumbnailGridStep: NSObject {
 
@@ -43,31 +44,28 @@ import Foundation
 }
 
 @objc final class ViewerThumbnailKeys: NSObject {
-	/// Input slots follow reading order. Values are physical, row-major matrix indices.
+	/// Input slots follow reading order. Keys are physical key codes and
+	/// values are physical, row-major matrix indices.
 	/// Partial backward fills can start in the middle of the last row.
 	@objc(positionsWithColumns:rows:first:count:current:readFromLeft:)
 	static func positions(columns: Int, rows: Int, first: Int, count: Int,
-						  current: Int, readFromLeft: Bool) -> [String: Int] {
-		guard columns > 0, rows > 0, first >= 0, count > 0, first < columns * rows else { return [:] }
-		let end = min(columns * rows, first + count)
-		let anchor = (first..<end).contains(current) ? current : first
-		let width = min(columns, 4)
-		let start = min(max(0, anchor % columns - 1), columns - width)
-		let left = readFromLeft ? start : columns - start - width
-		let top = min(anchor / columns, max(0, (end - 1) / columns - 1))
-		let upper: [String], lower: [String]
-		switch width {
-		case 1: upper = ["u"]; lower = ["j"]
-		case 2: upper = ["y", "i"]; lower = ["h", "k"]
-		default: upper = ["y", "u", "i", "o"]; lower = ["h", "j", "k", "l"]
-		}
-		var positions: [String: Int] = [:]
-		for row in top..<min(rows, top + 2) {
-			let keys = row == top && rows > 1 ? upper : lower
-			for column in left..<(left + width) {
+						  current: Int, readFromLeft: Bool) -> [Int: Int] {
+		guard (1...5).contains(columns), (1...3).contains(rows), first >= 0,
+			  first < columns * rows, count > 0 else { return [:] }
+		let end = first + min(count, columns * rows - first)
+		let fingers = [[2], [1, 3], [1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3, 4]][columns - 1]
+		let codes = [
+			[kVK_ANSI_Y, kVK_ANSI_U, kVK_ANSI_I, kVK_ANSI_O, kVK_ANSI_P],
+			[kVK_ANSI_H, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_Semicolon],
+			[kVK_ANSI_N, kVK_ANSI_M, kVK_ANSI_Comma, kVK_ANSI_Period, kVK_ANSI_Slash],
+		]
+		var positions: [Int: Int] = [:]
+		for row in 0..<rows {
+			let keys = codes[rows == 1 ? 1 : row]
+			for column in 0..<columns {
 				let slot = row * columns + (readFromLeft ? column : columns - 1 - column)
 				if (first..<end).contains(slot) {
-					positions[keys[column - left]] = row * columns + column
+					positions[keys[fingers[column]]] = row * columns + column
 				}
 			}
 		}

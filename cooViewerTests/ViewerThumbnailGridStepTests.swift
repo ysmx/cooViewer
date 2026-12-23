@@ -4,34 +4,43 @@
 //
 
 import XCTest
+import Carbon.HIToolbox
 
 final class ViewerThumbnailGridStepTests: XCTestCase {
 
 	func testPositionKeysStayInScreenOrderAndDoNotFillEmptySlots() {
 		for ltr in [true, false] {
 			let keys = ViewerThumbnailKeys.positions(columns: 3, rows: 2, first: 0, count: 6, current: 4, readFromLeft: ltr)
-			XCTAssertEqual(keys, ["y": 0, "u": 1, "i": 2, "h": 3, "j": 4, "k": 5])
+			XCTAssertEqual(keys, [kVK_ANSI_U: 0, kVK_ANSI_I: 1, kVK_ANSI_O: 2, kVK_ANSI_J: 3, kVK_ANSI_K: 4, kVK_ANSI_L: 5])
 		}
 		let keys = ViewerThumbnailKeys.positions(columns: 4, rows: 2, first: 0, count: 5, current: 4, readFromLeft: false)
-		XCTAssertEqual(keys, ["y": 0, "u": 1, "i": 2, "o": 3, "l": 7])
+		XCTAssertEqual(keys, [kVK_ANSI_Y: 0, kVK_ANSI_U: 1, kVK_ANSI_I: 2, kVK_ANSI_O: 3, kVK_ANSI_L: 7])
 		let backward = ViewerThumbnailKeys.positions(columns: 4, rows: 2, first: 6, count: 2, current: -1, readFromLeft: false)
-		XCTAssertEqual(backward, ["h": 4, "j": 5])
-		XCTAssertEqual(ViewerThumbnailKeys.positions(columns: 2, rows: 1, first: 0, count: 2, current: 1, readFromLeft: true), ["h": 0, "k": 1])
-		XCTAssertEqual(ViewerThumbnailKeys.positions(columns: 1, rows: 1, first: 0, count: 1, current: 0, readFromLeft: false), ["j": 0])
+		XCTAssertEqual(backward, [kVK_ANSI_H: 4, kVK_ANSI_J: 5])
+		XCTAssertEqual(ViewerThumbnailKeys.positions(columns: 2, rows: 1, first: 0, count: 2, current: 1, readFromLeft: true), [kVK_ANSI_J: 0, kVK_ANSI_L: 1])
+		XCTAssertEqual(ViewerThumbnailKeys.positions(columns: 1, rows: 1, first: 0, count: 1, current: 0, readFromLeft: false), [kVK_ANSI_K: 0])
+		XCTAssertEqual(ViewerThumbnailKeys.positions(columns: 1, rows: 3, first: 0, count: 3, current: 2, readFromLeft: false),
+					   [kVK_ANSI_I: 0, kVK_ANSI_K: 1, kVK_ANSI_Comma: 2])
+		let two = ViewerThumbnailKeys.positions(columns: 2, rows: 3, first: 0, count: 6, current: 0, readFromLeft: true)
+		XCTAssertEqual(two[kVK_ANSI_M], 4)
+		XCTAssertEqual(two[kVK_ANSI_Period], 5)
 	}
 
-	func testPositionKeysIncludePreviousAndNextNeighborsAndMoveInwardAtEdges() {
-		let rtl = ViewerThumbnailKeys.positions(columns: 8, rows: 4, first: 0, count: 32, current: 19, readFromLeft: false)
-		XCTAssertEqual(rtl, ["y": 18, "u": 19, "i": 20, "o": 21, "h": 26, "j": 27, "k": 28, "l": 29])
-		let end = ViewerThumbnailKeys.positions(columns: 5, rows: 3, first: 0, count: 15, current: 14, readFromLeft: false)
-		XCTAssertEqual(end, ["y": 5, "u": 6, "i": 7, "o": 8, "h": 10, "j": 11, "k": 12, "l": 13])
-		let start = ViewerThumbnailKeys.positions(columns: 20, rows: 30, first: 0, count: 600, current: -1, readFromLeft: false)
-		XCTAssertEqual(start, ["y": 16, "u": 17, "i": 18, "o": 19, "h": 36, "j": 37, "k": 38, "l": 39])
+	func testFiveByThreeGridMapsAllFifteenSlotsDirectly() {
+		let codes = [kVK_ANSI_Y, kVK_ANSI_U, kVK_ANSI_I, kVK_ANSI_O, kVK_ANSI_P,
+					 kVK_ANSI_H, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_Semicolon,
+					 kVK_ANSI_N, kVK_ANSI_M, kVK_ANSI_Comma, kVK_ANSI_Period, kVK_ANSI_Slash]
+		for ltr in [true, false] {
+			let mapping = ViewerThumbnailKeys.positions(columns: 5, rows: 3, first: 0, count: 15, current: 0, readFromLeft: ltr)
+			XCTAssertEqual(codes.compactMap { mapping[$0] }, Array(0..<15))
+		}
+		XCTAssertTrue(ViewerThumbnailKeys.positions(columns: 6, rows: 3, first: 0, count: 18, current: 0, readFromLeft: false).isEmpty)
+		XCTAssertTrue(ViewerThumbnailKeys.positions(columns: 5, rows: 4, first: 0, count: 20, current: 0, readFromLeft: false).isEmpty)
 	}
 
-	func testNoPositionKeyCanReferToAnEmptySlotOrMissTheCurrentItem() {
-		let sizes = (1...9).flatMap { columns in (1...9).map { (columns, $0) } }
-		for (columns, rows) in sizes + [(20, 30), (100, 100)] {
+	func testNoPositionKeyCanReferToAnEmptySlotAndAllPopulatedSlotsAreCovered() {
+		let sizes = (1...5).flatMap { columns in (1...3).map { (columns, $0) } }
+		for (columns, rows) in sizes {
 			let total = columns * rows
 			for first in [0, 1, total - 1] where first < total {
 				for count in [1, max(1, total - first - 2), total - first] {
@@ -41,9 +50,9 @@ final class ViewerThumbnailGridStepTests: XCTestCase {
 							let slots = mapping.values.map { index in
 								(index / columns) * columns + (ltr ? index % columns : columns - 1 - index % columns)
 							}
+							XCTAssertEqual(mapping.count, min(count, total - first))
 							XCTAssertTrue(slots.contains(current))
 							XCTAssertTrue(slots.allSatisfy((first..<(first + count)).contains))
-							XCTAssertLessThanOrEqual(slots.count, 8)
 							XCTAssertEqual(Set(slots).count, mapping.count)
 						}
 					}

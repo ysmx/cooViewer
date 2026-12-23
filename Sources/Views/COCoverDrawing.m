@@ -132,13 +132,42 @@ CGFloat COCaptionHeight(CGFloat fontSize)
 	return ceil(fontSize * 1.45);
 }
 
-static void CODrawCaptionWithKeyAlpha(NSString *title, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink, BOOL selected, CGFloat keyAlpha)
+// Center the visible mark, not the font's line box. In a small keycap a
+// comma's tail must remain distinct from a period, in either coordinate system.
+static void CODrawKeyLegend(unichar key, NSRect cap, CGFloat fontSize, NSColor *ink)
+{
+	NSString *label = [NSString stringWithFormat:@"%C", key];
+	if (label.uppercaseString.length == 1) label = label.uppercaseString;
+	BOOL punctuation = key == ',' || key == '.' || key == ';' || key == ':';
+	NSFont *font = [NSFont systemFontOfSize:fontSize * (punctuation ? 1.5 : 0.91) weight:NSFontWeightSemibold];
+	NSAttributedString *text = [[[NSAttributedString alloc] initWithString:label
+		attributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:ink}] autorelease];
+	CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef)text);
+	CGRect bounds = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+	if (!CGRectIsEmpty(bounds)) {
+		CGFloat scale = MIN(1, MIN(NSWidth(cap) * 0.72 / CGRectGetWidth(bounds), NSHeight(cap) * 0.65 / CGRectGetHeight(bounds)));
+		NSGraphicsContext *graphics = NSGraphicsContext.currentContext;
+		CGContextRef context = graphics.CGContext;
+		CGContextSaveGState(context);
+		CGContextTranslateCTM(context, NSMidX(cap), NSMidY(cap));
+		CGContextScaleCTM(context, scale, graphics.isFlipped ? -scale : scale);
+		CGContextSetTextMatrix(context, CGAffineTransformIdentity);
+		CGContextSetTextPosition(context, -CGRectGetMidX(bounds), -CGRectGetMidY(bounds));
+		CTLineDraw(line, context);
+		CGContextRestoreGState(context);
+	}
+	CFRelease(line);
+}
+
+static void CODrawCaptionWithKey(NSString *title, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink,
+	BOOL selected, CGFloat keyAlpha, CGFloat keySpace)
 {
 	if ((!title.length && !key) || NSIsEmptyRect(bounds)) return;
 	CGFloat height = MIN(NSHeight(bounds), COCaptionHeight(fontSize));
-	CGFloat keyWidth = key ? ceil(height * 1.1) : 0;
+	CGFloat keyWidth = key || keySpace > 0 ? ceil(height * 1.1) : 0;
 	if (keyWidth > NSWidth(bounds)) return;
-	CGFloat gap = key && title.length ? ceil(fontSize * 0.45) : 0;
+	CGFloat gap = keyWidth && title.length ? ceil(fontSize * 0.45) : 0;
+	CGFloat reserved = round((keyWidth + gap) * keySpace);
 	NSFont *font = [NSFont systemFontOfSize:fontSize weight:selected ? NSFontWeightSemibold : NSFontWeightRegular];
 	NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
 	style.lineBreakMode = NSLineBreakByTruncatingMiddle;
@@ -146,32 +175,34 @@ static void CODrawCaptionWithKeyAlpha(NSString *title, unichar key, NSRect bound
 	NSDictionary *attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:ink,
 		NSParagraphStyleAttributeName:style};
 	NSSize textSize = [title sizeWithAttributes:attributes];
-	CGFloat textWidth = MIN(ceil(textSize.width), NSWidth(bounds) - keyWidth - gap);
+	CGFloat textWidth = MIN(ceil(textSize.width), NSWidth(bounds) - reserved);
 	// A lone ellipsis gives no information. Keep the key legible in a dense grid.
-	if (textWidth < MIN(ceil(textSize.width), fontSize * 2.5)) textWidth = gap = 0;
-	CGFloat x = round(NSMidX(bounds) - (keyWidth + gap + textWidth) / 2);
+	if (textWidth < MIN(ceil(textSize.width), fontSize * 2.5)) textWidth = 0;
+	CGFloat x = round(NSMidX(bounds) + (reserved - textWidth) / 2);
+	// A truncated title can reach the left margin before the key has
+	// completely faded. Keep the cap whole and clear of the text.
+	if (key && keySpace < 1 && textWidth && gap) keyAlpha *= MIN(1, (x - NSMinX(bounds) - keyWidth) / gap);
 	if (key && keyAlpha > 0) {
 		CGContextRef context = NSGraphicsContext.currentContext.CGContext;
 		if (keyAlpha < 1) {
 			CGContextSaveGState(context);
 			CGContextSetAlpha(context, keyAlpha);
 		}
-		NSRect cap = NSMakeRect(x, round(NSMidY(bounds) - height / 2), keyWidth, height);
+		CGFloat capX = textWidth ? MAX(NSMinX(bounds), x - keyWidth - gap) : round(NSMidX(bounds) - keyWidth / 2);
+		NSRect cap = NSMakeRect(capX, round(NSMidY(bounds) - height / 2), keyWidth, height);
 		NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(cap, 0.5, 0.5)
 			xRadius:height * 0.21 yRadius:height * 0.21];
-		[[ink colorWithAlphaComponent:0.13] setFill];
+		BOOL number = key >= '1' && key <= '9';
+		NSColor *text = ink;
+		if (number) text = [ink colorUsingColorSpace:NSColorSpace.genericGrayColorSpace].whiteComponent > 0.5
+			? NSColor.blackColor : NSColor.whiteColor;
+		[[ink colorWithAlphaComponent:number ? 1 : 0.13] setFill];
 		[path fill];
-		[[ink colorWithAlphaComponent:0.53] setStroke];
+		[[text colorWithAlphaComponent:number ? 0.35 : 0.53] setStroke];
 		[path stroke];
-		NSString *label = [[NSString stringWithFormat:@"%C", key] uppercaseString];
-		NSDictionary *keyAttributes = @{NSFontAttributeName:[NSFont systemFontOfSize:floor(fontSize * 0.91)
-			weight:NSFontWeightSemibold], NSForegroundColorAttributeName:ink};
-		NSSize size = [label sizeWithAttributes:keyAttributes];
-		[label drawAtPoint:NSMakePoint(round(NSMidX(cap) - size.width / 2), round(NSMidY(cap) - size.height / 2))
-			withAttributes:keyAttributes];
+		CODrawKeyLegend(key, cap, fontSize, text);
 		if (keyAlpha < 1) CGContextRestoreGState(context);
 	}
-	x += keyWidth + gap;
 	if (textWidth > 0) {
 		[title drawInRect:NSMakeRect(x, round(NSMidY(bounds) - textSize.height / 2), textWidth, ceil(textSize.height))
 			withAttributes:attributes];
@@ -180,7 +211,7 @@ static void CODrawCaptionWithKeyAlpha(NSString *title, unichar key, NSRect bound
 
 void CODrawCaption(NSString *title, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink, BOOL selected)
 {
-	CODrawCaptionWithKeyAlpha(title, key, bounds, fontSize, ink, selected, 1);
+	CODrawCaptionWithKey(title, key, bounds, fontSize, ink, selected, 1, key ? 1 : 0);
 }
 
 static CGFloat COCoverFontSize(CGFloat width, BOOL selected)
@@ -211,26 +242,23 @@ static void CODrawArtwork(NSImage *image, NSRect rect, int turns)
 	if (turns) [NSGraphicsContext restoreGraphicsState];
 }
 
-static void CODrawCover(NSImage *image, COFolderPreview *folder, int pageCount, NSRect rect, NSString *title, CGFloat width,
-	unichar key, NSColor *ink, BOOL readFromLeft, BOOL selected, int turns)
+static NSRect COCoverCaptionRect(NSRect rect, CGFloat width, BOOL selected)
 {
-	if (NSIsEmptyRect(rect)) return;
-	if (folder) {
-		[folder drawInRect:rect fallback:image readFromLeft:readFromLeft flipped:NO];
-	} else {
-		CODrawArtwork(image, rect, turns);
-		if (title.length) CODrawCoverFold(rect, pageCount, NO);
-	}
-	CGFloat fontSize = COCoverFontSize(width, selected);
-	NSRect caption = NSMakeRect(round(NSMidX(rect) - width / 2), NSMinY(rect) - COCoverLabelSpace(width, selected),
-		width, COCaptionHeight(fontSize));
-	CODrawCaption(title, key, caption, fontSize, ink, selected);
+	return NSMakeRect(round(NSMidX(rect) - width / 2), round(NSMinY(rect) - COCoverLabelSpace(width, selected)),
+		width, COCaptionHeight(COCoverFontSize(width, selected)));
 }
 
-void CODrawShelfCover(NSImage *image, COFolderPreview *folder, int pageCount, NSRect rect, NSString *title, CGFloat width,
-	unichar key, NSColor *ink, BOOL readFromLeft, BOOL selected)
+void CODrawShelfCover(NSImage *image, COShelfArtwork artwork, int pageCount, NSRect rect, NSString *title, CGFloat width,
+	unichar key, NSColor *ink, BOOL selected)
 {
-	CODrawCover(image, folder, pageCount, rect, title, width, key, ink, readFromLeft, selected, 0);
+	if (NSIsEmptyRect(rect)) return;
+	if (artwork.bitmap) {
+		CGContextDrawImage(NSGraphicsContext.currentContext.CGContext, rect, artwork.bitmap);
+	} else {
+		CODrawArtwork(image, rect, 0);
+	}
+	if (!artwork.folder && title.length) CODrawCoverFold(rect, pageCount, NO);
+	CODrawCaption(title, key, COCoverCaptionRect(rect, width, selected), COCoverFontSize(width, selected), ink, selected);
 }
 
 void CODrawPageOrCover(NSImage *image, COFolderPreview *folder, int pageCount, NSRect rect, NSString *title, unichar key,
@@ -253,7 +281,13 @@ void CODrawPageOrCover(NSImage *image, COFolderPreview *folder, int pageCount, N
 		}
 		CGFloat y = MAX(NSMinY(rect) + label, NSMidY(rect) + height * 0.035 - h / 2);
 		NSRect inset = NSMakeRect(round(NSMidX(rect) - w / 2), round(y), floor(w), floor(h));
-		CODrawCover(image, folder, pageCount, inset, title, width, key, ink, readFromLeft, NO, turns);
+		if (NSIsEmptyRect(inset)) return;
+		if (folder) [folder drawInRect:inset fallback:image readFromLeft:readFromLeft flipped:NO];
+		else {
+			CODrawArtwork(image, inset, turns);
+			CODrawCoverFold(inset, pageCount, NO);
+		}
+		CODrawCaption(title, key, COCoverCaptionRect(inset, width, NO), COCoverFontSize(width, NO), ink, NO);
 	} else if (folder) {
 		[folder drawInRect:rect fallback:image readFromLeft:readFromLeft flipped:NO];
 	} else {
@@ -262,9 +296,7 @@ void CODrawPageOrCover(NSImage *image, COFolderPreview *folder, int pageCount, N
 	}
 }
 
-// Draw only the small parts whose layout changes as a book grows. Core
-// Animation scales the cover itself from one image for the entire slide.
-static CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
+CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
 {
 	if (size.width <= 0 || size.height <= 0) return NULL;
 	NSInteger w = MAX(1, ceil(size.width * scale)), h = MAX(1, ceil(size.height * scale));
@@ -286,7 +318,11 @@ static CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect)
 @implementation COShelfSlideLayer {
 	CALayer *corner;
 	CALayer *caption;
-	NSUInteger samples;
+	NSString *captionTitle;
+	NSColor *captionInk;
+	unichar captionKey;
+	CGFloat captionAlpha, captionSpace;
+	BOOL captionSelected;
 	int pageCount;
 }
 
@@ -301,30 +337,36 @@ static CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect)
 	return self;
 }
 
-- (void)layoutImage:(NSImage *)image folder:(COFolderPreview *)folder pages:(int)pages inRect:(NSRect)rect
-	title:(NSString *)title width:(CGFloat)width key:(unichar)key keyAlpha:(CGFloat)keyAlpha
-	ink:(NSColor *)ink readFromLeft:(BOOL)ltr selected:(BOOL)selected
+- (void)dealloc
+{
+	[captionTitle release];
+	[captionInk release];
+	[super dealloc];
+}
+
+- (void)layoutImage:(NSImage *)image artwork:(COShelfArtwork)artwork pages:(int)pages inRect:(NSRect)rect
+	title:(NSString *)title width:(CGFloat)width key:(unichar)key keyAlpha:(CGFloat)keyAlpha keySpace:(CGFloat)keySpace
+	ink:(NSColor *)ink selected:(BOOL)selected
 {
 	self.frame = rect;
 	CGFloat scale = self.contentsScale;
-	if (!self.contents || samples != folder.samples.count) {
-		samples = folder.samples.count;
-		// A PDF needs its page-specific drawing method. A folder may gain
-		// its mosaic while it is already in motion.
+	if (artwork.bitmap) {
+		if (self.contents != (id)artwork.bitmap) self.contents = (id)artwork.bitmap;
+	} else if (!self.contents) {
+		// A PDF needs its page-specific drawing method.
 		CGImageRef art = NULL;
 		NSImageRep *rep = image.representations.firstObject;
-		if (!folder && [rep isKindOfClass:NSBitmapImageRep.class] && MAX(rep.pixelsWide, rep.pixelsHigh) <= 4096)
+		if ([rep isKindOfClass:NSBitmapImageRep.class] && MAX(rep.pixelsWide, rep.pixelsHigh) <= 4096)
 			art = [(NSBitmapImageRep *)rep CGImage];
 		if (!art) {
 			CGFloat limit = MIN(scale, 1600 / MAX(NSWidth(rect), NSHeight(rect)));
 			art = COShelfBitmap(rect.size, limit, ^(NSRect bounds) {
-				if (folder) [folder drawInRect:bounds fallback:image readFromLeft:ltr flipped:NO];
-				else CODrawArtwork(image, bounds, 0);
+				CODrawArtwork(image, bounds, 0);
 			});
 		}
 		self.contents = (id)art;
 	}
-	corner.hidden = folder != nil || !title.length;
+	corner.hidden = artwork.folder || !title.length;
 	if (!corner.hidden) {
 		CGFloat edge = MIN(NSWidth(rect), NSHeight(rect));
 		CGFloat extent = ceil(COFoldSide(edge) * 1.25);
@@ -336,11 +378,29 @@ static CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect)
 			});
 		}
 	}
+	// Moving the same label does not require another pass through Core Text.
+	NSRect frame = NSOffsetRect(COCoverCaptionRect(rect, width, selected), -NSMinX(rect), -NSMinY(rect));
+	BOOL sameSize = NSEqualSizes(frame.size, caption.bounds.size) && caption.contentsScale == scale;
+	caption.frame = frame;
+	if (sameSize && caption.contents && captionSelected == selected && captionKey == key &&
+		captionAlpha == keyAlpha && captionSpace == keySpace && [captionInk isEqual:ink] &&
+		(captionTitle == title || [captionTitle isEqualToString:title])) return;
+	if (captionTitle != title) {
+		[captionTitle release];
+		captionTitle = [title copy];
+	}
+	if (captionInk != ink) {
+		[captionInk release];
+		captionInk = [ink retain];
+	}
+	captionSelected = selected;
+	captionKey = key;
+	captionAlpha = keyAlpha;
+	captionSpace = keySpace;
+	caption.contentsScale = scale;
 	CGFloat fontSize = COCoverFontSize(width, selected);
-	caption.frame = NSMakeRect(round((NSWidth(rect) - width) / 2), -COCoverLabelSpace(width, selected),
-		width, COCaptionHeight(fontSize));
 	caption.contents = (id)COShelfBitmap(caption.bounds.size, scale, ^(NSRect bounds) {
-		CODrawCaptionWithKeyAlpha(title, key, bounds, fontSize, ink, selected, keyAlpha);
+		CODrawCaptionWithKey(title, key, bounds, fontSize, ink, selected, keyAlpha, keySpace);
 	});
 }
 

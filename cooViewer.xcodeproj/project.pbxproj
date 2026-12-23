@@ -43,6 +43,7 @@
 		8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */ = {isa = PBXBuildFile; fileRef = 8D2BC27037F2D70D0A360DA2 /* COCoverDrawing.m */; };
 		FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */ = {isa = PBXBuildFile; fileRef = FAB66BA658E243909802D2B2 /* COParentPreview.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */ = {isa = PBXBuildFile; fileRef = EAA1000025A64236AC41D902 /* COImageRequests.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */ = {isa = PBXBuildFile; fileRef = BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1000025A64236AC41D902 /* COReadingPosition.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1400025A64236AC41D902 /* COShelfCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB2000025A64236AC41D901 /* COReaderLoad.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB2000025A64236AC41D902 /* COReaderLoad.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
@@ -257,6 +258,8 @@
 		FAB66BA658E243909802D2B3 /* COParentPreview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COParentPreview.h; sourceTree = "<group>"; };
 		EAA1000025A64236AC41D902 /* COImageRequests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COImageRequests.m; sourceTree = "<group>"; };
 		EAA1000025A64236AC41D903 /* COImageRequests.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COImageRequests.h; sourceTree = "<group>"; };
+		BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COPositionKeyboard.m; sourceTree = "<group>"; };
+		BF4B57C4122B4E7EB06D6503 /* COPositionKeyboard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COPositionKeyboard.h; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D902 /* COReadingPosition.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingPosition.m; sourceTree = "<group>"; };
 		CEB1400025A64236AC41D902 /* COShelfCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COShelfCache.m; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D902 /* COReaderLoad.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReaderLoad.m; sourceTree = "<group>"; };
@@ -658,6 +661,8 @@
 				62E96203A8644E7B906D8EA4 /* ViewerBookmarkSearch.swift */,
 				FE7C0A8EC6364CE1BCF97B3B /* ViewerPageNavigationHost.swift */,
 				CEB1000025A64236AC41D903 /* COReadingPosition.h */,
+				BF4B57C4122B4E7EB06D6503 /* COPositionKeyboard.h */,
+				BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */,
 				CEB1400025A64236AC41D903 /* COShelfCache.h */,
 				CEB2000025A64236AC41D903 /* COReaderLoad.h */,
 				CEB1000025A64236AC41D902 /* COReadingPosition.m */,
@@ -1029,6 +1034,7 @@
 				8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */,
 				FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */,
 				CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */,
+				BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */,
 				CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */,
 				CEB2000025A64236AC41D901 /* COReaderLoad.m in Sources */,
 				F07D188625A64236AC41D901 /* COFolderPreview.m in Sources */,

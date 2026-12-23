@@ -7,6 +7,7 @@
 #import "COFolderPreview.h"
 #import "COShelfCache.h"
 #import "COParentPreview.h"
+#import "COPositionKeyboard.h"
 #import "FullImagePanel.h"
 #import "FullImageView.h"
 #import "ThumbnailController.h"
@@ -94,6 +95,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	NSString *lastReadingLocation;
 	COFolderPreviewCache *folderPreviews;
 	COParentPreview *parentPreview;
+	COPositionKeyboard *positionKeyboard;
 }
 - (void)clearShelfCovers;
 - (void)applyLayoutSettings;
@@ -582,6 +584,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 											 selector:@selector(co_applicationDidChangeScreenParameters:)
 												 name:NSApplicationDidChangeScreenParametersNotification
 											   object:nil];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(positionKeyboardChanged:)
+		name:NSTextInputContextKeyboardSelectionDidChangeNotification object:nil];
     
 
     openLinkMode = (int)[defaults integerForKey:@"OpenLinkMode"];
@@ -1859,6 +1863,28 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self goTo:position.index array:completeMutableArray];
 }
 
+- (COPositionKeyboard *)positionKeyboard
+{
+	if (!positionKeyboard) positionKeyboard = [COPositionKeyboard new];
+	return positionKeyboard;
+}
+
+- (void)dealloc
+{
+	[positionKeyboard release];
+	[super dealloc];
+}
+
+- (void)positionKeyboardChanged:(NSNotification *)notification
+{
+	[self endKeyRepeats];
+	[positionKeyboard release];
+	positionKeyboard = nil;
+	[thumController refreshPositionKeys];
+	[imageView refreshMovingShelfKeys];
+	[imageView setNeedsDisplay:YES];
+}
+
 - (BOOL)showsPositionKeys
 {
 	return ![defaults boolForKey:@"HidePositionKeys"];
@@ -1867,6 +1893,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 - (IBAction)togglePositionKeys:(id)sender
 {
 	[defaults setBool:self.showsPositionKeys forKey:@"HidePositionKeys"];
+	[imageView refreshMovingShelfKeys];
 	[imageView setNeedsDisplay:YES];
 	[thumController updatePositionKeyVisibility];
 }
@@ -2055,6 +2082,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return index >= 0 && index < self.pageCount ? shelfCovers[completeMutableArray[index]] : nil;
 }
 
+- (CGImageRef)shelfPDFCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation
+{
+	return [recentShelf pdfCoverForImage:image pixels:pixels interpolation:interpolation];
+}
+
 // Only the display pass can promote a recent image to a visible cover.
 - (NSImage *)readyShelfCoverAtIndex:(int)index
 {
@@ -2079,7 +2111,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		if (!cover && [image isKindOfClass:COStoredCover.class])
 			cover = [COImageSource folderCover:image path:((COStoredCover *)image).coverPath];
 	}
-	BOOL start = view != imageView || (!imageView.isShelfMoving && ![thumController isVisible]);
+	// An outgoing cover can still be drawn for a few frames. Never restart
+	// its cancelled request just because it is passing through the view.
+	BOOL start = view != imageView || (![thumController isVisible] &&
+		(!imageView.isShelfMoving || abs(index - self.co_firstImagePageIndex) <= self.shelfColumns / 2));
 	return [folderPreviews previewAtIndex:index loader:imageLoader inView:view cover:cover start:start];
 }
 
@@ -2120,6 +2155,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	int columns = self.shelfColumns;
 	recentShelf.visibleColumns = columns;
 	int center = self.co_firstImagePageIndex;
+	int incoming = shelfStep ? center + shelfStep * (columns / 2) : -1;
 	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:columns];
 	NSMutableSet *folders = folderPreviews ? [NSMutableSet set] : nil;
 	NSOperation *centerRead = nil;
@@ -2147,6 +2183,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 					if (visible != shelfCovers || ![position belongsTo:readingSequence] || !cover) return;
 					visible[path] = cover;
 					[recentShelf rememberImage:cover source:source forItem:path];
+					// Start sampling as soon as the entering cover is accepted,
+					// without waiting for the next display link or the end of the slide.
+					if (index == incoming && position.folder && source.image)
+						[self folderPreviewAtIndex:index inView:imageView cover:source];
 					if (index == center) {
 						[firstImage release];
 						firstImage = [cover retain];
@@ -2169,6 +2209,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[imageView transitionShelfBy:shelfStep];
 	[shelfCovers release];
 	shelfCovers = [visible retain];
+	// A recent cover can outlive its mosaic or have a paused second row.
+	if ([self shelfCoverAtIndex:incoming]) [self folderPreviewAtIndex:incoming inView:imageView];
 }
 
 /*
