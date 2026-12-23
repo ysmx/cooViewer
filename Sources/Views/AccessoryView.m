@@ -290,8 +290,8 @@
 				
 				NSInteger widthValue = [thumbnail size].width;
 				NSInteger heightValue = [thumbnail size].height;
-				float imageRectWidth = 200;
-				float imageRectHeight = 200;
+				float imageRectWidth = COPageBarPreviewSize.width;
+				float imageRectHeight = COPageBarPreviewSize.height;
 				float width,height;
 				float rate = imageRectWidth/widthValue;
 				

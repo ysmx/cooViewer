@@ -1168,64 +1168,12 @@ go to the last page always.</string>
                                                 </subviews>
                                             </view>
                                         </box>
-                                        <box fixedFrame="YES" title="Thumbnail View" translatesAutoresizingMaskIntoConstraints="NO" id="1987">
-                                            <rect key="frame" x="285" y="87" width="285" height="60"/>
+                                        <box fixedFrame="YES" title="Layout" translatesAutoresizingMaskIntoConstraints="NO" id="1987">
+                                            <rect key="frame" x="285" y="60" width="285" height="87"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <view key="contentView" id="Lcd-ah-M8w">
-                                                <rect key="frame" x="3" y="3" width="279" height="42"/>
+                                                <rect key="frame" x="3" y="3" width="279" height="69"/>
                                                 <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                <subviews>
-                                                    <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1291">
-                                                        <rect key="frame" x="47" y="11" width="26" height="19"/>
-                                                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                        <textFieldCell key="cell" controlSize="small" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" alignment="center" title="10" drawsBackground="YES" id="4413">
-                                                            <numberFormatter key="formatter" formatterBehavior="10_0" positiveFormat="0" negativeFormat="0" localizesFormat="NO" hasThousandSeparators="NO" thousandSeparator="," id="1292">
-                                                                <attributedString key="attributedStringForZero">
-                                                                    <fragment content="0"/>
-                                                                </attributedString>
-                                                                <decimal key="minimum" value="1"/>
-                                                                <decimal key="maximum" value="100"/>
-                                                            </numberFormatter>
-                                                            <font key="font" metaFont="smallSystem"/>
-                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                        </textFieldCell>
-                                                    </textField>
-                                                    <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1294">
-                                                        <rect key="frame" x="221" y="11" width="26" height="19"/>
-                                                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                        <textFieldCell key="cell" controlSize="small" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" alignment="center" title="10" drawsBackground="YES" id="4414">
-                                                            <numberFormatter key="formatter" formatterBehavior="10_0" positiveFormat="0" negativeFormat="0" localizesFormat="NO" hasThousandSeparators="NO" thousandSeparator="," id="1293">
-                                                                <attributedString key="attributedStringForZero">
-                                                                    <fragment content="0"/>
-                                                                </attributedString>
-                                                                <decimal key="minimum" value="1"/>
-                                                                <decimal key="maximum" value="100"/>
-                                                            </numberFormatter>
-                                                            <font key="font" metaFont="smallSystem"/>
-                                                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                        </textFieldCell>
-                                                    </textField>
-                                                    <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1296">
-                                                        <rect key="frame" x="12" y="14" width="35" height="13"/>
-                                                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="rows=" id="4415">
-                                                            <font key="font" metaFont="label"/>
-                                                            <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
-                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                        </textFieldCell>
-                                                    </textField>
-                                                    <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1297">
-                                                        <rect key="frame" x="168" y="14" width="53" height="13"/>
-                                                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="columns=" id="4416">
-                                                            <font key="font" metaFont="label"/>
-                                                            <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
-                                                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                        </textFieldCell>
-                                                    </textField>
-                                                </subviews>
                                             </view>
                                         </box>
                                         <box fixedFrame="YES" title="Loupe" translatesAutoresizingMaskIntoConstraints="NO" id="1989">
@@ -3013,8 +2961,7 @@ Gw
                 <outlet property="slideshowTextField" destination="474" id="1714"/>
                 <outlet property="sortModePopUpButton" destination="2844" id="2852"/>
                 <outlet property="thumbnailCacheTextField" destination="2054" id="2093"/>
-                <outlet property="thumbnailTextFieldCol" destination="1294" id="1715"/>
-                <outlet property="thumbnailTextFieldRow" destination="1291" id="1716"/>
+                <outlet property="layoutBox" destination="1987" id="layout-box-outlet"/>
                 <outlet property="useCalayerCheck" destination="M2u-2q-BTd" id="hFy-2q-JXp"/>
                 <outlet property="viewBackGroundColor" destination="2143" id="2168"/>
                 <outlet property="wheelSlider" destination="1074" id="1718"/>

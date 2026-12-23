@@ -85,6 +85,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 {
 	NSMutableArray *secondaryDisplayCoverWindows;
 	NSOperationQueue *coverQueue;
+	int shelfColumns;
 	int shelfStep;
 	int suspendedFitScreenMode;
 	NSMutableDictionary<NSString *, NSImage *> *shelfCovers;
@@ -95,6 +96,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	COParentPreview *parentPreview;
 }
 - (void)clearShelfCovers;
+- (void)applyLayoutSettings;
 - (void)updateReadingLocation;
 - (void)setDisplayFitMode:(int)mode;
 - (void)setCurrentBookPath:(NSString *)path;
@@ -512,12 +514,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[defaults setBool:rememberBookSettings forKey:@"RememberBookSettings"];
 	
 	
-	NSDictionary *thumbnail = [defaults dictionaryForKey:@"Thumbnail"];
-	if (!thumbnail) thumbnail = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithInt:2],@"row",[NSNumber numberWithInt:3],@"column",nil];
-	
-	[thumController setCellRow:[[thumbnail objectForKey:@"row"] intValue] 
-						column:[[thumbnail objectForKey:@"column"] intValue]];
-	[defaults setObject:thumbnail forKey:@"Thumbnail"];
+	[self applyLayoutSettings];
 
 	
 	
@@ -1566,6 +1563,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self renewReadingSequence];
 	if (child && loadInfo[@"validatedShelf"]) {
 		recentShelf = [COShelfCache new];
+		recentShelf.visibleColumns = self.shelfColumns;
 		if (imageLoader.listedFolders.count) folderPreviews = [COFolderPreviewCache new];
 		[loadInfo[@"validatedShelf"] restoreToCache:recentShelf folders:folderPreviews];
 	}
@@ -2038,16 +2036,17 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return [imageLoader coverPageCountAtIndex:index];
 }
 
+- (int)shelfColumns
+{
+	if (!shelfColumns) shelfColumns = COReadLayoutSettings(defaults).shelfColumns;
+	return shelfColumns;
+}
+
 - (int)shelfIndexForSlot:(COShelfSlot)slot
 {
-	if (!self.isBookShelf) return -1;
-	int index = self.co_firstImagePageIndex;
-	switch (slot) {
-		case COShelfCenter: break;
-		case COShelfLeft: index += self.readFromLeft ? -1 : 1; break;
-		case COShelfRight: index += self.readFromLeft ? 1 : -1; break;
-		default: return -1;
-	}
+	if (!self.isBookShelf || slot < 0 || slot >= self.shelfColumns) return -1;
+	int offset = COShelfOffsetForSlot(slot);
+	int index = self.co_firstImagePageIndex + (self.readFromLeft ? offset : -offset);
 	return index >= 0 && index < self.pageCount ? index : -1;
 }
 
@@ -2107,8 +2106,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	recentShelf = nil;
 }
 
-// The reading buffer only consumes the center. Keep the three visible covers
-// together so a single step can reuse both the old center and the new one.
+// Only the center enters the reading buffer. Read its neighbors from the
+// inside out, reusing the artwork still on screen after a step or resize.
 - (void)displayShelfCovers
 {
 	if (!coverQueue) {
@@ -2118,14 +2117,18 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	[coverQueue cancelAllOperations];
 	if (!recentShelf) recentShelf = [COShelfCache new];
+	int columns = self.shelfColumns;
+	recentShelf.visibleColumns = columns;
 	int center = self.co_firstImagePageIndex;
-	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:3];
+	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:columns];
+	NSMutableSet *folders = folderPreviews ? [NSMutableSet set] : nil;
 	NSOperation *centerRead = nil;
-	for (NSNumber *delta in @[@0, @(-1), @1]) {
-		int index = center + delta.intValue;
+	for (int slot = 0; slot < columns; ++slot) {
+		int index = [self shelfIndexForSlot:slot];
 		COReadingPosition *position = [self positionAtIndex:index];
 		if (!position) continue;
 		NSString *path = position.item;
+		if (folders && position.folder) [folders addObject:path];
 		NSImage *cached = index == center ? firstImage : [self readyShelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
 		if (cached) {
 			visible[path] = cached;
@@ -2160,6 +2163,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		else if (centerRead) [load addDependency:centerRead];
 		[coverQueue addOperation:load];
 	}
+	[folderPreviews cancelOutsidePaths:folders inView:imageView];
 	if (!shelfStep) [recentShelf keepOnlyItems:visible.allKeys];
 	// The view still has access to the outgoing cover until the swap.
 	[imageView transitionShelfBy:shelfStep];
@@ -2597,9 +2601,9 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 	nowPage += (int)count;
 	displayedEnd = nowPage;
 	[self setPageTextField];
-	if (folderPreviews) {
-		int start = MAX(0, self.co_firstImagePageIndex - (self.isBookShelf ? 1 : 0));
-		int end = MIN(self.pageCount, nowPage + (self.isBookShelf ? 1 : 0));
+	if (folderPreviews && !self.isBookShelf) {
+		int start = MAX(0, self.co_firstImagePageIndex);
+		int end = MIN(self.pageCount, nowPage);
 		NSArray *visible = [completeMutableArray subarrayWithRange:NSMakeRange(start, end - start)];
 		[folderPreviews cancelOutsidePaths:[NSSet setWithArray:visible] inView:imageView];
 	}
@@ -2909,6 +2913,19 @@ static NSString *COShortBookTitle(NSString *name)
 }
 
 #pragma mark preferences
+- (void)applyLayoutSettings
+{
+	COLayoutSettings layout = COReadLayoutSettings(defaults);
+	BOOL resizeShelf = shelfColumns != layout.shelfColumns;
+	shelfColumns = layout.shelfColumns;
+	if (resizeShelf && self.isBookShelf) {
+		[imageView finishShelfMotion];
+		[self displayShelfCovers];
+		[imageView setNeedsDisplay:YES];
+	}
+	[thumController applyRows:layout.thumbnailRows columns:layout.thumbnailColumns];
+}
+
 - (IBAction)preferences:(id)sender
 {
 	[prefController preferences];
@@ -3072,6 +3089,7 @@ static NSString *COShortBookTitle(NSString *name)
 		}
 	}
 	
+	[self applyLayoutSettings];
 	[imageView setPreferences];
 	[window enableFlushWindow];
 	[self co_updateSecondaryDisplayCoverWindows];
@@ -3081,11 +3099,6 @@ static NSString *COShortBookTitle(NSString *name)
 	wheelSensitivity = [defaults floatForKey:@"WheelSensitivity"];
 		[imageView wheelSetting:wheelSensitivity];
 		[thumController wheelSetting:wheelSensitivity];
-	
-	[thumController setCellRow:[[[defaults dictionaryForKey:@"Thumbnail"] objectForKey:@"row"] intValue]
-						column:[[[defaults dictionaryForKey:@"Thumbnail"] objectForKey:@"column"] intValue]];
-	
-
 	
 	NSEnumerator *enu = [keyArray objectEnumerator];
 	id object;
@@ -3101,15 +3114,6 @@ static NSString *COShortBookTitle(NSString *name)
 
 	[fullImagePanel setPageKey:array];
 	[thumController setPageKey:array];
-	if ([thumController isVisible]) {
-		if (secondImage) {
-			int temp = nowPage;
-			temp--;
-			[thumController showThumbnail:temp];
-		} else {
-			[thumController showThumbnail:nowPage];
-		}
-	}
 	
 	NSMutableArray *array2 = [NSMutableArray array];
 	enu = [mouseArrayMode2 objectEnumerator];

@@ -6,6 +6,13 @@
 - (void)scheduleSettingsCleanup:(COSettingsCleanup *)job;
 @end
 
+@interface PreferenceController (LayoutTesting)
+- (void)co_installAppearanceLayoutIfNeeded;
+- (void)co_installLayoutMenus;
+- (void)co_loadLayoutSettings;
+- (void)co_saveLayoutSettings;
+@end
+
 @interface CleanupSchedulingProbe : PreferenceController
 @property NSInteger steps;
 @end
@@ -21,6 +28,73 @@
 @end
 
 @implementation PreferenceDefaultKeyBindingsTests
+
+- (void)testLayoutMenusFitTheAppearancePaneAndUseColumnFirstOrder
+{
+	PreferenceController *preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
+	[preferences co_installAppearanceLayoutIfNeeded];
+	NSBox *box = [preferences valueForKey:@"layoutBox"];
+	NSPopUpButton *shelf = [preferences valueForKey:@"shelfColumnsButton"];
+	NSPopUpButton *columns = [preferences valueForKey:@"thumbnailColumnsButton"];
+	NSPopUpButton *rows = [preferences valueForKey:@"thumbnailRowsButton"];
+	XCTAssertEqualObjects([shelf.itemArray valueForKey:@"tag"], (@[@1, @3, @5, @7, @9]));
+	XCTAssertEqualObjects([columns.itemArray valueForKey:@"tag"], (@[@1, @2, @3, @4, @5, @6, @7, @8, @9]));
+	XCTAssertEqualObjects(rows.itemTitles, columns.itemTitles);
+	if (!box || !shelf || !columns || !rows) return;
+	[box layoutSubtreeIfNeeded];
+	NSView *grid = shelf.superview;
+	XCTAssertTrue(NSContainsRect(box.contentView.bounds, grid.frame), @"%@", NSStringFromRect(grid.frame));
+	for (NSPopUpButton *menu in @[shelf, columns, rows]) {
+		XCTAssertGreaterThan(menu.accessibilityLabel.length, 0U);
+		XCTAssertFalse(NSIsEmptyRect(menu.frame));
+		XCTAssertTrue(NSContainsRect(grid.bounds, menu.frame));
+		for (NSMenuItem *item in menu.itemArray) XCTAssertEqualObjects(item.title, @(item.tag).stringValue);
+		for (NSView *other in grid.subviews) {
+			if (other != menu) XCTAssertFalse(NSIntersectsRect(other.frame, menu.frame));
+		}
+	}
+	XCTAssertEqualWithAccuracy(NSMidX(shelf.frame), NSMidX(columns.frame), 1);
+	XCTAssertLessThan(NSMaxX(columns.frame), NSMinX(rows.frame));
+	XCTAssertEqualWithAccuracy(NSMidY(columns.frame), NSMidY(rows.frame), 1);
+}
+
+- (void)testLayoutDefaultsAndSavingPreserveIndependentDimensions
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	PreferenceController *preferences = [PreferenceController new];
+	NSBox *box = [[NSBox alloc] initWithFrame:NSMakeRect(0, 0, 285, 87)];
+	[preferences setValue:box forKey:@"layoutBox"];
+	[preferences setValue:settings forKey:@"defaults"];
+	[preferences co_installLayoutMenus];
+	[preferences co_loadLayoutSettings];
+	NSPopUpButton *shelf = [preferences valueForKey:@"shelfColumnsButton"];
+	NSPopUpButton *columns = [preferences valueForKey:@"thumbnailColumnsButton"];
+	NSPopUpButton *rows = [preferences valueForKey:@"thumbnailRowsButton"];
+	XCTAssertEqual(shelf.selectedTag, 3);
+	XCTAssertEqual(columns.selectedTag, 3);
+	XCTAssertEqual(rows.selectedTag, 2);
+	[settings setObject:@{@"column": @"4", @"row": @100} forKey:@"Thumbnail"];
+	[settings setInteger:8 forKey:@"ShelfColumns"];
+	[preferences co_loadLayoutSettings];
+	XCTAssertEqual(shelf.selectedTag, 3);
+	XCTAssertEqual(columns.selectedTag, 4);
+	XCTAssertEqual(rows.selectedTag, 9);
+	[shelf selectItemWithTag:7];
+	[columns selectItemWithTag:2];
+	[rows selectItemWithTag:8];
+	XCTAssertEqualObjects([settings dictionaryForKey:@"Thumbnail"][@"row"], @100);
+	[preferences co_saveLayoutSettings];
+	[shelf selectItemWithTag:1];
+	[columns selectItemWithTag:9];
+	[rows selectItemWithTag:1];
+	[preferences co_loadLayoutSettings];
+	XCTAssertEqual(shelf.selectedTag, 7);
+	XCTAssertEqual(columns.selectedTag, 2);
+	XCTAssertEqual(rows.selectedTag, 8);
+	XCTAssertEqualObjects([settings dictionaryForKey:@"Thumbnail"], (@{@"column": @2, @"row": @8}));
+	[settings removePersistentDomainForName:suite];
+}
 
 - (void)testSettingsCleanupAdvancesInPreferencesModalLoop
 {

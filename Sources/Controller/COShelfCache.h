@@ -4,6 +4,7 @@
 
 // Artwork only. A hit does not make an offscreen book a selection target.
 @interface COShelfCache : NSObject
+@property (nonatomic) NSUInteger visibleColumns;
 - (NSImage *)imageForItem:(NSString *)item;
 - (COImageSource *)sourceForItem:(NSString *)item;
 - (void)rememberImage:(NSImage *)image source:(COImageSource *)source forItem:(NSString *)item;

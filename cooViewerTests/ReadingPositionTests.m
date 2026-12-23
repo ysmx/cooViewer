@@ -107,6 +107,7 @@
 - (BOOL)isKeyWindow { return !self.inBackground; }
 - (void)performClose:(id)sender { self.closeCount++; }
 - (void)wheelSetting:(float)value {}
+- (void)setFrame:(NSRect)rect display:(BOOL)display {}
 @end
 
 @interface KeyReadingWindow : NSWindow
@@ -220,7 +221,7 @@
 {
 	bookmarkMode = YES;
 	nowBookmarkPage = 1;
-	[self setBookmarkImageCells:NO];
+	[self setBookmarkImageCellsAroundPage:0];
 }
 
 - (void)setImageCellWithInfo:(NSDictionary *)info
@@ -2641,6 +2642,100 @@
 	return view;
 }
 
+- (void)testShelfWidthsKeepTheSelectionAndMapEveryVisibleItemInBothDirections
+{
+	[self.preferences setInteger:9 forKey:@"ShelfColumns"];
+	[self open:[self shelfWithBooks:11] expectedPages:11];
+	XCTAssertEqual(self.viewer.shelfColumns, 9);
+	[self.viewer goTo:5 array:nil];
+	[self waitForShelf];
+	NSImage *selected = self.canvas.image;
+	COReadingSequence *sequence = self.viewer.readingSequence;
+	for (NSNumber *count in @[@9, @1, @5, @7, @3]) {
+		[self.preferences setInteger:count.intValue forKey:@"ShelfColumns"];
+		[self.viewer setPreferences];
+		[self waitForShelf];
+		XCTAssertEqual(self.viewer.readingSequence, sequence);
+		XCTAssertEqual(self.viewer.nowPage, 6);
+		XCTAssertEqual(self.canvas.image, selected);
+		XCTAssertEqual(self.viewer.shelfColumns, count.intValue);
+		int radius = count.intValue / 2;
+		for (int direction = 0; direction < 2; ++direction) {
+			[self.viewer changeReadMode:direction];
+			NSRect previous = NSZeroRect;
+			for (int offset = -5; offset <= 5; ++offset) {
+				int index = 5 + (direction ? offset : -offset);
+				NSRect rect = [self.canvas shelfRectAtIndex:index];
+				if (abs(offset) > radius) {
+					XCTAssertTrue(NSIsEmptyRect(rect));
+					XCTAssertNil([self.viewer shelfCoverAtIndex:index]);
+					continue;
+				}
+				XCTAssertFalse(NSIsEmptyRect(rect));
+				XCTAssertTrue(NSContainsRect(self.canvas.bounds, rect));
+				XCTAssertLessThan(NSMaxX(previous), NSMinX(rect));
+				if (!offset) XCTAssertEqualWithAccuracy(NSMidX(rect), NSMidX(self.canvas.bounds), 1);
+				int hit = [self.canvas displayedImageIndexAtWindowPoint:NSMakePoint(NSMidX(rect), NSMidY(rect))];
+				XCTAssertEqual([self.viewer displayedPositionAtIndex:hit].index, index);
+				XCTAssertEqual([self.viewer positionKeyForDisplayedImageAtIndex:hit], abs(offset) <= 1 ? "hjk"[offset + 1] : 0);
+				previous = rect;
+			}
+			XCTAssertEqual([self.viewer shelfIndexForSlot:count.intValue], -1);
+		}
+	}
+}
+
+- (void)testNineSlotShelfKeepsItsOuterCoverOnASlideAndClickOpensTheCorrectFolder
+{
+	[self.preferences setInteger:9 forKey:@"ShelfColumns"];
+	MovingShelfCanvas *view = [self movingShelfWithBooks:14];
+	[self.viewer setValue:[PreferenceController defaultMouseArray] forKey:@"mouseArray"];
+	[self.viewer goTo:5 array:nil];
+	[self waitForShelf];
+	NSRect trailing = [view shelfRectAtIndex:1];
+	NSRect leading = [view shelfRectAtIndex:9];
+	[self.viewer co_performNextPage];
+	XCTAssertTrue(view.isShelfMoving);
+	XCTAssertTrue(NSEqualRects([view shelfRectAtIndex:1], trailing));
+	XCTAssertTrue(NSEqualRects([view shelfRectAtIndex:9], leading));
+	[view advance:0.2];
+	[self waitForShelf];
+	XCTAssertTrue(NSIsEmptyRect([view shelfRectAtIndex:1]));
+	NSRect outer = [view shelfRectAtIndex:10];
+	XCTAssertTrue(NSEqualRects(outer, leading));
+	NSPoint point = NSMakePoint(NSMidX(outer), NSMidY(outer));
+	[self clickAt:point count:1];
+	XCTAssertEqual(self.viewer.nowPage, 11);
+	[self waitForShelf];
+	[self loadBook:^{ [self clickAt:point count:2]; } expectedPages:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root.lastPathComponent, @"11");
+}
+
+- (void)testSwitchingToOneSlotDuringMotionHidesBothSidesAndKeepsReturnOnTarget
+{
+	[self.preferences setInteger:7 forKey:@"ShelfColumns"];
+	MovingShelfCanvas *view = [self movingShelfWithBooks:12];
+	[self.viewer goTo:5 array:nil];
+	[self waitForShelf];
+	[self.viewer co_performNextPage];
+	[view advance:0.02];
+	XCTAssertTrue(view.isShelfMoving);
+	[self.preferences setInteger:1 forKey:@"ShelfColumns"];
+	[self.viewer setPreferences];
+	XCTAssertFalse(view.isShelfMoving);
+	XCTAssertEqual(self.viewer.nowPage, 7);
+	[self assertSide:COShelfLeft displaysIndex:-1];
+	[self assertSide:COShelfRight displaysIndex:-1];
+	XCTAssertEqual([self.viewer positionKeyForDisplayedImageAtIndex:COShelfCenter], 'j');
+	[self.viewer co_performNextPage];
+	[view advance:0.25];
+	[self waitForShelf];
+	XCTAssertNil([self.viewer shelfCoverAtIndex:6]);
+	XCTAssertNotNil([self.viewer shelfCoverAtIndex:7]);
+	[self navigate:NSCarriageReturnCharacter flags:0
+		path:[self.directory stringByAppendingPathComponent:@"Shelf/08"] count:1];
+}
+
 - (void)testShelfStepKeepsBothBooksInMotionAndCommitsTheSelectionImmediately
 {
 	MovingShelfCanvas *view = [self movingShelfWithBooks:6];
@@ -4122,6 +4217,7 @@
 	[NSOperationQueue.mainQueue addOperationWithBlock:^{ [paint fulfill]; }];
 	[self waitForExpectationsWithTimeout:2 handler:nil];
 	NSImage *image = [self.viewer loadThumbnailImage:6];
+	XCTAssertEqualWithAccuracy(image.size.height, COPageBarPreviewSize.height, 0.001);
 	XCTAssertEqualWithAccuracy(image.size.width / image.size.height, 0.607, 0.001);
 	XCTAssertEqualObjects(reads, (@[@"8.png", @"7.png"]));
 	XCTAssertEqual([(COThumbnailCell *)thumb.cell position].index, 7);
@@ -4373,6 +4469,73 @@
 	XCTAssertEqualObjects(thumb.status.stringValue, @"7-7/7");
 	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
 	XCTAssertEqualObjects(thumb.status.stringValue, @"1-6/7");
+}
+
+- (void)testResizingThumbnailGridKeepsItsOwnSelectionFromNineByNineToOneByOne
+{
+	NSString *first = [self addImage:@"Grid/01.png" width:400];
+	NSString *path = first.stringByDeletingLastPathComponent;
+	for (int i = 2; i <= 85; ++i) {
+		NSString *name = [NSString stringWithFormat:@"%02d.png", i];
+		XCTAssertTrue([NSFileManager.defaultManager copyItemAtPath:first toPath:[path stringByAppendingPathComponent:name] error:nil]);
+	}
+	[self open:path expectedPages:85];
+	[self.viewer goTo:40 array:nil];
+	[self waitForShelf];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb.grid setFrameSize:NSMakeSize(1350, 810)];
+	[self.viewer setValue:thumb forKey:@"thumController"];
+	[self.preferences setObject:@{@"column":@9, @"row":@9} forKey:@"Thumbnail"];
+	[self fillBookmarks:thumb action:^{ [self.viewer setPreferences]; }];
+	XCTAssertEqual(thumb.grid.numberOfColumns, 9);
+	XCTAssertEqual(thumb.grid.numberOfRows, 9);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1-81/85");
+	XCTAssertEqual(thumb.grid.selectedShelfPage, 41);
+	int keys = 0;
+	for (COThumbnailCell *cell in thumb.grid.cells) {
+		XCTAssertTrue(cell.hasPage);
+		if (cell.positionKey) ++keys;
+	}
+	XCTAssertEqual(keys, 8);
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	XCTAssertEqual(thumb.grid.selectedShelfPage, 82);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"82-85/85");
+	[self.preferences setObject:@{@"column":@1, @"row":@1} forKey:@"Thumbnail"];
+	[self fillBookmarks:thumb action:^{ [self.viewer setPreferences]; }];
+	XCTAssertEqual(thumb.grid.cells.count, 1U);
+	XCTAssertEqual(thumb.cell.position.index, 81);
+	XCTAssertEqual(thumb.cell.positionKey, 'j');
+	[self.preferences setObject:@{@"column":@2, @"row":@5} forKey:@"Thumbnail"];
+	[self fillBookmarks:thumb action:^{ [self.viewer setPreferences]; }];
+	XCTAssertEqual(thumb.grid.numberOfColumns, 2);
+	XCTAssertEqual(thumb.grid.numberOfRows, 5);
+	XCTAssertEqual(thumb.grid.selectedShelfPage, 82);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"81-85/85");
+	XCTAssertEqual(self.viewer.nowPage, 41);
+	XCTAssertEqual(self.viewer.shelfColumns, 3);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testBookmarkGridResizeKeepsTheSelectedBookmarkInsteadOfTheReaderPage
+{
+	[self open:[self shelfWithBooks:12] expectedPages:12];
+	for (int i = 1; i < 12; i += 2) {
+		[self.viewer goTo:i array:nil];
+		[self.viewer addBookmark];
+	}
+	[self.viewer goTo:1 array:nil];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb.grid renewRows:1 columns:2];
+	[self fillBookmarks:thumb action:^{ [thumb showBookmarkThumbnail]; }];
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	int selected = thumb.grid.selectedShelfPage;
+	XCTAssertNotEqual(selected, self.viewer.nowPage);
+	[self fillBookmarks:thumb action:^{ [thumb applyRows:2 columns:3]; }];
+	XCTAssertEqual(thumb.grid.selectedShelfPage, selected);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1/1");
+	[self fillBookmarks:thumb action:^{ [thumb applyRows:1 columns:1]; }];
+	XCTAssertEqual(thumb.cell.position.index + 1, selected);
+	XCTAssertEqual(self.viewer.nowPage, 2);
 }
 
 - (void)testShelfThumbnailSelectionStaysWithTheDisplayedGridDuringRapidPaging

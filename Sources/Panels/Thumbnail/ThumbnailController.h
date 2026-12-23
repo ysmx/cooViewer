@@ -78,8 +78,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 -(void)showBookmarkThumbnail;
--(void)setBookmarkImageCells:(BOOL)back;
--(void)setBookmarkImageCellsMethod:(NSNumber*)backValue;
+- (void)setBookmarkImageCellsAroundPage:(int)page;
 -(void)setBookmarkImageCellWithInfo:(id)infoDic;
 
 
@@ -91,7 +90,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (void)endKeyPress:(NSEvent *)event;
 - (void)endKeyRepeats;
 
--(void)setCellRow:(int)rowI column:(int)columnI;
+- (void)applyRows:(int)rows columns:(int)columns;
 
 -(void)showThumbnail:(int)nowPage;
 -(void)setImageCells:(BOOL)back;

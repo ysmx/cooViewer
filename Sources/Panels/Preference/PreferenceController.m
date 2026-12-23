@@ -968,6 +968,66 @@ static const int DIALOG_CANCEL	= 129;
 	[container addSubview:secondaryDisplayBackgroundSyncCheck];
 }
 
+static NSPopUpButton *COCountMenu(NSString *label, int step)
+{
+	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
+	menu.controlSize = NSControlSizeSmall;
+	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	menu.accessibilityLabel = label;
+	for (int n = 1; n <= COMaxLayoutDimension; n += step) {
+		[menu addItemWithTitle:@(n).stringValue];
+		menu.lastItem.tag = n;
+	}
+	[menu.widthAnchor constraintEqualToConstant:50].active = YES;
+	return menu;
+}
+
+static NSTextField *COLayoutLabel(NSString *string)
+{
+	NSTextField *label = [NSTextField labelWithString:string];
+	label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	return label;
+}
+
+- (void)co_installLayoutMenus
+{
+	NSView *pane = layoutBox.contentView;
+	if (!pane || shelfColumnsButton) return;
+	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Shelf slots", @""), 2);
+	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1);
+	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1);
+	NSGridView *grid = [NSGridView gridViewWithViews:@[
+		@[COLayoutLabel(NSLocalizedString(@"Shelf", @"")), shelfColumnsButton,
+		  COLayoutLabel(NSLocalizedString(@"slots", @"")), NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
+		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]
+	]];
+	grid.columnSpacing = 6;
+	grid.rowSpacing = 6;
+	grid.xPlacement = NSGridCellPlacementLeading;
+	grid.yPlacement = NSGridCellPlacementCenter;
+	[grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+	grid.translatesAutoresizingMaskIntoConstraints = NO;
+	[pane addSubview:grid];
+	[grid.centerXAnchor constraintEqualToAnchor:pane.centerXAnchor].active = YES;
+	[grid.centerYAnchor constraintEqualToAnchor:pane.centerYAnchor].active = YES;
+}
+
+- (void)co_loadLayoutSettings
+{
+	COLayoutSettings layout = COReadLayoutSettings(defaults);
+	[shelfColumnsButton selectItemWithTag:layout.shelfColumns];
+	[thumbnailColumnsButton selectItemWithTag:layout.thumbnailColumns];
+	[thumbnailRowsButton selectItemWithTag:layout.thumbnailRows];
+}
+
+- (void)co_saveLayoutSettings
+{
+	[defaults setInteger:shelfColumnsButton.selectedTag forKey:@"ShelfColumns"];
+	[defaults setObject:@{@"column": @(thumbnailColumnsButton.selectedTag),
+						  @"row": @(thumbnailRowsButton.selectedTag)} forKey:@"Thumbnail"];
+}
+
 - (void)co_installAppearanceLayoutIfNeeded
 {
 	NSTextField *viewBackgroundLabel;
@@ -978,8 +1038,6 @@ static const int DIALOG_CANCEL	= 129;
 	NSTextField *pageBarReadLabel;
 	NSTextField *loupeSizeLabel;
 	NSTextField *loupePowerLabel;
-	NSTextField *thumbnailRowLabel;
-	NSTextField *thumbnailColumnLabel;
 	NSTextField *advancedBufferingLabel;
 	NSTextField *advancedBufferingCacheLabel;
 	NSTextField *advancedUseCalayerLabel;
@@ -1000,6 +1058,7 @@ static const int DIALOG_CANCEL	= 129;
 	}
 
 	[self co_installSecondaryDisplayControlsIfNeeded];
+	[self co_installLayoutMenus];
 
 	NSRect fitFrame = [fitOriginalCheck frame];
 	fitFrame.size.width = MAX(fitFrame.size.width, ceil([fitOriginalCheck intrinsicContentSize].width));
@@ -1013,8 +1072,6 @@ static const int DIALOG_CANCEL	= 129;
 	pageBarReadLabel = [self co_labelForControl:pageBarReadedColor maximumGap:120.0];
 	loupeSizeLabel = [self co_labelForControl:loupeSizeTextField maximumGap:80.0];
 	loupePowerLabel = [self co_labelForControl:loupeRateTextField maximumGap:80.0];
-	thumbnailRowLabel = [self co_labelForControl:thumbnailTextFieldRow maximumGap:80.0];
-	thumbnailColumnLabel = [self co_labelForControl:thumbnailTextFieldCol maximumGap:80.0];
 	advancedBufferingLabel = [self co_labelForControl:bufferingModePopUpButton maximumGap:140.0];
 	advancedBufferingCacheLabel = [self co_labelForControl:screenCacheTextField maximumGap:120.0];
 	advancedUseCalayerLabel = [self co_labelForControl:useCalayerCheck minimumGap:-12.0 maximumGap:140.0];
@@ -1090,17 +1147,6 @@ static const int DIALOG_CANCEL	= 129;
 		[self co_placeView:loupePowerLabel afterView:loupeSizeTextField spacing:12.0];
 		[self co_placeView:loupeRateTextField afterView:loupePowerLabel spacing:6.0];
 		[self co_centerView:loupeRateTextField onReferenceView:loupeSizeTextField];
-	}
-
-	if (thumbnailRowLabel && thumbnailColumnLabel) {
-		[self co_sizeLabelToFit:thumbnailRowLabel];
-		[self co_centerView:thumbnailRowLabel onReferenceView:thumbnailTextFieldRow];
-		[self co_placeView:thumbnailTextFieldRow afterView:thumbnailRowLabel spacing:6.0];
-		[self co_sizeLabelToFit:thumbnailColumnLabel];
-		[self co_centerView:thumbnailColumnLabel onReferenceView:thumbnailTextFieldRow];
-		[self co_placeView:thumbnailColumnLabel afterView:thumbnailTextFieldRow spacing:12.0];
-		[self co_placeView:thumbnailTextFieldCol afterView:thumbnailColumnLabel spacing:6.0];
-		[self co_centerView:thumbnailTextFieldCol onReferenceView:thumbnailTextFieldRow];
 	}
 
 	if (advancedBufferingLabel && advancedBufferingCacheLabel) {
@@ -2005,7 +2051,6 @@ static const int DIALOG_CANCEL	= 129;
 {
 	BOOL fitOriginal = [defaults boolForKey:@"FitOriginal"];
 	BOOL rememberBookSettings = [defaults boolForKey:@"RememberBookSettings"];
-	NSDictionary *thumbnail = [defaults dictionaryForKey:@"Thumbnail"];
 	double sliderValue = COSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"]);
 	int loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 
@@ -2093,8 +2138,7 @@ static const int DIALOG_CANCEL	= 129;
     }
 
 
-	[thumbnailTextFieldRow setStringValue:[NSString stringWithFormat:@"%i",[[thumbnail objectForKey:@"row"] intValue] ]];
-	[thumbnailTextFieldCol setStringValue:[NSString stringWithFormat:@"%i", [[thumbnail objectForKey:@"column"] intValue]]];
+	[self co_loadLayoutSettings];
 
 	[singleSettingTextField setStringValue:[NSString stringWithFormat:@"%i", singleSetting]];
 
@@ -2285,13 +2329,7 @@ static const int DIALOG_CANCEL	= 129;
 	//skipPage = [[skipPageTextField stringValue] intValue];
 	//[defaults setInteger:skipPage forKey:@"SkipPage"];
 
-	NSDictionary *thumbnail;
-	int col = [[thumbnailTextFieldCol stringValue] intValue];
-	int row = [[thumbnailTextFieldRow stringValue] intValue];
-	thumbnail = [NSDictionary dictionaryWithObjectsAndKeys:
-		[NSNumber numberWithInt:row],@"row",
-		[NSNumber numberWithInt:col],@"column",nil];
-	[defaults setObject:thumbnail forKey:@"Thumbnail"];
+	[self co_saveLayoutSettings];
 
 	[defaults setDouble:COSlideshowDelay(slideshowTextField.doubleValue) forKey:@"SlideshowDelay"];
 

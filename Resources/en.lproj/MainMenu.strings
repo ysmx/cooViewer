@@ -467,8 +467,8 @@
 /* Class = "NSBox"; title = "Page Number"; ObjectID = "1984"; */
 "1984.title" = "Page Number";
 
-/* Class = "NSBox"; title = "Thumbnail View"; ObjectID = "1987"; */
-"1987.title" = "Thumbnail View";
+/* Class = "NSBox"; title = "Layout"; ObjectID = "1987"; */
+"1987.title" = "Layout";
 
 /* Class = "NSBox"; title = "Loupe"; ObjectID = "1989"; */
 "1989.title" = "Loupe";
@@ -1477,18 +1477,6 @@
 
 /* Class = "NSButtonCell"; title = "Set position..."; ObjectID = "4412"; */
 "4412.title" = "Set position...";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4413"; */
-"4413.title" = "10";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4414"; */
-"4414.title" = "10";
-
-/* Class = "NSTextFieldCell"; title = "rows="; ObjectID = "4415"; */
-"4415.title" = "rows=";
-
-/* Class = "NSTextFieldCell"; title = "columns="; ObjectID = "4416"; */
-"4416.title" = "columns=";
 
 /* Class = "NSTextFieldCell"; title = "150"; ObjectID = "4417"; */
 "4417.title" = "150";

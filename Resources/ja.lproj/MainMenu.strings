@@ -472,8 +472,8 @@
 /* Class = "NSBox"; title = "Page Indicator"; ObjectID = "pgi-box-001"; */
 "pgi-box-001.title" = "ページインジケータ";
 
-/* Class = "NSBox"; title = "Thumbnail View"; ObjectID = "1987"; */
-"1987.title" = "一覧表示";
+/* Class = "NSBox"; title = "Layout"; ObjectID = "1987"; */
+"1987.title" = "レイアウト";
 
 /* Class = "NSBox"; title = "Loupe"; ObjectID = "1989"; */
 "1989.title" = "ルーペ";
@@ -1428,18 +1428,6 @@
 
 /* Class = "NSButtonCell"; title = "Set position..."; ObjectID = "4412"; */
 "4412.title" = "位置の設定...";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4413"; */
-"4413.title" = "10";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4414"; */
-"4414.title" = "10";
-
-/* Class = "NSTextFieldCell"; title = "rows="; ObjectID = "4415"; */
-"4415.title" = "行=";
-
-/* Class = "NSTextFieldCell"; title = "columns="; ObjectID = "4416"; */
-"4416.title" = "列=";
 
 /* Class = "NSTextFieldCell"; title = "150"; ObjectID = "4417"; */
 "4417.title" = "150";

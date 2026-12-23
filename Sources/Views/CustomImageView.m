@@ -169,13 +169,13 @@
 - (int)shelfIndexAtPoint:(NSPoint)point
 {
 	if (!self.isShelfMoving) {
-		for (int slot = COShelfCenter; slot <= COShelfRight; slot++) {
+		for (int slot = 0; slot < target.shelfColumns; slot++) {
 			if (NSPointInRect(point, [self shelfRectForSlot:slot])) return [target shelfIndexForSlot:slot];
 		}
 		return -1;
 	}
 	// An outgoing cover can still be on screen after the controller has
-	// dropped it from the three destination slots. Only hit drawn artwork.
+	// dropped it from the destination slots. Only hit drawn artwork.
 	int hit = -1;
 	for (NSNumber *index in shelfLayers) {
 		CALayer *tile = shelfLayers[index];
@@ -216,7 +216,7 @@
 {
 	NSPoint viewPoint = [self convertPoint:pt fromView:nil];
 	if (target.isBookShelf) {
-		for (int slot = COShelfCenter; slot <= COShelfRight; ++slot)
+		for (int slot = 0; slot < target.shelfColumns; ++slot)
 			if (NSPointInRect(viewPoint, [self shelfRectForSlot:slot])) return slot;
 		return -1;
 	}
@@ -778,9 +778,16 @@
 	return rotateMode == 1 || rotateMode == 2;
 }
 
+// Scale the original three-column layout as a unit. The center, animation
+// and hit tests use the same pitch regardless of the number of slots.
+- (CGFloat)shelfColumnWidth
+{
+	return NSWidth(self.bounds) / target.shelfColumns;
+}
+
 - (CGFloat)shelfLabelWidth
 {
-	return NSWidth(self.bounds) * 0.29;
+	return self.shelfColumnWidth * 0.87;
 }
 
 // All books share one continuously varying center in reading order. The
@@ -850,12 +857,17 @@
 	}
 	int center = target.co_firstImagePageIndex;
 	int previous = center - step;
-	int exiting = previous - step;
+	int radius = target.shelfColumns / 2;
+	int exiting = previous - step * radius;
 	NSImage *image = [target shelfCoverAtIndex:exiting];
 	// Retarget from the displayed position, without queuing intermediate stops.
 	shelfRetargeted = self.isShelfMoving;
 	// Repeating through unloaded books only changes the title. No clock is needed.
-	if (!shelfRetargeted && !image && ![target shelfCoverAtIndex:previous] && ![target shelfCoverAtIndex:center]) return;
+	if (!shelfRetargeted) {
+		int first = previous - radius, last = previous + radius;
+		while (first <= last && ![target shelfCoverAtIndex:first]) ++first;
+		if (first > last) return;
+	}
 	shelfOrigin = shelfRetargeted ? MIN(center + 2, MAX(center - 2, shelfPosition)) : previous;
 	if (fabs(shelfOrigin - center) < 0.001) {
 		[self finishShelfMotion];
@@ -879,7 +891,7 @@
 	// One more cover is visible at the trailing edge until it leaves the view.
 	if (image) departingCovers[@(exiting)] = image;
 	for (NSNumber *item in departingCovers.allKeys) {
-		if (abs(item.intValue - center) > 3) [departingCovers removeObjectForKey:item];
+		if (abs(item.intValue - center) > radius + 2) [departingCovers removeObjectForKey:item];
 	}
 	[self layoutMovingShelf];
 	shelfStartTime = self.shelfTime;
@@ -897,21 +909,20 @@
 
 - (NSPoint)shelfAnchorAtOffset:(CGFloat)offset
 {
-	return NSMakePoint(NSMidX(self.bounds) + offset * NSWidth(self.bounds) * 0.31,
+	return NSMakePoint(NSMidX(self.bounds) + offset * self.shelfColumnWidth * 0.93,
 		NSMidY(self.bounds) + NSHeight(self.bounds) * 0.027);
 }
 
 - (int)visibleShelfIndexForSlot:(COShelfSlot)slot
 {
-	if (slot < COShelfCenter || slot > COShelfRight) return -1;
+	if (slot < 0 || slot >= target.shelfColumns) return -1;
 	if (!self.isShelfMoving) {
 		int index = [target shelfIndexForSlot:slot];
 		return [target shelfCoverAtIndex:index] ? index : -1;
 	}
 	// H/J/K stay in screen order even when the reading direction changes.
 	// A key in the space between two covers must not open either one.
-	CGFloat offset = slot == COShelfLeft ? -1 : (slot == COShelfRight ? 1 : 0);
-	return [self shelfIndexAtPoint:[self shelfAnchorAtOffset:offset]];
+	return [self shelfIndexAtPoint:[self shelfAnchorAtOffset:COShelfOffsetForSlot(slot)]];
 }
 
 - (NSRect)shelfRectAtIndex:(int)index
@@ -920,11 +931,11 @@
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
-	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
+	CGFloat height = NSHeight(self.bounds);
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
 	CGFloat maxHeight = MIN(height * 0.76, MAX(0, height - label - 4));
 	CGFloat distance = index - self.shelfCenter;
-	CGFloat scale = MIN(width * 0.316 / size.width, maxHeight / size.height);
+	CGFloat scale = MIN(self.shelfColumnWidth * 0.948 / size.width, maxHeight / size.height);
 	scale *= 1 - MIN(1, fabs(distance)) * 0.315;
 	NSPoint anchor = [self shelfAnchorAtOffset:target.readFromLeft ? distance : -distance];
 	CGFloat w = floor(size.width * scale), h = floor(size.height * scale);
@@ -977,7 +988,8 @@
 {
 	if (!self.layer) return;
 	CGFloat position = self.shelfCenter;
-	int first = (int)floor(position) - 1, last = (int)ceil(position) + 1;
+	int radius = target.shelfColumns / 2;
+	int first = (int)floor(position) - radius, last = (int)ceil(position) + radius;
 	CGFloat keyAlpha = MAX(0, 1 - fabs(position - shelfDestination) * 45);
 	NSColor *ink = self.coverInk;
 	[CATransaction begin];
@@ -1001,14 +1013,13 @@
 			[self.layer addSublayer:tile];
 		}
 		CGFloat distance = fabs(index - position);
-		tile.opacity = MIN(1, 2 - distance);
+		tile.opacity = MIN(1, radius + 1 - distance);
 		// Keys belong to slots, not individual books. Reveal the new key
 		// only when the book is settling into its destination.
-		int slot = index == shelfDestination ? COShelfCenter :
-			((index < shelfDestination) == target.readFromLeft ? COShelfLeft : COShelfRight);
-		unichar key = target.showsPositionKeys ? [target positionKeyForShelfSlot:slot] : 0;
+		int offset = target.readFromLeft ? index - shelfDestination : shelfDestination - index;
+		unichar key = target.showsPositionKeys ? [target positionKeyForShelfSlot:COShelfSlotForOffset(offset)] : 0;
 		[tile layoutImage:image folder:[target folderPreviewAtIndex:index inView:self] pages:[target coverPageCountAtIndex:index]
-			inRect:rect title:[target coverNameAtIndex:index] width:self.shelfLabelWidth key:key keyAlpha:abs(index - shelfDestination) <= 1 ? keyAlpha : 0
+			inRect:rect title:[target coverNameAtIndex:index] width:self.shelfLabelWidth key:key keyAlpha:keyAlpha
 			ink:ink readFromLeft:target.readFromLeft selected:distance < 0.5];
 	}
 	[CATransaction commit];
@@ -1031,7 +1042,7 @@
 	}
 	fRect = [self shelfRectForSlot:COShelfCenter];
 	sRect = NSZeroRect;
-	for (int slot = COShelfCenter; slot <= COShelfRight; ++slot) {
+	for (int slot = 0; slot < target.shelfColumns; ++slot) {
 		int index = [target shelfIndexForSlot:slot];
 		NSImage *image = [target shelfCoverAtIndex:index];
 		if (!image) {

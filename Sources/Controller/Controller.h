@@ -55,11 +55,26 @@ typedef NS_ENUM(NSInteger, COInputSurface) {
 	COInputReader, COInputThumbnails, COInputOriginal
 };
 
-typedef NS_ENUM(int, COShelfSlot) {
+// Slots are numbered outwards from the selection, alternating left and right.
+// The first three retain their identities for H/J/K and the side actions.
+typedef int COShelfSlot;
+enum {
 	COShelfCenter = 0,
 	COShelfLeft,
 	COShelfRight,
 };
+
+static inline int COShelfOffsetForSlot(COShelfSlot slot)
+{
+	return slot % 2 ? -(slot + 1) / 2 : slot / 2;
+}
+
+static inline COShelfSlot COShelfSlotForOffset(int offset)
+{
+	return offset < 0 ? -2 * offset - 1 : 2 * offset;
+}
+
+static const NSSize COPageBarPreviewSize = {200, 200};
 
 @interface Controller : NSObject
 {
@@ -319,6 +334,7 @@ typedef NS_ENUM(int, COShelfSlot) {
 
 - (void)openLink:(NSURL *)url;
 @property (nonatomic, readonly) BOOL isBookShelf;
+@property (nonatomic, readonly) int shelfColumns;
 @property (nonatomic, readonly) BOOL readsSpreads;
 - (BOOL)stepShelfBy:(int)step;
 - (int)shelfIndexForSlot:(COShelfSlot)slot;

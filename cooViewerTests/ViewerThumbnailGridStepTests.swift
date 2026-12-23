@@ -30,9 +30,10 @@ final class ViewerThumbnailGridStepTests: XCTestCase {
 	}
 
 	func testNoPositionKeyCanReferToAnEmptySlotOrMissTheCurrentItem() {
-		for (columns, rows) in [(1, 7), (2, 3), (3, 2), (5, 3), (8, 4), (20, 30), (100, 100)] {
+		let sizes = (1...9).flatMap { columns in (1...9).map { (columns, $0) } }
+		for (columns, rows) in sizes + [(20, 30), (100, 100)] {
 			let total = columns * rows
-			for first in [0, 1, total - 1] {
+			for first in [0, 1, total - 1] where first < total {
 				for count in [1, max(1, total - first - 2), total - first] {
 					for ltr in [true, false] {
 						for current in [first, first + count / 2, first + count - 1] {

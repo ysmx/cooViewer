@@ -489,3 +489,13 @@
 "Clear previews" = "消去";
 "Clear saved previews now" = "保存済みのプレビューを今すぐ消去";
 "Clear failed" = "消去できません";
+
+/* Appearance — layout */
+"Shelf" = "本棚";
+"slots" = "枠";
+"Thumbnails" = "サムネイル";
+"cols ×" = "列 ×";
+"rows" = "段";
+"Shelf slots" = "本棚の表示枠数";
+"Thumbnail columns" = "サムネイルの列数";
+"Thumbnail rows" = "サムネイルの段数";

@@ -20,6 +20,30 @@ static inline NSTimeInterval COSlideshowDelay(NSTimeInterval seconds)
 	return COIsValidSlideshowDelay(seconds) ? seconds : CODefaultSlideshowDelay;
 }
 
+enum { CODefaultShelfColumns = 3, COMaxLayoutDimension = 9 };
+
+typedef struct {
+	int shelfColumns, thumbnailColumns, thumbnailRows;
+} COLayoutSettings;
+
+static inline int COLayoutDimension(id value, int fallback)
+{
+	// Older versions allowed up to 100 rows and columns and also saved strings.
+	NSInteger number = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 0;
+	return number > 0 ? (int)MIN(number, COMaxLayoutDimension) : fallback;
+}
+
+static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
+{
+	NSDictionary *grid = [settings dictionaryForKey:@"Thumbnail"];
+	int columns = COLayoutDimension([settings objectForKey:@"ShelfColumns"], CODefaultShelfColumns);
+	return (COLayoutSettings){
+		columns % 2 ? columns : CODefaultShelfColumns,
+		COLayoutDimension(grid[@"column"], 3),
+		COLayoutDimension(grid[@"row"], 2)
+	};
+}
+
 @interface PreferenceController : NSObject
 {
 
@@ -97,8 +121,8 @@ static inline NSTimeInterval COSlideshowDelay(NSTimeInterval seconds)
     IBOutlet NSTextField *singleSettingTextField;
     IBOutlet NSSlider *slideshowSlider;
     IBOutlet NSTextField *slideshowTextField;
-    IBOutlet NSTextField *thumbnailTextFieldCol;
-    IBOutlet NSTextField *thumbnailTextFieldRow;
+	IBOutlet NSBox *layoutBox;
+	NSPopUpButton *shelfColumnsButton, *thumbnailColumnsButton, *thumbnailRowsButton;
     IBOutlet NSSlider *wheelSlider;
     IBOutlet CustomWindow *window;
     IBOutlet COColorPopUpButton *viewBackGroundColor;

@@ -471,3 +471,13 @@
 "Clear previews" = "Clear";
 "Clear saved previews now" = "Clear saved previews now";
 "Clear failed" = "Couldn’t clear";
+
+/* Appearance — layout */
+"Shelf" = "Shelf";
+"slots" = "slots";
+"Thumbnails" = "Thumbnails";
+"cols ×" = "cols ×";
+"rows" = "rows";
+"Shelf slots" = "Shelf slots";
+"Thumbnail columns" = "Thumbnail columns";
+"Thumbnail rows" = "Thumbnail rows";

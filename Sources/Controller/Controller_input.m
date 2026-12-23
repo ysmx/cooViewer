@@ -424,6 +424,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (unichar)positionKeyForShelfSlot:(COShelfSlot)slot
 {
+	if (self.isBookShelf && slot >= self.shelfColumns) return 0;
 	switch (slot) {
 		case COShelfLeft: return [self availablePositionKey:'h'];
 		case COShelfCenter: return [self availablePositionKey:'j'];
@@ -444,7 +445,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 {
 	if (key != 'h' && key != 'j' && key != 'k') return NO;
 	BOOL shelf = self.isBookShelf;
-	int last = shelf ? COShelfRight : (secondImage ? 1 : 0);
+	int last = shelf ? MIN(COShelfRight, self.shelfColumns - 1) : (secondImage ? 1 : 0);
 	for (int index = 0; index <= last; index++) {
 		unichar assigned = shelf ? [self positionKeyForShelfSlot:index] : [self positionKeyForDisplayedImageAtIndex:index];
 		if (key != assigned) continue;

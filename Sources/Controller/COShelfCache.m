@@ -64,8 +64,8 @@
 	}
 	if (source.image == image) entry.source = source;
 	[_entries addObject:entry];
-	// Three visible books plus a reversal of up to three steps.
-	if (_entries.count > 6) [_entries removeObjectAtIndex:0];
+	// Keep the visible shelf plus a reversal of up to three steps.
+	while (_entries.count > _visibleColumns + 3) [_entries removeObjectAtIndex:0];
 }
 
 - (void)keepOnlyItems:(NSArray<NSString *> *)items
@@ -78,13 +78,14 @@
 - (COShelfSnapshot *)snapshotForLoader:(COImageLoader *)loader selection:(NSString *)selection
 							  folders:(COFolderPreviewCache *)folders
 {
-	// A position key can choose the outgoing cover while the next three
-	// are already committed. Save the neighborhood of the book that opened.
+	// An outgoing cover can still be chosen after the next shelf is committed.
+	// Save the neighborhood of the book that opened.
 	NSArray<NSString *> *items = loader.pathArray;
 	NSUInteger index = [items indexOfObject:selection];
 	if (index == NSNotFound) return nil;
 	NSMutableDictionary *covers = [NSMutableDictionary dictionary];
-	for (NSUInteger i = index ? index - 1 : 0; i <= index + 1 && i < items.count; ++i) {
+	NSUInteger radius = _visibleColumns / 2;
+	for (NSUInteger i = index > radius ? index - radius : 0; i <= index + radius && i < items.count; ++i) {
 		NSString *item = items[i];
 		COShelfEntry *entry = [self entryForItem:item];
 		if (!entry) continue;
