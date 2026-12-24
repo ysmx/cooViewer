@@ -23,7 +23,7 @@ void CODrawShelfCover(NSImage *image, COShelfArtwork artwork, int pageCount, NSR
 void CODrawPageOrCover(NSImage *image, COFolderPreview *folder, int pageCount, NSRect page, NSString *title, unichar key,
 	NSColor *ink, BOOL readFromLeft, int turns);
 
-// Temporary, unfiltered artwork in the image view's coordinate system.
+// A visible cover keeps its layer across movement and rest.
 @interface COShelfSlideLayer : CALayer
 - (void)layoutImage:(NSImage *)image artwork:(COShelfArtwork)artwork pages:(int)pages inRect:(NSRect)rect
 	title:(NSString *)title width:(CGFloat)width key:(unichar)key keyAlpha:(CGFloat)keyAlpha keySpace:(CGFloat)keySpace

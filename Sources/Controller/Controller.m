@@ -1985,7 +1985,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[positionKeyboard release];
 	positionKeyboard = nil;
 	[thumController refreshPositionKeys];
-	[imageView refreshMovingShelfKeys];
+	[imageView refreshShelfKeys];
 	[imageView setNeedsDisplay:YES];
 }
 
@@ -2227,7 +2227,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[originalCoverLoad cancel];
 	[originalCoverLoad release];
 	originalCoverLoad = nil;
-	[imageView finishShelfMotion];
+	[imageView clearShelfLayers];
 	[folderPreviews clear];
 	[folderPreviews release];
 	folderPreviews = nil;

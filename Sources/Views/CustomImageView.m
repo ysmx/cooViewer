@@ -19,15 +19,15 @@ typedef struct {
 {
 	id shelfClock;
 	COShelfMotion shelfMotion;
-	BOOL showMovingShelfTitle;
+	BOOL showShelfTitle;
 	CGFloat shelfPosition, shelfEmphasis;
-	unichar movingShelfKeys[COMaxShelfColumns];
+	unichar shelfKeys[COMaxShelfColumns];
 	NSMutableDictionary<NSNumber *, NSImage *> *departingCovers;
 	NSMutableDictionary<NSNumber *, COShelfSlideLayer *> *shelfLayers;
 }
 - (NSRect)shelfRectAtIndex:(int)index;
 - (CGFloat)shelfCenter;
-- (void)layoutMovingShelf;
+- (void)layoutShelfLayers;
 @end
 
 @interface CustomImageView(private)
@@ -52,18 +52,19 @@ typedef struct {
 }
 - (void)dealloc
 {
+	[self clearShelfLayers];
 	[pressedPosition release];
 	[super dealloc];
 }
 - (void)setTarget:(id)tar
 {
-	[self finishShelfMotion];
+	if (target != tar) [self clearShelfLayers];
 	target = tar;
 }
 
 - (void)viewWillMoveToWindow:(NSWindow *)newWindow
 {
-	if (newWindow != self.window) [self finishShelfMotion];
+	if (newWindow != self.window) [self clearShelfLayers];
 	[super viewWillMoveToWindow:newWindow];
 }
 
@@ -117,7 +118,7 @@ typedef struct {
 	lensSize=(int)[defaults integerForKey:@"LoupeSize"];
 	lensRate=[defaults floatForKey:@"LoupeRate"];
 	
-	[self refreshMovingShelfKeys];
+	[self refreshShelfKeys];
 	[self display];
 }
 -(void)setUseCalayer:(BOOL)use
@@ -892,23 +893,37 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	link.preferredFrameRateRange = peak > 0 ? CAFrameRateRangeMake(MIN(60, peak), peak, peak) : CAFrameRateRangeDefault;
 }
 
-- (void)finishShelfMotion
+- (void)stopShelfClock
 {
 	if (!shelfClock) return;
 	[NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidChangeScreenNotification object:self.window];
 	[shelfClock invalidate];
 	[shelfClock release];
 	shelfClock = nil;
-	showMovingShelfTitle = NO;
+	[departingCovers release];
+	departingCovers = nil;
+}
+
+// The clock owns only the trajectory and trailing covers. Visible layers
+// belong to the folder, including the first and last frames of a slide.
+- (void)clearShelfLayers
+{
+	[self stopShelfClock];
+	showShelfTitle = NO;
+	if (!shelfLayers) return;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	for (CALayer *tile in shelfLayers.allValues) [tile removeFromSuperlayer];
 	[CATransaction commit];
 	[shelfLayers release];
 	shelfLayers = nil;
-	[departingCovers release];
-	departingCovers = nil;
-	self.needsDisplay = YES;
+}
+
+- (void)finishShelfMotion
+{
+	if (!shelfClock) return;
+	[self stopShelfClock];
+	[self layoutShelfLayers];
 	[target openPendingSiblingIfReady];
 }
 
@@ -923,7 +938,7 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	shelfPosition = COShelfPosition(shelfMotion, now, NULL);
 	if (fabs(shelfPosition - shelfMotion.destination) * self.shelfPitch * MAX(1, self.window.backingScaleFactor) < 0.5)
 		shelfPosition = shelfMotion.destination;
-	[self layoutMovingShelf];
+	[self layoutShelfLayers];
 }
 
 - (void)tickShelf:(id)sender
@@ -962,7 +977,6 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	if (!moving) {
 		shelfPosition = previous;
 		shelfEmphasis = 1;
-		shelfLayers = [NSMutableDictionary new];
 		departingCovers = [NSMutableDictionary new];
 		if (@available(macOS 14.0, *)) {
 			CADisplayLink *link = [self displayLinkWithTarget:self selector:@selector(tickShelf:)];
@@ -978,16 +992,15 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 			shelfClock = [clock retain];
 			[NSRunLoop.mainRunLoop addTimer:clock forMode:NSRunLoopCommonModes];
 		}
-		[self refreshMovingShelfKeys];
+		[self refreshShelfKeys];
 	}
 	// One more cover is visible at the trailing edge until it leaves the view.
 	if (image) departingCovers[@(exiting)] = image;
 	for (NSNumber *item in departingCovers.allKeys) {
 		if (abs(item.intValue - center) > radius + 2) [departingCovers removeObjectForKey:item];
 	}
-	// Only the first step replaces a still frame. Later key events change
-	// the trajectory without moving the layers between display refreshes.
-	if (!moving) [self layoutMovingShelf];
+	// Later key events only retarget the next display refresh.
+	if (!moving) [self layoutShelfLayers];
 }
 
 - (CGFloat)shelfCenter
@@ -1036,8 +1049,8 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		size.width, size.height);
 }
 
-// Geometry and hit testing never create a bitmap. Both renderers request
-// the same center-sized artwork, even while the cover is in a side slot.
+// Geometry and hit testing never create a bitmap. Keep the center-sized
+// artwork even while the cover is in a side slot.
 - (NSRect)shelfRectAtIndex:(int)index image:(NSImage *)image artwork:(COShelfArtwork *)artwork
 {
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
@@ -1056,9 +1069,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		} else {
 			CGFloat limit = COShelfBitmapScale(center, density);
 			NSSize pixels = NSMakeSize(ceil(center.width * limit), ceil(center.height * limit));
-			CGImageRef cover = [target shelfBitmapForImage:image pixelBounds:pixels interpolation:self.imageInterpolation];
-			// Preserve full detail on a large, stationary Retina display.
-			if (self.isShelfMoving || limit == density) artwork->bitmap = cover;
+			artwork->bitmap = [target shelfBitmapForImage:image pixelBounds:pixels interpolation:self.imageInterpolation];
 		}
 	}
 	NSSize side = COShelfFittedSize(size, bounds, 0.685);
@@ -1069,6 +1080,13 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	NSRect a = COShelfRestingRect([self shelfAnchorAtOffset:left], left == 0 ? center : side, bottom);
 	NSRect b = COShelfRestingRect([self shelfAnchorAtOffset:right], right == 0 ? center : side, bottom);
 	CGFloat x = NSMidX(a) + (NSMidX(b) - NSMidX(a)) * (offset - left);
+	if (fabs(offset) >= 1) {
+		// Keep the sample grid fixed during translation. Snapping a zooming
+		// cover would make its center wobble as its width changes.
+		CGFloat density = MAX(1, self.window.backingScaleFactor);
+		a.origin.x = round((x - side.width / 2) * density) / density;
+		return a;
+	}
 	// The horizontal path stays fixed when rapid repeats soften the zoom.
 	CGFloat weight = shelfEmphasis * MAX(0, 1 - fabs(offset));
 	if (artwork && weight > 0) artwork->foldRenderEdge = MIN(center.width, center.height);
@@ -1138,23 +1156,29 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 }
 
 // Resolving the shortcut table is independent of the animation frame.
-- (void)refreshMovingShelfKeys
+- (void)refreshShelfKeys
 {
-	if (!self.isShelfMoving) return;
+	if (!target.isBookShelf) return;
 	for (int slot = 0; slot < COMaxShelfColumns; ++slot)
-		movingShelfKeys[slot] = [target positionKeyForShelfSlot:slot];
+		shelfKeys[slot] = [target positionKeyForShelfSlot:slot];
 }
 
-- (void)layoutMovingShelf
+- (void)layoutShelfLayers
 {
 	if (!self.layer) return;
+	if (!shelfLayers) shelfLayers = [NSMutableDictionary new];
+	BOOL moving = self.isShelfMoving;
+	if (!moving) {
+		[self refreshShelfKeys];
+		fRect = sRect = NSZeroRect;
+	}
 	CGFloat position = self.shelfCenter;
 	int radius = target.shelfColumns / 2;
 	int first = (int)floor(position) - radius, last = (int)ceil(position) + radius;
 	int nearest = (int)round(position);
 	CGFloat travel = fabs(position - nearest);
 	int direction = target.readFromLeft ? 1 : -1;
-	const unichar *keys = movingShelfKeys;
+	const unichar *keys = shelfKeys;
 	CGFloat density = MAX(1, self.window.backingScaleFactor);
 	NSColor *ink = self.coverInk;
 	[CATransaction begin];
@@ -1167,16 +1191,20 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	}
 	for (int index = first; index <= last; ++index) {
 		NSImage *image = [self shelfImageAtIndex:index];
-		if (!image) continue;
 		COShelfArtwork artwork;
-		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
-		if (NSIsEmptyRect(rect)) continue;
+		NSRect rect = image ? [self shelfRectAtIndex:index image:image artwork:&artwork] : NSZeroRect;
 		COShelfSlideLayer *tile = shelfLayers[@(index)];
+		if (NSIsEmptyRect(rect)) {
+			[tile removeFromSuperlayer];
+			[shelfLayers removeObjectForKey:@(index)];
+			continue;
+		}
+		if (!moving && index == nearest) fRect = rect;
 		if (!tile) {
 			tile = [COShelfSlideLayer layer];
 			shelfLayers[@(index)] = tile;
-			[self.layer addSublayer:tile];
 		}
+		if (tile.superlayer != self.layer) [self.layer addSublayer:tile];
 		if (tile.contentsScale != density) {
 			tile.contentsScale = density;
 			tile.contents = nil;
@@ -1196,23 +1224,25 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 			ink:ink selected:index == nearest];
 	}
 	[CATransaction commit];
-	if (!shelfLayers.count) {
+	if (moving && !shelfLayers.count) {
 		[self finishShelfMotion];
 		return;
 	}
-	BOOL showTitle = [self needsTitleInMovingShelf];
-	if (showTitle != showMovingShelfTitle) {
-		showMovingShelfTitle = showTitle;
+	BOOL showTitle = moving ? [self needsTitleInMovingShelf] : !shelfLayers[@(nearest)];
+	if (showTitle != showShelfTitle) {
+		showShelfTitle = showTitle;
 		[self setNeedsDisplayInRect:self.shelfTitleRect];
 	}
 }
 
 - (void)drawShelf
 {
-	if (self.isShelfMoving) {
-		if (showMovingShelfTitle) [self drawSelectedShelfTitle];
+	if (self.layer) {
+		if (!self.isShelfMoving) [self layoutShelfLayers];
+		if (showShelfTitle) [self drawSelectedShelfTitle];
 		return;
 	}
+	// An unbacked view has no layer tree to composite the covers.
 	fRect = NSZeroRect;
 	sRect = NSZeroRect;
 	for (int slot = 0; slot < target.shelfColumns; ++slot) {

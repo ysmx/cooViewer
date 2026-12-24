@@ -53,6 +53,7 @@
 
 @interface COSavedCover : NSObject
 @property (nonatomic) COImageSource *source;
+@property (nonatomic) COShelfRaster *raster;
 @property (nonatomic) int pages;
 @property (nonatomic, copy) NSArray<COImageSource *> *tiles;
 @property (nonatomic) BOOL complete;
@@ -151,6 +152,7 @@
 		if (!source.version || source.image != entry.image || ![loader allowsPersistentPreviewForItem:source.coverPath ?: item]) continue;
 		COSavedCover *cover = [COSavedCover new];
 		cover.source = source;
+		cover.raster = entry.raster;
 		cover.pages = [loader coverPageCountForItem:item];
 		cover.tiles = [folders shelfTilesForItem:item];
 		for (COImageSource *tile in cover.tiles) {
@@ -205,6 +207,9 @@
 			}
 		} else {
 			if (source.coverPath) continue;
+			// The source is unchanged. The cache still checks the requested
+			// pixel dimensions and interpolation before using these pixels.
+			cover.raster = saved.raster;
 			if (saved.pages) [loader setCoverPageCount:saved.pages forItem:item];
 		}
 		matches[item] = cover;
@@ -219,7 +224,7 @@
 {
 	for (NSString *item in _covers) {
 		COSavedCover *cover = _covers[item];
-		[cache rememberImage:cover.source.image source:cover.source raster:nil forItem:item];
+		[cache rememberImage:cover.source.image source:cover.source raster:cover.raster forItem:item];
 		if (cover.tiles.count) [folders restoreShelfTiles:cover.tiles forItem:item complete:cover.complete];
 	}
 }

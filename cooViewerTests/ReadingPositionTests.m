@@ -3174,6 +3174,93 @@
 	return [NSData dataWithBytes:pixels.bitmapData length:pixels.bytesPerPlane];
 }
 
+- (COShelfSlideLayer *)shelfLayerAtIndex:(int)index
+{
+	NSRect rect = [self.canvas shelfRectAtIndex:index];
+	for (CALayer *tile in self.canvas.layer.sublayers) {
+		if ([tile isKindOfClass:COShelfSlideLayer.class] && NSEqualRects(tile.frame, rect))
+			return (COShelfSlideLayer *)tile;
+	}
+	return nil;
+}
+
+- (void)testFiveCoversKeepTheirLayersAndPixelsAcrossRepeatedReversals
+{
+	[self.preferences setInteger:5 forKey:@"ShelfColumns"];
+	MovingShelfCanvas *view = [self installMovingShelfCanvas];
+	[view setFrameSize:NSMakeSize(1440, 720)];
+	[self open:[self imageFolderWithWidths:@[@680, @680, @680, @680, @680]] expectedPages:5];
+	[self.viewer goTo:2 array:nil];
+	[self waitForShelf];
+	NSData *still = [self shelfFrame];
+	NSMutableArray<CALayer *> *tiles = [NSMutableArray array];
+	NSMutableArray *contents = [NSMutableArray array];
+	for (int i = 0; i < 5; ++i) {
+		CALayer *tile = [self shelfLayerAtIndex:i];
+		XCTAssertNotNil(tile.contents);
+		if (!tile.contents) return;
+		[tiles addObject:tile];
+		[contents addObject:tile.contents];
+	}
+	for (int step = 0; step < 12; ++step) {
+		if (step % 2) [self.viewer prevPage];
+		else [self.viewer co_performNextPage];
+		for (int frame = 0; frame < 7; ++frame) {
+			[view advance:1.0 / 60];
+			XCTAssertTrue(view.isShelfMoving);
+			for (int i = 0; i < 5; ++i) {
+				CALayer *tile = [self shelfLayerAtIndex:i];
+				XCTAssertEqual(tile, tiles[i]);
+				XCTAssertEqual(tile.contents, contents[i]);
+				if (i != 0) XCTAssertEqual(tile.opacity, 1);
+				if (i != 2 && i != 3)
+					XCTAssertEqualWithAccuracy(NSMinX(tile.frame), round(NSMinX(tile.frame)), 0.00001);
+			}
+		}
+	}
+	[view advance:0.25];
+	XCTAssertFalse(view.isShelfMoving);
+	// Inspect the layer tree before AppKit has a chance to redraw the view.
+	for (int i = 0; i < 5; ++i) {
+		XCTAssertEqual([self shelfLayerAtIndex:i], tiles[i]);
+		XCTAssertEqual(tiles[i].contents, contents[i]);
+		XCTAssertEqual(tiles[i].opacity, 1);
+	}
+	XCTAssertEqualObjects([self shelfFrame], still);
+}
+
+- (void)testShelfRestoresPreparedPixelsAndDropsLayersWhileReadingABook
+{
+	[self.preferences setInteger:5 forKey:@"ShelfColumns"];
+	MovingShelfCanvas *view = [self installMovingShelfCanvas];
+	NSString *shelf = [self.directory stringByAppendingPathComponent:@"Covers"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:shelf withIntermediateDirectories:YES attributes:nil error:nil]);
+	for (int i = 1; i <= 5; ++i) [self copyBook:[NSString stringWithFormat:@"Covers/%02d.cbz", i]];
+	[self open:shelf expectedPages:5];
+	[self.viewer goTo:2 array:nil];
+	[self waitForShelf];
+	[self shelfFrame];
+	NSSize size = [view shelfRectAtIndex:2].size;
+	NSMutableArray *pixels = [NSMutableArray array];
+	for (int i = 0; i < 5; ++i) {
+		id bitmap = [self shelfLayerAtIndex:i].contents;
+		XCTAssertNotNil(bitmap);
+		if (!bitmap) return;
+		[pixels addObject:bitmap];
+	}
+	[self navigate:NSCarriageReturnCharacter flags:0 path:[shelf stringByAppendingPathComponent:@"03.cbz"] count:3];
+	for (CALayer *tile in view.layer.sublayers) XCTAssertFalse([tile isKindOfClass:COShelfSlideLayer.class]);
+	[self returnToShelf:shelf count:5 firstFrame:^(ReadingPositionViewer *viewer) {
+		for (int i = 0; i < 5; ++i) {
+			NSImage *image = [viewer shelfCoverAtIndex:i];
+			XCTAssertEqual((__bridge id)[viewer shelfBitmapForImage:image pixelBounds:size
+				interpolation:NSImageInterpolationDefault], pixels[i]);
+		}
+	}];
+	[self shelfFrame];
+	for (int i = 0; i < 5; ++i) XCTAssertEqual([self shelfLayerAtIndex:i].contents, pixels[i]);
+}
+
 - (void)assertFolderSlideMatchesStillFramesWithColumns:(int)columns width:(CGFloat)width
 {
 	[self.preferences setInteger:columns forKey:@"ShelfColumns"];
@@ -3320,9 +3407,13 @@
 			sawOutgoing |= NSEqualRects(tile.frame, shrinking);
 		}
 		XCTAssertTrue(sawIncoming && sawOutgoing);
+		CALayer *selected = [self shelfLayerAtIndex:3];
+		CALayer *departing = [self shelfLayerAtIndex:1];
 		[view advance:0.21];
 		XCTAssertFalse(view.isShelfMoving);
-		for (CALayer *tile in view.layer.sublayers) XCTAssertFalse([tile isKindOfClass:COShelfSlideLayer.class]);
+		XCTAssertEqual([self shelfLayerAtIndex:3], selected);
+		XCTAssertEqual(selected.superlayer, view.layer);
+		XCTAssertNil(departing.superlayer);
 		XCTAssertEqualWithAccuracy(view.shelfCenter, 3, 0.00001);
 		XCTAssertEqualWithAccuracy(NSMidX([view shelfRectForSlot:COShelfCenter]), NSMidX(center), 1);
 		XCTAssertTrue(NSIsEmptyRect([view shelfRectAtIndex:1]));

@@ -359,6 +359,7 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
 }
 
 @implementation COShelfSlideLayer {
+	NSImage *fallbackImage;
 	CALayer *corner;
 	CALayer *caption;
 	CALayer *keyCap;
@@ -392,6 +393,7 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
 
 - (void)dealloc
 {
+	[fallbackImage release];
 	[captionText release];
 	[captionCount release];
 	[captionInk release];
@@ -404,6 +406,13 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
 {
 	self.frame = rect;
 	CGFloat scale = self.contentsScale;
+	// A layer can outlive the image at its index after a sort or a reload.
+	NSImage *fallback = artwork.bitmap ? nil : image;
+	if (fallbackImage != fallback) {
+		[fallbackImage release];
+		fallbackImage = [fallback retain];
+		self.contents = nil;
+	}
 	if (artwork.bitmap) {
 		if (self.contents != (id)artwork.bitmap) self.contents = (id)artwork.bitmap;
 	} else if (!self.contents) {
