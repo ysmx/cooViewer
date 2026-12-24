@@ -5,7 +5,6 @@
 
 @interface COThumbnailCell : NSButtonCell
 @property (nonatomic) unichar positionKey;
-@property (nonatomic) BOOL hidesPositionKeys;
 @property (nonatomic, retain) COFolderPreview *folderPreview;
 @property (nonatomic) int coverPageCount;
 @property (nonatomic, retain) NSImage *pairedImage;

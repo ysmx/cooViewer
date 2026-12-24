@@ -156,7 +156,7 @@
 		XCTAssertNotNil(item.target);
 		[tags addObject:@(item.tag)];
 	}
-	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @57, @58, @8, @9, @55, @56, @35, @36, @53, @54]));
+	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
 	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
 	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));

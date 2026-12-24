@@ -226,13 +226,8 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-20"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Show Position Keys" id="position-key-hints">
-                                <connections>
-                                    <action selector="togglePositionKeys:" target="484" id="toggle-position-key-hints"/>
-                                </connections>
-                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="sep-page-bar"/>
-                            <menuItem title="Toggle Fullscreen / Window" id="926">
+                            <menuItem title="Enter Full Screen" id="926">
                                 <connections>
                                     <action selector="fullscreen:" target="484" id="927"/>
                                 </connections>
@@ -422,6 +417,28 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-21"/>
                                 </connections>
                             </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-subfolders"/>
+                            <menuItem title="Start of Next Subfolder" tag="35" id="nav-item-35">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-35"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Start of Previous Subfolder" tag="36" id="nav-item-36">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-36"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="sep-switchback"/>
+                            <menuItem title="Remember This Position" tag="53" id="nav-item-53">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-53"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Switchback" tag="54" id="nav-item-54">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-54"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="sep-jump"/>
                             <menuItem title="Open Selected Item" tag="57" id="nav-item-57">
                                 <connections>
@@ -456,28 +473,6 @@
                             </menuItem>
                             <menuItem title="Open Sibling" id="846">
                                 <menu key="submenu" title="Open Sibling" id="845"/>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="sep-subfolders"/>
-                            <menuItem title="Start of Next Subfolder" tag="35" id="nav-item-35">
-                                <connections>
-                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-35"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Start of Previous Subfolder" tag="36" id="nav-item-36">
-                                <connections>
-                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-36"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem isSeparatorItem="YES" id="sep-switchback"/>
-                            <menuItem title="Remember This Position" tag="53" id="nav-item-53">
-                                <connections>
-                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-53"/>
-                                </connections>
-                            </menuItem>
-                            <menuItem title="Switchback" tag="54" id="nav-item-54">
-                                <connections>
-                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-54"/>
-                                </connections>
                             </menuItem>
                         </items>
                         <connections>
@@ -2955,7 +2950,7 @@ Gw
                         <action selector="contextAction:" target="1113" id="2265"/>
                     </connections>
                 </menuItem>
-                <menuItem title="Toggle Spread" id="2258">
+                <menuItem title="Toggle Spread" tag="11" id="2258">
                     <connections>
                         <action selector="contextAction:" target="1113" id="2266"/>
                     </connections>

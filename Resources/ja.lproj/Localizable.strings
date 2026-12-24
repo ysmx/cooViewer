@@ -91,7 +91,7 @@
 "Fit to Screen Width(divide)" = "見開き分割";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Fullscreen" = "フルスクリーン／ウィンドウ切替";
+"Fullscreen" = "フルスクリーンにする";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "General" = "一般";
@@ -523,8 +523,6 @@
 "Resume at item %i?" = "%i番目の項目から再開しますか？";
 "Show Navigation Bar" = "移動バーを表示";
 "Hide Navigation Bar" = "移動バーを隠す";
-"Show Position Keys" = "位置キーを表示";
-"Hide Position Keys" = "位置キーを隠す";
 "Show Thumbnails" = "サムネイルを表示";
 "Close Thumbnails" = "サムネイルを閉じる";
 "Show Loupe" = "ルーペを表示";
@@ -582,3 +580,9 @@
 "Defaults Restored" = "標準に戻しました";
 "Open Previous Item" = "前回の項目を開く";
 "%@ (%@)" = "%@（%@）";
+"Enter Full Screen" = "フルスクリーンにする";
+"Exit Full Screen" = "フルスクリーンを解除";
+"Show Filters" = "フィルターを表示";
+"Hide Filters" = "フィルターを隠す";
+"Page Order (Ascending)" = "ページ順（昇順）";
+"Page Order (Descending)" = "ページ順（降順）";

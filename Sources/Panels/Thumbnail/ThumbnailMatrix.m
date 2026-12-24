@@ -102,7 +102,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	CGFloat w = NSWidth(frame), h = NSHeight(frame);
 	layout.fontSize = MIN(13, MAX(9, floor(MIN(w, h) / 7)));
 	CGFloat line = COCaptionHeight(layout.fontSize);
-	BOOL caption = (self.title.length || !self.hidesPositionKeys) && w >= 17 && h >= 16;
+	BOOL caption = w >= 17 && h >= 16;
 	CGFloat gap = MIN(8, MAX(2, floor(h * 0.04)));
 	CGFloat margin = MIN(gap + 4, MAX(gap + 1, floor(h / 4) - line - gap));
 	CGFloat inset = MIN(line + gap + margin, floor(h / 3));
@@ -110,7 +110,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	NSRect available = frame;
 	if (below) {
 		available = NSInsetRect(frame, MIN(gap, floor(w * 0.1)), inset);
-	} else if (caption && !self.hidesPositionKeys && w >= 32) {
+	} else if (caption && w >= 32) {
 		// In a very short row keep just the key beside the picture.
 		CGFloat width = MIN(h, w - 20);
 		CGFloat x = floor(NSMidX(frame) - (width + 20) / 2);
@@ -156,8 +156,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 		ring.lineWidth = inset > 4 ? 2 : 1;
 		[ring stroke];
 	}
-	unichar key = self.hidesPositionKeys ? 0 : self.positionKey;
-	CODrawCaption(layout.keyOnly ? nil : self.title, key, layout.caption, layout.fontSize, NSColor.whiteColor, selected);
+	CODrawCaption(layout.keyOnly ? nil : self.title, self.positionKey, layout.caption, layout.fontSize, NSColor.whiteColor, selected);
 }
 
 @end

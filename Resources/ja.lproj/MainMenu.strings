@@ -191,7 +191,7 @@
 "924.title" = "OtherViews";
 
 /* Class = "NSMenuItem"; title = "Fullscreen"; ObjectID = "926"; */
-"926.title" = "フルスクリーン／ウィンドウ切替";
+"926.title" = "フルスクリーンにする";
 
 /* Class = "NSMenuItem"; title = "Previous Book or Folder"; ObjectID = "934"; */
 "934.title" = "前の本・フォルダ";
@@ -1429,7 +1429,6 @@
 "nav-item-34.title" = "ルーペを表示";
 "nav-item-12.title" = "番号を表示";
 "nav-item-20.title" = "移動バーを表示";
-"position-key-hints.title" = "位置キーを表示";
 "nav-item-10.title" = "ブックマークを追加";
 "nav-item-19.title" = "読み方を切り替える";
 "nav-item-0.title" = "次へ";

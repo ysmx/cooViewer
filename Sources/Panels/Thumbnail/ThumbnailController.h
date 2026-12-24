@@ -86,7 +86,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(BOOL)isVisible;
 - (NSWindow *)thumbnailWindow;
-- (BOOL)isViewerFullScreen;
 - (void)panelDidClose;
 - (void)endKeyPress:(NSEvent *)event;
 - (void)endKeyRepeats;
@@ -117,7 +116,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (int)gridPage;
 - (BOOL)canPerformGridAction:(NSInteger)action;
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
-- (void)updatePositionKeyVisibility;
 - (void)refreshPositionKeys;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;

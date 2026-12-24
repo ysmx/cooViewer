@@ -189,7 +189,7 @@
 "924.title" = "OtherViews";
 
 /* Class = "NSMenuItem"; title = "Fullscreen"; ObjectID = "926"; */
-"926.title" = "Toggle Fullscreen / Window";
+"926.title" = "Enter Full Screen";
 
 /* Class = "NSMenuItem"; title = "Previous Book or Folder"; ObjectID = "934"; */
 "934.title" = "Previous Book or Folder";
@@ -1463,7 +1463,6 @@
 "nav-item-34.title" = "Show Loupe";
 "nav-item-12.title" = "Show Numbers";
 "nav-item-20.title" = "Show Navigation Bar";
-"position-key-hints.title" = "Show Position Keys";
 "nav-item-10.title" = "Add Bookmark";
 "nav-item-19.title" = "Cycle Reading Mode";
 "nav-item-0.title" = "Next";

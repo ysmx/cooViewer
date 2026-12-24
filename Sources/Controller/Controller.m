@@ -1728,7 +1728,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	
 	[progressIndicator stopAnimation:self];
 	//[imageView displayRect:rect];
-	[window updateTrackingRect];
 	[self viewSet];
 	if (incoming.pages.count) {
 		nowPage = last ? self.pageCount - (int)incoming.pages.count : incoming.anchor;
@@ -1988,19 +1987,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[thumController refreshPositionKeys];
 	[imageView refreshMovingShelfKeys];
 	[imageView setNeedsDisplay:YES];
-}
-
-- (BOOL)showsPositionKeys
-{
-	return ![defaults boolForKey:@"HidePositionKeys"];
-}
-
-- (IBAction)togglePositionKeys:(id)sender
-{
-	[defaults setBool:self.showsPositionKeys forKey:@"HidePositionKeys"];
-	[imageView refreshMovingShelfKeys];
-	[imageView setNeedsDisplay:YES];
-	[thumController updatePositionKeyVisibility];
 }
 
 - (BOOL)openSelectedItem
@@ -3358,10 +3344,6 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	COReadingKind kind = COReadingKindForLoader(imageLoader);
 	BOOL grid = self.thumbnailMenuActive;
-	if (anItem.action == @selector(togglePositionKeys:)) {
-		anItem.title = self.showsPositionKeys ? NSLocalizedString(@"Hide Position Keys", @"") : NSLocalizedString(@"Show Position Keys", @"");
-		return YES;
-	}
 	if (anItem.action == @selector(goBookmark:)) {
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;
 	}
@@ -3390,7 +3372,7 @@ static NSString *COShortBookTitle(NSString *name)
 		BOOL onePage = anItem.tag == COViewerForwardOnePage || anItem.tag == COViewerBackOnePage;
 		if (onePage || anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
 			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
-			if (!window.isKeyWindow || (onePage && !imageLoader.supportsSpreads) || ![self currentDisplayRange].length) {
+			if (!window.isKeyWindow || (onePage && (!imageLoader.supportsSpreads || readMode >= 2)) || ![self currentDisplayRange].length) {
 				anItem.keyEquivalent = @"";
 				anItem.keyEquivalentModifierMask = 0;
 				return NO;
@@ -3443,7 +3425,8 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	if (anItem.action == @selector(fullscreen:)) {
 		[self updateShortcut:anItem action:49];
-		anItem.state = self.isFullScreen ? NSControlStateValueOn : NSControlStateValueOff;
+		anItem.title = self.isFullScreen ? NSLocalizedString(@"Exit Full Screen", @"") : NSLocalizedString(@"Enter Full Screen", @"");
+		anItem.state = NSControlStateValueOff;
 		return window.isVisible ? window.isKeyWindow : !window.isMiniaturized;
 	}
 	if (anItem.action == @selector(changeSlideshowInterval:) || anItem.action == @selector(customSlideshowInterval:)) {
@@ -3466,11 +3449,10 @@ static NSString *COShortBookTitle(NSString *name)
 		anItem.state = window.isVisible && anItem.tag == selected ? NSControlStateValueOn : NSControlStateValueOff;
 		return window.isVisible && !anItem.hidden && (imageLoader.supportsSpreads || anItem.tag < 2);
 	} else if (anItem.action == @selector(changeSortModeMenu:)) {
-		int mode = self.unshuffledSortMode;
-		BOOL checked = anItem.tag == 1 ? sortMode == 1 : anItem.tag == 4 ? !sortDescending :
-			anItem.tag == 5 ? sortDescending : anItem.tag == mode;
+		BOOL checked = sortMode == 1 ? anItem.tag == 1 : anItem.tag == 4 ? !sortDescending :
+			anItem.tag == 5 ? sortDescending : anItem.tag == sortMode;
 		anItem.state = window.isVisible && checked ? NSControlStateValueOn : NSControlStateValueOff;
-		if (!window.isVisible || anItem.hidden || (sortMode == 1 && anItem.tag != 1)) return NO;
+		if (!window.isVisible || anItem.hidden) return NO;
 		return (anItem.tag != 2 && anItem.tag != 3) || imageLoader.canSortByDate;
 	} else if (anItem.action == @selector(fitToScreen:) || anItem.action == @selector(fitToScreenWidth:) ||
 		anItem.action == @selector(noScale:) || anItem.action == @selector(fitToScreenWidthDivide:)) {
@@ -3789,10 +3771,11 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	switch (sender.tag) {
 		case 0: case 2: case 3:
-			if (sortMode != 1 && (sender.tag == 0 || imageLoader.canSortByDate)) [self setSortMode:(int)sender.tag page:0];
+			if (sender.tag == 0 || imageLoader.canSortByDate) [self setSortMode:(int)sender.tag page:0];
 			return;
 		case 4: case 5:
-			if (sortMode != 1) [self setSortDescending:sender.tag == 5 page:0];
+			if (sortMode == 1) [self setSortMode:preShuffleSortMode descending:sender.tag == 5 page:0];
+			else [self setSortDescending:sender.tag == 5 page:0];
 			return;
 		case 1: break;
 		default: return;
@@ -3806,9 +3789,6 @@ static NSString *COShortBookTitle(NSString *name)
 	} else {
 		[self setSortMode:1 page:0];
 	}
-	[NSObject cancelPreviousPerformRequestsWithTarget:window selector:@selector(refreshMenuBarVisibility) object:nil];
-	[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.0];
-	[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.5];
 }
 
 - (BOOL)canGoToBookmarkPage:(int)page
@@ -4288,7 +4268,14 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	// Only a book's page order can be reversed. Date fields belong to files.
 	for (NSMenuItem *item in readingSortMenu.itemArray) {
-		if (item.tag == 4) break;
+		if (item.tag == 4) {
+			item.title = kind == COReadingBook ? NSLocalizedString(@"Page Order (Ascending)", @"") : NSLocalizedString(@"Ascending", @"");
+			continue;
+		}
+		if (item.tag == 5) {
+			item.title = kind == COReadingBook ? NSLocalizedString(@"Page Order (Descending)", @"") : NSLocalizedString(@"Descending", @"");
+			break;
+		}
 		item.hidden = kind == COReadingBook;
 	}
 }

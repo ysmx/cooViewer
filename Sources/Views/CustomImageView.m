@@ -1138,9 +1138,8 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (void)refreshMovingShelfKeys
 {
 	if (!self.isShelfMoving) return;
-	BOOL show = target.showsPositionKeys;
 	for (int slot = 0; slot < COMaxShelfColumns; ++slot)
-		movingShelfKeys[slot] = show ? [target positionKeyForShelfSlot:slot] : 0;
+		movingShelfKeys[slot] = [target positionKeyForShelfSlot:slot];
 }
 
 - (void)layoutMovingShelf
@@ -1220,7 +1219,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 			if (slot == COShelfCenter) [self drawSelectedShelfTitle];
 			continue;
 		}
-		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;
+		unichar key = [target positionKeyForDisplayedImageAtIndex:slot];
 		COShelfArtwork artwork;
 		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
 		if (slot == COShelfCenter) fRect = rect;
@@ -1232,7 +1231,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (void)drawPage:(NSImage *)image atIndex:(int)index inRect:(NSRect)rect
 {
 	NSString *name = [target coverNameAtIndex:index];
-	unichar key = name && target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:index - target.co_firstImagePageIndex] : 0;
+	unichar key = name ? [target positionKeyForDisplayedImageAtIndex:index - target.co_firstImagePageIndex] : 0;
 	COFolderPreview *folder = name ? [target folderPreviewAtIndex:index inView:self] : nil;
 	CODrawPageOrCover(image, folder, name ? [target coverPageCountAtIndex:index] : 0, rect, name, key,
 		name ? self.coverInk : nil, target.readFromLeft, rotateMode);

@@ -790,6 +790,10 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
 }
 - (IBAction)openFilterPanel:(id)sender
 {
+    if ([filterPanel isVisible]) {
+        [filterPanel orderOut:sender];
+        return;
+    }
     [self ensureFilterPanelMinimumSize];
     [self layoutToolbarAndScrollView];
     [self fitPanelHeightToContent];
@@ -966,6 +970,9 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
+    if (anItem.action == @selector(openFilterPanel:)) {
+        anItem.title = [filterPanel isVisible] ? NSLocalizedString(@"Hide Filters", @"") : NSLocalizedString(@"Show Filters", @"");
+    }
     return YES;
 }
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context

@@ -30,8 +30,8 @@
 - (void)testFullscreenLookupMatchesLocalizedMainMenuItemTitle
 {
 	NSDictionary *expectedTitles = @{
-		@"ja": @"フルスクリーン／ウィンドウ切替",
-		@"en": @"Toggle Fullscreen / Window"
+		@"ja": @"フルスクリーンにする",
+		@"en": @"Enter Full Screen"
 	};
 	for (NSString *localization in expectedTitles) {
 		NSDictionary *localizable = [self stringsNamed:@"Localizable" localization:localization];

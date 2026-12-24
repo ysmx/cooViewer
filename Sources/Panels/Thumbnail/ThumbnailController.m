@@ -182,13 +182,6 @@
 	[nameTextField setMenu:[controller openSameFolderMenuItem]];
 }
 
-- (void)updatePositionKeyVisibility
-{
-	BOOL hidden = !controller.showsPositionKeys;
-	for (COThumbnailCell *cell in matrix.cells) cell.hidesPositionKeys = hidden;
-	[matrix setNeedsDisplay:YES];
-}
-
 - (void)clearPositionKeys
 {
 	for (COThumbnailCell *cell in positionCells.allValues) cell.positionKey = 0;
@@ -924,7 +917,6 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	COThumbnailCell *cell = [matrix cellAtRow:row column:col];
 	cell.title = title ?: @"";
 	cell.readFromLeft = left;
-	cell.hidesPositionKeys = !controller.showsPositionKeys;
 	cell.position = item.position;
 	cell.pairedPosition = item.pairedPosition;
 	cell.folderPreview = item.position.folder ? [controller folderPreviewAtIndex:first inView:matrix cover:item.folderCover] : nil;
@@ -1005,11 +997,6 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 
 #pragma mark -
-- (BOOL)isViewerFullScreen
-{
-	return [controller isFullScreen];
-}
-
 // Closing the grid inside a click's tracking loop can leave no key window; macOS then activates another app.
 - (void)panelDidClose
 {
@@ -1045,12 +1032,25 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		} else {
 			return YES;
 		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")] == YES) {
-		if (self.usesSpreads && [controller readMode]<2) {
-			return YES;
-		} else {
-			return NO;
+	} else if (anItem.tag == 11 || [[anItem title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")] == YES) {
+		BOOL enabled = self.usesSpreads && [controller readMode] < 2 && pathArray.count > 1;
+		COThumbnailCell *cell = nil;
+		COReadingPosition *pressed = anItem.representedObject;
+		if (pressed) {
+			for (COThumbnailCell *candidate in matrix.cells) {
+				if (candidate.position == pressed) { cell = candidate; break; }
+			}
 		}
+		if (!enabled || !cell) {
+			anItem.title = NSLocalizedString(@"Toggle Spread", @"");
+		} else if (cell.paired) {
+			anItem.title = NSLocalizedString(@"Show This Page Alone", @"");
+		} else if (cell.position.index + 1 >= (int)pathArray.count) {
+			anItem.title = NSLocalizedString(@"Pair with Previous Page", @"");
+		} else {
+			anItem.title = NSLocalizedString(@"Pair with Next Page", @"");
+		}
+		return enabled;
 	} else {
 		return YES;
 	}
@@ -1116,7 +1116,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		int page = lastCell.position.index + 1;
 		[controller addBookmarkWithPage:page];
 		[self refreshBookmarkForCell:lastCell row:row column:col];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")]){
+	} else if ([sender tag] == 11 || [[sender title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")]){
 		if (!self.usesSpreads) return;
 		int page = lastCell.position.index;
 		if (!lastCell.paired) {

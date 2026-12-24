@@ -1119,7 +1119,12 @@
 	[self.viewer changeSortModeMenu:shuffle];
 	XCTAssertEqual(self.viewer.sortMode, 0);
 	XCTAssertNil([self.viewer valueForKey:@"currentBookSetting"][@"sortMode"]);
-	[self.viewer setSortMode:2 page:0];
+	[self.viewer changeSortModeMenu:shuffle];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	NSMenuItem *byDate = [NSMenuItem new];
+	byDate.tag = 2;
+	[self.viewer changeSortModeMenu:byDate];
+	XCTAssertEqual(self.viewer.sortMode, 2);
 	[self.viewer setSortMode:1 page:0];
 	[self.viewer changeSortModeMenu:shuffle];
 	XCTAssertEqual(self.viewer.sortMode, 2);
@@ -2703,6 +2708,10 @@
 	[self.viewer setValue:nil forKey:@"thumController"];
 	openMenu();
 	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(!item.hidden && item.enabled);
+	[self.viewer changeReadMode:2];
+	[self.viewer waitForInFlightLoad];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(item.hidden && !item.enabled);
 	[self.viewer setValue:nil forKey:@"window"];
 }
 
@@ -3187,8 +3196,7 @@
 	NSOperationQueue *queue = [self.viewer valueForKeyPath:@"folderPreviews.queue"];
 	[queue waitUntilAllOperationsAreFinished];
 	[self waitForShelf];
-	for (int step = 0; step < 4; ++step) {
-		[self.preferences setBool:step >= 2 forKey:@"HidePositionKeys"];
+	for (int step = 0; step < 2; ++step) {
 		NSData *before = [self shelfFrame];
 		if (step % 2) [self.viewer prevPage];
 		else [self.viewer co_performNextPage];
@@ -3495,28 +3503,6 @@
 		XCTAssertEqual(part.contentsScale, 2);
 		XCTAssertGreaterThanOrEqual(CGImageGetWidth((__bridge CGImageRef)part.contents), 2 * NSWidth(part.bounds));
 	}
-}
-
-- (void)testMovingShelfRefreshesPositionKeyVisibilityWithoutMovingTheCovers
-{
-	[self.preferences setInteger:5 forKey:@"ShelfColumns"];
-	MovingShelfCanvas *view = [self installMovingShelfCanvas];
-	[self open:[self imageFolderWithWidths:@[@680, @680, @680, @680, @680, @680]] expectedPages:6];
-	[self.viewer goTo:2 array:nil];
-	[self waitForShelf];
-	[self.viewer co_performNextPage];
-	[self waitForShelf];
-	[view advance:0.03];
-	CGFloat position = view.shelfCenter;
-	NSData *shown = [self shelfFrame];
-	[self.viewer togglePositionKeys:nil];
-	[view advance:0];
-	XCTAssertFalse([shown isEqualToData:[self shelfFrame]]);
-	[self.viewer togglePositionKeys:nil];
-	[view advance:0];
-	XCTAssertTrue([shown isEqualToData:[self shelfFrame]]);
-	XCTAssertTrue(view.isShelfMoving);
-	XCTAssertEqual(view.shelfCenter, position);
 }
 
 - (void)testShelfReusesTheCenterSizedPDFBitmapDuringMotionAndReversal
@@ -4431,27 +4417,24 @@
 		cell.alternateTitle = cell == right ? @"0" : @"1";
 		cell.image = [self solidThumbnailWithWidth:cell == right ? 250 : 60];
 	}
-	for (NSNumber *hidden in @[@NO, @YES]) {
-		right.hidesPositionKeys = left.hidesPositionKeys = hidden.boolValue;
-		left.title = @"";
-		XCTAssertTrue(NSIsEmptyRect([self labelInThumbnailCell:left matrix:grid]));
-		right.title = @"海辺";
-		NSRect initial = [self labelInThumbnailCell:right matrix:grid];
-		left.title = right.title;
-		XCTAssertTrue(NSEqualRects(initial, [self labelInThumbnailCell:right matrix:grid]));
-		for (COThumbnailCell *cell in @[right, left]) {
-			cell.positionKey = 'j';
-			NSRect label = [self labelInThumbnailCell:cell matrix:grid];
-			NSRect photo = [cell imageRectForBounds:frame];
-			XCTAssertFalse(NSIsEmptyRect(label));
-			XCTAssertEqualWithAccuracy(NSMidX(label), NSMidX(photo), 2);
-			XCTAssertEqualWithAccuracy(NSMidY(photo), NSMidY(frame), 0.5);
-			XCTAssertGreaterThan(NSMinY(label), NSMaxY(photo));
-			XCTAssertLessThan(NSMinY(label) - NSMaxY(photo), NSMaxY(frame) - NSMaxY(label) + 3);
-			XCTAssertLessThanOrEqual(NSHeight(label), 19);
-			if (!hidden.boolValue) XCTAssertGreaterThan(NSWidth(label), NSWidth(initial));
-			cell.positionKey = 0;
-		}
+	left.title = @"";
+	XCTAssertTrue(NSIsEmptyRect([self labelInThumbnailCell:left matrix:grid]));
+	right.title = @"海辺";
+	NSRect initial = [self labelInThumbnailCell:right matrix:grid];
+	left.title = right.title;
+	XCTAssertTrue(NSEqualRects(initial, [self labelInThumbnailCell:right matrix:grid]));
+	for (COThumbnailCell *cell in @[right, left]) {
+		cell.positionKey = 'j';
+		NSRect label = [self labelInThumbnailCell:cell matrix:grid];
+		NSRect photo = [cell imageRectForBounds:frame];
+		XCTAssertFalse(NSIsEmptyRect(label));
+		XCTAssertEqualWithAccuracy(NSMidX(label), NSMidX(photo), 2);
+		XCTAssertEqualWithAccuracy(NSMidY(photo), NSMidY(frame), 0.5);
+		XCTAssertGreaterThan(NSMinY(label), NSMaxY(photo));
+		XCTAssertLessThan(NSMinY(label) - NSMaxY(photo), NSMaxY(frame) - NSMaxY(label) + 3);
+		XCTAssertLessThanOrEqual(NSHeight(label), 19);
+		XCTAssertGreaterThan(NSWidth(label), NSWidth(initial));
+		cell.positionKey = 0;
 	}
 }
 
@@ -4468,24 +4451,21 @@
 	cell.image = tall;
 	NSArray *samples = @[wide, wide, wide, tall, wide, tall];
 	NSRect frame = NSMakeRect(0, 0, 100, 100);
-	for (NSNumber *hidden in @[@YES, @NO]) {
-		cell.hidesPositionKeys = hidden.boolValue;
-		CGFloat initialGap = -1;
-		for (NSInteger n = 0; n <= samples.count; n++) {
-			cell.folderPreview = [[COFolderPreview alloc] initWithSamples:[samples subarrayWithRange:NSMakeRange(0, n)]];
-			for (NSNumber *ltr in @[@NO, @YES]) {
-				cell.readFromLeft = ltr.boolValue;
-				NSRect label = [self labelInThumbnailCell:cell matrix:grid];
-				NSRect tiles = [cell imageRectForBounds:frame];
-				XCTAssertFalse(NSIsEmptyRect(label));
-				XCTAssertEqualWithAccuracy(NSMidX(tiles), NSMidX(frame), 0.5);
-				XCTAssertEqualWithAccuracy(NSMidY(tiles), NSMidY(frame), 0.5);
-				CGFloat gap = NSMinY(label) - NSMaxY(tiles);
-				if (initialGap < 0) initialGap = gap;
-				XCTAssertGreaterThan(gap, 0);
-				XCTAssertEqual(gap, initialGap);
-				XCTAssertLessThan(gap, NSMaxY(frame) - NSMaxY(label));
-			}
+	CGFloat initialGap = -1;
+	for (NSInteger n = 0; n <= samples.count; n++) {
+		cell.folderPreview = [[COFolderPreview alloc] initWithSamples:[samples subarrayWithRange:NSMakeRange(0, n)]];
+		for (NSNumber *ltr in @[@NO, @YES]) {
+			cell.readFromLeft = ltr.boolValue;
+			NSRect label = [self labelInThumbnailCell:cell matrix:grid];
+			NSRect tiles = [cell imageRectForBounds:frame];
+			XCTAssertFalse(NSIsEmptyRect(label));
+			XCTAssertEqualWithAccuracy(NSMidX(tiles), NSMidX(frame), 0.5);
+			XCTAssertEqualWithAccuracy(NSMidY(tiles), NSMidY(frame), 0.5);
+			CGFloat gap = NSMinY(label) - NSMaxY(tiles);
+			if (initialGap < 0) initialGap = gap;
+			XCTAssertGreaterThan(gap, 0);
+			XCTAssertEqual(gap, initialGap);
+			XCTAssertLessThan(gap, NSMaxY(frame) - NSMaxY(label));
 		}
 	}
 }
@@ -4527,17 +4507,14 @@
 	NSImage *wide = [self solidThumbnailWithWidth:190];
 	COFolderPreview *preview = [[COFolderPreview alloc] initWithSamples:@[wide, cell.image, wide]];
 	for (NSNumber *height in @[@26, @34, @48, @51, @54, @75, @100, @160]) {
-		for (NSNumber *hidden in @[@YES, @NO]) {
-			NSRect frame = NSMakeRect(71, 31, 96, height.doubleValue);
-			cell.hidesPositionKeys = hidden.boolValue;
-			for (int variant = 0; variant < 3; ++variant) {
-				cell.title = variant ? @"海辺" : @"";
-				cell.folderPreview = variant ? preview : nil;
-				cell.pairedImage = variant == 2 ? wide : nil;
-				NSRect image = [cell imageRectForBounds:frame];
-				XCTAssertTrue(NSContainsRect(frame, image));
-				XCTAssertEqualWithAccuracy(NSMidY(image), NSMidY(frame), 0.5);
-			}
+		NSRect frame = NSMakeRect(71, 31, 96, height.doubleValue);
+		for (int variant = 0; variant < 3; ++variant) {
+			cell.title = variant ? @"海辺" : @"";
+			cell.folderPreview = variant ? preview : nil;
+			cell.pairedImage = variant == 2 ? wide : nil;
+			NSRect image = [cell imageRectForBounds:frame];
+			XCTAssertTrue(NSContainsRect(frame, image));
+			XCTAssertEqualWithAccuracy(NSMidY(image), NSMidY(frame), 0.5);
 		}
 	}
 }
@@ -4560,9 +4537,7 @@
 	NSRect shortRow = NSMakeRect(0, 0, 72, 26);
 	XCTAssertLessThan(NSMaxX([cell imageRectForBounds:shortRow]), 36);
 	cell.title = @"";
-	NSRect page = [cell imageRectForBounds:frame];
-	cell.hidesPositionKeys = YES;
-	XCTAssertGreaterThan(NSHeight([cell imageRectForBounds:frame]), NSHeight(page));
+	XCTAssertEqual(NSHeight([cell imageRectForBounds:frame]), NSHeight(cover));
 	cell.alternateTitle = @"";
 	XCTAssertFalse(cell.hasPage);
 	XCTAssertTrue(NSIsEmptyRect([cell imageRectForBounds:frame]));
@@ -4619,9 +4594,6 @@
 			XCTAssertEqual(cell.positionKey, key);
 		}
 	}
-	[self.viewer togglePositionKeys:nil];
-	XCTAssertFalse(self.viewer.showsPositionKeys);
-	XCTAssertTrue(((COThumbnailCell *)[thumb.grid cellAtRow:2 column:4]).hidesPositionKeys);
 	[self loadBook:^{ [thumb action:[self navigationKey:'/' flags:0]]; } expectedPages:1];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], [path stringByAppendingPathComponent:@"11"]);
 	XCTAssertEqual(thumb.visibleWindow.closeCount, 0U);

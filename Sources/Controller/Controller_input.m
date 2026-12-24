@@ -2084,7 +2084,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 {
 	NSMenuItem *forward = [menu itemWithTag:COViewerForwardOnePage];
 	if (forward.action != @selector(performViewerMenuAction:)) return;
-	BOOL hidden = !imageLoader.supportsSpreads || self.thumbnailMenuActive;
+	BOOL hidden = !imageLoader.supportsSpreads || readMode >= 2 || self.thumbnailMenuActive;
 	forward.hidden = hidden;
 	[menu itemWithTag:COViewerBackOnePage].hidden = hidden;
 }

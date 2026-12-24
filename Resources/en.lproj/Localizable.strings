@@ -65,7 +65,7 @@
 "Fit to Screen Width(divide)" = "Fit to Screen Width(divide)";
 
 /* No comment provided by engineer. */
-"Fullscreen" = "Toggle Fullscreen / Window";
+"Fullscreen" = "Enter Full Screen";
 
 /* No comment provided by engineer. */
 "General" = "General";
@@ -502,8 +502,6 @@
 "Resume at item %i?" = "Resume at item %i?";
 "Show Navigation Bar" = "Show Navigation Bar";
 "Hide Navigation Bar" = "Hide Navigation Bar";
-"Show Position Keys" = "Show Position Keys";
-"Hide Position Keys" = "Hide Position Keys";
 "Show Thumbnails" = "Show Thumbnails";
 "Close Thumbnails" = "Close Thumbnails";
 "Show Loupe" = "Show Loupe";
@@ -561,3 +559,9 @@
 "Defaults Restored" = "Defaults Restored";
 "Open Previous Item" = "Open Previous Item";
 "%@ (%@)" = "%@ (%@)";
+"Enter Full Screen" = "Enter Full Screen";
+"Exit Full Screen" = "Exit Full Screen";
+"Show Filters" = "Show Filters";
+"Hide Filters" = "Hide Filters";
+"Page Order (Ascending)" = "Page Order (Ascending)";
+"Page Order (Descending)" = "Page Order (Descending)";
