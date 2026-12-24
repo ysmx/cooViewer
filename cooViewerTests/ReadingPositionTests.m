@@ -1153,12 +1153,20 @@
 	[self.viewer changeSortModeMenu:shuffle];
 	XCTAssertEqual(self.viewer.sortMode, 2);
 	[self.viewer changeSortModeMenu:shuffle];
+	NSArray *order = self.viewer.readingSequence.items;
 	[self open:self.book];
 	[self open:folder];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	XCTAssertEqual(self.viewer.unshuffledSortMode, 2);
+	[self.viewer changeSortModeMenu:shuffle];
 	XCTAssertEqual(self.viewer.sortMode, 2);
+	[self.viewer changeSortModeMenu:shuffle];
 	[self.viewer deleteSettings:nil];
 	XCTAssertEqual(self.viewer.sortMode, 0);
 	XCTAssertTrue(self.viewer.sortDescending);
+	[self open:folder];
+	XCTAssertEqual(self.viewer.sortMode, 0);
 	[self openPhoto:[folder stringByAppendingPathComponent:@"3.png"] expectedPages:3];
 	[self.viewer deleteSettings:nil];
 	XCTAssertEqual(self.viewer.readMode, 3);
@@ -2865,6 +2873,7 @@
 	NSArray *shelf = self.viewer.readingSequence.items;
 	[self rememberHere];
 	[self openPhoto:shelf[2] expectedPages:5];
+	XCTAssertEqual(self.viewer.sortMode, 0);
 	[self.viewer setSortMode:1 page:3];
 	[self.viewer waitForInFlightLoad];
 	NSArray *photos = self.viewer.readingSequence.items;
@@ -2880,6 +2889,10 @@
 	XCTAssertEqual(self.viewer.sortMode, 1);
 	XCTAssertEqualObjects(self.viewer.readingSequence.items, [photos arrayByAddingObject:extra]);
 	XCTAssertEqual(self.viewer.co_firstImagePageIndex, 3);
+	[self openPhoto:extra expectedPages:6];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	[self open:root expectedPages:6];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, [shelf arrayByAddingObject:extra]);
 }
 
 - (void)testSwitchbackRejectsAnUnreadableShuffledSpreadBeforeReplacingTheBookOrHistory
@@ -7970,6 +7983,226 @@
 	XCTAssertFalse(count.hidden);
 	XCTAssertEqual(count.contentsScale, 2);
 	XCTAssertGreaterThanOrEqual(CGImageGetWidth((__bridge CGImageRef)count.contents), 2 * NSWidth(count.bounds));
+}
+
+- (void)testSiblingFoldersKeepIndependentShufflesUntilTheViewerCloses
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@NO forKey:@"rememberBookSettings"];
+	NSString *a = [self loopFolder:@"A"], *b = [self loopFolder:@"B"], *c = [self loopFolder:@"C"];
+	[self open:a expectedPages:8];
+	NSArray *regular = self.viewer.readingSequence.items;
+	[self.viewer setSortMode:1 page:0];
+	NSArray *first = self.viewer.readingSequence.items;
+	[self.viewer goTo:4 array:nil];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:b count:8];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	NSArray *regularB = self.viewer.readingSequence.items;
+	[self.viewer setSortMode:1 page:0];
+	NSArray *second = self.viewer.readingSequence.items;
+	[self navigate:NSDownArrowFunctionKey flags:0 path:c count:8];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:a count:8];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, first);
+	[self assertCenteredShelfIndex:0];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, first[0]);
+	XCTAssertEqualObjects(self.viewer.savedPageForCurrentBook, @4);
+
+	[self.viewer setSortMode:0 page:0];
+	[self open:b expectedPages:8];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, second);
+	[self open:a expectedPages:8];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, regular);
+	[self.viewer setSortMode:1 page:0];
+	[self closeBook];
+	for (NSString *path in @[a, b]) {
+		[self open:path expectedPages:8];
+		XCTAssertEqual(self.viewer.sortMode, 0);
+		XCTAssertEqualObjects(self.viewer.readingSequence.items, [path isEqual:a] ? regular : regularB);
+	}
+}
+
+- (void)testContinuousLoopUsesTheResumeItemAndTheEndOfTheShuffledFolder
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@(COLoopContinueReading) forKey:@"loopCheck"];
+	NSString *a = [self loopFolder:@"A"], *b = [self loopFolder:@"B"];
+	[self open:b expectedPages:8];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self.viewer goTo:5 array:nil];
+	[self open:a expectedPages:8];
+	[self.viewer goToLast];
+	[self waitForShelf];
+	[self navigate:NSLeftArrowFunctionKey flags:0 path:b count:8];
+	[self assertCenteredShelfIndex:5];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, order[5]);
+	[self open:a expectedPages:8];
+	[self.viewer goToFirst];
+	[self waitForShelf];
+	[self navigate:NSRightArrowFunctionKey flags:0 path:b count:8];
+	[self assertCenteredShelfIndex:7];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, order[7]);
+}
+
+- (void)testFolderShuffleUpdatesAfterEachVisitAndTracksTheSelectedItem
+{
+	NSString *folder = [self imageFolderWithWidths:@[@600, @601, @602, @603, @604]];
+	[self open:folder expectedPages:5];
+	[self.viewer setSortMode:1 page:0];
+	NSMutableArray *order = [self.viewer.readingSequence.items mutableCopy];
+	[self.viewer goTo:3 array:nil];
+	[self.viewer addBookmarkWithPage:4];
+	[self rememberHere];
+	[self open:self.book];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:order[0] error:nil]);
+	[order removeObjectAtIndex:0];
+	[order addObject:[self addImage:@"A/9.png" width:609]];
+	[self open:folder expectedPages:5];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	[self assertCenteredShelfIndex:2];
+	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+	[self open:self.book];
+	// This new file sorts before the previous addition, but must follow it.
+	[order addObject:[self addImage:@"A/0.png" width:610]];
+	[self loadBook:^{ [self switchback]; } expectedPages:6];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	[self assertCenteredShelfIndex:2];
+	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+	NSString *selected = order[2];
+	[self.viewer setSortMode:0 page:0];
+	NSArray *normal = self.viewer.readingSequence.items;
+	[self open:self.other];
+	[self loadBook:^{ [self switchback]; } expectedPages:6];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, normal);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items[self.viewer.co_firstImagePageIndex], selected);
+}
+
+- (void)testAnEmptyVisitDropsRemovedNamesWithoutRememberingThePlaceholder
+{
+	NSString *folder = [self imageFolderWithWidths:@[@601, @602, @603]];
+	[self open:folder];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *original = self.viewer.readingSequence.items;
+	[self open:self.book];
+	for (NSString *path in original) XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:path error:nil]);
+	[self open:folder expectedPages:1];
+	XCTAssertTrue(self.viewer.readingSequence.loader.showsEmptyPlaceholder);
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 0U);
+	[self open:self.book];
+	NSString *one = [self addImage:@"A/1.png" width:611];
+	NSString *zero = [self addImage:@"A/0.png" width:610];
+	[self open:folder expectedPages:2];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[zero, one]));
+}
+
+- (void)testRenamedFolderRetainsItsShuffleButAReplacementAtTheOldPathDoesNot
+{
+	NSString *original = [self imageFolderWithWidths:@[@601, @602, @603]];
+	XCTSkipUnless(COBookFileIdentity(original), @"This volume does not provide persistent file identities");
+	[self open:original];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *names = [self.viewer.readingSequence.items valueForKey:@"lastPathComponent"];
+	[self open:self.book];
+	NSString *renamed = [self.directory stringByAppendingPathComponent:@"Renamed"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:original toPath:renamed error:nil]);
+	XCTAssertTrue([NSFileManager.defaultManager copyItemAtPath:renamed toPath:original error:nil]);
+	[self open:original];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	[self open:renamed];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects([self.viewer.readingSequence.items valueForKey:@"lastPathComponent"], names);
+}
+
+- (void)testCancelledSiblingReadCannotRewriteTheFoldersShuffle
+{
+	[self enableSiblingKeys];
+	NSString *a = [self loopFolder:@"A"], *b = [self loopFolder:@"B"];
+	[self open:a expectedPages:8];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self open:b expectedPages:8];
+	NSString *absent = order[0];
+	NSString *away = [self.directory stringByAppendingPathComponent:@"Away"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:absent toPath:away error:nil]);
+	NSDictionary *old = [self holdCompletionForKey:NSUpArrowFunctionKey];
+	XCTAssertEqualObjects(old[@"path"], a);
+	COImageLoader *pending = old[@"loader"];
+	XCTAssertEqual(pending.itemCount, 7);
+	[self.viewer goTo:2 array:nil];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:away toPath:absent error:nil]);
+	[self.viewer openPageLoadDidFinish:old];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	[self open:a expectedPages:8];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+}
+
+- (void)testFolderShuffleRestoresTheFirstGridBeforePreparingThumbnails
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *a = [self loopFolder:@"A"], *b = [self loopFolder:@"B"];
+	[self open:b expectedPages:8];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:2 columns:3];
+	[thumb installSortControls];
+	[self chooseOrder:1 inGrid:thumb];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self fillBookmarks:thumb action:^{ [thumb showThumbnail:7]; }];
+	thumb.filled = [self expectationWithDescription:@"Regular folder"];
+	[self loadBook:^{ [thumb next:nil]; } expectedPages:8];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, a);
+	XCTAssertEqual(thumb.orderMenu.selectedTag, 0);
+	thumb.filled = nil;
+	NSDictionary *held = [self holdCompletion:^{ [thumb prev:nil]; }];
+	COBookPresentation *prepared = held[@"presentation"];
+	NSSet *expected = [NSSet setWithArray:[order subarrayWithRange:NSMakeRange(0, 6)]];
+	XCTAssertEqualObjects([NSSet setWithArray:prepared.grid.allKeys], expected);
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, a);
+	thumb.filled = [self expectationWithDescription:@"Shuffled folder"];
+	[self loadBook:^{ [self.viewer openPageLoadDidFinish:held]; } expectedPages:8];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	XCTAssertEqual(thumb.orderMenu.selectedTag, 1);
+	XCTAssertFalse(thumb.descending.enabled);
+	XCTAssertEqual(thumb.grid.selectedShelfPage, 1);
+	[self assertCenteredShelfIndex:0];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, order[0]);
+	XCTAssertEqual(thumb.grid.cells.count, 6U);
+	for (int i = 0; i < 6; i++) {
+		COThumbnailCell *cell = [thumb.grid cellAtRow:i / 3 column:2 - i % 3];
+		XCTAssertTrue([cell.position belongsTo:self.viewer.readingSequence]);
+		XCTAssertEqualObjects(cell.position.item, order[i]);
+		XCTAssertNotNil(cell.image);
+	}
+	[self chooseOrder:1 inGrid:thumb];
+	[self.viewer setValue:nil forKey:@"thumController"];
+	[self open:b expectedPages:8];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+}
+
+- (void)testDirectlyOpenedChildUsesTheFoldersShuffleForPreviewAndSiblingKeys
+{
+	[self enableSiblingKeys];
+	NSString *parent = [self shelfWithBooks:6];
+	[self open:parent expectedPages:6];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self open:self.book];
+	[self open:order[1] expectedPages:1];
+	COParentListing *preview = self.viewer.parentListing;
+	XCTAssertTrue([preview prepareForOperation:[NSBlockOperation new]]);
+	XCTAssertEqualObjects(preview.paths, order);
+	XCTAssertEqual(preview.selectedSlot, 1U);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:order[2] count:1];
+	XCTAssertEqualObjects([self.siblings.submenu.itemArray valueForKey:@"representedObject"], order);
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:parent count:6];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	[self assertCenteredShelfIndex:2];
 }
 
 - (void)testReturningToParentFolderPreservesTemporaryShuffleOrder

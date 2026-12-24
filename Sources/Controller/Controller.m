@@ -1706,11 +1706,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	completeMutableArray = [[imageLoader pathArray] retain];
 	
-	COFolderOrder *restoredOrder = self.isBookShelf ? loadInfo[@"parentOrder"] : nil;
-	BOOL parentShuffled = restoredOrder.sortMode == 1 && COPathsEqualForHistoryLookup(currentBookPath, restoredOrder.path);
-	if (parentShuffled) [completeMutableArray setArray:[restoredOrder orderedPaths:completeMutableArray]];
-	preShuffleSortMode = incoming.sortMode;
-	sortMode = parentShuffled || jump.destination.shuffled ? 1 : incoming.sortMode;
+	preShuffleSortMode = incoming.unshuffledSortMode;
+	sortMode = incoming.folderShuffled || jump.destination.shuffled ? 1 : preShuffleSortMode;
 	sortDescending = incoming.descending;
 	[self renewReadingSequence];
 	if (incoming.cover.image) {
@@ -1918,6 +1915,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	[readingSequence release];
 	readingSequence = [[COReadingSequence alloc] initWithLoader:imageLoader outerArchive:outer];
+	// Only a published listing or an explicit re-sort can update the session.
+	[readingSession setFolderShuffled:sortMode == 1 sequence:readingSequence reference:currentBookReference];
 }
 
 - (COReadingSequence *)readingSequence { return readingSequence; }
@@ -2080,14 +2079,19 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return imageView.accessoryView;
 }
 
+- (COFolderOrder *)folderOrderForPath:(NSString *)path
+{
+	return [[[COFolderOrder alloc] initWithPath:path defaults:defaults
+		shuffledNames:[readingSession shuffledNamesForFolder:path reference:nil]] autorelease];
+}
+
 - (COParentListing *)parentListing
 {
 	NSDictionary *archive = [self enclosingArchive];
 	NSString *child = archive ? currentBookPath : [self parentChildPath];
 	if (!child) return nil;
 	NSString *path = archive[@"path"] ?: child.stringByDeletingLastPathComponent;
-	COFolderOrder *order = COPathsEqualForHistoryLookup(path, parentOrder.path) ? parentOrder :
-		[[[COFolderOrder alloc] initWithPath:path defaults:defaults] autorelease];
+	COFolderOrder *order = COPathsEqualForHistoryLookup(path, parentOrder.path) ? parentOrder : [self folderOrderForPath:path];
 	return [[[COParentListing alloc] initWithChild:child archive:archive order:order] autorelease];
 }
 
@@ -2117,9 +2121,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"parents": @[], @"child": child, @"page": @0, @"requireContent": @YES, @"readSubFolder": @NO
 	}];
-	if (parentOrder.sortMode == 1 && COPathsEqualForHistoryLookup(parentPath, parentOrder.path)) {
-		request[@"parentOrder"] = parentOrder;
-	}
 	[self startOpeningBookAtPath:parentPath request:request];
 	return YES;
 }
@@ -3667,7 +3668,7 @@ static NSString *COShortBookTitle(NSString *name)
 	NSString *parent = currentBookPath.stringByDeletingLastPathComponent;
 	if (!COPathsEqualForHistoryLookup(parentOrder.path, parent)) {
 		[parentOrder release];
-		parentOrder = parent ? [[COFolderOrder alloc] initWithPath:parent defaults:defaults] : nil;
+		parentOrder = parent ? [[self folderOrderForPath:parent] retain] : nil;
 	}
 	if (!force && COPathsEqualForHistoryLookup(siblingOrder.paths.firstObject.stringByDeletingLastPathComponent, parent)) {
 		[self installSiblingPaths:siblingOrder.paths];
@@ -4107,7 +4108,6 @@ static NSString *COShortBookTitle(NSString *name)
 			}
 		}
 		[self saveCurrentBookSelectingPath:nil];
-		readingSession.bookShuffle = nil;
 		[self cancelInFlightLoad];
 		[defaults synchronize];
 
@@ -4133,6 +4133,8 @@ static NSString *COShortBookTitle(NSString *name)
 			imageLoader = nil;
 		}
 	}
+	[readingSession release];
+	readingSession = nil;
 }
 
 - (void)windowDidMove:(NSNotification *)aNotification
@@ -4642,7 +4644,11 @@ static NSString *COShortBookTitle(NSString *name)
 			break;
 		}
 	}
-	COBookPresentation *presentation = [[[COBookPresentation alloc] initWithLoader:loader settings:settings defaults:defaults] autorelease];
+	NSDictionary *reference = loader == imageLoader ? currentBookReference : nil;
+	NSArray *shuffle = COReadingKindForLoader(loader) == COReadingFolder ?
+		[readingSession shuffledNamesForFolder:path reference:reference] : nil;
+	COBookPresentation *presentation = [[[COBookPresentation alloc] initWithLoader:loader settings:settings
+		defaults:defaults folderShuffle:shuffle] autorelease];
 	if (recovery || !COPathsEqualForHistoryLookup(settings[@"temppath"], path)) presentation.settingsKeyToRepair = key;
 	presentation.recoveryPath = recovery;
 	return presentation;

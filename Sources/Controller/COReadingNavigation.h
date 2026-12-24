@@ -42,14 +42,13 @@ FOUNDATION_EXPORT COReadingStep COStepFromRange(NSRange range, int count, BOOL f
 // entries must be recomputed; a shuffle appends them in their current order.
 FOUNDATION_EXPORT NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
 FOUNDATION_EXPORT NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
+FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *paths);
 
-// Snapshot the parent when entering a child, including a temporary shuffle.
-// Direct opens recover the parent's display preferences without writing history.
+// An immutable parent snapshot for the preview and sibling discovery workers.
 @interface COFolderOrder : NSObject
 @property (nonatomic, readonly) NSString *path;
-@property (nonatomic, readonly) NSInteger sortMode;
 @property (nonatomic, readonly) BOOL readFromLeft;
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults;
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names;
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left;
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths;
 @end
@@ -83,13 +82,14 @@ FOUNDATION_EXPORT NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *>
 @property (nonatomic, readonly) NSDictionary *settings;
 // An alias repair or confirmed migration is applied only on publication.
 @property (nonatomic, copy) NSString *settingsKeyToRepair, *recoveryPath;
-@property (nonatomic, readonly) int sortMode, readMode;
-@property (nonatomic, readonly) BOOL descending;
+@property (nonatomic, readonly) int unshuffledSortMode, readMode;
+@property (nonatomic, readonly) BOOL descending, folderShuffled;
 @property (nonatomic) int anchor;
 @property (nonatomic, copy) NSArray<NSDictionary *> *bookmarks;
 @property (nonatomic, copy) NSArray<NSString *> *orderedBookPages;
 @property (nonatomic, strong) COImageSource *cover;
 @property (nonatomic, copy) NSArray *pages;
 @property (nonatomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
-- (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults;
+- (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
+				folderShuffle:(NSArray<NSString *> *)names;
 @end

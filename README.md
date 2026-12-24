@@ -46,7 +46,8 @@ See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for 
 ### Reading and navigation
 
 - Natural sorting of numbers in filenames and support for descending order
-- Set the shared reading direction and sort order in **Settings → General → Viewing Defaults**. Choose **Shuffle** in **Browse → Sort By** or in the thumbnail toolbar to shuffle temporarily
+- Set the shared reading direction and sort order in **Settings → General → Viewing Defaults**
+- Choose **Shuffle** in **Browse → Sort By** or in the thumbnail toolbar. Each folder keeps its shuffled order until you close the viewer window
 - Use **Go** to move between images, pages, items, and folders. Use **Bookmarks** to jump to saved positions
 - Menu shortcuts reflect your key bindings, reading direction, and zoom level
 - Change the slideshow interval in **Browse → Slide Interval** or choose **Default** to use the interval in Settings

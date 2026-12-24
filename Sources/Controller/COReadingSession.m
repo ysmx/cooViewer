@@ -86,7 +86,7 @@
 {
 	_path = sequence.root;
 	_range = range;
-	_order = shuffled ? sequence.items : nil;
+	_order = shuffled && !sequence.listing ? sequence.items : nil;
 	_items = [sequence.items subarrayWithRange:range];
 }
 
@@ -200,7 +200,38 @@
 }
 @end
 
-@implementation COReadingSession
+@implementation COReadingSession {
+	NSMutableDictionary<id<NSCopying>, NSArray<NSString *> *> *_folderShuffles;
+}
+
+// Use the identity captured at open, even if the folder has since been
+// replaced at the same path. Some volumes only support path-based lookup.
+static id<NSCopying> COFolderShuffleKey(NSString *path, NSDictionary *reference)
+{
+	NSDictionary *identity = reference ? reference[@"fileIdentity"] : COBookFileIdentity(path);
+	return identity ?: path.precomposedStringWithCanonicalMapping;
+}
+
+- (NSArray<NSString *> *)shuffledNamesForFolder:(NSString *)path reference:(NSDictionary *)reference
+{
+	if (!_folderShuffles.count || !path.length) return nil;
+	return _folderShuffles[COFolderShuffleKey(path, reference)];
+}
+
+- (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference
+{
+	if (COReadingKindForLoader(sequence.loader) != COReadingFolder || !sequence.root.length) return;
+	if (!shuffled && !_folderShuffles.count) return;
+	id<NSCopying> key = COFolderShuffleKey(sequence.root, reference);
+	if (!shuffled) {
+		[_folderShuffles removeObjectForKey:key];
+		return;
+	}
+	if (!_folderShuffles) _folderShuffles = [NSMutableDictionary dictionary];
+	// The immutable snapshot can also be read by sibling and preview workers.
+	_folderShuffles[key] = COFolderItemNames(sequence.items);
+}
+
 - (NSRange)currentRange
 {
 	return _displayedRange.length ? _displayedRange : _targetRange;

@@ -16,8 +16,8 @@
 - (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks;
 @end
 
-// A place survives closing the loader. Keep the ordered item names only for
-// temporary shuffles, never the image buffers or the loader's request queue.
+// A place survives closing the loader. A book or photo shuffle belongs to
+// the location. A folder always uses the viewer's current order for it.
 @interface COReadingLocation : NSObject
 @property (nonatomic, readonly) NSString *path;
 @property (nonatomic, readonly) COReadingKind kind;
@@ -62,6 +62,8 @@
 @property (nonatomic, readonly) NSRange currentRange;
 @property (nonatomic, readonly) COReadingLocation *remembered, *returnLocation;
 @property (nonatomic, readonly) COSwitchbackMove *pending;
+- (NSArray<NSString *> *)shuffledNamesForFolder:(NSString *)path reference:(NSDictionary *)reference;
+- (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference;
 - (void)resetViewport;
 - (void)remember:(COReadingLocation *)location;
 - (void)forget:(COReadingLocation *)location;

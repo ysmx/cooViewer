@@ -25,15 +25,32 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 	return stay;
 }
 
-@implementation COFolderOrder {
-	NSArray<NSString *> *_items;
-	NSInteger _sort;
-	BOOL _descending;
+// A folder lists its direct children. Match names so a rename of the root
+// needs no path rewriting and the loader keeps the actual disk spellings.
+NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *paths)
+{
+	NSMutableArray *names = [NSMutableArray arrayWithCapacity:paths.count];
+	for (NSString *path in paths) [names addObject:path.lastPathComponent];
+	return [names copy];
 }
 
-- (NSInteger)sortMode
+static NSArray *COPathsAtIndexes(NSArray *paths, NSArray<NSNumber *> *indexes)
 {
-	return _sort;
+	if (!indexes) return nil;
+	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:indexes.count];
+	for (NSNumber *index in indexes) [ordered addObject:paths[index.unsignedIntegerValue]];
+	return ordered;
+}
+
+static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
+{
+	return COPathsAtIndexes(paths, COIndexesInSavedOrder(COFolderItemNames(paths), names, YES));
+}
+
+@implementation COFolderOrder {
+	NSArray<NSString *> *_items, *_shuffledNames;
+	NSInteger _sort;
+	BOOL _descending;
 }
 
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left
@@ -48,7 +65,7 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 	return self;
 }
 
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names
 {
 	if ((self = [super init])) {
 		_path = [path copy];
@@ -61,6 +78,7 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 			break;
 		}
 		COReadingSettings values = COResolveReadingSettings(defaults, settings, nil);
+		_shuffledNames = [names copy];
 		_sort = values.sortMode;
 		_descending = values.descending;
 		_readFromLeft = values.readMode & 1;
@@ -70,6 +88,7 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths
 {
+	if (_shuffledNames) return COPathsInFolderShuffle(paths, _shuffledNames);
 	NSArray *ordered = _items ? COPathsInSavedOrder(paths, _items, _sort == 1) : nil;
 	return ordered ?: [COImageLoader orderedPaths:paths sort:_sort descending:_descending];
 }
@@ -77,11 +96,7 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 
 NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle)
 {
-	NSArray *indexes = COIndexesInSavedOrder(paths, order, shuffle);
-	if (!indexes) return nil;
-	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:indexes.count];
-	for (NSNumber *index in indexes) [ordered addObject:paths[index.unsignedIntegerValue]];
-	return ordered;
+	return COPathsAtIndexes(paths, COIndexesInSavedOrder(paths, order, shuffle));
 }
 
 NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle)
@@ -179,14 +194,19 @@ static BOOL COBackwards(COSiblingAction action)
 
 @implementation COBookPresentation
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
+				folderShuffle:(NSArray<NSString *> *)names
 {
 	if ((self = [super init])) {
 		_settings = [settings copy];
 		COReadingSettings values = COResolveReadingSettings(defaults, settings, loader);
-		_sortMode = values.sortMode;
+		_unshuffledSortMode = values.sortMode;
 		_descending = values.descending;
 		_readMode = values.readMode;
-		[loader applyInitialSort:_sortMode descending:_descending];
+		_folderShuffled = names != nil;
+		// Resolve the order before choosing a resume index or preparing pixels.
+		// Fresh directory entries are already in Finder order, including additions.
+		if (_folderShuffled) [loader.pathArray setArray:COPathsInFolderShuffle(loader.pathArray, names)];
+		else [loader applyInitialSort:_unshuffledSortMode descending:_descending];
 	}
 	return self;
 }
