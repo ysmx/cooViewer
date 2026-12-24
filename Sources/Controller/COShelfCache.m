@@ -3,12 +3,49 @@
 #import "COFolderPreview.h"
 #import "COImageLoader.h"
 
+@interface COShelfRaster ()
+@property (nonatomic) id bitmap;
+@property (nonatomic) NSSize pixelBounds;
+@property (nonatomic) NSImageInterpolation interpolation;
+@end
+
+@implementation COShelfRaster
+
++ (instancetype)renderImage:(NSImage *)image size:(NSSize)size pixelBounds:(NSSize)bounds interpolation:(NSImageInterpolation)interpolation
+{
+	CGImageRef pixels = COShelfBitmap(size, 1, ^(NSRect rect) {
+		NSGraphicsContext.currentContext.imageInterpolation = interpolation;
+		[image drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+	});
+	if (!pixels) return nil;
+	COShelfRaster *raster = [self new];
+	raster.bitmap = (__bridge id)pixels;
+	raster.pixelBounds = bounds;
+	raster.interpolation = interpolation;
+	return raster;
+}
+
++ (instancetype)prepareImage:(NSImage *)image bounds:(NSSize)bounds scale:(CGFloat)scale interpolation:(NSImageInterpolation)interpolation
+{
+	// Even a cached PNG can retain a compressed provider. Give Core Animation
+	// independent pixels at the largest visible size, leaving the original intact.
+	if (!image || [image isKindOfClass:COPDFImage.class]) return nil;
+	NSImageRep *rep = image.representations.firstObject;
+	NSSize center = COShelfFittedSize(image.size, bounds, 1);
+	if (![rep isKindOfClass:NSBitmapImageRep.class] || center.width <= 0 || center.height <= 0) return nil;
+	CGFloat limit = COShelfBitmapScale(center, scale);
+	NSSize pixels = NSMakeSize(ceil(center.width * limit), ceil(center.height * limit));
+	NSSize size = NSMakeSize(MIN(rep.pixelsWide, pixels.width), MIN(rep.pixelsHigh, pixels.height));
+	return [self renderImage:COImageForRendering(image) size:size pixelBounds:pixels interpolation:interpolation];
+}
+
+@end
+
 @interface COShelfEntry : NSObject
 @property (nonatomic, copy) NSString *item;
 @property (nonatomic) NSImage *image;
 @property (nonatomic) COImageSource *source;
-@property (nonatomic) id pdfCover;
-@property (nonatomic) NSImageInterpolation interpolation;
+@property (nonatomic) COShelfRaster *raster;
 @end
 
 @implementation COShelfEntry
@@ -52,21 +89,17 @@
 
 // One display raster per recent cover. Its lifetime follows the original,
 // including a short reversal, but it never enters the reader's page cache.
-- (CGImageRef)pdfCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation
+- (CGImageRef)bitmapForImage:(NSImage *)image pixelBounds:(NSSize)bounds interpolation:(NSImageInterpolation)interpolation
 {
 	for (COShelfEntry *entry in _entries) {
 		if (entry.image != image) continue;
-		CGImageRef bitmap = (__bridge CGImageRef)entry.pdfCover;
-		if (!bitmap || CGImageGetWidth(bitmap) != pixels.width || CGImageGetHeight(bitmap) != pixels.height ||
-			entry.interpolation != interpolation) {
-			bitmap = COShelfBitmap(pixels, 1, ^(NSRect bounds) {
-				NSGraphicsContext.currentContext.imageInterpolation = interpolation;
-				[image drawInRect:bounds fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
-			});
-			entry.pdfCover = (__bridge id)bitmap;
-			entry.interpolation = interpolation;
+		if (!entry.raster || !NSEqualSizes(entry.raster.pixelBounds, bounds) || entry.raster.interpolation != interpolation) {
+			// A resized bitmap falls back to its full representation. Only a
+			// vector page needs a new display raster on demand.
+			if (![image isKindOfClass:COPDFImage.class]) return NULL;
+			entry.raster = [COShelfRaster renderImage:image size:bounds pixelBounds:bounds interpolation:interpolation];
 		}
-		return bitmap;
+		return (__bridge CGImageRef)entry.raster.bitmap;
 	}
 	return NULL;
 }
@@ -76,7 +109,7 @@
 	return [self entryForItem:item].source;
 }
 
-- (void)rememberImage:(NSImage *)image source:(COImageSource *)source forItem:(NSString *)item
+- (void)rememberImage:(NSImage *)image source:(COImageSource *)source raster:(COShelfRaster *)raster forItem:(NSString *)item
 {
 	if (!image || image == [NSImage imageNamed:@"broken"]) return;
 	COShelfEntry *entry = [self entryForItem:item];
@@ -87,6 +120,7 @@
 		entry.image = image;
 	}
 	if (source.image == image) entry.source = source;
+	if (raster) entry.raster = raster;
 	[_entries addObject:entry];
 	// Keep the visible shelf plus a reversal of up to three steps.
 	while (_entries.count > _visibleColumns + 3) [_entries removeObjectAtIndex:0];
@@ -185,7 +219,7 @@
 {
 	for (NSString *item in _covers) {
 		COSavedCover *cover = _covers[item];
-		[cache rememberImage:cover.source.image source:cover.source forItem:item];
+		[cache rememberImage:cover.source.image source:cover.source raster:nil forItem:item];
 		if (cover.tiles.count) [folders restoreShelfTiles:cover.tiles forItem:item complete:cover.complete];
 	}
 }

@@ -1099,17 +1099,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 -(void)openFromSameDir:(id)sender
 {
-	[self openFromSameDir:sender last:NO scrollToEnd:NO atCover:NO];
-}
-
--(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover
-{
-	[self openFromSameDir:sender last:isLast scrollToEnd:scrollToEnd atCover:atCover step:0];
+	[self openFromSameDir:sender start:COSiblingResume scrollToEnd:NO step:0];
 }
 
 // A nonzero step lets a sibling that cannot be shown pass the move on to the next one.
--(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step
+- (void)openFromSameDir:(id)sender start:(COSiblingStart)start scrollToEnd:(BOOL)scrollToEnd step:(NSInteger)step
 {
+	BOOL isLast = start == COSiblingLastPage;
 	NSString *path = [sender representedObject];
 	if (path == nil) {
 		NSLog(@"cooViewer openFromSameDir missing representedObject: title=%@ last=%d",
@@ -1129,7 +1125,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		@"parents": [[parents copy] autorelease], @"last": @(isLast), @"scrollToEnd": @(scrollToEnd), @"requireContent": @YES,
 		@"readSubFolder": @(readingSequence.recursive)
 	}];
-	if (atCover && !isLast) request[@"siblingCover"] = @YES;
+	if (start == COSiblingFirstPage) request[@"siblingCover"] = @YES;
 	if (step) [request addEntriesFromDictionary:@{@"siblingStep": @(step), @"siblingOrigin": path}];
 	[self startOpeningBookAtPath:path request:request];
 }
@@ -2082,9 +2078,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return index >= 0 && index < self.pageCount ? shelfCovers[completeMutableArray[index]] : nil;
 }
 
-- (CGImageRef)shelfPDFCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation
+- (CGImageRef)shelfBitmapForImage:(NSImage *)image pixelBounds:(NSSize)bounds interpolation:(NSImageInterpolation)interpolation
 {
-	return [recentShelf pdfCoverForImage:image pixels:pixels interpolation:interpolation];
+	return [recentShelf bitmapForImage:image pixelBounds:bounds interpolation:interpolation];
 }
 
 // Only the display pass can promote a recent image to a visible cover.
@@ -2154,6 +2150,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (!recentShelf) recentShelf = [COShelfCache new];
 	int columns = self.shelfColumns;
 	recentShelf.visibleColumns = columns;
+	NSSize coverBounds = imageView.shelfCoverBounds;
+	CGFloat density = MAX(1, imageView.window.backingScaleFactor);
+	NSImageInterpolation interpolation = imageView.imageInterpolation;
 	int center = self.co_firstImagePageIndex;
 	int incoming = shelfStep ? center + shelfStep * (columns / 2) : -1;
 	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:columns];
@@ -2168,7 +2167,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		NSImage *cached = index == center ? firstImage : [self readyShelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
 		if (cached) {
 			visible[path] = cached;
-			[recentShelf rememberImage:cached source:nil forItem:path];
+			[recentShelf rememberImage:cached source:nil raster:nil forItem:path];
 			continue;
 		}
 		NSBlockOperation *load = [[position.sequence.loader.requests newPreviewOperation] autorelease];
@@ -2179,10 +2178,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 					priority:index == center ? COReadSelected : COReadNeighbor owner:owner];
 				if (owner.cancelled) return;
 				NSImage *cover = source.image ?: [NSImage imageNamed:@"broken"];
+				COShelfRaster *raster = position.folder ? nil : [COShelfRaster prepareImage:source.image
+					bounds:coverBounds scale:density interpolation:interpolation];
+				if (owner.cancelled) return;
 				[NSOperationQueue.mainQueue addOperationWithBlock:^{
 					if (visible != shelfCovers || ![position belongsTo:readingSequence] || !cover) return;
 					visible[path] = cover;
-					[recentShelf rememberImage:cover source:source forItem:path];
+					[recentShelf rememberImage:cover source:source raster:raster forItem:path];
 					// Start sampling as soon as the entering cover is accepted,
 					// without waiting for the next display link or the end of the slide.
 					if (index == incoming && position.folder && source.image)
@@ -2196,6 +2198,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 						if (fullImagePanel.isVisible && originalPageIndex == index) [self displayOriginalPageAtIndex:index];
 					}
 					[imageView setNeedsDisplay:YES];
+					if (index == center) [self openPendingSiblingIfReady];
 				}];
 			}
 		}];
@@ -3255,7 +3258,7 @@ static NSString *COShortBookTitle(NSString *name)
 				return window.isKeyWindow && ![imageView pageMover] && ([self enclosingArchive] || [self parentChildPath]);
 			case 35: case 36:
 				return window.isKeyWindow && [imageLoader hasMultipleFolders];
-			case 8: case 9: case COViewerFirstFolder: case COViewerLastFolder:
+			case COViewerNextFolder: case COViewerPreviousFolder: case COViewerFirstFolder: case COViewerLastFolder:
 				return window.isKeyWindow && currentBookPath && [self siblingForAction:anItem.tag] != nil;
 			case 6:
 			case 7:
@@ -3601,7 +3604,6 @@ static NSString *COShortBookTitle(NSString *name)
 	[siblingScan cancel];
 	[siblingScan release];
 	siblingScan = nil;
-	pendingSiblingAction = 0;
 }
 
 - (void)setSameFolderMenu:(BOOL)force
@@ -3628,11 +3630,9 @@ static NSString *COShortBookTitle(NSString *name)
 			NSOperation *completed = owner;
 			[NSOperationQueue.mainQueue addOperationWithBlock:^{
 				if (siblingScan != completed || loader != imageLoader) return;
-				NSInteger action = pendingSiblingAction;
 				[self cancelSiblingScan];
 				[self installSiblingPaths:paths];
-				if (action) [self openSiblingForAction:action atCover:pendingSiblingAtCover
-					last:pendingSiblingLast scrollToEnd:pendingSiblingScroll];
+				[self openPendingSiblingIfReady];
 			}];
 		}
 	}];

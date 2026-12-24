@@ -805,6 +805,13 @@ typedef struct {
 	return round(self.shelfColumnWidth * 0.87);
 }
 
+- (NSSize)shelfCoverBounds
+{
+	CGFloat height = NSHeight(self.bounds);
+	CGFloat available = height - COCoverLabelSpace(self.shelfLabelWidth, YES) - 8;
+	return NSMakeSize(self.shelfColumnWidth * 0.948, MIN(height * 0.76, MAX(0, available)));
+}
+
 // All books share one continuously varying center in reading order. The
 // controller has already committed the destination, even in the first frame.
 - (BOOL)allowsShelfMotion
@@ -876,9 +883,19 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	shelfMotion = next;
 }
 
+// A view display link follows its window, but its requested range is ours.
+// Keep the same timeline when crossing between fixed and variable rate screens.
+- (void)shelfScreenDidChange:(NSNotification *)notification API_AVAILABLE(macos(14.0))
+{
+	float peak = MIN(120, self.window.screen.maximumFramesPerSecond);
+	CADisplayLink *link = shelfClock;
+	link.preferredFrameRateRange = peak > 0 ? CAFrameRateRangeMake(MIN(60, peak), peak, peak) : CAFrameRateRangeDefault;
+}
+
 - (void)finishShelfMotion
 {
 	if (!shelfClock) return;
+	[NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidChangeScreenNotification object:self.window];
 	[shelfClock invalidate];
 	[shelfClock release];
 	shelfClock = nil;
@@ -892,6 +909,7 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	[departingCovers release];
 	departingCovers = nil;
 	self.needsDisplay = YES;
+	[target openPendingSiblingIfReady];
 }
 
 - (void)updateShelfAtTime:(CFTimeInterval)now
@@ -949,6 +967,11 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 		if (@available(macOS 14.0, *)) {
 			CADisplayLink *link = [self displayLinkWithTarget:self selector:@selector(tickShelf:)];
 			shelfClock = [link retain];
+			if (self.window) {
+				[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shelfScreenDidChange:)
+					name:NSWindowDidChangeScreenNotification object:self.window];
+				[self shelfScreenDidChange:nil];
+			}
 			[link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 		} else {
 			NSTimer *clock = [NSTimer timerWithTimeInterval:1.0/60 target:self selector:@selector(tickShelf:) userInfo:nil repeats:YES];
@@ -1021,26 +1044,24 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil };
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
-	CGFloat height = NSHeight(self.bounds);
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
-	CGFloat maxHeight = MIN(height * 0.76, MAX(0, height - label - 4));
+	NSSize bounds = self.shelfCoverBounds;
 	CGFloat offset = (index - self.shelfCenter) * (target.readFromLeft ? 1 : -1);
-	CGFloat scale = MIN(self.shelfColumnWidth * 0.948 / size.width, maxHeight / size.height);
-	NSSize center = NSMakeSize(floor(size.width * scale), floor(size.height * scale));
+	NSSize center = COShelfFittedSize(size, bounds, 1);
 	if (artwork && center.width > 0 && center.height > 0) {
 		CGFloat density = MAX(1, self.window.backingScaleFactor);
 		if (folder) {
 			artwork->bitmap = [folder shelfImageAtSize:center scale:density fallback:image
 				readFromLeft:target.readFromLeft interpolation:self.imageInterpolation];
-		} else if ([image isKindOfClass:COPDFImage.class]) {
-			CGFloat limit = MIN(density, 1600 / MAX(center.width, center.height));
+		} else {
+			CGFloat limit = COShelfBitmapScale(center, density);
 			NSSize pixels = NSMakeSize(ceil(center.width * limit), ceil(center.height * limit));
-			CGImageRef cover = [target shelfPDFCoverForImage:image pixels:pixels interpolation:self.imageInterpolation];
-			// Preserve vector detail on a large, stationary Retina display.
+			CGImageRef cover = [target shelfBitmapForImage:image pixelBounds:pixels interpolation:self.imageInterpolation];
+			// Preserve full detail on a large, stationary Retina display.
 			if (self.isShelfMoving || limit == density) artwork->bitmap = cover;
 		}
 	}
-	NSSize side = NSMakeSize(floor(size.width * scale * 0.685), floor(size.height * scale * 0.685));
+	NSSize side = COShelfFittedSize(size, bounds, 0.685);
 	CGFloat bottom = NSMinY(self.bounds) + label;
 	if (!self.isShelfMoving) return COShelfRestingRect([self shelfAnchorAtOffset:offset], offset == 0 ? center : side, bottom);
 
@@ -1050,6 +1071,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	CGFloat x = NSMidX(a) + (NSMidX(b) - NSMidX(a)) * (offset - left);
 	// The horizontal path stays fixed when rapid repeats soften the zoom.
 	CGFloat weight = shelfEmphasis * MAX(0, 1 - fabs(offset));
+	if (artwork && weight > 0) artwork->foldRenderEdge = MIN(center.width, center.height);
 	CGFloat w = side.width + (center.width - side.width) * weight;
 	CGFloat h = side.height + (center.height - side.height) * weight;
 	NSPoint anchor = [self shelfAnchorAtOffset:0];
@@ -1131,6 +1153,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	CGFloat travel = fabs(position - nearest);
 	int direction = target.readFromLeft ? 1 : -1;
 	const unichar *keys = movingShelfKeys;
+	CGFloat density = MAX(1, self.window.backingScaleFactor);
 	NSColor *ink = self.coverInk;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
@@ -1149,9 +1172,12 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		COShelfSlideLayer *tile = shelfLayers[@(index)];
 		if (!tile) {
 			tile = [COShelfSlideLayer layer];
-			tile.contentsScale = MAX(1, self.window.backingScaleFactor);
 			shelfLayers[@(index)] = tile;
 			[self.layer addSublayer:tile];
+		}
+		if (tile.contentsScale != density) {
+			tile.contentsScale = density;
+			tile.contents = nil;
 		}
 		CGFloat distance = fabs(index - position);
 		tile.opacity = MIN(1, radius + 1 - distance);

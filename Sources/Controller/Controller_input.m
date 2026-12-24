@@ -622,13 +622,13 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			[self backBookmark];
 			break;
 
-		case 8:
+		case COViewerNextFolder:
 			//nextfolder
 			[self collectReadyPages];
 			[self nextFolder];
 			break;
 
-		case 9:
+		case COViewerPreviousFolder:
 			//prevfolder
 			[self collectReadyPages];
 			[self backFolder];
@@ -1840,6 +1840,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 -(void)showThumbnail
 {	
 	[self endKeyRepeats];
+	if (pendingSiblingAction && pendingShelfBoundary) [self cancelPendingNavigation];
 	if (self.isBookShelf) [imageView finishShelfMotion];
 	if (secondImage) {
 		int temp = nowPage;
@@ -1900,50 +1901,63 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		[enabled addObject:item];
 	}
 	NSUInteger count = enabled.count;
-	if (!count || (count == 1 && (action == 8 || action == 9))) return nil;
+	if (!count || (count == 1 && (action == COViewerNextFolder || action == COViewerPreviousFolder))) return nil;
 	NSUInteger target = 0;
 	if (action == COViewerLastFolder) target = count - 1;
-	else if (action == 8) target = current == NSNotFound ? 0 : (current + 1) % count;
-	else if (action == 9) target = current == NSNotFound || current == 0 ? count - 1 : current - 1;
+	else if (action == COViewerNextFolder) target = current == NSNotFound ? 0 : (current + 1) % count;
+	else if (action == COViewerPreviousFolder) target = current == NSNotFound || current == 0 ? count - 1 : current - 1;
 	NSMenuItem *item = enabled[target];
 	if (target == current || [item.representedObject isEqual:currentBookPath]) return nil;
 	return item;
 }
 
-- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd
+- (void)openPendingSiblingIfReady
 {
-	if (siblingScan) {
-		pendingSiblingAction = action;
-		pendingSiblingAtCover = atCover;
-		pendingSiblingLast = last;
-		pendingSiblingScroll = scrollToEnd;
-		return;
-	}
+	if (!pendingSiblingAction || siblingScan) return;
+	if (pendingShelfBoundary && (imageView.isShelfMoving || !firstImage)) return;
+	NSInteger action = pendingSiblingAction;
+	pendingSiblingAction = 0;
 	NSMenuItem *item = [self siblingForAction:action];
 	// The ends step inward past a sibling that cannot be shown.
-	NSInteger step = action == 9 || action == COViewerLastFolder ? -1 : 1;
-	if (item) [self openFromSameDir:item last:last scrollToEnd:scrollToEnd atCover:atCover step:step];
+	NSInteger step = action == COViewerPreviousFolder || action == COViewerLastFolder ? -1 : 1;
+	if (item) [self openFromSameDir:item start:pendingSiblingStart scrollToEnd:pendingSiblingScroll step:step];
+}
+
+// Sibling discovery, the slide and its center cover can finish in any order.
+// Only a move off the visible shelf needs that cover. The grid has its own
+// endpoint and can be several rows away from the reader behind it.
+- (void)requestSibling:(NSInteger)action crossingEdge:(BOOL)crossing scrollToEnd:(BOOL)scrollToEnd
+{
+	pendingSiblingAction = action;
+	pendingShelfBoundary = crossing && self.isBookShelf && !thumController.isVisible && !fullImagePanel.isVisible;
+	pendingSiblingStart = COSiblingFirstPage;
+	if (crossing && loopCheck == COLoopContinueReading)
+		pendingSiblingStart = action == COViewerPreviousFolder ? COSiblingLastPage : COSiblingResume;
+	pendingSiblingScroll = scrollToEnd;
+	[self openPendingSiblingIfReady];
 }
 
 - (BOOL)isOpeningBook { return openPageLoadPending || pendingSiblingAction != 0; }
-- (BOOL)wrapsWithinBook { return loopCheck == 0; }
+- (BOOL)wrapsWithinBook { return loopCheck == COLoopWithinBook; }
 
-// A boundary move follows the resume preference. Reissuing it while the
-// sibling loads would invalidate the open request on every key repeat.
+// Explicit first-page navigation also preserves the destination's saved
+// position for a later resume. Only ordinary forward continuation resumes.
 - (BOOL)continueToSiblingForward:(BOOL)forward scrollToEnd:(BOOL)scrollToEnd
 {
-	if (loopCheck != 1 && loopCheck != 2) return NO;
+	if (loopCheck != COLoopSiblingFirstPage && loopCheck != COLoopContinueReading) return NO;
+	// A single grid can be both ends. Let the latest direction replace a
+	// pending move during discovery, but never restart a load on key repeat.
 	if (!openPageLoadPending) {
 		if (!forward) [self collectReadyPages];
-		[self openSiblingForAction:forward ? 8 : 9 atCover:NO last:!forward && loopCheck == 2 scrollToEnd:scrollToEnd];
+		[self requestSibling:forward ? COViewerNextFolder : COViewerPreviousFolder crossingEdge:YES scrollToEnd:scrollToEnd];
 	}
 	return YES;
 }
 
-- (void)firstFolder { [self openSiblingForAction:COViewerFirstFolder atCover:YES last:NO scrollToEnd:NO]; }
-- (void)lastFolder { [self openSiblingForAction:COViewerLastFolder atCover:YES last:NO scrollToEnd:NO]; }
-- (void)nextFolder { [self openSiblingForAction:8 atCover:YES last:NO scrollToEnd:NO]; }
-- (void)backFolder { [self openSiblingForAction:9 atCover:YES last:NO scrollToEnd:NO]; }
+- (void)firstFolder { [self requestSibling:COViewerFirstFolder crossingEdge:NO scrollToEnd:NO]; }
+- (void)lastFolder { [self requestSibling:COViewerLastFolder crossingEdge:NO scrollToEnd:NO]; }
+- (void)nextFolder { [self requestSibling:COViewerNextFolder crossingEdge:NO scrollToEnd:NO]; }
+- (void)backFolder { [self requestSibling:COViewerPreviousFolder crossingEdge:NO scrollToEnd:NO]; }
 
 - (void)nextSubFolder
 {

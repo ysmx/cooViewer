@@ -1057,17 +1057,19 @@ static CGFloat COThumbnailScale(void)
 	if (capacity < 1 || !count) return;
 	BOOL forward = delta > 0;
 	BOOL spreads = !bookmarkMode && self.usesSpreads;
-	if (spreads && fillState != COGridIdle) {
-		// Only the finished pairs tell us which page starts the next grid.
-		pendingMove = forward ? COGridForward : COGridBackward;
-		return;
-	}
 	if (bookmarkMode) count = MAX(1, (int)controller.availableBookmarks.count);
 	int lastGrid = (count - 1) / capacity;
 	int grid = bookmarkMode ? nowBookmarkPage - 1 : gridStart / capacity;
 	BOOL atEdge = spreads ? (forward ? now >= count : gridStart == 0)
 		: (forward ? grid >= lastGrid : grid <= 0);
-	if (atEdge && !controller.wrapsWithinBook) {
+	BOOL leaving = atEdge && !controller.wrapsWithinBook;
+	// Pairs determine the next range. A fixed grid may skip intermediate
+	// ranges, but finish displaying the edge before switching books.
+	if (fillState != COGridIdle && (spreads || leaving)) {
+		pendingMove = forward ? COGridForward : COGridBackward;
+		return;
+	}
+	if (leaving) {
 		[controller continueToSiblingForward:forward scrollToEnd:NO];
 		return;
 	}
@@ -1178,10 +1180,10 @@ static CGFloat COThumbnailScale(void)
 		case COViewerFirstFolder: [controller firstFolder]; break;
 		case COViewerLastFolder: [controller lastFolder]; break;
 		case COViewerParentFolder: [controller openParentFolder]; break;
-		case 8:
+		case COViewerNextFolder:
 			[controller nextFolder];
 			break;
-		case 9:
+		case COViewerPreviousFolder:
 			[controller backFolder];
 			break;
 		case 18: case 46:

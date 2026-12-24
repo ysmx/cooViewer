@@ -128,6 +128,8 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(int)displayedImageIndexAtCurrentMouseLocation;
 - (int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
 - (NSImage *)shelfImageAtIndex:(int)index;
+- (NSSize)shelfCoverBounds;
+- (NSImageInterpolation)imageInterpolation;
 - (NSRect)shelfRectForSlot:(COShelfSlot)slot;
 - (int)visibleShelfIndexForSlot:(COShelfSlot)slot;
 - (COReadingPosition *)positionForEvent:(NSEvent *)event;

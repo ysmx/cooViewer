@@ -33,6 +33,8 @@
 
 // Stored action numbers are part of the user's key and mouse preferences.
 enum {
+	COViewerNextFolder = 8,
+	COViewerPreviousFolder = 9,
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
 	COViewerFirstFolder = 55,
@@ -49,11 +51,24 @@ enum {
 
 static inline BOOL COIsBookNavigation(NSInteger action)
 {
-	return action == 8 || action == 9 || (action >= COViewerFirstFolder && action <= COViewerParentFolder);
+	return action == COViewerNextFolder || action == COViewerPreviousFolder ||
+		(action >= COViewerFirstFolder && action <= COViewerParentFolder);
 }
 
 typedef NS_ENUM(NSInteger, COInputSurface) {
 	COInputReader, COInputThumbnails, COInputOriginal
+};
+
+// Stored as LoopCheck in the order of the preferences menu.
+typedef NS_ENUM(int, COLoopMode) {
+	COLoopWithinBook = 0,
+	COLoopSiblingFirstPage = 1,
+	COLoopContinueReading = 2,
+	COLoopStop = 3,
+};
+
+typedef NS_ENUM(int, COSiblingStart) {
+	COSiblingFirstPage, COSiblingResume, COSiblingLastPage
 };
 
 // Slots are numbered outwards from the selection, alternating left and right.
@@ -151,7 +166,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	IBOutlet BookmarkController *bookmarkController;
 	BOOL readSubFolder;
 
-	int loopCheck;
+	COLoopMode loopCheck;
 
 	IBOutlet FullImagePanel *fullImagePanel;
 	IBOutlet FullImageView *fullImageView;
@@ -229,7 +244,8 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	NSDate *lastSameFolderMenuUpdate;
 	NSOperation *siblingScan;
 	NSInteger pendingSiblingAction;
-	BOOL pendingSiblingAtCover, pendingSiblingLast, pendingSiblingScroll;
+	COSiblingStart pendingSiblingStart;
+	BOOL pendingSiblingScroll, pendingShelfBoundary;
 	BOOL pendingViewerActivation;
 	BOOL restoreFullscreenDeactivateState;
 	unsigned long openPageLoadSequence;
@@ -247,8 +263,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename;
 - (IBAction)open:(id)sender;
 - (void)openFromSameDir:(id)sender;
-- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover;
-- (void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step;
+- (void)openFromSameDir:(id)sender start:(COSiblingStart)start scrollToEnd:(BOOL)scrollToEnd step:(NSInteger)step;
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
@@ -342,7 +357,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)stepShelfBy:(int)step;
 - (int)shelfIndexForSlot:(COShelfSlot)slot;
 - (NSImage *)shelfCoverAtIndex:(int)index;
-- (CGImageRef)shelfPDFCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation;
+- (CGImageRef)shelfBitmapForImage:(NSImage *)image pixelBounds:(NSSize)bounds interpolation:(NSImageInterpolation)interpolation;
 - (void)cancelFolderPreviewsInView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view cover:(COImageSource *)cover;
@@ -502,9 +517,9 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (void)nextFolder;
 - (void)firstFolder;
 - (void)lastFolder;
-// Sibling commands browse at the cover. Reading past either end follows the resume settings.
+// Reader, original-size view and thumbnail grids share the boundary policy.
 - (NSMenuItem *)siblingForAction:(NSInteger)action;
-- (void)openSiblingForAction:(NSInteger)action atCover:(BOOL)atCover last:(BOOL)last scrollToEnd:(BOOL)scrollToEnd;
+- (void)openPendingSiblingIfReady;
 - (BOOL)isOpeningBook;
 - (BOOL)wrapsWithinBook;
 - (BOOL)continueToSiblingForward:(BOOL)forward scrollToEnd:(BOOL)scrollToEnd;

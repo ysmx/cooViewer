@@ -7,11 +7,15 @@ void CODrawCoverFold(NSRect cover, int pageCount, BOOL flipped);
 CGFloat COCaptionHeight(CGFloat fontSize);
 void CODrawCaption(NSString *title, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink, BOOL selected);
 CGFloat COCoverLabelSpace(CGFloat width, BOOL selected);
+// Match the resting geometry on the cover queue and on the main thread.
+NSSize COShelfFittedSize(NSSize size, NSSize bounds, CGFloat factor);
+CGFloat COShelfBitmapScale(NSSize size, CGFloat density);
 CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect));
 // Both a PDF and a folder can have prepared pixels. Only books have a fold.
 typedef struct {
 	CGImageRef bitmap;
 	BOOL folder;
+	CGFloat foldRenderEdge; // Use the center resolution while zooming.
 } COShelfArtwork;
 void CODrawShelfCover(NSImage *image, COShelfArtwork artwork, int pageCount, NSRect rect, NSString *title, CGFloat labelWidth,
 	unichar key, NSColor *ink, BOOL selected);
