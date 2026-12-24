@@ -7105,4 +7105,31 @@
 	XCTAssertGreaterThanOrEqual(CGImageGetWidth((__bridge CGImageRef)count.contents), 2 * NSWidth(count.bounds));
 }
 
+- (void)testReturningToParentFolderPreservesTemporaryShuffleOrder
+{
+	[self enableSiblingKeys];
+	NSString *shelf = [self shelfWithBooks:6];
+	[self open:shelf expectedPages:6];
+	NSMenuItem *shuffle = [NSMenuItem new];
+	shuffle.tag = 1;
+	[self.viewer changeSortModeMenu:shuffle];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	NSArray *shuffled = [self.viewer.readingSequence.items copy];
+
+	[self.viewer goTo:1 array:nil];
+	NSString *firstBook = shuffled[1];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:firstBook count:1];
+	NSString *secondBook = shuffled[2];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:secondBook count:1];
+
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:shelf count:6];
+	XCTAssertEqual(self.viewer.sortMode, 1);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, shuffled);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items[self.viewer.nowPage - 1], secondBook);
+
+	[self.viewer changeSortModeMenu:shuffle];
+	XCTAssertEqual(self.viewer.sortMode, 0);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items[self.viewer.nowPage - 1], secondBook);
+}
+
 @end

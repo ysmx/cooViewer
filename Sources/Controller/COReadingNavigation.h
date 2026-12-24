@@ -42,6 +42,7 @@ FOUNDATION_EXPORT COReadingStep COStepFromRange(NSRange range, int count, BOOL f
 // Direct opens recover the parent's display preferences without writing history.
 @interface COFolderOrder : NSObject
 @property (nonatomic, readonly) NSString *path;
+@property (nonatomic, readonly) NSInteger sortMode;
 @property (nonatomic, readonly) BOOL readFromLeft;
 - (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults;
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left;

@@ -31,6 +31,11 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 	BOOL _descending;
 }
 
+- (NSInteger)sortMode
+{
+	return _sort;
+}
+
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left
 {
 	if ((self = [super init])) {

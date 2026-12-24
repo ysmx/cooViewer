@@ -1584,7 +1584,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 			(self.isBookShelf && selectedImage && [loadInfo[@"path"] isEqual:currentBookPath]);
 		NSString *selection = selectedImage ?: loadInfo[@"path"];
 		[self saveCurrentBookSelectingPath:enteringChild ? selection : nil];
-		if (enteringChild && self.isBookShelf && !selectedImage) {
+		if (enteringChild && self.isBookShelf) {
 			[parentOrder release];
 			parentOrder = [[COFolderOrder alloc] initWithShelf:readingSequence sort:sortMode
 				descending:sortDescending readFromLeft:self.readFromLeft];
@@ -1654,7 +1654,14 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	completeMutableArray = [[imageLoader pathArray] retain];
 	
-	sortMode = preShuffleSortMode = incoming.sortMode;
+	COFolderOrder *restoredOrder = self.isBookShelf ? loadInfo[@"parentOrder"] : nil;
+	if (restoredOrder.sortMode == 1 && COPathsEqualForHistoryLookup(currentBookPath, restoredOrder.path)) {
+		[completeMutableArray setArray:[restoredOrder orderedPaths:completeMutableArray]];
+		sortMode = 1;
+		preShuffleSortMode = incoming.sortMode;
+	} else {
+		sortMode = preShuffleSortMode = incoming.sortMode;
+	}
 	sortDescending = incoming.descending;
 	[self renewReadingSequence];
 	if (incoming.cover.image) {
@@ -2092,8 +2099,14 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if ([self enclosingArchive]) return [self restorePreviousArchiveNavigation];
 	NSString *child = [self parentChildPath];
 	if (!child) return NO;
-	[self startOpeningBookAtPath:child.stringByDeletingLastPathComponent request:
-		[NSMutableDictionary dictionaryWithDictionary:@{@"parents": @[], @"child": child, @"page": @0, @"requireContent": @YES, @"readSubFolder": @NO}]];
+	NSString *parentPath = child.stringByDeletingLastPathComponent;
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": @[], @"child": child, @"page": @0, @"requireContent": @YES, @"readSubFolder": @NO
+	}];
+	if (parentOrder.sortMode == 1 && COPathsEqualForHistoryLookup(parentPath, parentOrder.path)) {
+		request[@"parentOrder"] = parentOrder;
+	}
+	[self startOpeningBookAtPath:parentPath request:request];
 	return YES;
 }
 
