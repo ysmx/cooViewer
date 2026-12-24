@@ -36,19 +36,6 @@
 	target = tar;
 }
 
-/*
-- (void)mouseMoved:(NSEvent *)theEvent
-{
-	[super mouseMoved:theEvent];
-	NSLog(@"kita0");
-}
-*/
--(void)becomeKeyWindow
-{
-	[super becomeKeyWindow];
-	if (target.isViewerFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) [NSMenu setMenuBarVisible:NO];
-}
-
 -(void)resignKeyWindow
 {
 	[target endKeyRepeats];

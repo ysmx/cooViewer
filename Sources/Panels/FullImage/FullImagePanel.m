@@ -29,16 +29,6 @@
 }
 
 
--(void)becomeKeyWindow
-{
-	[super becomeKeyWindow];
-	
-	if (target.isFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) {
-		[NSMenu setMenuBarVisible:NO];
-	}
-}
-
-
 - (void)keyUp:(NSEvent *)event { [target endKeyPress:event]; }
 
 - (void)keyDown:(NSEvent *)event
