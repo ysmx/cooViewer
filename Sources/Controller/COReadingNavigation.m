@@ -70,26 +70,37 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths
 {
-	if (!_items) return [COImageLoader orderedPaths:paths sort:_sort descending:_descending];
-	// Use only eligible, still present items, preserving the spelling from disk.
-	NSMutableDictionary *remaining = [NSMutableDictionary dictionaryWithCapacity:paths.count];
-	for (NSString *path in paths) remaining[path.precomposedStringWithCanonicalMapping] = path;
-	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:paths.count];
-	for (NSString *item in _items) {
-		NSString *key = item.precomposedStringWithCanonicalMapping;
-		if (!remaining[key]) continue;
-		[ordered addObject:remaining[key]];
-		[remaining removeObjectForKey:key];
+	NSArray *ordered = _items ? COPathsInSavedOrder(paths, _items, _sort == 1) : nil;
+	return ordered ?: [COImageLoader orderedPaths:paths sort:_sort descending:_descending];
+}
+@end
+
+NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle)
+{
+	NSMutableDictionary<NSString *, NSMutableArray *> *remaining = [NSMutableDictionary dictionaryWithCapacity:paths.count];
+	for (NSString *path in paths.reverseObjectEnumerator) {
+		NSString *key = path.precomposedStringWithCanonicalMapping;
+		if (!remaining[key]) remaining[key] = [NSMutableArray array];
+		[remaining[key] addObject:path];
 	}
-	if (remaining.count) {
-		// New entries have no slot in a temporary shuffle. Other sorts can
-		// place them by the same rule as a freshly opened parent.
-		if (_sort != 1) return [COImageLoader orderedPaths:paths sort:_sort descending:_descending];
-		for (NSString *path in paths) if (remaining[path.precomposedStringWithCanonicalMapping]) [ordered addObject:path];
+	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:paths.count];
+	for (NSString *item in order) {
+		NSMutableArray *matches = remaining[item.precomposedStringWithCanonicalMapping];
+		if (!matches.count) continue;
+		[ordered addObject:matches.lastObject];
+		[matches removeLastObject];
+	}
+	if (ordered.count < paths.count) {
+		if (!shuffle) return nil;
+		for (NSString *path in paths) {
+			NSMutableArray *matches = remaining[path.precomposedStringWithCanonicalMapping];
+			if (!matches.count) continue;
+			[ordered addObject:matches.lastObject];
+			[matches removeLastObject];
+		}
 	}
 	return ordered;
 }
-@end
 
 static BOOL COBackwards(COSiblingAction action)
 {

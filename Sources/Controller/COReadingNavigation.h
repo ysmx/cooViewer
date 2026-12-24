@@ -38,6 +38,10 @@ typedef struct {
 
 FOUNDATION_EXPORT COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode loop);
 
+// Keep disk spellings and surviving occurrences. A regular sort with new
+// entries must be recomputed; a shuffle appends them in their current order.
+FOUNDATION_EXPORT NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
+
 // Snapshot the parent when entering a child, including a temporary shuffle.
 // Direct opens recover the parent's display preferences without writing history.
 @interface COFolderOrder : NSObject

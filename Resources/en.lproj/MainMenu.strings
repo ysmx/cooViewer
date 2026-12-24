@@ -224,6 +224,9 @@
 /* Class = "NSMenuItem"; title = "Creation Date"; ObjectID = "1261"; */
 "1261.title" = "Creation Date";
 
+/* Class = "NSMenuItem"; title = "Shuffle"; ObjectID = "grid-shuffle"; */
+"grid-shuffle.title" = "Shuffle";
+
 /* Class = "NSMenuItem"; title = "Show Thumbnails"; ObjectID = "1314"; */
 "1314.title" = "Show Thumbnails";
 

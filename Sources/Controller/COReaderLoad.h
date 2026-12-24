@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 
-@class COReadingSequence;
+@class COReadingSequence, COReadingLocation, COSwitchbackMove;
 
 // The sign is the direction. A full step moves by the actual spread width.
 typedef NS_ENUM(NSInteger, COReaderStep) {
@@ -20,11 +20,10 @@ typedef NS_ENUM(NSInteger, COReaderStep) {
 @property (nonatomic, copy) NSImage *(^compose)(NSImage *, NSImage *);
 - (instancetype)initWithSequence:(COReadingSequence *)sequence index:(int)index
 							initial:(NSArray<NSImage *> *)initial count:(NSInteger)count prefetch:(BOOL)prefetch;
-// Exact (switchback) moves reject missing pages instead of displaying an
-// error illustration. The caller supplies the required width before enqueue.
-@property (nonatomic) NSUInteger exactCount;
-@property (nonatomic, copy) void (^exactCompletion)(BOOL success);
+// Exact moves reject missing pages instead of displaying an error image.
+@property (nonatomic, strong) COSwitchbackMove *switchback;
 // Continuations owned and used exclusively by the main thread.
+@property (nonatomic, weak) COReadingLocation *reservation;
 @property (nonatomic) BOOL backwardPair, scrollToEnd, pairOnArrival;
 @property (nonatomic) COReaderStep step;
 - (void)deferStep:(COReaderStep)step;

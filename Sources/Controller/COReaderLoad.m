@@ -37,7 +37,7 @@
 			COImageSource *source = [requests sourceForItem:item
 				priority:_prefetch ? COReadAhead : COReadSelected owner:self];
 			if (self.cancelled) return;
-			if (_exactCount && !source.image) break;
+			if (_switchback && !source.image) break;
 			NSImage *image = source.image ?: [NSImage imageNamed:@"broken"];
 			if (!image) break;
 			[pages addObject:image];

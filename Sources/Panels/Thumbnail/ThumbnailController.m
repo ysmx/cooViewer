@@ -129,7 +129,6 @@
 	fillState = COGridIdle;
 	keyArray = nil;
 	cellCount = 0;
-	sortMode = 0;
 	now = 0;
 	maxCacheCount = 0;
 	thumImageArray = [[NSMutableArray allocWithZone:NULL] init];
@@ -320,11 +319,6 @@
 
 -(void)setImageLoader:(COImageLoader*)loader
 {
-	[sortPopUpButton setEnabled:YES];
-	sortMode = 0;
-	//mangaMode = NO;
-	[sortPopUpButton selectItemAtIndex:0];
-	[sortDescendingButton setState:NSControlStateValueOff];
 	if (loader != imageLoader) {
 		[self cancelBarPreview];
 		[self cancelGridFill];
@@ -333,6 +327,7 @@
 	}
 	pathArray = [loader pathArray];
 	imageLoader = loader;
+	[self updateSortControls];
 	self.gridPage = 0;
 	if (!hasDisplayedGrid) matrix.selectedShelfPage = 0;
 	gridStart = 0;
@@ -680,14 +675,15 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 - (void)updateSortControls
 {
 	BOOL shuffled = controller.sortMode == 1;
-	sortPopUpButton.enabled = !shuffled && imageLoader.canSortByDate;
-	sortDescendingButton.enabled = !shuffled;
-	[sortPopUpButton itemAtIndex:0].title = imageLoader.supportsSpreads ?
+	BOOL available = imageLoader && !imageLoader.showsEmptyPlaceholder;
+	sortPopUpButton.enabled = available;
+	sortDescendingButton.enabled = available && !shuffled;
+	[sortPopUpButton.menu itemWithTag:0].title = imageLoader.supportsSpreads ?
 		NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
-	int mode = controller.unshuffledSortMode;
-	sortMode = mode == 2 ? 1 : mode == 3 ? 2 : 0;
-	[sortPopUpButton selectItemAtIndex:sortMode];
-	[sortDescendingButton setState:[controller sortDescending] ? NSControlStateValueOn : NSControlStateValueOff];
+	[sortPopUpButton.menu itemWithTag:2].hidden = !imageLoader.canSortByDate;
+	[sortPopUpButton.menu itemWithTag:3].hidden = !imageLoader.canSortByDate;
+	[sortPopUpButton selectItemWithTag:controller.sortMode];
+	sortDescendingButton.state = !shuffled && controller.sortDescending ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
 // Prepare only the first viewport. It is independent of the current matrix,
@@ -1020,18 +1016,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
-	if ([[anItem title] isEqualToString:NSLocalizedString(@"Creation Date", @"")] == YES) {
-		if (![imageLoader canSortByDate]) {
-			return NO;
-		} else {
-			return YES;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Modification Date", @"")] == YES) {
-		if (![imageLoader canSortByDate]) {
-			return NO;
-		} else {
-			return YES;
-		}
+	if (anItem.action == @selector(sort:)) {
+		return sortPopUpButton.enabled && !anItem.hidden;
 	} else if (anItem.tag == 11 || [[anItem title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")] == YES) {
 		BOOL enabled = self.usesSpreads && [controller readMode] < 2 && pathArray.count > 1;
 		COThumbnailCell *cell = nil;
@@ -1389,9 +1375,10 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 #pragma mark sort
 -(IBAction)sort:(id)sender
 {
-	NSInteger choice = [sortPopUpButton indexOfItem:sender];
-	if (controller.sortMode == 1 || !imageLoader.canSortByDate || choice == sortMode || choice < 0 || choice > 2) return;
-	[controller setSortMode:choice ? (int)choice + 1 : 0 page:0];
+	NSMenuItem *item = sender == sortPopUpButton ? sortPopUpButton.selectedItem : sender;
+	if (item.menu != sortPopUpButton.menu || item.hidden || !sortPopUpButton.enabled) return;
+	if (item.tag != 1 && item.tag == controller.sortMode) return;
+	[controller changeSortModeMenu:item];
 }
 
 -(IBAction)sortDescending:(id)sender

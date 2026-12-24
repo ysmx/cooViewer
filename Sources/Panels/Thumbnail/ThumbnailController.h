@@ -44,7 +44,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 	NSMutableArray *pathArray;
 	int now;
-	int sortMode;
     IBOutlet NSPopUpButton *sortPopUpButton;
 	NSButton *sortDescendingButton;
     IBOutlet NSTextField *stateTextField;

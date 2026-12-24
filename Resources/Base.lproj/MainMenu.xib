@@ -2638,14 +2638,20 @@ Gw
                                             <action selector="sort:" target="1113" id="1267"/>
                                         </connections>
                                     </menuItem>
-                                    <menuItem title="Creation Date" id="1261">
+                                    <menuItem title="Creation Date" tag="2" id="1261">
                                         <connections>
                                             <action selector="sort:" target="1113" id="1268"/>
                                         </connections>
                                     </menuItem>
-                                    <menuItem title="Modification Date" id="1260">
+                                    <menuItem title="Modification Date" tag="3" id="1260">
                                         <connections>
                                             <action selector="sort:" target="1113" id="2229"/>
+                                        </connections>
+                                    </menuItem>
+                                    <menuItem isSeparatorItem="YES" id="grid-sort-separator"/>
+                                    <menuItem title="Shuffle" tag="1" id="grid-shuffle">
+                                        <connections>
+                                            <action selector="sort:" target="1113" id="grid-shuffle-action"/>
                                         </connections>
                                     </menuItem>
                                 </items>

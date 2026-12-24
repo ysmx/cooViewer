@@ -190,7 +190,8 @@
 
 - (int)navigationPageIndex
 {
-	return readerLoad && !readerLoad.prefetch ? readerLoad.index : self.co_firstImagePageIndex;
+	NSRange target = readingSession.targetRange;
+	return target.length ? (int)target.location : self.co_firstImagePageIndex;
 }
 
 - (BOOL)hasSecondImage
@@ -205,6 +206,8 @@
 
 - (void)cancelInFlightLoad
 {
+	if (readerLoad.switchback) [readingSession cancelSwitchback];
+	readingSession.targetRange = NSMakeRange(0, 0);
 	[readerLoad cancel];
 	[readerLoad release];
 	readerLoad = nil;
@@ -236,6 +239,7 @@
 
 - (void)co_performNextPage
 {
+	[self cancelSwitchback];
 	if ([self stepShelfBy:1 scrollToEnd:NO]) return;
 	if (readerLoad && !readerLoad.prefetch) {
 		// Wait for a spread's width, or for the edge to be presented.
@@ -251,6 +255,7 @@
 
 - (void)co_performHalfNext
 {
+	[self cancelSwitchback];
 	if (readerLoad && !readerLoad.prefetch) {
 		if (readerLoad.backwardPair || readerLoad.step != COReaderStay)
 			[readerLoad deferStep:COReaderHalfNext];
@@ -1793,6 +1798,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)moveBackwardHalfStep:(BOOL)half scrollToEnd:(BOOL)scrollToEnd
 {
+	[self cancelSwitchback];
 	if (![self pageCount]) return;
 	if ([self stepShelfBy:-1 scrollToEnd:scrollToEnd]) return;
 	BOOL pending = readerLoad && !readerLoad.prefetch;
@@ -2074,7 +2080,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		[self composeImage];
 	}
 	preservedCoverPage = 0;
-	displayedEnd = nowPage;
+	readingSession.displayedRange = NSMakeRange(self.co_firstImagePageIndex, secondImage ? 2 : 1);
 	[self scheduleLookaheadComposing:self.readsSpreads];
 	[self setPageTextField];
 }

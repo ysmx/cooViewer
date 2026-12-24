@@ -6,6 +6,7 @@
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
 #import "COReadingNavigation.h"
+#import "COReadingSession.h"
 #import "COReadingSettings.h"
 #import "COReaderLoad.h"
 
@@ -190,10 +191,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	NSTimeInterval slideshowIntervalOverride;
 	int nowPage;
 	int preservedCoverPage; // Positive saved index while browsing a sibling at its cover.
-	NSRange switchbackRange; // Zero-based first page and visible count. Zero length means unset.
-	NSDictionary *switchbackBook; // The book, archive parents and page items that switchbackRange refers to.
-	NSRange switchbackReturnRange; // Where B leads from the remembered position. Zero length means unset.
-	NSDictionary *switchbackReturnBook;
+	COReadingSession *readingSession;
 	
 	
 	//NSRect fullscreenRect;
@@ -214,7 +212,6 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	
 	NSOperationQueue *lookaheadQueue;
 	COReaderLoad *readerLoad;
-	int displayedEnd;
 	
 	NSImage *composedImage;
 	BOOL useComposedImage;
@@ -295,7 +292,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (void)imageDisplay;
 - (void)rememberCurrentPosition;
 - (void)performSwitchback;
-- (void)clearSwitchback;
+- (void)cancelSwitchback;
 - (void)forgetSwitchbackPositionsInCurrentBook;
 
 

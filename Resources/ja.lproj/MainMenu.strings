@@ -226,6 +226,9 @@
 /* Class = "NSMenuItem"; title = "Creation Date"; ObjectID = "1261"; */
 "1261.title" = "作成日";
 
+/* Class = "NSMenuItem"; title = "Shuffle"; ObjectID = "grid-shuffle"; */
+"grid-shuffle.title" = "シャッフル";
+
 /* Class = "NSMenuItem"; title = "Show Thumbnails"; ObjectID = "1314"; */
 "1314.title" = "サムネイルを表示";
 
