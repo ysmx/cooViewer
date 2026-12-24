@@ -1339,7 +1339,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 			}
 			return string;
 		} else if([[aTableColumn identifier] isEqualToString:@"keyname"]) {
-			return [[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"keyname"];
+			return [[currentKeyArray objectAtIndex:rowIndex] co_displayKeyName];
 		} else if([[aTableColumn identifier] isEqualToString:@"value"]) {
 			return [[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"value"];
 		} else if([[aTableColumn identifier] isEqualToString:@"switchAction"]) {
@@ -3293,7 +3293,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 			[NSNumber numberWithInt:cMod],@"modifier",
 			nil];
 	}
-	[keyPanelTextView setString:keyName];
+	[keyPanelTextView setString:[lastInput co_displayKeyName]];
 	
 	
 	[keyPanelPopUpButton setEnabled:YES];
@@ -3466,7 +3466,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		}
 
 		[keyPanelPopUpButton setEnabled:YES];
-		[keyPanelTextView setString:[lastInput objectForKey:@"keyname"]];
+		[keyPanelTextView setString:[lastInput co_displayKeyName]];
 		[[NSApplication sharedApplication] beginSheet:keyConfigPanel
 									   modalForWindow:preferences
 										modalDelegate:self

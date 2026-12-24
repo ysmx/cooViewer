@@ -67,4 +67,37 @@ final class NSDictionaryAddingTests: XCTestCase {
 		let high = binding(action: 9002)
 		XCTAssertEqual(low.co_keyArrayCompare(high), .orderedAscending)
 	}
+
+	func testKeyArrayComparePlacesMenuPrimaryBeforeArrowsThenLettersThenRemote() {
+		let space = binding(action: 0, key: " ", modifier: 0)
+		let left = binding(action: 0, key: "\u{F702}", modifier: 0)
+		let z = binding(action: 0, key: "z", modifier: 0)
+		let remote = binding(action: 0, key: "r", modifier: 100)
+		let sorted = ([remote, z, left, space] as NSArray).sortedArray(using: #selector(NSDictionary.co_keyArrayCompare(_:))) as! [NSDictionary]
+		XCTAssertEqual(sorted, [space, left, z, remote])
+
+		let shiftLeft = binding(action: 2, key: "\u{F702}", modifier: 1)
+		let shiftZ = binding(action: 2, key: "Z", modifier: 1)
+		XCTAssertEqual(shiftLeft.co_keyArrayCompare(shiftZ), .orderedAscending)
+
+		let ret = binding(action: 21, key: "\r", modifier: 0)
+		let numEnter = binding(action: 21, key: "\u{03}", modifier: 8)
+		XCTAssertEqual(ret.co_keyArrayCompare(numEnter), .orderedAscending)
+	}
+
+	func testDisplayKeyNameMatchesMenuSymbolsAndModifierOrder() {
+		XCTAssertEqual(binding(action: 0, key: " ", modifier: 0).co_displayKeyName(), "Space")
+		XCTAssertEqual(binding(action: 1, key: " ", modifier: 1).co_displayKeyName(), "⇧Space")
+		XCTAssertEqual(binding(action: 2, key: "\u{F702}", modifier: 1).co_displayKeyName(), "⇧←")
+		XCTAssertEqual(binding(action: 5, key: "\u{F703}", modifier: 2).co_displayKeyName(), "⌥→")
+		XCTAssertEqual(binding(action: 53, key: "b", modifier: 2).co_displayKeyName(), "⌥B")
+		XCTAssertEqual(binding(action: 58, key: "\u{F700}", modifier: 16).co_displayKeyName(), "⌘↑")
+		XCTAssertEqual(binding(action: 58, key: "\u{7F}", modifier: 0).co_displayKeyName(), "⌫")
+		XCTAssertEqual(binding(action: 21, key: "\r", modifier: 0).co_displayKeyName(), "↩")
+		XCTAssertEqual(binding(action: 21, key: "\u{03}", modifier: 8).co_displayKeyName(), "⌅")
+		XCTAssertEqual(binding(action: 14, key: "\u{19}", modifier: 1).co_displayKeyName(), "⇧⇥")
+		XCTAssertEqual(binding(action: 0, key: "z", modifier: 0).co_displayKeyName(), "Z")
+		let remote: NSDictionary = ["action": 0, "key": "l", "keyname": "AppleRemote Left", "modifier": 100]
+		XCTAssertEqual(remote.co_displayKeyName(), "AppleRemote Left")
+	}
 }
