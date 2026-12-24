@@ -77,11 +77,20 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 
 NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle)
 {
+	NSArray *indexes = COIndexesInSavedOrder(paths, order, shuffle);
+	if (!indexes) return nil;
+	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:indexes.count];
+	for (NSNumber *index in indexes) [ordered addObject:paths[index.unsignedIntegerValue]];
+	return ordered;
+}
+
+NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle)
+{
 	NSMutableDictionary<NSString *, NSMutableArray *> *remaining = [NSMutableDictionary dictionaryWithCapacity:paths.count];
-	for (NSString *path in paths.reverseObjectEnumerator) {
-		NSString *key = path.precomposedStringWithCanonicalMapping;
+	for (NSUInteger i = paths.count; i > 0; i--) {
+		NSString *key = paths[i - 1].precomposedStringWithCanonicalMapping;
 		if (!remaining[key]) remaining[key] = [NSMutableArray array];
-		[remaining[key] addObject:path];
+		[remaining[key] addObject:@(i - 1)];
 	}
 	NSMutableArray *ordered = [NSMutableArray arrayWithCapacity:paths.count];
 	for (NSString *item in order) {
@@ -92,9 +101,9 @@ NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSS
 	}
 	if (ordered.count < paths.count) {
 		if (!shuffle) return nil;
-		for (NSString *path in paths) {
-			NSMutableArray *matches = remaining[path.precomposedStringWithCanonicalMapping];
-			if (!matches.count) continue;
+		for (NSUInteger i = 0; i < paths.count; i++) {
+			NSMutableArray *matches = remaining[paths[i].precomposedStringWithCanonicalMapping];
+			if (!matches.count || [matches.lastObject unsignedIntegerValue] != i) continue;
 			[ordered addObject:matches.lastObject];
 			[matches removeLastObject];
 		}

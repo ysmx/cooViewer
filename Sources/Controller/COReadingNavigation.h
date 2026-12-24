@@ -41,6 +41,7 @@ FOUNDATION_EXPORT COReadingStep COStepFromRange(NSRange range, int count, BOOL f
 // Keep disk spellings and surviving occurrences. A regular sort with new
 // entries must be recomputed; a shuffle appends them in their current order.
 FOUNDATION_EXPORT NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
+FOUNDATION_EXPORT NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
 
 // Snapshot the parent when entering a child, including a temporary shuffle.
 // Direct opens recover the parent's display preferences without writing history.
@@ -86,6 +87,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *
 @property (nonatomic, readonly) BOOL descending;
 @property (nonatomic) int anchor;
 @property (nonatomic, copy) NSArray<NSDictionary *> *bookmarks;
+@property (nonatomic, copy) NSArray<NSString *> *orderedBookPages;
 @property (nonatomic, strong) COImageSource *cover;
 @property (nonatomic, copy) NSArray *pages;
 @property (nonatomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;

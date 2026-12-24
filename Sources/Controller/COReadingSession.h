@@ -3,6 +3,19 @@
 
 @class COReadingSequence, COImageLoader;
 
+// A book's saved page numbers refer to its regular order. The reader and
+// thumbnail grid use a temporary permutation of exactly those pages.
+@interface COBookShuffle : NSObject
+@property (nonatomic, readonly) NSArray<NSString *> *orderedPages, *orderedPairings;
+- (instancetype)initWithOrderedPages:(NSArray<NSString *> *)ordered descending:(BOOL)descending
+					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings;
+- (int)savedIndexForDisplayIndex:(int)index;
+- (int)displayIndexForSavedIndex:(int)index;
+- (void)useSavedOrderDescending:(BOOL)descending;
+- (NSArray *)bookmarksForSaving:(NSArray *)bookmarks;
+- (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks;
+@end
+
 // A place survives closing the loader. Keep the ordered item names only for
 // temporary shuffles, never the image buffers or the loader's request queue.
 @interface COReadingLocation : NSObject
@@ -15,29 +28,36 @@
 @property (nonatomic, copy) NSArray<NSDictionary *> *parents;
 @property (nonatomic) int fitMode;
 @property (nonatomic, copy) NSValue *scroll;
+@property (nonatomic) BOOL targetsLastPage;
+@property (nonatomic, copy) NSArray<NSString *> *shuffledPairings;
 // Before the first decode the two candidate pages are known, but their
 // aspect ratios can still make this a single page.
 @property (nonatomic) BOOL backwardPair;
-@property (nonatomic, copy) BOOL (^canPair)(NSImage *, NSImage *);
+@property (nonatomic, copy) BOOL (^canPair)(NSSize size, int offset);
 @property (nonatomic, readonly) NSRange labelRange;
 - (instancetype)initWithSequence:(COReadingSequence *)sequence range:(NSRange)range shuffled:(BOOL)shuffled;
 - (BOOL)matchesModeOfLoader:(COImageLoader *)loader;
 - (void)restoreOrderInLoader:(COImageLoader *)loader;
+- (void)updatePairings:(NSArray *)pairings inSequence:(COReadingSequence *)sequence;
 - (NSRange)rangeInLoader:(COImageLoader *)loader allowRelocation:(BOOL)relocate;
-- (NSRange)selectionInPages:(NSArray<NSImage *> *)pages;
 - (void)bindToSequence:(COReadingSequence *)sequence range:(NSRange)range shuffled:(BOOL)shuffled;
 @end
 
 // A proposal does not change the return address. Only a successful
 // publication of this very proposal can do that.
-@interface COSwitchbackMove : NSObject
+@interface COSwitchbackMove : NSOperation
 @property (nonatomic, readonly) COReadingLocation *destination, *origin;
-@property (nonatomic, weak) NSOperation *preparation;
+// Folders can commit immediately. Images require a successful original read.
+- (void)prepareInSequence:(COReadingSequence *)sequence atIndex:(int)index;
+@property (nonatomic, readonly) COReadingSequence *sequence;
+@property (nonatomic, readonly) int preparedIndex;
+@property (nonatomic, readonly) NSArray<NSImage *> *pages;
 @end
 
 // Main-thread state for one viewer. Ranges are relative to the live order;
 // saved locations carry their own identity across changes of order.
 @interface COReadingSession : NSObject
+@property (nonatomic, strong) COBookShuffle *bookShuffle;
 @property (nonatomic) NSRange displayedRange, targetRange;
 @property (nonatomic, readonly) NSRange currentRange;
 @property (nonatomic, readonly) COReadingLocation *remembered, *returnLocation;

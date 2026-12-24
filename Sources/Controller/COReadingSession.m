@@ -3,6 +3,67 @@
 #import "COReadingPosition.h"
 #import "COImageLoader.h"
 
+@implementation COBookShuffle {
+	NSArray<NSNumber *> *_saved, *_display;
+	BOOL _descending;
+}
+
+- (instancetype)initWithOrderedPages:(NSArray<NSString *> *)ordered descending:(BOOL)descending
+					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings
+{
+	if (!(self = [super init]) || !ordered.count || ordered.count != displayed.count) return nil;
+	_descending = descending;
+	_orderedPages = [ordered copy];
+	_orderedPairings = [pairings copy];
+	_saved = COIndexesInSavedOrder(ordered, displayed, NO);
+	if (!_saved) return nil;
+	NSMutableArray *inverse = [_saved mutableCopy];
+	for (NSUInteger i = 0; i < _saved.count; i++) inverse[_saved[i].unsignedIntegerValue] = @(i);
+	_display = inverse;
+	return self;
+}
+
+- (int)savedIndexForDisplayIndex:(int)index
+{
+	return index >= 0 && index < _saved.count ? _saved[index].intValue : index;
+}
+
+- (int)displayIndexForSavedIndex:(int)index
+{
+	return index >= 0 && index < _display.count ? _display[index].intValue : index;
+}
+
+- (void)useSavedOrderDescending:(BOOL)descending
+{
+	if (_descending == descending) return;
+	_descending = descending;
+	_orderedPages = _orderedPages.reverseObjectEnumerator.allObjects;
+	_display = _display.reverseObjectEnumerator.allObjects;
+	NSMutableArray *saved = [NSMutableArray arrayWithCapacity:_saved.count];
+	for (NSNumber *index in _saved) [saved addObject:@(_saved.count - 1 - index.unsignedIntegerValue)];
+	_saved = saved;
+}
+
+- (NSArray *)bookmarks:(NSArray *)bookmarks usingIndexes:(NSArray<NSNumber *> *)indexes
+{
+	if (!bookmarks.count) return bookmarks;
+	NSMutableArray *result = [bookmarks mutableCopy];
+	for (NSUInteger i = 0; i < bookmarks.count; i++) {
+		NSDictionary *mark = bookmarks[i];
+		int page = [mark[@"page"] intValue];
+		if (page < 1 || page > indexes.count || [mark[@"unresolvedImagePage"] boolValue]) continue;
+		NSMutableDictionary *mapped = [mark mutableCopy];
+		NSNumber *number = @(indexes[page - 1].intValue + 1);
+		mapped[@"page"] = [mark[@"page"] isKindOfClass:NSString.class] ? number.stringValue : number;
+		result[i] = mapped;
+	}
+	return result;
+}
+
+- (NSArray *)bookmarksForSaving:(NSArray *)bookmarks { return [self bookmarks:bookmarks usingIndexes:_saved]; }
+- (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks { return [self bookmarks:bookmarks usingIndexes:_display]; }
+@end
+
 @implementation COReadingLocation {
 	COImageLoaderMode _mode;
 	NSArray<NSString *> *_items;
@@ -31,16 +92,14 @@
 
 - (BOOL)shuffled { return _order != nil; }
 
+- (void)updatePairings:(NSArray *)pairings inSequence:(COReadingSequence *)sequence
+{
+	if (_order && _order == sequence.items) self.shuffledPairings = pairings;
+}
+
 - (NSRange)labelRange
 {
 	return _canPair ? NSMakeRange(_range.location + (_backwardPair ? 1 : 0), 1) : _range;
-}
-
-- (NSRange)selectionInPages:(NSArray<NSImage *> *)pages
-{
-	if (pages.count != _range.length) return NSMakeRange(0, 0);
-	if (_canPair && pages.count == 2 && !_canPair(pages[0], pages[1])) return NSMakeRange(_backwardPair ? 1 : 0, 1);
-	return NSMakeRange(0, pages.count);
 }
 
 - (BOOL)matchesModeOfLoader:(COImageLoader *)loader
@@ -85,25 +144,66 @@
 }
 @end
 
-@implementation COSwitchbackMove
+@implementation COSwitchbackMove {
+	int _first, _anchor;
+	BOOL _twoPages;
+	BOOL (^_canPair)(NSSize, int);
+}
 - (instancetype)initTo:(COReadingLocation *)destination from:(COReadingLocation *)origin
 {
 	if ((self = [super init])) {
 		_destination = destination;
 		_origin = origin;
+		self.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
 	return self;
+}
+
+// Snapshot the pairing rules on the main thread. The worker never reads the
+// live cursor or a location that can be rebound while it is reading.
+- (void)prepareInSequence:(COReadingSequence *)sequence atIndex:(int)index
+{
+	_sequence = sequence;
+	_first = index;
+	_twoPages = _destination.range.length == 2;
+	_canPair = _destination.canPair;
+	_anchor = _canPair && _destination.backwardPair ? 1 : 0;
+}
+
+- (NSImage *)originalAtOffset:(int)offset
+{
+	NSInteger index = (NSInteger)_first + offset;
+	if (index < 0 || index >= _sequence.items.count) return nil;
+	NSString *item = _sequence.items[index];
+	return [_sequence.loader.requests sourceForItem:item priority:COReadSelected owner:self].image;
+}
+
+- (void)main
+{
+	@autoreleasepool {
+		// An undecoded selection can be a wide page at either end of the
+		// candidate spread. A known spread always requires both originals.
+		NSImage *anchor = [self originalAtOffset:_anchor];
+		if (!anchor || self.cancelled) return;
+		if (_twoPages && (!_canPair || _canPair(anchor.size, _anchor))) {
+			NSImage *other = [self originalAtOffset:1 - _anchor];
+			if (!other || self.cancelled) return;
+			if (!_canPair || _canPair(other.size, 1 - _anchor)) {
+				_preparedIndex = _first;
+				_pages = _anchor ? @[other, anchor] : @[anchor, other];
+				return;
+			}
+		}
+		_preparedIndex = _first + _anchor;
+		_pages = @[anchor];
+	}
 }
 @end
 
 @implementation COReadingSession
 - (NSRange)currentRange
 {
-	if (_displayedRange.length) return _displayedRange;
-	// B may interrupt the very first read after a shuffle. Until B succeeds
-	// that selection remains current, even if neither image has arrived.
-	if (_pending) return (_pending.origin ?: _remembered).range;
-	return _targetRange;
+	return _displayedRange.length ? _displayedRange : _targetRange;
 }
 
 - (void)resetViewport
@@ -138,7 +238,7 @@
 
 - (void)cancelSwitchback
 {
-	[_pending.preparation cancel];
+	[_pending cancel];
 	_pending = nil;
 }
 

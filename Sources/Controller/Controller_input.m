@@ -206,7 +206,6 @@
 
 - (void)cancelInFlightLoad
 {
-	if (readerLoad.switchback) [readingSession cancelSwitchback];
 	readingSession.targetRange = NSMakeRange(0, 0);
 	[readerLoad cancel];
 	[readerLoad release];
@@ -270,16 +269,19 @@
 
 - (void)co_performTopPage
 {
+	[self cancelSwitchback];
 	[ViewerPageNavigation performTopPageWithHost:self];
 }
 
 - (void)co_performSkip:(int)value
 {
+	[self cancelSwitchback];
 	[ViewerPageNavigation performSkipWithHost:self value:value];
 }
 
 - (void)co_performBackskip:(int)value
 {
+	[self cancelSwitchback];
 	[ViewerPageNavigation performBackskipWithHost:self value:value];
 }
 
@@ -1616,6 +1618,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 - (void)showOriginal:(COReadingPosition *)position onRight:(BOOL)right
 {
 	if ((!firstImage && !self.isBookShelf) || ![position belongsTo:readingSequence]) return;
+	[self cancelSwitchback];
 	[self endKeyRepeats];
 	int index = position.index;
 	[self stopSlideshow];
@@ -1658,6 +1661,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	if (readMode == mode) {
 		return;
 	}
+	[self cancelSwitchback];
 	if (self.isBookShelf) {
 		// The shelf has a direction, but no single/spread switch of its own.
 		[imageView finishShelfMotion];
@@ -1705,6 +1709,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p
 {
+	[self cancelSwitchback];
 	// The reader and the grid can be looking at two different entries.
 	COReadingPosition *selection = (readingSequence.listing || thumController.isVisible) && p >= 0 ?
 		[self positionAtIndex:self.navigationPageIndex] : nil;
@@ -1713,6 +1718,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	if (mode == 1 && sortMode != 1) preShuffleSortMode = sortMode;
 	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
 	// A date sort can produce a new order even when the same menu item was chosen.
+	[readingSession.bookShuffle useSavedOrderDescending:descending];
 	sortMode = mode;
 	sortDescending = descending;
 	NSString *title = imageLoader.supportsSpreads ? NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
@@ -1737,10 +1743,20 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		[completeMutableArray setArray:reversedArray];
 	}
 	if (orderChanged || ![readingSequence.items isEqualToArray:completeMutableArray]) {
+		BOOL bookShuffleChanged = readingSession.bookShuffle || (mode == 1 && imageLoader.supportsSpreads);
+		NSArray *orderedPages = nil;
+		if (bookShuffleChanged) {
+			orderedPages = [[(readingSession.bookShuffle.orderedPages ?: readingSequence.items) retain] autorelease];
+			[self endBookShuffle];
+		}
 		// The old pixels no longer identify the same positions after a sort.
 		// Drop them before exposing the new order to hit tests and file actions.
 		if (!self.isBookShelf) [self clearDisplayedPages];
 		[self renewReadingSequence];
+		if (bookShuffleChanged) {
+			if (mode == 1) [self beginBookShuffleFromPages:orderedPages pairings:nil];
+			[self setBookmarkMenu];
+		}
 		preservedCoverPage = 0;
 		if (imageLoader.mode == COImageLoaderModeDirectory) [self remapShelfPositions];
 		if (selection) {
@@ -2041,12 +2057,16 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
 	[marksArray addObject:COPagePairingMark(first, paired)];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
-	if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
+	if (readingSession.bookShuffle) {
+		[readingSession.remembered updatePairings:marksArray inSequence:readingSequence];
+		[readingSession.returnLocation updatePairings:marksArray inSequence:readingSequence];
+	} else if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
 }
 
 - (IBAction)switchSingle:(id)sender
 {
 	if (!imageLoader.supportsSpreads) return;
+	[self cancelSwitchback];
 	[self collectReadyPages];
 	if (readerLoad && !readerLoad.prefetch) {
 		readerLoad.pairOnArrival = !readerLoad.pairOnArrival;

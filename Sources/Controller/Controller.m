@@ -86,6 +86,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
 - (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate;
 - (void)applyLayoutSettings;
+- (COReadingSettings)readingSettingsForCurrentBook;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (void)updateReadingLocation;
 - (void)setDisplayFitMode:(int)mode;
@@ -1058,7 +1059,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (NSNumber *)savedPageForCurrentBook
 {
-	return preservedCoverPage ? @(preservedCoverPage) : [self savedPageForLoader:imageLoader historyPath:nil];
+	if (preservedCoverPage) return @(preservedCoverPage);
+	NSNumber *page = [self savedPageForLoader:imageLoader historyPath:nil];
+	return page && readingSession.bookShuffle ? @([readingSession.bookShuffle displayIndexForSavedIndex:page.intValue]) : page;
 }
 
 - (int)resumeIndexForLoader:(COImageLoader *)loader historyPath:(NSString *)path
@@ -1390,6 +1393,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	// Restoring settings or asking to resume can run a nested event loop.
 	if (move != siblingMove || (jump && jump != readingSession.pending) || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
 	if (jump) {
+		if (jump.destination.shuffled && loader.supportsSpreads) incoming.orderedBookPages = loader.pathArray;
 		[jump.destination restoreOrderInLoader:loader];
 		NSRange range = [self rangeForLocation:jump.destination loader:loader relocating:YES];
 		if (!range.length) {
@@ -1405,14 +1409,12 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		return;
 	}
 	COReadingSequence *sequence = [[[COReadingSequence alloc] initWithLoader:loader outerArchive:nil] autorelease];
-	NSOperation *read;
 	if (jump) {
-		COReaderLoad *pages = [[[COReaderLoad alloc] initWithSequence:sequence index:incoming.anchor
-			initial:@[] count:jump.destination.range.length prefetch:NO] autorelease];
-		pages.switchback = jump;
-		read = pages;
-		jump.preparation = read;
-	} else if (thumController.isVisible) {
+		[self prepareSwitchback:jump sequence:sequence index:incoming.anchor opening:info];
+		return;
+	}
+	NSOperation *read;
+	if (thumController.isVisible) {
 		NSMutableArray *marks = [NSMutableArray arrayWithArray:settings[@"marks"] ?: @[]];
 		[Controller removeSupersededPagePairingsFrom:marks];
 		int limit = singleSetting;
@@ -1436,16 +1438,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	// operation was cancelled between decoding and the next main-loop turn.
 	NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
 		if (read.cancelled || move != siblingMove || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
-		if (jump) {
-			if (jump != readingSession.pending) return;
-			NSArray *pages = ((COReaderLoad *)read).pages;
-			NSRange selection = [jump.destination selectionInPages:pages];
-			if (!selection.length) [info removeObjectForKey:@"presentation"];
-			else {
-				incoming.anchor += (int)selection.location;
-				incoming.pages = [pages subarrayWithRange:selection];
-			}
-		} else if ([read isKindOfClass:COReaderLoad.class]) incoming.pages = ((COReaderLoad *)read).pages;
+		if ([read isKindOfClass:COReaderLoad.class]) incoming.pages = ((COReaderLoad *)read).pages;
 		[self openPageLoadDidFinish:info];
 	}];
 	[publish addDependency:read];
@@ -1468,6 +1461,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	// Deleting individual rows in the editor can leave an explicitly registered empty book.
 	BOOL keepEmptyList = [previous[@"bookmarks"] isEqual:@[]];
 	NSArray *bookmarks = bookmarkArray.count || keepEmptyList ? bookmarkArray : nil;
+	if (readingSession.bookShuffle) bookmarks = [readingSession.bookShuffle bookmarksForSaving:bookmarks];
 	NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:previous ?: @{}];
 	if (reset) {
 		[settings removeObjectsForKeys:@[@"readMode", @"sortMode", @"sortDescending", @"marks"]];
@@ -1504,6 +1498,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	// A confirmed thumbnail may be in a different row from the cover behind the panel.
 	NSUInteger selected = readingSequence.listing && selectedPath ? [completeMutableArray indexOfObject:selectedPath] : NSNotFound;
 	int page = selected != NSNotFound ? (int)selected : (preservedCoverPage ?: [self restorePageForCurrentDisplay]);
+	if (readingSession.bookShuffle) page = [readingSession.bookShuffle savedIndexForDisplayIndex:page];
 	NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
 	NSDictionary *shelf = [self positionRecordForPath:currentBookPath shelf:YES];
 	entry[@"alternateShelfItem"] = shelf[@"alternateShelfItem"];
@@ -1751,6 +1746,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[marksArray setArray:earlier ? [self marksCountingFolders:settings[@"marks"]] : settings[@"marks"] ?: @[]];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
 	[bookmarkArray setArray:incoming.bookmarks ?: [self bookmarksForLoader:imageLoader settings:settings]];
+	[self beginBookShuffleFromPages:incoming.orderedBookPages pairings:jump.destination.shuffledPairings];
 
 	[imageView setPageString:nil];
 	[window setTitle:currentBookName];
@@ -1768,16 +1764,15 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[progressIndicator stopAnimation:self];
 	//[imageView displayRect:rect];
 	[self viewSet];
-	if (incoming.pages.count) {
+	if (jump || incoming.pages.count) {
 		int start = last ? self.pageCount - (int)incoming.pages.count : incoming.anchor;
-		[self displayPreparedPages:incoming.pages atIndex:start switchback:jump last:last];
+		[self displayPreparedPages:incoming.pages ?: @[] atIndex:start switchback:jump last:last];
 	} else if (last) {
 		// The destination book's reading mode and pairing overrides are now available.
 		[self goToLast];
 	} else {
 		[self lookahead];
 		[self imageDisplay];
-		if (jump) [self finishSwitchback:jump];
 	}
 	[self setSameFolderMenu];
 	BOOL scrollToEnd = move ? move.scrollToEnd : [loadInfo[@"scrollToEnd"] boolValue];
@@ -1790,7 +1785,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		[self displayOriginalPageAtIndex:last ? [self co_secondImagePageIndex] : [self co_firstImagePageIndex]];
 	}
 	
-	if ([thumController isVisible] || (!selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"]))
+	if ([thumController isVisible] || (!jump && !selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"]))
 		[thumController showThumbnail:self.thumbnailAnchorPage prepared:incoming.grid];
 	/*
 	if ([defaults boolForKey:@"ChangeCreator"]) {
@@ -2488,7 +2483,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[cacheArray trimToCapacity:cacheSize + 4];
 	if (jump) {
 		[self acceptMoveToPage:index];
-		[self displayBufferedPages:pages.count composed:nil];
+		// A folder selection can be published before its artwork arrives.
+		if (self.isBookShelf) [self lookahead];
+		[self displayBufferedPages:self.isBookShelf ? 1 : pages.count composed:nil];
 		[self finishSwitchback:jump];
 		return;
 	}
@@ -2510,25 +2507,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		(load.prefetch && load.index != nowPage)) return;
 	// A book chosen while a spread was loading supersedes any deferred
 	// keystrokes. Keep the page itself available if opening that book fails.
-	if (self.isOpeningBook) {
-		load.step = COReaderStay;
-		load.pairOnArrival = NO;
-		load.scrollToEnd = NO;
-		load.showOriginal = NO;
-	}
-	if (load.switchback) {
-		if (load.switchback != readingSession.pending) return;
-		NSRange selection = [load.switchback.destination selectionInPages:load.pages];
-		if (!selection.length) {
-			[self retractSwitchbackRead];
-			NSBeep();
-			return;
-		}
-		[self cancelWheelMove];
-		[self displayPreparedPages:[load.pages subarrayWithRange:selection]
-			atIndex:load.index + (int)selection.location switchback:load.switchback last:NO];
-		return;
-	}
+	if (self.isOpeningBook) [load clearDeferredActions];
 	[self clearComposedImage];
 	[imageMutableArray setArray:load.pages];
 	for (NSUInteger i = 0; i < load.pages.count; i++)
@@ -2855,6 +2834,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		return;
 	}
 	if (nowPage < completeMutableArray.count) {
+		[self cancelSwitchback];
 		[self acceptMoveToPage:nowPage];
 		[self lookahead];
 		NSUInteger required = MIN(self.pageCount - nowPage, self.readsSpreads ? 2 : 1);
@@ -2923,6 +2903,8 @@ static NSString *COShortBookTitle(NSString *name)
 	location.parents = archiveNavigationStack;
 	if (self.isBookShelf) location.shelfItem = [self shelfItemAtIndex:(int)range.location];
 	location.fitMode = fitScreenMode;
+	if (readingSession.bookShuffle) location.shuffledPairings = marksArray;
+	location.targetsLastPage = self.targetsLastPage && NSMaxRange(range) == self.pageCount;
 	if (readingSession.displayedRange.length) location.scroll = [imageView scrollFraction];
 	else if (range.length == 2) {
 		// A later jump may cancel this read before its width is known. Keep
@@ -2930,8 +2912,8 @@ static NSString *COShortBookTitle(NSString *name)
 		NSArray *marks = [[marksArray copy] autorelease];
 		int first = (int)range.location + 1, limit = singleSetting;
 		location.backwardPair = readerLoad.backwardPair;
-		location.canPair = ^BOOL(NSImage *a, NSImage *b) {
-			return COCanPair(a.size, first, marks, limit) && COCanPair(b.size, first + 1, marks, limit);
+		location.canPair = ^BOOL(NSSize size, int offset) {
+			return COCanPair(size, first + offset, marks, limit);
 		};
 	}
 	return location;
@@ -2969,6 +2951,28 @@ static NSString *COShortBookTitle(NSString *name)
 	[self revalidateLocation:readingSession.returnLocation];
 }
 
+- (void)beginBookShuffleFromPages:(NSArray *)pages pairings:(NSArray *)pairings
+{
+	readingSession.bookShuffle = pages ? [[[COBookShuffle alloc] initWithOrderedPages:pages
+		descending:sortDescending displayedPages:readingSequence.items pairings:marksArray] autorelease] : nil;
+	if (!readingSession.bookShuffle) return;
+	[bookmarkArray setArray:[readingSession.bookShuffle bookmarksForDisplay:bookmarkArray]];
+	// A temporary descending order may differ from the one used on reopen.
+	if (!rememberBookSettings) [readingSession.bookShuffle useSavedOrderDescending:self.readingSettingsForCurrentBook.descending];
+	// A pair joins neighbors in one order only. Never apply it to two
+	// unrelated pages that happen to have the same numbers in a shuffle.
+	[marksArray setArray:pairings ?: @[]];
+}
+
+- (void)endBookShuffle
+{
+	COBookShuffle *shuffle = readingSession.bookShuffle;
+	if (!shuffle) return;
+	[bookmarkArray setArray:[shuffle bookmarksForSaving:bookmarkArray]];
+	[marksArray setArray:shuffle.orderedPairings];
+	readingSession.bookShuffle = nil;
+}
+
 - (void)forgetSwitchbackPositionsInCurrentBook
 {
 	if ([self isCurrentLocationBook:readingSession.remembered]) [readingSession remember:nil];
@@ -2986,23 +2990,45 @@ static NSString *COShortBookTitle(NSString *name)
 	return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : location.path;
 }
 
-- (void)retractSwitchbackRead
-{
-	NSRange source = readingSession.currentRange;
-	BOOL backward = (readingSession.pending.origin ?: readingSession.remembered).backwardPair;
-	if (readerLoad.switchback) [self cancelInFlightLoad];
-	else [readingSession cancelSwitchback];
-	if (!readingSession.displayedRange.length && source.length) {
-		if (backward) [self displayPreviousRange:source scrollToEnd:NO];
-		else [self goTo:(int)source.location array:nil];
-	}
-}
-
 - (void)cancelSwitchback
 {
 	if (!readingSession.pending) return;
-	if (readerLoad.switchback) [self retractSwitchbackRead];
-	else [self cancelPendingNavigation];
+	if (openPageLoadPending) [self cancelPendingNavigation];
+	else [readingSession cancelSwitchback];
+}
+
+- (void)prepareSwitchback:(COSwitchbackMove *)move sequence:(COReadingSequence *)sequence
+					index:(int)index opening:(NSMutableDictionary *)info
+{
+	[move prepareInSequence:sequence atIndex:index];
+	NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
+		[self publishSwitchback:move opening:info];
+	}];
+	[publish addDependency:move];
+	[NSOperationQueue.mainQueue addOperation:publish];
+	[lookaheadQueue addOperation:move];
+}
+
+- (void)publishSwitchback:(COSwitchbackMove *)move opening:(NSMutableDictionary *)info
+{
+	if (move != readingSession.pending || !move.finished || move.cancelled) return;
+	if (info ? ![self isCurrentOpenPageLoadSequence:info[@"sequence"]] : move.sequence != readingSequence) return;
+	if (info) {
+		COBookPresentation *incoming = info[@"presentation"];
+		if (!move.pages.count) [info removeObjectForKey:@"presentation"];
+		else {
+			incoming.anchor = move.preparedIndex;
+			incoming.pages = move.pages;
+		}
+		[self openPageLoadDidFinish:info];
+	} else if (move.pages.count) {
+		[self cancelInFlightLoad];
+		[self cancelWheelMove];
+		[self displayPreparedPages:move.pages atIndex:move.preparedIndex switchback:move last:NO];
+	} else {
+		[readingSession cancelSwitchback];
+		NSBeep();
+	}
 }
 
 - (void)rememberCurrentPosition
@@ -3051,6 +3077,7 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	COReadingLocation *location = move.destination;
 	if (![readingSession commitSwitchback:move inSequence:readingSequence shuffled:sortMode == 1]) return;
+	if (location.targetsLastPage && NSMaxRange(location.range) == self.pageCount) [self anchorLastPage];
 	if (location.scroll && location.fitMode == fitScreenMode) [imageView scrollToFraction:location.scroll.pointValue];
 }
 
@@ -3067,9 +3094,11 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	[self cancelPendingNavigation];
 	BOOL back = [self isAtSwitchbackPosition];
+	// B supersedes older input, including a step waiting for the width of
+	// the very first spread. Keep its read alive if no page is visible yet.
+	if (readingSession.displayedRange.length && readerLoad && !readerLoad.prefetch) [self cancelInFlightLoad];
+	[readerLoad clearDeferredActions];
 	if (back && !readingSession.returnLocation) {
-		// Retract a move that hasn't replaced the remembered page yet.
-		if (readingSession.displayedRange.length && readerLoad && !readerLoad.prefetch) [self cancelInFlightLoad];
 		if (self.isBookShelf && imageView.isShelfMoving) [self goTo:(int)current.location array:nil];
 		return;
 	}
@@ -3085,18 +3114,10 @@ static NSString *COShortBookTitle(NSString *name)
 			return;
 		}
 		if (self.isBookShelf) {
-			// Selecting an item does not require its cover to be readable.
-			[self goTo:(int)range.location array:nil];
-			[self finishSwitchback:move];
-			return;
+			[self displayPreparedPages:@[] atIndex:(int)range.location switchback:move last:NO];
+		} else {
+			[self prepareSwitchback:move sequence:readingSequence index:(int)range.location opening:nil];
 		}
-		[self cancelInFlightLoad];
-		readerLoad = [[COReaderLoad alloc] initWithSequence:readingSequence index:(int)range.location
-			initial:@[] count:range.length prefetch:NO];
-		readerLoad.switchback = move;
-		move.preparation = readerLoad;
-		readingSession.targetRange = range;
-		[self startReaderLoad];
 		return;
 	}
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
@@ -3222,6 +3243,7 @@ static NSString *COShortBookTitle(NSString *name)
 	
 	if (imageLoader && currentBookPath) [self applyReadingDefaultsResettingOverrides:NO];
 	if (singleSetting != [defaults integerForKey:@"SingleSetting"]) {
+		[self cancelSwitchback];
 		[self collectReadyPages];
 		singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
 		if (readerLoad && !readerLoad.prefetch) {
@@ -3560,6 +3582,7 @@ static NSString *COShortBookTitle(NSString *name)
 		if (identity && ![identity isEqual:books[key][@"fileIdentity"]]) continue;
 		books[key] = [ViewerBookmarkBookList book:books[key] replacingBookmarks:after];
 		if ([key isEqualToString:currentKey]) {
+			if (readingSession.bookShuffle) after = [readingSession.bookShuffle bookmarksForDisplay:after];
 			[bookmarkArray setArray:imageLoader.mode == COImageLoaderModeDirectory ? [self mappedShelfBookmarks:after] : (after ?: @[])];
 			[self setBookmarkMenu];
 		}
@@ -3878,14 +3901,18 @@ static NSString *COShortBookTitle(NSString *name)
 }
 
 
+- (COReadingSettings)readingSettingsForCurrentBook
+{
+	NSMutableDictionary *overrides = [NSMutableDictionary dictionaryWithDictionary:
+		[self searchFromBookSettings:currentBookPath key:NULL] ?: @{}];
+	[overrides addEntriesFromDictionary:currentBookSetting];
+	return COResolveReadingSettings(defaults, overrides, imageLoader);
+}
+
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset
 {
-	NSMutableDictionary *overrides = nil;
-	if (!reset) {
-		overrides = [NSMutableDictionary dictionaryWithDictionary:[self searchFromBookSettings:currentBookPath key:NULL] ?: @{}];
-		[overrides addEntriesFromDictionary:currentBookSetting];
-	}
-	COReadingSettings values = COResolveReadingSettings(defaults, overrides, imageLoader);
+	COReadingSettings values = reset ? COResolveReadingSettings(defaults, nil, imageLoader) : self.readingSettingsForCurrentBook;
+	[readingSession.bookShuffle useSavedOrderDescending:values.descending];
 	if (!reset && (sortMode == 1 || (sortMode == values.sortMode && sortDescending == values.descending))) {
 		BOOL refresh = readMode != values.readMode || self.unshuffledSortMode != values.sortMode || sortDescending != values.descending;
 		// Editing preferences while shuffled only changes the order to return to.
@@ -3898,7 +3925,13 @@ static NSString *COShortBookTitle(NSString *name)
 
 	int page = [self restorePageForCurrentDisplay];
 	COReadingPosition *anchor = [self positionAtIndex:page];
-	if (reset) [marksArray removeAllObjects];
+	if (reset) {
+		if (readingSession.bookShuffle) {
+			[self endBookShuffle];
+			[self setBookmarkMenu];
+		}
+		[marksArray removeAllObjects];
+	}
 	readMode = values.readMode;
 	[self setSortMode:values.sortMode descending:values.descending page:-1];
 	NSUInteger index = anchor ? [completeMutableArray indexOfObject:anchor.item] : NSNotFound;
@@ -4074,6 +4107,7 @@ static NSString *COShortBookTitle(NSString *name)
 			}
 		}
 		[self saveCurrentBookSelectingPath:nil];
+		readingSession.bookShuffle = nil;
 		[self cancelInFlightLoad];
 		[defaults synchronize];
 
