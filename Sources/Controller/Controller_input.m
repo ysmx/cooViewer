@@ -236,15 +236,12 @@
 
 - (void)co_performNextPage
 {
-	if ([self stepShelfBy:1]) return;
+	if ([self stepShelfBy:1 scrollToEnd:NO]) return;
 	if (readerLoad && !readerLoad.prefetch) {
-		if (self.readsSpreads) {
-			// A pair's width is unknown until both page sizes are available.
+		// Wait for a spread's width, or for the edge to be presented.
+		if (self.readsSpreads || readerLoad.index + 1 == self.pageCount)
 			[readerLoad deferStep:COReaderNext];
-		} else if (readerLoad.index + 1 < self.pageCount) {
-			[self goTo:readerLoad.index + 1 array:nil];
-		} else if (self.wrapsWithinBook) [self goToFirst];
-		else [self continueToSiblingForward:YES scrollToEnd:NO];
+		else [self goTo:readerLoad.index + 1 array:nil];
 		return;
 	}
 	[self collectReadyPages];
@@ -262,7 +259,7 @@
 		else [self co_performNextPage];
 		return;
 	}
-	if ([self stepShelfBy:1]) return;
+	if ([self stepShelfBy:1 scrollToEnd:NO]) return;
 	[ViewerPageNavigation performHalfNextWithHost:self];
 }
 
@@ -307,7 +304,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	NSArray *owner = @[@(surface), @(flags), event.charactersIgnoringModifiers ?: @""];
 	if (event.isARepeat) {
 		id previous = keyPresses[key];
-		if (openPageLoadPending || (previous && ![previous isEqual:owner])) {
+		if (self.isOpeningBook || (previous && ![previous isEqual:owner])) {
 			keyPresses[key] = NSNull.null;
 			return NO;
 		}
@@ -1110,7 +1107,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 					if (self.isBookShelf && button == 0 && !cMod) {
 						if (![pointerPosition belongsTo:readingSequence]) break;
 						int step = pointerPosition.index - self.co_firstImagePageIndex;
-						if (step && ![self stepShelfBy:step]) [self goTo:pointerPosition.index array:nil];
+						if (step && ![self stepShelfBy:step scrollToEnd:NO]) [self goTo:pointerPosition.index array:nil];
 						break;
 					}
 					if (left) {
@@ -1789,6 +1786,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self imageDisplay];
 	if (readerLoad && !readerLoad.prefetch)
 		readerLoad.backwardPair = range.length == 2 && readerLoad.index == range.location;
+	if (NSMaxRange(range) == self.pageCount) [self anchorLastPage];
 }
 
 - (void)displayPreviousRange:(NSRange)range scrollToEnd:(BOOL)scrollToEnd
@@ -1801,19 +1799,24 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 - (void)moveBackwardHalfStep:(BOOL)half scrollToEnd:(BOOL)scrollToEnd
 {
 	if (![self pageCount]) return;
-	if ([self stepShelfBy:-1]) return;
+	if ([self stepShelfBy:-1 scrollToEnd:scrollToEnd]) return;
 	BOOL pending = readerLoad && !readerLoad.prefetch;
 	if (pending && (readerLoad.backwardPair || readerLoad.step != COReaderStay)) {
 		[readerLoad deferStep:half ? COReaderHalfPrevious : COReaderPrevious];
 		readerLoad.scrollToEnd = scrollToEnd;
 		return;
 	}
-	NSRange range = [ViewerPageNavigation previousRangeForEnd:pending ? readerLoad.index + 1 : nowPage count:[self pageCount]
-		paired:!pending && secondImage != nil spread:self.readsSpreads half:half wrap:self.wrapsWithinBook];
-	if (range.length) {
-		[self displayPreviousRange:range scrollToEnd:scrollToEnd];
-	} else {
-		[self continueToSiblingForward:NO scrollToEnd:scrollToEnd];
+	int first = pending ? readerLoad.index : self.co_firstImagePageIndex;
+	NSRange range = NSMakeRange(first, !pending && secondImage ? 2 : 1);
+	COReadingStep step = [self stepFromRange:range count:self.pageCount forward:NO];
+	if (step.kind == COMoveWithin) {
+		[self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:step.index spread:self.readsSpreads
+			half:half] scrollToEnd:scrollToEnd];
+	} else if (step.kind == COMoveToSibling) {
+		if (pending) {
+			[readerLoad deferStep:half ? COReaderHalfPrevious : COReaderPrevious];
+			readerLoad.scrollToEnd = scrollToEnd;
+		} else [self crossBoundary:step from:COInputReader scrollToEnd:scrollToEnd];
 	}
 }
 
@@ -1822,12 +1825,24 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)goToLast
 {
-	if (nowPage >= [self pageCount] && (!readerLoad || readerLoad.prefetch)) return;
-	useComposedImage = NO;
-	NSUInteger count = [self pageCount];
-	NSUInteger width = MIN(count, self.readsSpreads ? 2 : 1);
-	[self displayPreviousRange:NSMakeRange(count - width, width)];
+	NSUInteger count = self.pageCount;
+	if (!count) return;
+	[self cancelNavigationFrom:COInputReader];
+	if (nowPage < count || (readerLoad && !readerLoad.prefetch)) {
+		useComposedImage = NO;
+		NSUInteger width = MIN(count, self.readsSpreads ? 2 : 1);
+		[self displayPreviousRange:NSMakeRange(count - width, width)];
+	} else [self anchorLastPage];
 }
+
+- (void)anchorLastPage
+{
+	// The last page remains the destination even if the reader pairs it with
+	// the preceding page. Neither view has to guess which page will fit.
+	[readingAnchor release];
+	readingAnchor = [[self positionAtIndex:self.pageCount - 1] retain];
+}
+
 -(void)goToFirst
 {
 	[self cancelInFlightLoad];
@@ -1837,18 +1852,20 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self lookahead];
 	[self imageDisplay];
 }
--(void)showThumbnail
-{	
+- (BOOL)targetsLastPage { return [readingAnchor belongsTo:readingSequence]; }
+
+- (int)thumbnailAnchorPage
+{
+	return self.targetsLastPage ? readingAnchor.index + 1 : self.nowPage;
+}
+
+- (void)showThumbnail
+{
 	[self endKeyRepeats];
-	if (pendingSiblingAction && pendingShelfBoundary) [self cancelPendingNavigation];
+	[self cancelNavigationFrom:COInputReader];
+	readerLoad.step = COReaderStay;
 	if (self.isBookShelf) [imageView finishShelfMotion];
-	if (secondImage) {
-		int temp = nowPage;
-		temp--;
-		[thumController showThumbnail:temp];
-	} else {
-		[thumController showThumbnail:nowPage];
-	}
+	[thumController showThumbnail:self.thumbnailAnchorPage];
 }
 
 - (NSString *)co_bookmarkTitleForPage:(int)page
@@ -1891,73 +1908,18 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	if (target) [self co_jumpToBookmarkPage:target.intValue];
 }
 
-- (NSMenuItem *)siblingForAction:(NSInteger)action
+- (BOOL)isOpeningBook { return openPageLoadPending || siblingMove != nil; }
+
+- (void)selectSibling:(COSiblingAction)action
 {
-	NSMutableArray *enabled = [NSMutableArray array];
-	NSUInteger current = NSNotFound;
-	for (NSMenuItem *item in openSameFolderMenuItem.submenu.itemArray) {
-		if (!item.enabled || !item.representedObject) continue;
-		if (item.state == NSControlStateValueOn) current = enabled.count;
-		[enabled addObject:item];
-	}
-	NSUInteger count = enabled.count;
-	if (!count || (count == 1 && (action == COViewerNextFolder || action == COViewerPreviousFolder))) return nil;
-	NSUInteger target = 0;
-	if (action == COViewerLastFolder) target = count - 1;
-	else if (action == COViewerNextFolder) target = current == NSNotFound ? 0 : (current + 1) % count;
-	else if (action == COViewerPreviousFolder) target = current == NSNotFound || current == 0 ? count - 1 : current - 1;
-	NSMenuItem *item = enabled[target];
-	if (target == current || [item.representedObject isEqual:currentBookPath]) return nil;
-	return item;
+	[self requestSibling:action start:COSiblingFirstPage surface:thumController.isVisible ? COInputThumbnails : COInputReader
+		crossing:NO scrollToEnd:NO];
 }
 
-- (void)openPendingSiblingIfReady
-{
-	if (!pendingSiblingAction || siblingScan) return;
-	if (pendingShelfBoundary && (imageView.isShelfMoving || !firstImage)) return;
-	NSInteger action = pendingSiblingAction;
-	pendingSiblingAction = 0;
-	NSMenuItem *item = [self siblingForAction:action];
-	// The ends step inward past a sibling that cannot be shown.
-	NSInteger step = action == COViewerPreviousFolder || action == COViewerLastFolder ? -1 : 1;
-	if (item) [self openFromSameDir:item start:pendingSiblingStart scrollToEnd:pendingSiblingScroll step:step];
-}
-
-// Sibling discovery, the slide and its center cover can finish in any order.
-// Only a move off the visible shelf needs that cover. The grid has its own
-// endpoint and can be several rows away from the reader behind it.
-- (void)requestSibling:(NSInteger)action crossingEdge:(BOOL)crossing scrollToEnd:(BOOL)scrollToEnd
-{
-	pendingSiblingAction = action;
-	pendingShelfBoundary = crossing && self.isBookShelf && !thumController.isVisible && !fullImagePanel.isVisible;
-	pendingSiblingStart = COSiblingFirstPage;
-	if (crossing && loopCheck == COLoopContinueReading)
-		pendingSiblingStart = action == COViewerPreviousFolder ? COSiblingLastPage : COSiblingResume;
-	pendingSiblingScroll = scrollToEnd;
-	[self openPendingSiblingIfReady];
-}
-
-- (BOOL)isOpeningBook { return openPageLoadPending || pendingSiblingAction != 0; }
-- (BOOL)wrapsWithinBook { return loopCheck == COLoopWithinBook; }
-
-// Explicit first-page navigation also preserves the destination's saved
-// position for a later resume. Only ordinary forward continuation resumes.
-- (BOOL)continueToSiblingForward:(BOOL)forward scrollToEnd:(BOOL)scrollToEnd
-{
-	if (loopCheck != COLoopSiblingFirstPage && loopCheck != COLoopContinueReading) return NO;
-	// A single grid can be both ends. Let the latest direction replace a
-	// pending move during discovery, but never restart a load on key repeat.
-	if (!openPageLoadPending) {
-		if (!forward) [self collectReadyPages];
-		[self requestSibling:forward ? COViewerNextFolder : COViewerPreviousFolder crossingEdge:YES scrollToEnd:scrollToEnd];
-	}
-	return YES;
-}
-
-- (void)firstFolder { [self requestSibling:COViewerFirstFolder crossingEdge:NO scrollToEnd:NO]; }
-- (void)lastFolder { [self requestSibling:COViewerLastFolder crossingEdge:NO scrollToEnd:NO]; }
-- (void)nextFolder { [self requestSibling:COViewerNextFolder crossingEdge:NO scrollToEnd:NO]; }
-- (void)backFolder { [self requestSibling:COViewerPreviousFolder crossingEdge:NO scrollToEnd:NO]; }
+- (void)firstFolder { [self selectSibling:COViewerFirstFolder]; }
+- (void)lastFolder { [self selectSibling:COViewerLastFolder]; }
+- (void)nextFolder { [self selectSibling:COViewerNextFolder]; }
+- (void)backFolder { [self selectSibling:COViewerPreviousFolder]; }
 
 - (void)nextSubFolder
 {
@@ -1980,56 +1942,28 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self goTo:prevNow array:nil];
 }
 
-- (void)moveShelfOriginalToIndex:(int)target
+- (void)moveOriginalForward:(BOOL)forward
 {
-	// The original-size panel may have opened on either neighbor of the center.
-	int count = self.pageCount;
-	if (!count) return;
-	if (target < 0 || target >= count) {
-		if (self.wrapsWithinBook) target = target < 0 ? count - 1 : 0;
-		else {
-			[self continueToSiblingForward:target >= count scrollToEnd:NO];
-			return;
-		}
-	}
-	[self goTo:target array:nil];
-	[self displayOriginalPageAtIndex:target];
-}
-
-- (void)nextOriginal
-{
-	int target = originalPageIndex + 1;
-	if (self.isBookShelf) {
-		[self moveShelfOriginalToIndex:target];
+	if (!self.pageCount) return;
+	// The original panel can be showing either side of a spread or a
+	// neighboring cover. Its step consumes precisely that one item.
+	COReadingStep step = [self stepFromRange:NSMakeRange(originalPageIndex, 1) count:self.pageCount forward:forward];
+	if (step.kind == COMoveToSibling) {
+		[self crossBoundary:step from:COInputOriginal scrollToEnd:NO];
 		return;
 	}
-	if (target > [self co_secondImagePageIndex]) {
-		[self imageDisplay];
-		if (target >= [self pageCount]) {
-			// Either stay here or let the asynchronous book load update the panel.
-			if (!self.wrapsWithinBook) return;
-			target = 0;
-		}
+	if (step.kind != COMoveWithin) return;
+	[self cancelNavigationFrom:COInputOriginal];
+	int target = step.index;
+	if (self.isBookShelf || target < self.co_firstImagePageIndex || target > self.co_secondImagePageIndex) {
+		if (forward || self.isBookShelf) [self goTo:target array:nil];
+		else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:target spread:self.readsSpreads half:NO]];
 	}
 	[self displayOriginalPageAtIndex:target];
 }
 
-- (void)prevOriginal
-{
-	int target = originalPageIndex - 1;
-	if (self.isBookShelf) {
-		[self moveShelfOriginalToIndex:target];
-		return;
-	}
-	if (target < [self co_firstImagePageIndex]) {
-		[self prevPage];
-		if (target < 0) {
-			if (!self.wrapsWithinBook) return;
-			target = [self pageCount] - 1;
-		}
-	}
-	[self displayOriginalPageAtIndex:target];
-}
+- (void)nextOriginal { [self moveOriginalForward:YES]; }
+- (void)prevOriginal { [self moveOriginalForward:NO]; }
 
 - (void)cancelWheelMove
 {
@@ -2085,18 +2019,18 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 }
 
 // Marks are appended in edit order. Older versions could leave both "4" and "3-4".
-- (void)removeSupersededPagePairings
++ (void)removeSupersededPagePairingsFrom:(NSMutableArray *)marks
 {
-	if (marksArray.count < 2) return;
+	if (marks.count < 2) return;
 	NSMutableIndexSet *claimed = [NSMutableIndexSet indexSet];
-	for (NSUInteger i = marksArray.count; i > 0; --i) {
-		NSString *mark = marksArray[i - 1];
+	for (NSUInteger i = marks.count; i > 0; --i) {
+		NSString *mark = marks[i - 1];
 		if (![mark isKindOfClass:NSString.class]) continue;
 		int first = mark.intValue;
 		BOOL paired = [mark containsString:@"-"];
 		if (first < 1 || first == INT_MAX || ![mark isEqualToString:COPagePairingMark(first, paired)]) continue;
 		NSRange pages = NSMakeRange(first, paired ? 2 : 1);
-		if ([claimed intersectsIndexesInRange:pages]) [marksArray removeObjectAtIndex:i - 1];
+		if ([claimed intersectsIndexesInRange:pages]) [marks removeObjectAtIndex:i - 1];
 		[claimed addIndexesInRange:pages];
 	}
 }
@@ -2105,7 +2039,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 {
 	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
 	[marksArray addObject:COPagePairingMark(first, paired)];
-	[self removeSupersededPagePairings];
+	[Controller removeSupersededPagePairingsFrom:marksArray];
 	if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
 }
 
@@ -2284,7 +2218,7 @@ static NSString *COIntervalTitle(double seconds)
 -(void)doSlideshow
 {
 	// Opening a sibling is asynchronous. A second request would cancel the first.
-	if (openPageLoadPending) return;
+	if (self.isOpeningBook) return;
 	[self collectReadyPages];
 	useComposedImage = YES;
 	[self imageDisplay];

@@ -13,6 +13,8 @@
 @property (nonatomic, readonly) NSArray<NSString *> *items;
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(NSString *)archive;
 - (COReadingPosition *)positionAtIndex:(int)index;
++ (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items;
++ (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items;
 @end
 
 // Index distinguishes occurrences within this sequence only. A page, the

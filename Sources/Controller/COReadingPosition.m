@@ -46,6 +46,22 @@
 	return [[COReadingPosition alloc] initInSequence:self index:index
 		original:_outerArchive ?: [_loader itemPathAtIndex:index]];
 }
+
++ (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items
+{
+	int page = [bookmark[@"page"] intValue];
+	if (page < 1 || page > items.count || [bookmark[@"unresolvedImagePage"] boolValue]) return NO;
+	NSDictionary *identity = bookmark[@"shelfItem"][@"fileIdentity"];
+	return !identity || [identity isEqual:COBookFileIdentity(items[page - 1])];
+}
+
++ (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items
+{
+	NSMutableArray *available = [NSMutableArray arrayWithCapacity:bookmarks.count];
+	for (NSDictionary *bookmark in bookmarks)
+		if ([self bookmark:bookmark belongsToItems:items]) [available addObject:bookmark];
+	return available;
+}
 @end
 
 @implementation COReadingPosition

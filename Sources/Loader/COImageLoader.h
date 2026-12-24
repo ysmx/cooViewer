@@ -63,6 +63,7 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSString*)itemNameAtIndex:(int)index;
 - (NSString *)sectionAtIndex:(int)index;
 - (BOOL)canSortByDate;
++ (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths sort:(NSInteger)order descending:(BOOL)descending;
 - (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;

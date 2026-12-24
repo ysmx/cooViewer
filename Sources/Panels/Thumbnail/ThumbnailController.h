@@ -63,6 +63,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	COThumbnailPage *barPage;
 	NSUInteger gridGeneration;
 	NSDictionary<NSString *, COThumbnailPage *> *preparedPages;
+	NSDictionary<NSString *, COThumbnailPage *> *incomingPages;
 	int maxCacheCount;
 	
 	float wheelSensitivity;
@@ -93,6 +94,10 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (void)applyRows:(int)rows columns:(int)columns;
 
 -(void)showThumbnail:(int)nowPage;
+- (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
+					  fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int))canPair;
+- (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
+- (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;
 -(void)setImageCellsMethod:(NSNumber*)backValue;
 -(void)setImageCellWithInfo:(NSDictionary *)info;

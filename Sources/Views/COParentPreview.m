@@ -16,17 +16,17 @@
 @implementation COParentListing {
 	NSString *_child;
 	NSDictionary *_archive;
-	NSUserDefaults *_defaults;
+	COFolderOrder *_order;
 	COImageLoader *_loader;
 	NSUInteger _first;
 }
 
-- (instancetype)initWithChild:(NSString *)child archive:(NSDictionary *)archive defaults:(NSUserDefaults *)defaults
+- (instancetype)initWithChild:(NSString *)child archive:(NSDictionary *)archive order:(COFolderOrder *)order
 {
 	if ((self = [super init])) {
 		_child = [child copy];
 		_archive = [archive copy];
-		_defaults = defaults;
+		_order = order;
 		_parentPath = archive[@"path"] ?: child.stringByDeletingLastPathComponent;
 	}
 	return self;
@@ -40,27 +40,15 @@
 	}];
 	if (operation.cancelled || _loader.mode < 0 || _loader.showsEmptyPlaceholder) return NO;
 
-	// The regular settings lookup can repair aliases and write preferences.
-	// A preview reads a matching record only, without updating either history.
-	NSDictionary *settings = nil;
-	for (NSDictionary *record in [_defaults dictionaryForKey:@"BookSettings"].allValues) {
-		if ([COReadingSequence settings:record matchLoader:_loader defaultRecursive:[_defaults boolForKey:@"ReadSubFolder"]] &&
-			[record[@"temppath"] isEqual:_parentPath.precomposedStringWithCanonicalMapping]) {
-			settings = record;
-			break;
-		}
-	}
-	NSInteger read = [settings[@"readMode"] ?: [_defaults objectForKey:@"ReadMode"] integerValue];
-	_readFromLeft = read == 1 || read == 3;
+	_readFromLeft = _order.readFromLeft;
 	NSArray *entries = _loader.pathArray;
 	NSUInteger index;
 	if (_archive) {
 		// The enclosing loader owns the extraction and already has its reading order.
 		index = [_archive[@"page"] unsignedIntegerValue];
 	} else {
-		NSInteger sort = [settings[@"sortMode"] ?: [_defaults objectForKey:@"SortMode"] integerValue];
-		BOOL descending = [settings[@"sortDescending"] ?: [_defaults objectForKey:@"SortDescending"] boolValue];
-		[_loader applyInitialSort:sort descending:descending];
+		NSArray *sorted = [_order orderedPaths:entries];
+		if (sorted != entries) [_loader.pathArray setArray:sorted];
 		NSString *normalized = _child.precomposedStringWithCanonicalMapping;
 		index = [entries indexOfObjectPassingTest:^BOOL(NSString *entry, NSUInteger i, BOOL *stop) {
 			return [entry.precomposedStringWithCanonicalMapping isEqual:normalized];

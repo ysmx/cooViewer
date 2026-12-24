@@ -14,10 +14,17 @@
 	target = tar;
 }
 
+- (void)performClose:(id)sender
+{
+	[target cancelNavigationFrom:COInputOriginal];
+	[super performClose:sender];
+}
+
 -(void)resignKeyWindow
 {
 	[target endKeyRepeats];
-	[self performClose:self];
+	// A password or resume prompt can take focus during the move.
+	[super performClose:self];
 	[super resignKeyWindow];
 }
 

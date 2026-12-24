@@ -283,13 +283,19 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 
 // Fresh loaders already have natural order. Restoring saved order, including
 // for a read-only parent preview, is not an interactive sort command.
++ (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths sort:(NSInteger)order descending:(BOOL)descending
+{
+	if (order == 2 || order == 3) {
+		NSFileAttributeKey key = order == 2 ? NSFileCreationDate : NSFileModificationDate;
+		paths = [ViewerFileSort paths:paths sortedByDate:key];
+	}
+	return descending ? paths.reverseObjectEnumerator.allObjects : paths;
+}
+
 - (void)applyInitialSort:(NSInteger)order descending:(BOOL)descending
 {
-	if ((order == 2 || order == 3) && self.canSortByDate) {
-		NSFileAttributeKey key = order == 2 ? NSFileCreationDate : NSFileModificationDate;
-		[contentPathArray setArray:[ViewerFileSort paths:contentPathArray sortedByDate:key]];
-	}
-	if (descending) [contentPathArray setArray:contentPathArray.reverseObjectEnumerator.allObjects];
+	NSArray *sorted = [COImageLoader orderedPaths:contentPathArray sort:self.canSortByDate ? order : 0 descending:descending];
+	if (sorted != contentPathArray) [contentPathArray setArray:sorted];
 }
 
 - (NSString *)password

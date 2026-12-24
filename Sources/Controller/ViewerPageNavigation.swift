@@ -14,18 +14,13 @@ import Foundation
 
 @objc final class ViewerPageNavigation: NSObject {
 
-	// Zero-based candidate range. An empty range means the book boundary
-	// must be handled by the caller (stay or change books).
-	@objc(previousRangeForEnd:count:paired:spread:half:wrap:)
-	static func previousRange(end: Int, count: Int, paired: Bool, spread: Bool, half: Bool, wrap: Bool) -> NSRange {
-		let width = paired ? 2 : 1
-		guard end >= width, end <= count else { return NSRange() }
-		let start = end - width
-		if start == 0 && !wrap { return NSRange() }
-		let limit = start == 0 ? count : start
-		let singleStep = !spread || half
-		let length = min(limit, singleStep ? 1 : 2)
-		return NSRange(location: limit - length, length: length)
+	// The navigation policy has already resolved the destination. Only the
+	// proposed width depends on presentation and the half-page command.
+	@objc(previousRangeEndingAt:spread:half:)
+	static func previousRange(endingAt index: Int, spread: Bool, half: Bool) -> NSRange {
+		guard index >= 0 else { return NSRange() }
+		let length = spread && !half && index > 0 ? 2 : 1
+		return NSRange(location: index + 1 - length, length: length)
 	}
 
 	@objc static func performHalfNext(host: ViewerPageNavigationHost) {
