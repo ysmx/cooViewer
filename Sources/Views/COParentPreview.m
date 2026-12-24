@@ -8,6 +8,7 @@
 @property (nonatomic) COFolderPreview *folder;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic) int pageCount;
+@property (nonatomic) NSNumber *itemCount;
 @end
 
 @implementation COParentItem
@@ -68,6 +69,7 @@
 	int index = (int)(_first + slot);
 	if ([_loader.listedFolders containsObject:path]) {
 		NSArray *samples = [_loader folderSamplesAtPath:path cover:nil pixelLimit:240 operation:operation progress:nil];
+		item.itemCount = [_loader folderItemCountForItem:path];
 		item.folder = [[COFolderPreview alloc] initWithSamples:samples];
 	}
 	if (!item.folder.samples.count && !operation.cancelled) {
@@ -100,7 +102,7 @@
 	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
 	CGFloat font = MIN(17, MAX(11, floor(width / 76)));
 	CGFloat header = MIN(height * 0.16, 4 * font);
-	CODrawCaption(_listing.parentPath.lastPathComponent, 0,
+	CODrawCaption(_listing.parentPath.lastPathComponent, nil, 0,
 		NSMakeRect(width * 0.05, height - header, width * 0.9, header), font,
 		[NSColor colorWithWhite:0.78 alpha:1], NO);
 
@@ -129,7 +131,7 @@
 		if (item.title.length) {
 			CGImageRef mosaic = [item.folder shelfImageAtSize:art.size scale:MAX(1, self.window.backingScaleFactor)
 				fallback:item.image readFromLeft:_listing.readFromLeft interpolation:NSImageInterpolationDefault];
-			COShelfArtwork artwork = { .bitmap = mosaic, .folder = item.folder != nil };
+			COShelfArtwork artwork = { .bitmap = mosaic, .folder = item.folder != nil, .itemCount = item.itemCount };
 			CODrawShelfCover(item.image, artwork, item.pageCount, art, item.title, column * 0.94,
 				0, NSColor.whiteColor, selected);
 		} else {

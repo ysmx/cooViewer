@@ -156,7 +156,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 		ring.lineWidth = inset > 4 ? 2 : 1;
 		[ring stroke];
 	}
-	CODrawCaption(layout.keyOnly ? nil : self.title, self.positionKey, layout.caption, layout.fontSize, NSColor.whiteColor, selected);
+	CODrawCaption(layout.keyOnly ? nil : self.title, self.folderPreview.itemCount, self.positionKey, layout.caption, layout.fontSize, NSColor.whiteColor, selected);
 }
 
 @end

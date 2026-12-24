@@ -5,7 +5,7 @@
 // Draw over the artwork, in the coordinate system of the host view.
 void CODrawCoverFold(NSRect cover, int pageCount, BOOL flipped);
 CGFloat COCaptionHeight(CGFloat fontSize);
-void CODrawCaption(NSString *title, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink, BOOL selected);
+void CODrawCaption(NSString *title, NSNumber *itemCount, unichar key, NSRect bounds, CGFloat fontSize, NSColor *ink, BOOL selected);
 CGFloat COCoverLabelSpace(CGFloat width, BOOL selected);
 // Match the resting geometry on the cover queue and on the main thread.
 NSSize COShelfFittedSize(NSSize size, NSSize bounds, CGFloat factor);
@@ -15,6 +15,7 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect));
 typedef struct {
 	CGImageRef bitmap;
 	BOOL folder;
+	__unsafe_unretained NSNumber *itemCount;
 	CGFloat foldRenderEdge; // Use the center resolution while zooming.
 } COShelfArtwork;
 void CODrawShelfCover(NSImage *image, COShelfArtwork artwork, int pageCount, NSRect rect, NSString *title, CGFloat labelWidth,

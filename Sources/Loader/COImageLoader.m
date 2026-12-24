@@ -148,6 +148,7 @@ static NSArray *_COImageLoader_archiveTypes=nil;
 	if(contentPathArray)[contentPathArray release];
 	if(contentPathDic)[contentPathDic release];
 	[coverPageCounts release];
+	[folderItemCounts release];
 	[privateCovers release];
 	[_documentVersion release];
 	if(filterArray)[filterArray release];
@@ -352,12 +353,41 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	return result;
 }
 
+- (NSNumber *)folderItemCountForItem:(NSString *)item
+{
+	@synchronized (self) { return [[folderItemCounts[item] retain] autorelease]; }
+}
+
+// Use the same direct children for navigation and for the caption. A child
+// folder contributes one entry regardless of where its cover was found.
+- (NSArray *)filesInDirectory:(NSString *)directory entries:(NSArray *)entries folders:(NSMutableArray *)folders
+					operation:(NSOperation *)operation
+{
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSMutableArray *files = [NSMutableArray array];
+	NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey];
+	for (NSURL *entry in entries) {
+		if (operation.cancelled || [self co_shouldAbortContentLoad:@"directory"]) return nil;
+		NSDictionary *info = [entry resourceValuesForKeys:keys error:nil];
+		NSString *name = entry.lastPathComponent;
+		NSString *path = [directory stringByAppendingPathComponent:name];
+		BOOL folder = [info[NSURLIsDirectoryKey] boolValue];
+		if ((!info[NSURLIsDirectoryKey] || [info[NSURLIsSymbolicLinkKey] boolValue]) &&
+			![manager fileExistsAtPath:path isDirectory:&folder]) continue;
+		if (!folder) [files addObject:name];
+		else if (![name hasPrefix:@"."] && [self containsBookAtPath:path operation:operation]) [folders addObject:path];
+	}
+	if (operation.cancelled || [self co_shouldAbortContentLoad:@"directory"]) return nil;
+	return [files pathsMatchingExtensions:filterArray];
+}
+
 // The budget bounds candidate decoding and descent. Unrelated files do not
 // use it up. In particular, a partial search is never evidence of emptiness.
 - (COFolderSearch)visitBookFiles:(NSString *)directory depth:(NSUInteger)depth remaining:(NSUInteger *)remaining
-						  limit:(NSUInteger)limit operation:(NSOperation *)operation match:(BOOL (^)(NSString *))match
+						  limit:(NSUInteger)limit operation:(NSOperation *)operation countItems:(BOOL)countItems match:(BOOL (^)(NSString *))match
 {
 	if (operation.cancelled || [self co_shouldAbortContentLoad:@"cover"]) return COFolderCancelled;
+	countItems = countItems && ![self folderItemCountForItem:directory];
 	NSURL *url = [NSURL fileURLWithPath:directory isDirectory:YES];
 	NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLIsPackageKey, NSURLIsHiddenKey, NSURLIsRegularFileKey];
 	NSFileManager *manager = NSFileManager.defaultManager;
@@ -368,7 +398,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 			return nil;
 		if (!depth || !*remaining) return @[];
 		return [manager contentsOfDirectoryAtURL:url includingPropertiesForKeys:keys
-			options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
+			options:countItems ? 0 : NSDirectoryEnumerationSkipsHiddenFiles error:nil];
 	};
 	// Background exploration yields after each directory, including inside
 	// a deep, empty sibling. Opening a book is already on the disk queue.
@@ -377,6 +407,16 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	if (operation.cancelled) return COFolderCancelled;
 	if (!entries) return COFolderUnavailable;
 	if (!depth || !*remaining) return COFolderIncomplete;
+	if (countItems) {
+		NSMutableArray *folders = [NSMutableArray array];
+		NSArray *files = [self filesInDirectory:directory entries:entries folders:folders operation:operation];
+		if (!files) return COFolderCancelled;
+		@synchronized (self) {
+			if (!folderItemCounts) folderItemCounts = [NSMutableDictionary new];
+			folderItemCounts[directory] = @(files.count + folders.count);
+		}
+	}
+	if (!limit) return COFolderEmpty;
 	COFolderSearch result = COFolderEmpty;
 	// Only the actual cover and mosaic need Finder order.
 	if (match) entries = [entries sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
@@ -393,7 +433,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		--*remaining;
 		if (folder) {
 			COFolderSearch child = [self visitBookFiles:entry.path depth:depth - 1 remaining:remaining
-				limit:1 operation:operation match:match];
+				limit:1 operation:operation countItems:NO match:match];
 			if (child == COFolderCancelled) return child;
 			if (child == COFolderIncomplete) result = child;
 			if (child != COFolderFound) continue;
@@ -412,17 +452,17 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 
 - (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation
 {
-	return [self previewCandidatesAtPath:path limit:1 operation:operation].firstObject;
+	return [self previewCandidatesAtPath:path limit:1 operation:operation countItems:NO].firstObject;
 }
 
-- (NSArray<NSString *> *)previewCandidatesAtPath:(NSString *)path limit:(NSUInteger)limit operation:(NSOperation *)operation
+- (NSArray<NSString *> *)previewCandidatesAtPath:(NSString *)path limit:(NSUInteger)limit operation:(NSOperation *)operation countItems:(BOOL)countItems
 {
 	// Re-resolve in Finder order. A change inside a nested directory need
 	// not change the version of the folder shown on the shelf.
 	if (!limit) return @[];
 	NSUInteger budget = COCoverSearchLimit;
 	NSMutableArray *paths = [NSMutableArray arrayWithCapacity:limit];
-	[self visitBookFiles:path depth:32 remaining:&budget limit:limit operation:operation match:^BOOL(NSString *candidate) {
+	[self visitBookFiles:path depth:32 remaining:&budget limit:limit operation:operation countItems:countItems match:^BOOL(NSString *candidate) {
 		[paths addObject:candidate];
 		return YES;
 	}];
@@ -432,7 +472,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 - (BOOL)containsBookAtPath:(NSString *)directory operation:(NSOperation *)operation
 {
 	NSUInteger budget = COCoverSearchLimit;
-	COFolderSearch state = [self visitBookFiles:directory depth:32 remaining:&budget limit:1 operation:operation match:nil];
+	COFolderSearch state = [self visitBookFiles:directory depth:32 remaining:&budget limit:1 operation:operation countItems:NO match:nil];
 	// The directory is a real navigation target even if a preview cannot yet be found.
 	return state == COFolderFound || state == COFolderIncomplete;
 }
@@ -513,7 +553,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	}
 	__block NSImage *cover = nil;
 	NSUInteger budget = COCoverSearchLimit;
-	[self visitBookFiles:path depth:32 remaining:&budget limit:1 operation:nil match:^BOOL(NSString *candidate) {
+	[self visitBookFiles:path depth:32 remaining:&budget limit:1 operation:nil countItems:NO match:^BOOL(NSString *candidate) {
 		cover = [self coverAtPath:candidate pixelSize:size thumbnail:thumbnail pageCount:NULL];
 		if (cover && coverPath) *coverPath = candidate;
 		return cover != nil;
@@ -597,12 +637,12 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	NSMutableArray *tiles = [NSMutableArray arrayWithCapacity:6];
 	NSSize pixels = NSMakeSize(limit, limit);
 	COImageSource *first = cover ?: row.firstObject ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
-	if (!first.coverPath || operation.cancelled) return tiles;
+	if (operation.cancelled) return tiles;
 	// Match the accepted cover, not the first filename. Unreadable images
 	// and nested directories must count exactly as they did for the shelf.
 	NSUInteger budget = COCoverSearchLimit;
 	__block BOOL reachedCover = NO;
-	[self visitBookFiles:directory depth:32 remaining:&budget limit:6 operation:operation match:^BOOL(NSString *candidate) {
+	[self visitBookFiles:directory depth:32 remaining:&budget limit:(first.coverPath ? 6 : 0) operation:operation countItems:YES match:^BOOL(NSString *candidate) {
 		@autoreleasepool {
 			// Earlier candidates failed when the cover was chosen.
 			if (!reachedCover && ![candidate isEqual:first.coverPath]) return NO;
@@ -982,31 +1022,14 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 		} else if (directory) {
 			readSubFolder = NO;
 			NSLog(@"cooViewer loader content branch: directory path=%@ readSubFolder=%d", filePath, readSubFolder);
-			NSFileManager *manager = NSFileManager.defaultManager;
-			NSMutableArray *files = [NSMutableArray array];
-			// Fetch entry types with the directory listing. Only links need
-			// an extra lookup to preserve the original target classification.
 			NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey];
 			NSURL *root = [NSURL fileURLWithPath:filePath isDirectory:YES];
-			for (NSURL *entry in [manager contentsOfDirectoryAtURL:root includingPropertiesForKeys:keys options:0 error:nil]) {
-				if ([self co_shouldAbortContentLoad:@"directory"]) return;
-				NSDictionary *info = [entry resourceValuesForKeys:keys error:nil];
-				NSString *name = entry.lastPathComponent;
-				NSString *path = [filePath stringByAppendingPathComponent:name];
-				BOOL folder = [info[NSURLIsDirectoryKey] boolValue];
-				if ((!info[NSURLIsDirectoryKey] || [info[NSURLIsSymbolicLinkKey] boolValue]) &&
-					![manager fileExistsAtPath:path isDirectory:&folder]) continue;
-				if (!folder) [files addObject:name];
-				else if (![name hasPrefix:@"."] && [self containsBookAtPath:path operation:nil]) [pathArray addObject:path];
-			}
-			if ([self co_shouldAbortContentLoad:@"directory"]) return;
+			NSArray *entries = [NSFileManager.defaultManager contentsOfDirectoryAtURL:root includingPropertiesForKeys:keys options:0 error:nil];
+			NSArray *files = [self filesInDirectory:filePath entries:entries folders:pathArray operation:nil];
+			if (!files) return;
 			self.listedFolders = [NSSet setWithArray:pathArray];
 			_hasSubfolderContent = pathArray.count > 0;
-			NSArray *completeArray = [files pathsMatchingExtensions:filterArray];
-
-			if (![self co_appendFilteredPaths:completeArray toArray:pathArray pathPrefix:filePath cancelContext:@"directory"]) {
-				return;
-			}
+			if (![self co_appendFilteredPaths:files toArray:pathArray pathPrefix:filePath cancelContext:@"directory"]) return;
 			[contentPathArray addObjectsFromArray:pathArray];
 		} else {
 			NSLog(@"cooViewer loader content branch: unsupported path=%@", filePath);

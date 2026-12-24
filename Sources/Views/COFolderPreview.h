@@ -13,6 +13,7 @@ typedef struct {
 @interface COFolderPreview : NSObject
 @property (nonatomic, readonly) NSArray<NSImage *> *samples;
 @property (nonatomic, readonly) NSSize size;
+@property (nonatomic, readonly) NSNumber *itemCount;
 - (instancetype)initWithSamples:(NSArray<NSImage *> *)samples;
 - (CGImageRef)shelfImageAtSize:(NSSize)size scale:(CGFloat)scale fallback:(NSImage *)image
                   readFromLeft:(BOOL)ltr interpolation:(NSImageInterpolation)interpolation;

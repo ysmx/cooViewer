@@ -6931,4 +6931,87 @@
 	XCTAssertEqual(self.viewer.nowPage, 1);
 }
 
+- (void)testSubfolderItemCountMatchesDirectEntriesAndStaysOffBooksAndImages
+{
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSString *root = [self.directory stringByAppendingPathComponent:@"ShelfCount"];
+	NSString *sub = [root stringByAppendingPathComponent:@"SubA"];
+	XCTAssertTrue([manager createDirectoryAtPath:sub withIntermediateDirectories:YES attributes:nil error:nil]);
+	[self addImage:@"ShelfCount/SubA/01.png" width:600];
+	[self addImage:@"ShelfCount/SubA/02.png" width:600];
+	[self copyBook:@"ShelfCount/SubA/03.cbz"];
+	[self addImage:@"ShelfCount/SubA/Nested/a.png" width:600];
+	[self addImage:@"ShelfCount/SubA/Nested/b.png" width:600];
+	[self addImage:@"ShelfCount/SubA/Nested/c.png" width:600];
+	[self addImage:@"ShelfCount/SubA/.hidden/h.png" width:600];
+	XCTAssertTrue([manager createDirectoryAtPath:[sub stringByAppendingPathComponent:@"Empty"]
+		withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([manager createFileAtPath:[sub stringByAppendingPathComponent:@"note.txt"]
+		contents:NSData.data attributes:nil]);
+	[self copyBook:@"ShelfCount/Book.cbz"];
+	[self addImage:@"ShelfCount/Photo.png" width:600];
+
+	[self open:root expectedPages:3];
+	NSArray *items = self.viewer.readingSequence.items;
+	NSUInteger subIndex = [items indexOfObject:sub];
+	NSUInteger bookIndex = [items indexOfObject:[root stringByAppendingPathComponent:@"Book.cbz"]];
+	NSUInteger photoIndex = [items indexOfObject:[root stringByAppendingPathComponent:@"Photo.png"]];
+	XCTAssertNotEqual(subIndex, NSNotFound);
+	XCTAssertNotEqual(bookIndex, NSNotFound);
+	XCTAssertNotEqual(photoIndex, NSNotFound);
+
+	COFolderPreview *folder = [self.viewer folderPreviewAtIndex:(int)subIndex inView:self.canvas];
+	XCTAssertNotNil(folder);
+	XCTAssertNil([self.viewer folderPreviewAtIndex:(int)bookIndex inView:self.canvas]);
+	XCTAssertNil([self.viewer folderPreviewAtIndex:(int)photoIndex inView:self.canvas]);
+	NSOperationQueue *queue = [self.viewer valueForKeyPath:@"folderPreviews.queue"];
+	[queue waitUntilAllOperationsAreFinished];
+	[self waitForShelf];
+	XCTAssertEqualObjects(folder.itemCount, @4);
+
+	[self open:sub expectedPages:4];
+	XCTAssertEqual(self.viewer.pageCount, 4);
+}
+
+- (void)testSubfolderCaptionDrawsCountAndDropsItInNarrowBounds
+{
+	COShelfSlideLayer *tile = [COShelfSlideLayer layer];
+	NSImage *image = [self solidThumbnailWithWidth:120];
+	void (^layout)(NSString *, NSNumber *, CGFloat) = ^(NSString *name, NSNumber *count, CGFloat width) {
+		[tile layoutImage:image artwork:(COShelfArtwork){ .folder = YES, .itemCount = count } pages:0
+			inRect:NSMakeRect(20, 80, 160, 200) title:name width:width
+			key:'k' keyAlpha:1 keySpace:1 ink:NSColor.whiteColor selected:NO];
+	};
+	layout(@"旅行2025", @24, 240);
+	CALayer *title = tile.sublayers[1], *count = tile.sublayers[2], *cap = tile.sublayers.lastObject;
+	XCTAssertFalse(title.hidden);
+	XCTAssertFalse(count.hidden);
+	XCTAssertNotNil(count.contents);
+	XCTAssertGreaterThan(NSMinX(count.frame), NSMaxX(title.frame));
+	XCTAssertLessThan(NSMaxX(cap.frame), NSMinX(title.frame));
+
+	id cached = count.contents;
+	layout(@"とても長いサブフォルダの名前で中央が省略されるケース", @24, 240);
+	XCTAssertFalse(count.hidden);
+	XCTAssertEqual(count.contents, cached);
+
+	layout(@"空フォルダ", @0, 240);
+	XCTAssertFalse(count.hidden);
+	XCTAssertNotNil(count.contents);
+	XCTAssertNotEqual(count.contents, cached);
+
+	layout(@"旅行2025", nil, 240);
+	XCTAssertTrue(count.hidden);
+	XCTAssertNil(count.contents);
+
+	layout(@"旅行2025", @24, 52);
+	XCTAssertTrue(count.hidden);
+
+	tile.contentsScale = 2;
+	layout(@"旅行2025", @24, 240);
+	XCTAssertFalse(count.hidden);
+	XCTAssertEqual(count.contentsScale, 2);
+	XCTAssertGreaterThanOrEqual(CGImageGetWidth((__bridge CGImageRef)count.contents), 2 * NSWidth(count.bounds));
+}
+
 @end

@@ -5,6 +5,7 @@
 static const NSInteger COShelfTileLimit = 320;
 
 @interface COFolderPreview ()
+@property (nonatomic) NSNumber *itemCount;
 @property (nonatomic, copy) NSArray<NSImage *> *samples;
 @property (nonatomic, copy) NSArray<COImageSource *> *tiles;
 // Pending and paused previews accept observers. A complete one is immutable.
@@ -249,6 +250,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 		preview = [[COFolderPreview alloc] initWithSamples:nil];
 		[_previews setObject:preview forKey:key];
 	}
+	preview.itemCount = [loader folderItemCountForItem:path];
 	// The worker can be released before the main queue accepts its last row.
 	if (start && !_loading[key] && preview.observers) {
 		NSBlockOperation *load = [loader.requests newPreviewOperation];
@@ -263,6 +265,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 				typeof(self) cache = weakSelf;
 				if (!cache || cache->_loading[key] != preview) return;
 				preview.tiles = tiles;
+				preview.itemCount = [loader folderItemCountForItem:path];
 				for (NSView *observer in preview.observers) observer.needsDisplay = YES;
 				if (finished) {
 					[cache->_loading removeObjectForKey:key];

@@ -1041,7 +1041,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (NSRect)shelfRectAtIndex:(int)index image:(NSImage *)image artwork:(COShelfArtwork *)artwork
 {
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
-	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil };
+	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil, .itemCount = folder.itemCount };
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
@@ -1105,8 +1105,11 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (void)drawSelectedShelfTitle
 {
 	// A filename is only a temporary cue while a photo is loading.
-	NSString *title = [target positionAtIndex:target.co_firstImagePageIndex].item.lastPathComponent;
-	CODrawCaption(title, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
+	COReadingPosition *position = [target positionAtIndex:target.co_firstImagePageIndex];
+	NSString *title = position.item.lastPathComponent;
+	NSNumber *count = position.folder ?
+		[target folderPreviewAtIndex:target.co_firstImagePageIndex inView:self].itemCount : nil;
+	CODrawCaption(title, count, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
 		[self.coverInk colorWithAlphaComponent:0.65], YES);
 }
 
