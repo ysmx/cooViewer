@@ -1434,6 +1434,8 @@
 "nav-item-19.title" = "読み方を切り替える";
 "nav-item-0.title" = "次へ";
 "nav-item-1.title" = "前へ";
+"nav-item-2.title" = "1ページ進む";
+"nav-item-3.title" = "1ページ戻る";
 "nav-item-5.title" = "先頭へ";
 "nav-item-4.title" = "末尾へ";
 "nav-item-21.title" = "番号で移動…";

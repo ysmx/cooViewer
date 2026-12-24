@@ -3387,15 +3387,16 @@ static NSString *COShortBookTitle(NSString *name)
 				return siblingOrder && [siblingOrder indexForAction:anItem.tag] != NSNotFound;
 			return YES;
 		}
-		if (anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
+		BOOL onePage = anItem.tag == COViewerForwardOnePage || anItem.tag == COViewerBackOnePage;
+		if (onePage || anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
 			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
-			if (!window.isKeyWindow || ![self currentDisplayRange].length) {
+			if (!window.isKeyWindow || (onePage && !imageLoader.supportsSpreads) || ![self currentDisplayRange].length) {
 				anItem.keyEquivalent = @"";
 				anItem.keyEquivalentModifierMask = 0;
 				return NO;
 			}
 			[self updateShortcut:anItem action:(int)anItem.tag];
-			return anItem.tag == COViewerRememberPosition || switchbackRange.length > 0;
+			return anItem.tag != COViewerSwitchback || switchbackRange.length > 0;
 		}
 		[self updateShortcut:anItem action:(int)anItem.tag];
 		switch (anItem.tag) {

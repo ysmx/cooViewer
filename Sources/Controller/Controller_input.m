@@ -591,13 +591,11 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			[self prevPage];
 			break;
 
-		case 2:
-			//halfnext
+		case COViewerForwardOnePage:
 			[self co_performHalfNext];
 			break;
 
-		case 3:
-			//halfprev
+		case COViewerBackOnePage:
 			[self collectReadyPages];
 			[self halfprevPage];
 			break;
@@ -2079,6 +2077,16 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	displayedEnd = nowPage;
 	[self scheduleLookaheadComposing:self.readsSpreads];
 	[self setPageTextField];
+}
+
+// Update both commands before AppKit validates the visible items in Go.
+- (void)menuNeedsUpdate:(NSMenu *)menu
+{
+	NSMenuItem *forward = [menu itemWithTag:COViewerForwardOnePage];
+	if (forward.action != @selector(performViewerMenuAction:)) return;
+	BOOL hidden = !imageLoader.supportsSpreads || self.thumbnailMenuActive;
+	forward.hidden = hidden;
+	[menu itemWithTag:COViewerBackOnePage].hidden = hidden;
 }
 
 // Leave key handling to the viewer so text fields and other panels keep their input.

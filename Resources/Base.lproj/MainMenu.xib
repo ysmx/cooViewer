@@ -397,6 +397,16 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-1"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Forward One Page" tag="2" id="nav-item-2">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-2"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Back One Page" tag="3" id="nav-item-3">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-3"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="First" tag="5" id="nav-item-5">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-5"/>

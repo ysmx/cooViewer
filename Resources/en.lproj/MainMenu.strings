@@ -1468,6 +1468,8 @@
 "nav-item-19.title" = "Cycle Reading Mode";
 "nav-item-0.title" = "Next";
 "nav-item-1.title" = "Previous";
+"nav-item-2.title" = "Forward One Page";
+"nav-item-3.title" = "Back One Page";
 "nav-item-5.title" = "First";
 "nav-item-4.title" = "Last";
 "nav-item-21.title" = "Go to Number…";

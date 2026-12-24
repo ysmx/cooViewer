@@ -28,6 +28,27 @@ final class ViewerActionResolverTests: XCTestCase {
 		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 0, bindings: scroll, readFromLeft: false)?["key"] as? String, "z")
 	}
 
+	func testOnePageShortcutsPreferShiftArrowsAndRespectModeOverrides() {
+		let left = "\u{F702}", right = "\u{F703}"
+		let base = [
+			keyBinding(key: "Z", modifier: 1, action: 2, switchAction: true),
+			keyBinding(key: "X", modifier: 1, action: 3, switchAction: true),
+			keyBinding(key: left, modifier: 1, action: 2, switchAction: true),
+			keyBinding(key: right, modifier: 1, action: 3, switchAction: true)
+		]
+		for fromLeft in [false, true] {
+			for action: Int32 in [2, 3] {
+				let useLeft = (action == 2) != fromLeft
+				let arrow = useLeft ? left : right
+				let binding = ViewerActionResolver.menuBinding(action: action, bindings: base, readFromLeft: fromLeft)
+				XCTAssertEqual(binding?["key"] as? String, arrow)
+				let overridden = [keyBinding(key: arrow, modifier: 1, action: 27)] + base
+				let fallback = ViewerActionResolver.menuBinding(action: action, bindings: overridden, readFromLeft: fromLeft)
+				XCTAssertEqual(fallback?["key"] as? String, useLeft ? "Z" : "X")
+			}
+		}
+	}
+
 	func testFirstPageShortcutMirrorsWithReadingDirection() {
 		let bindings = [
 			keyBinding(key: "x", modifier: 2, action: 5, switchAction: true),

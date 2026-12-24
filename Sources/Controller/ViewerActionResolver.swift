@@ -97,7 +97,9 @@ import Foundation
 			guard modifier != 100, seen.insert(UInt64(modifier) << 16 | UInt64(code)).inserted,
 				  keyAction(binding, readFromLeft: readFromLeft) == action else { continue }
 			switch (action, code, modifier) {
-			case (0...1, 32, _), (4...5, 0xF702...0xF703, _), (21, 13, _),
+			case (0...1, 32, _),
+				 (2...3, 0xF702...0xF703, 1),         // Shift — move one page
+				 (4...5, 0xF702...0xF703, _), (21, 13, _),
 				 (8, 0xF701, 0), (9, 0xF700, 0),       // Next / previous book
 				 (35, 0xF701, 1), (36, 0xF700, 1),     // Shift — subfolders
 				 (55, 0xF700, 2), (56, 0xF701, 2),     // Option — first / last

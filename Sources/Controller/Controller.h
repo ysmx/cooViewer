@@ -35,6 +35,8 @@
 
 // Stored action numbers are part of the user's key and mouse preferences.
 enum {
+	COViewerForwardOnePage = 2,
+	COViewerBackOnePage = 3,
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
 	COViewerOpenSelectedItem = 57,

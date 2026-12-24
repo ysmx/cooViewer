@@ -2602,6 +2602,110 @@
 	XCTAssertEqualObjects(self.viewer.pageTextFieldString, remembered);
 }
 
+- (NSMenu *)onePageMenu
+{
+	NSMenu *root = NSApp.mainMenu;
+	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 3].submenu;
+	NSMenu *menu = [NSMenu new];
+	menu.delegate = self.viewer;
+	for (NSNumber *tag in @[@(COViewerForwardOnePage), @(COViewerBackOnePage)]) {
+		NSMenuItem *item = [[go itemWithTag:tag.integerValue] copy];
+		item.target = self.viewer;
+		[menu addItem:item];
+	}
+	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
+	[menu.delegate menuNeedsUpdate:menu];
+	return menu;
+}
+
+- (void)testOnePageMenuShiftsTheSpreadInBothReadingDirections
+{
+	[self open:self.book];
+	VisibleReadingWindow *window = [VisibleReadingWindow new];
+	[self.viewer setValue:window forKey:@"window"];
+	NSMenu *menu = [self onePageMenu];
+	NSMenuItem *forward = [menu itemAtIndex:0], *back = [menu itemAtIndex:1];
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	XCTAssertEqualObjects(forward.title, japanese ? @"1ページ進む" : @"Forward One Page");
+	XCTAssertEqualObjects(back.title, japanese ? @"1ページ戻る" : @"Back One Page");
+	for (int mode = 0; mode <= 1; ++mode) {
+		[self.viewer changeReadMode:mode];
+		[self.viewer waitForInFlightLoad];
+		[menu update];
+		XCTAssertTrue(forward.enabled && !forward.hidden);
+		XCTAssertTrue(back.enabled && !back.hidden);
+		XCTAssertEqualObjects(forward.keyEquivalent, mode ? @"\uF703" : @"\uF702");
+		XCTAssertEqualObjects(back.keyEquivalent, mode ? @"\uF702" : @"\uF703");
+		XCTAssertEqual(forward.keyEquivalentModifierMask, NSEventModifierFlagShift);
+		XCTAssertEqual(back.keyEquivalentModifierMask, NSEventModifierFlagShift);
+		XCTAssertEqual(self.viewer.nowPage, 1);
+		XCTAssertTrue(self.viewer.hasSecondImage);
+		for (NSNumber *useKey in @[@NO, @YES]) {
+			for (NSMenuItem *item in menu.itemArray) {
+				if (useKey.boolValue) {
+					unichar key = [item.keyEquivalent characterAtIndex:0];
+					[self.viewer keyAction:[self navigationKey:key flags:item.keyEquivalentModifierMask]];
+				} else {
+					[menu performActionForItemAtIndex:[menu indexOfItem:item]];
+				}
+				[self.viewer waitForInFlightLoad];
+				XCTAssertEqual(self.viewer.nowPage, item == forward ? 2 : 1);
+				XCTAssertTrue(self.viewer.hasSecondImage);
+			}
+		}
+	}
+	AccessoryView *overlay = [[AccessoryView alloc] initWithFrame:self.canvas.frame];
+	[self.canvas setValue:overlay forKey:@"accessoryView"];
+	[self.canvas beginPageEntry];
+	[menu update];
+	XCTAssertFalse(forward.enabled || back.enabled);
+	XCTAssertEqualObjects(forward.keyEquivalent, @"");
+	XCTAssertEqualObjects(back.keyEquivalent, @"");
+	[self.canvas cancelPageEntry];
+	window.firstResponder = [NSTextView new];
+	[menu update];
+	XCTAssertFalse(forward.enabled || back.enabled);
+	XCTAssertEqualObjects(forward.keyEquivalent, @"");
+	XCTAssertEqualObjects(back.keyEquivalent, @"");
+	[self.viewer setValue:nil forKey:@"window"];
+}
+
+- (void)testOnePageMenuOnlyAppearsWhenReadingABook
+{
+	NSMenu *menu = [self onePageMenu];
+	// AppKit calls the delegate before validation when opening the menu.
+	void (^openMenu)(void) = ^{
+		[menu.delegate menuNeedsUpdate:menu];
+		[menu update];
+	};
+	NSString *folder = [self imageFolderWithWidths:@[@601, @602, @603]];
+	[self open:folder];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(item.hidden);
+	[self openPhoto:[folder stringByAppendingPathComponent:@"1.png"] expectedPages:3];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(item.hidden);
+	[self open:self.book];
+	[self.viewer co_performSwitchSingle];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	VisibleReadingWindow *window = [VisibleReadingWindow new];
+	[self.viewer setValue:window forKey:@"window"];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(!item.hidden && item.enabled);
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[self.viewer setValue:thumb forKey:@"thumController"];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) {
+		XCTAssertTrue(item.hidden);
+		XCTAssertEqualObjects(item.keyEquivalent, @"");
+	}
+	[self.viewer setValue:nil forKey:@"thumController"];
+	openMenu();
+	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(!item.hidden && item.enabled);
+	[self.viewer setValue:nil forKey:@"window"];
+}
+
 - (void)testSwitchbackMenuTracksTheDestinationAndProtectsTextInput
 {
 	[self open:self.book];
