@@ -554,6 +554,11 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 - (IBAction)performViewerMenuAction:(NSMenuItem *)sender
 {
 	NSEvent *event = NSApp.currentEvent;
+	if ([self thumbnailMenuActive]) {
+		if (event.type == NSEventTypeKeyDown && ![self acceptKeyEvent:event surface:COInputThumbnails]) return;
+		[thumController performGridAction:sender.tag repeating:event.type == NSEventTypeKeyDown && event.isARepeat];
+		return;
+	}
 	if (event.type == NSEventTypeKeyDown && (![self acceptKeyEvent:event surface:COInputReader] ||
 		(COIgnoresKeyRepeat(sender.tag) && event.isARepeat))) return;
 	[self stopSlideshow];
@@ -1434,35 +1439,30 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (IBAction)contextAction:(id)sender
 {
+	BOOL wasPlaying = timer != nil;
 	[self stopSlideshow];
 	[self collectReadyPages];
-	if ([[sender title] isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]) {
-		if ([pointerPosition belongsTo:readingSequence]) [self addBookmarkWithPage:pointerPosition.index + 1];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-		if ([pointerPosition belongsTo:readingSequence]) [self removeBookmarkWithPage:pointerPosition.index + 1];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Go to LastPage", @"")]){
-		[self goToLast];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Go to FirstPage", @"")]){
-		[self goToFirst];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Next Bookmark", @"")]){
-		[self nextBookmark];	
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Previous Bookmark", @"")]){
-		[self backBookmark];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Previous Folder", @"")]){
-		[self backFolder];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Next Folder", @"")]){
-		[self nextFolder];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Show Thumbnail", @"")]){
-		[self showThumbnail];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"View at Original Size", @"")]){
-		[self showOriginal:pointerPosition onRight:[sender tag] == self.readFromLeft];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Show in Finder", @"")]){
-		[self revealPosition:pointerPosition];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Start Slideshow", @"")]) {
-		[self slideshow:self];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Stop Slideshow", @"")]) {
-		[self setPageTextField];
-		/*既に止まってる*/
+	switch ([sender tag]) {
+		case 4: [self goToLast]; break;
+		case 5: [self goToFirst]; break;
+		case 6: [self nextBookmark]; break;
+		case 7: [self backBookmark]; break;
+		case COViewerNextFolder: [self nextFolder]; break;
+		case COViewerPreviousFolder: [self backFolder]; break;
+		case 10: {
+			if (![pointerPosition belongsTo:readingSequence]) return;
+			int page = pointerPosition.index + 1;
+			if ([self isBookmarkedPage:page]) [self removeBookmarkWithPage:page];
+			else [self addBookmarkWithPage:page];
+			break;
+		}
+		case 15: case 16: [self showOriginal:pointerPosition onRight:[sender tag] == 15]; break;
+		case 17:
+			if (wasPlaying) [self setPageTextField];
+			else [self slideshow:self];
+			break;
+		case 18: [self showThumbnail]; break;
+		case 22: [self revealPosition:pointerPosition]; break;
 	}
 }
 /*
@@ -1646,6 +1646,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 - (void)changeReadMode:(int)mode
 {
 	[self applyReadMode:mode rememberForBook:rememberBookSettings];
+	[thumController refreshReadingSettings];
 }
 
 - (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember
@@ -1691,15 +1692,8 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self imageDisplay];
 	
 	
-	if (readMode == 1) {
-		[imageView setInfoString:[NSString stringWithFormat:@"read:left to right"]];
-	} else if (readMode == 2) {
-		[imageView setInfoString:[NSString stringWithFormat:@"read:right to left(single)"]];
-	} else if (readMode == 3) {
-		[imageView setInfoString:[NSString stringWithFormat:@"read:left to right(single)"]];
-	} else if (readMode == 0) {
-		[imageView setInfoString:[NSString stringWithFormat:@"read:right to left"]];
-	}
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	[self setInfoString:COReadingModes(kind)[kind == COReadingBook ? readMode : readMode & 1]];
 }
 - (void)setSortMode:(int)mode page:(int)p
 {
@@ -1708,34 +1702,33 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)setSortMode:(int)mode descending:(BOOL)descending page:(int)p
 {
-	// A completed proposal belongs to the old ordering.
+	// The reader and the grid can be looking at two different entries.
+	COReadingPosition *selection = (readingSequence.listing || thumController.isVisible) && p >= 0 ?
+		[self positionAtIndex:self.navigationPageIndex] : nil;
 	[self cancelInFlightLoad];
 	[imageView cancelPointerInteraction];
-
-	// A folder listing can mix covers and images. Keep its selected entry.
-	COReadingPosition *selection = readingSequence.listing && (firstImage || self.isBookShelf)
-		? [self positionAtIndex:self.co_firstImagePageIndex] : nil;
+	if (mode == 1 && sortMode != 1) preShuffleSortMode = sortMode;
 	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
 	// A date sort can produce a new order even when the same menu item was chosen.
 	sortMode = mode;
 	sortDescending = descending;
-	NSString *direction = sortDescending ? @"(desc)" : @"(asc)";
+	NSString *title = imageLoader.supportsSpreads ? NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
 	if ((mode == 2 || mode == 3) && [imageLoader canSortByDate]) {
 		NSFileAttributeKey key = mode == 2 ? NSFileCreationDate : NSFileModificationDate;
 		[completeMutableArray setArray:[ViewerFileSort paths:completeMutableArray sortedByDate:key]];
-		NSString *title = mode == 2 ? @"Creation Date" : @"Modification Date";
-		[imageView setInfoString:[NSString stringWithFormat:@"sort:%@%@", title, direction]];
+		title = mode == 2 ? NSLocalizedString(@"Creation Date", @"") : NSLocalizedString(@"Modification Date", @"");
 	} else if (mode == 1) {
 		// Fisher-Yates shuffle
 		for (NSInteger i = (NSInteger)[completeMutableArray count] - 1; i > 0; i--) {
 			NSInteger j = (NSInteger)arc4random_uniform((uint32_t)(i + 1));
 			[completeMutableArray exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j];
 		}
-		[imageView setInfoString:@"sort:shuffle"];
 	} else {
 		[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
-		if (mode == 0) [imageView setInfoString:[@"sort:name" stringByAppendingString:direction]];
 	}
+	NSString *direction = sortDescending ? NSLocalizedString(@"Descending", @"") : NSLocalizedString(@"Ascending", @"");
+	[self setInfoString:mode == 1 ? NSLocalizedString(@"Shuffle", @"") :
+		[NSString stringWithFormat:NSLocalizedString(@"%@ (%@)", @""), title, direction]];
 	if ([self co_sortModeSupportsDescending:sortMode] && sortDescending) {
 		NSArray *reversedArray = [[completeMutableArray reverseObjectEnumerator] allObjects];
 		[completeMutableArray setArray:reversedArray];
@@ -1747,7 +1740,10 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		[self renewReadingSequence];
 		preservedCoverPage = 0;
 		if (imageLoader.mode == COImageLoaderModeDirectory) [self remapShelfPositions];
-		if (selection && p >= 0) p = (int)[completeMutableArray indexOfObject:selection.item];
+		if (selection) {
+			NSUInteger index = [completeMutableArray indexOfObject:selection.item];
+			if (index != NSNotFound) p = (int)index;
+		}
 		if (!self.isBookShelf) [self forgetSwitchbackPositionsInCurrentBook];
 		[screenCacheArray removeAll];
 	}
@@ -1758,6 +1754,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	}
 	
 	if (p >= 0) [self goTo:p array:nil];
+	[thumController refreshReadingSettings];
 }
 
 - (void)setSortDescending:(BOOL)descending page:(int)p
@@ -1984,7 +1981,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	} else {
 		[self addBookmarkWithPage:nowPage-1];
 	}
-	[imageView setInfoString:@"Add bookmark"];
+	[self setInfoString:NSLocalizedString(@"Add Bookmark", @"")];
 }
 - (BOOL)isBookmarkedPage:(int)page
 {
@@ -2003,7 +2000,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			b = [self removeBookmarkWithPage:nowPage];
 		}
 	}
-	if (b) [imageView setInfoString:[NSString stringWithFormat:@"Remove bookmark"]];
+	if (b) [self setInfoString:NSLocalizedString(@"Remove Bookmark", @"")];
 	return b;
 }
 
@@ -2103,8 +2100,6 @@ static NSString *COIntervalTitle(double seconds)
 - (void)installSlideshowIntervalsInMenu:(NSMenu *)menu
 {
 	menu.delegate = self;
-	[menu addItem:[NSMenuItem separatorItem]];
-	[menu addItemWithTitle:NSLocalizedString(@"Slide Interval", @"") action:NULL keyEquivalent:@""];
 	NSMenuItem *standard = [menu addItemWithTitle:@"" action:@selector(changeSlideshowInterval:) keyEquivalent:@""];
 	standard.target = self;
 	for (NSNumber *seconds in COSlideshowPresets()) {

@@ -329,7 +329,10 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		[allBookmarkTableView deselectAll:nil];
 		[allBookmarkTableView reloadData];
 
-		BOOL bookSelected = [self selectedBook] != nil;
+		NSDictionary *book = [self selectedBook];
+		NSTableColumn *column = [allBookmarkTableView tableColumnWithIdentifier:@"page"];
+		column.title = book ? COReadingNumberTitle(COReadingKindForRecord(book)) : NSLocalizedString(@"Position", @"");
+		BOOL bookSelected = book != nil;
 		[addAllBookmarkButton setEnabled:bookSelected];
 		[openInSelfButton setEnabled:bookSelected];
 	}

@@ -41,6 +41,8 @@
 
 @interface PreferenceController ()
 {
+	NSPopUpButton *readingDirection, *sortField, *sortOrder;
+	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
@@ -51,7 +53,7 @@
 }
 @property (retain) COSettingsCleanup *cleanup;
 @property (retain) NSDictionary *bindingBeingEdited;
-- (void)co_updateSortDescendingControl;
+- (void)co_installReadingControls;
 - (void)co_installAppearanceLayoutIfNeeded;
 - (void)co_installPreviewCacheControls;
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField;
@@ -760,33 +762,7 @@ static const int DIALOG_CANCEL	= 129;
 	[keyPanelTextView setTarget:self];
     [keyPanelTextView setAction:@selector(keyConfigAction:)];
 	[keyPanelTextView setAlignment:NSTextAlignmentCenter];
-	[sortModePopUpButton setTarget:self];
-	[sortModePopUpButton setAction:@selector(sortModeChanged:)];
-	
-	NSRect sortFrame = [sortModePopUpButton frame];
-	NSButton *button = [[[NSButton alloc] initWithFrame:NSMakeRect(sortFrame.origin.x, sortFrame.origin.y, 80, sortFrame.size.height)] autorelease];
-	[button setButtonType:NSButtonTypeSwitch];
-	[button setControlSize:NSControlSizeSmall];
-	[button setTitle:NSLocalizedString(@"Descending", @"")];
-	[button sizeToFit];
-	NSRect buttonFrame = [button frame];
-	buttonFrame.origin.x = NSMaxX(sortFrame) + 6;
-	buttonFrame.origin.y = sortFrame.origin.y - 1;
-	[button setFrame:buttonFrame];
-	[[sortModePopUpButton superview] addSubview:button];
-	sortDescendingButton = button;
-	
-}
-
-- (IBAction)sortModeChanged:(id)sender
-{
-	[self co_updateSortDescendingControl];
-}
-
-- (void)co_updateSortDescendingControl
-{
-	BOOL enabled = [sortModePopUpButton indexOfSelectedItem] != 3;
-	[sortDescendingButton setEnabled:enabled];
+	[self co_installReadingControls];
 }
 
 - (BOOL)co_isStaticLabel:(NSView *)view
@@ -1761,49 +1737,62 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[defaults setBool:([secondaryDisplayBackgroundSyncCheck state] == NSControlStateValueOn) forKey:@"SyncSecondaryDisplayBackground"];
 }
 
-- (void)co_loadSortSettings
+static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *titles, CGFloat width)
 {
-	switch ([defaults integerForKey:@"SortMode"]) {
-		case 0:
-			[sortModePopUpButton selectItemAtIndex:0];
-			break;
-		case 1:
-			[sortModePopUpButton selectItemAtIndex:3];
-			break;
-		case 2:
-			[sortModePopUpButton selectItemAtIndex:1];
-			break;
-		case 3:
-			[sortModePopUpButton selectItemAtIndex:2];
-			break;
-		default:
-			[sortModePopUpButton selectItemAtIndex:0];
-			break;
-	}
-	[sortDescendingButton setState:[defaults boolForKey:@"SortDescending"] ? NSControlStateValueOn : NSControlStateValueOff];
-	[self co_updateSortDescendingControl];
+	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
+	menu.controlSize = NSControlSizeSmall;
+	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	menu.accessibilityLabel = label;
+	[menu addItemsWithTitles:titles];
+	[menu.widthAnchor constraintEqualToConstant:width].active = YES;
+	return menu;
 }
 
-- (void)co_saveSortSettings
+- (void)co_installReadingControls
 {
-	switch ([sortModePopUpButton indexOfSelectedItem]) {
-		case 0:
-			[defaults setInteger:0 forKey:@"SortMode"];
-			break;
-		case 1:
-			[defaults setInteger:2 forKey:@"SortMode"];
-			break;
-		case 2:
-			[defaults setInteger:3 forKey:@"SortMode"];
-			break;
-		case 3:
-			[defaults setInteger:1 forKey:@"SortMode"];
-			break;
-		break;
-	default:
-		break;
-	}
-	[defaults setBool:([sortDescendingButton state] == NSControlStateValueOn) forKey:@"SortDescending"];
+	NSView *pane = readingBox.contentView;
+	if (!pane || readingDirection) return;
+	NSString *direction = NSLocalizedString(@"Reading Direction", @"");
+	NSString *order = NSLocalizedString(@"Sort Order", @"");
+	readingDirection = COReadingPopup(direction, COReadingDirections(), 152);
+	showBookSpreads = [NSButton checkboxWithTitle:NSLocalizedString(@"Show books as spreads", @"") target:nil action:NULL];
+	showBookSpreads.controlSize = NSControlSizeSmall;
+	showBookSpreads.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	sortField = COReadingPopup(NSLocalizedString(@"Sort By", @""), @[NSLocalizedString(@"Name", @""),
+		NSLocalizedString(@"Creation Date", @""), NSLocalizedString(@"Modification Date", @"")], 152);
+	[sortField itemAtIndex:1].tag = 2;
+	[sortField itemAtIndex:2].tag = 3;
+	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 113);
+	NSGridView *grid = [NSGridView gridViewWithViews:@[
+		@[COLayoutLabel(direction), readingDirection, showBookSpreads],
+		@[COLayoutLabel(order), sortField, sortOrder]
+	]];
+	grid.columnSpacing = 12;
+	grid.rowSpacing = 9;
+	grid.xPlacement = NSGridCellPlacementLeading;
+	grid.yPlacement = NSGridCellPlacementCenter;
+	grid.translatesAutoresizingMaskIntoConstraints = NO;
+	[pane addSubview:grid];
+	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor constant:14].active = YES;
+	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:11].active = YES;
+}
+
+- (void)co_loadReadingSettings
+{
+	COReadingSettings values = COReadingDefaults(defaults);
+	[readingDirection selectItemAtIndex:values.readMode & 1];
+	showBookSpreads.state = (values.readMode & 2) ? NSControlStateValueOff : NSControlStateValueOn;
+	[sortField selectItemWithTag:values.sortMode];
+	[sortOrder selectItemAtIndex:values.descending ? 1 : 0];
+}
+
+- (void)co_saveReadingSettings
+{
+	COSaveReadingDefaults(defaults, (COReadingSettings){
+		.readMode = (int)readingDirection.indexOfSelectedItem | (showBookSpreads.state == NSControlStateValueOn ? 0 : 2),
+		.sortMode = (int)sortField.selectedTag,
+		.descending = sortOrder.indexOfSelectedItem == 1
+	});
 }
 
 - (void)co_loadHistorySettings
@@ -2165,30 +2154,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 	}
 
 
-	switch ([defaults integerForKey:@"ReadMode"]) {
-		case 0:
-			[readRightButton setState:NSControlStateValueOff];
-			[readLeftButton setState:NSControlStateValueOn];
-			[readSingleCheckButton setState:NSControlStateValueOff];
-			break;
-		case 1:
-			[readRightButton setState:NSControlStateValueOn];
-			[readLeftButton setState:NSControlStateValueOff];
-			[readSingleCheckButton setState:NSControlStateValueOff];
-			break;
-		case 2:
-			[readRightButton setState:NSControlStateValueOff];
-			[readLeftButton setState:NSControlStateValueOn];
-			[readSingleCheckButton setState:NSControlStateValueOn];
-			break;
-		case 3:
-			[readRightButton setState:NSControlStateValueOn];
-			[readLeftButton setState:NSControlStateValueOff];
-			[readSingleCheckButton setState:NSControlStateValueOn];
-			break;
-		default:break;
-	}
-
 	if (maxEnlargement == 0) {
 		[enlargePopUpButton selectItemAtIndex:5];
 	} else if (maxEnlargement == 1) {
@@ -2271,25 +2236,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 
 
-	int readMode;
-	if ([readLeftButton state] == NSControlStateValueOn) {
-		if ([readSingleCheckButton state] == NSControlStateValueOn) {
-			readMode = 2;
-		} else {
-			readMode = 0;
-		}
-	} else /*if ([readRightButton state] == NSControlStateValueOn)*/ {
-		if ([readSingleCheckButton state] == NSControlStateValueOn) {
-			readMode = 3;
-		} else {
-			readMode = 1;
-		}
-	}
-	[defaults setInteger:readMode forKey:@"ReadMode"];
-
-
-
-
 	int singleSetting = [[singleSettingTextField stringValue] intValue];
 	[defaults setInteger:singleSetting forKey:@"SingleSetting"];
 
@@ -2369,7 +2315,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 	[self co_loadInputSettings];
 	[self co_loadGeneralSettings];
-	[self co_loadSortSettings];
+	[self co_loadReadingSettings];
 
 	/*history*/
 	[self co_loadHistorySettings];
@@ -2416,7 +2362,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[self co_saveCacheSettings];
 		[self co_saveViewSettings];
 
-		[self co_saveSortSettings];
+		[self co_saveReadingSettings];
 
 		[self co_saveHistorySettings];
 

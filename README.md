@@ -29,12 +29,12 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 Folders show their immediate contents on a shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
 
-In **Preferences → Appearance → Layout**, choose the number of slots in the folder view (default 3) and the thumbnail grid for `T` (default 3 columns × 2 rows) independently.
+In **Settings → Appearance → Layout**, choose the number of slots in the folder view (default 3) and the thumbnail grid for `T` (default 3 columns × 2 rows) independently.
 
-- `←` / `→` move between pages, and `⌥←` / `⌥→` jump to the first or last page, depending on the reading direction
+- `←` / `→` move between images, pages, or items, and `⌥←` / `⌥→` jump to the start or end, depending on the reading direction
 - `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
 - `⌘↓` or `Return` opens the center item on the shelf, and `⌘↑` or `⌫` goes back up one level
-- When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or previous subfolder
+- When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
 See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.
 
@@ -46,11 +46,11 @@ See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for 
 ### Reading and navigation
 
 - Natural sorting of numbers in filenames and support for descending order
-- More even distribution when shuffling images
-- Jump to pages, bookmarks, and adjacent folders from the Go menu
+- Set the shared reading direction and sort order in **Settings → General → Viewing Defaults**. Shuffle is temporary and available in **Browse → Sort By**
+- Use **Go** to move between images, pages, items, and folders. Use **Bookmarks** to jump to saved positions
 - Menu shortcuts reflect your key bindings, reading direction, and zoom level
-- Change the interval in the Slideshow menu or choose Default to use the interval set in Preferences
-- More position and color options for the page counter and page bar
+- Change the slideshow interval in **Browse → Slide Interval** or choose **Default** to use the interval in Settings
+- More position and color options for the position counter and navigation bar
 
 ### Stability and Japanese filenames
 

@@ -674,21 +674,26 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 
 #pragma mark -
+- (void)refreshReadingSettings
+{
+	if (!self.isVisible) return;
+	NSUInteger index = gridPosition ? [controller.readingSequence.items indexOfObject:gridPosition.item] : NSNotFound;
+	int page = index == NSNotFound ? controller.thumbnailAnchorPage : (int)index + 1;
+	[self updateSortControls];
+	if (bookmarkMode) [self setBookmarkImageCellsAroundPage:page];
+	else [self browsePage:page endingAtPage:NO];
+}
+
 - (void)updateSortControls
 {
-	if ([controller sortMode] == 0) {
-		sortMode = 0;
-		[sortPopUpButton selectItemAtIndex:0];
-	} else if ([controller sortMode] == 2) {
-		sortMode = 1;
-		[sortPopUpButton selectItemAtIndex:1];
-	} else if ([controller sortMode] == 3) {
-		sortMode = 2;
-		[sortPopUpButton selectItemAtIndex:2];
-	} else {
-		sortMode = 0;
-		[sortPopUpButton selectItemAtIndex:0];
-	}
+	BOOL shuffled = controller.sortMode == 1;
+	sortPopUpButton.enabled = !shuffled && imageLoader.canSortByDate;
+	sortDescendingButton.enabled = !shuffled;
+	[sortPopUpButton itemAtIndex:0].title = imageLoader.supportsSpreads ?
+		NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
+	int mode = controller.unshuffledSortMode;
+	sortMode = mode == 2 ? 1 : mode == 3 ? 2 : 0;
+	[sortPopUpButton selectItemAtIndex:sortMode];
 	[sortDescendingButton setState:[controller sortDescending] ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
@@ -1218,24 +1223,39 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	}
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft]];
-	if (!binding || (repeating && (binding.action == 18 || COIsBookNavigation(binding.action)))) return;
+	if (binding) [self performGridAction:binding.action repeating:repeating];
+}
+
+- (BOOL)canPerformGridAction:(NSInteger)action
+{
+	switch (action) {
+		case 0: case 1: case 4: case 5: case 18: return YES;
+		case 19: return imageLoader.isBookShelf;
+		case COViewerOpenSelectedItem: return imageLoader.isBookShelf && matrix.selectedShelfPage && self.canSelectDisplayedItem;
+		case 35: case 36: return !bookmarkMode && self.gridPage && imageLoader.hasMultipleFolders;
+		default: return COIsBookNavigation(action);
+	}
+}
+
+- (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
+{
+	if (repeating && (action == 18 || COIsBookNavigation(action))) return;
 	// A held key can advance again after the current grid is complete.
 	// Independent presses still move the requested position immediately.
-	if (repeating && fillState != COGridIdle && (binding.action == 0 || binding.action == 1)) return;
-	if (binding.action == COViewerOpenSelectedItem) {
+	if (repeating && fillState != COGridIdle && (action == 0 || action == 1)) return;
+	if (action == COViewerOpenSelectedItem) {
 		[self openSelectedCell];
 		return;
 	}
-	if (binding.action == 19 && imageLoader.isBookShelf) {
+	if (action == 19 && imageLoader.isBookShelf) {
 		[controller co_performChangeReadMode];
-		[self showThumbnail:self.gridPage];
 		return;
 	}
-	switch (binding.action) {
+	switch (action) {
 		case 0: [self next:self]; break;
 		case 1: [self prev:self]; break;
 		case 4: case 5: {
-			BOOL last = binding.action == 4;
+			BOOL last = action == 4;
 			if (bookmarkMode) {
 				int target = last ? MAX(1, bookmarkGridCount) : 1;
 				nowBookmarkPage = target;
@@ -1249,7 +1269,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		case 35: case 36: {
 			int page = self.gridPage;
 			if (bookmarkMode || !imageLoader.hasMultipleFolders || !page) return;
-			int index = binding.action == 35 ? [imageLoader nextFolder:page] : [imageLoader prevFolder:page];
+			int index = action == 35 ? [imageLoader nextFolder:page] : [imageLoader prevFolder:page];
 			[self browsePage:index + 1 endingAtPage:NO];
 			break;
 		}
@@ -1369,47 +1389,14 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 #pragma mark sort
 -(IBAction)sort:(id)sender
 {
-	int oldSortMode = sortMode;
-	sortMode = (int)[sortPopUpButton indexOfItem:sender];
-	if (oldSortMode!=sortMode) {
-		[thumImageArray removeAllObjects];
-	} else {
-		sortMode = oldSortMode;
-		return;
-	}
-	now = 0;
-	nowBookmarkPage = 1;
-	if (![imageLoader canSortByDate]) {
-		now = [controller nowPage];
-		[self showThumbnail:controller.thumbnailAnchorPage];
-	} else {
-		switch (sortMode) {
-			case 0:
-				[controller setSortMode:0 page:0];
-				[self showThumbnail:controller.thumbnailAnchorPage];
-				break;
-			case 1:
-				[controller setSortMode:2 page:0];
-				[self showThumbnail:controller.thumbnailAnchorPage];
-				break;
-			case 2:
-				[controller setSortMode:3 page:0];
-				[self showThumbnail:controller.thumbnailAnchorPage];
-				break;
-			default:
-				[controller goTo:0 array:pathArray];
-				[self showThumbnail:controller.thumbnailAnchorPage];
-				break;
-		}
-	}
+	NSInteger choice = [sortPopUpButton indexOfItem:sender];
+	if (controller.sortMode == 1 || !imageLoader.canSortByDate || choice == sortMode || choice < 0 || choice > 2) return;
+	[controller setSortMode:choice ? (int)choice + 1 : 0 page:0];
 }
 
 -(IBAction)sortDescending:(id)sender
 {
-	[thumImageArray removeAllObjects];
+	if (controller.sortMode == 1) return;
 	[controller setSortDescending:([sender state] == NSControlStateValueOn) page:0];
-	now = 0;
-	nowBookmarkPage = 1;
-	[self showThumbnail:controller.thumbnailAnchorPage];
 }
 @end

@@ -20,24 +20,6 @@ static BOOL COCanPair(NSSize originalSize, int page, NSArray *marksArray, int si
 static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscreenRect,
 	int fitScreenMode, int maxEnlargement, int interpolation, int readMode);
 
-static NSMenu *COFindSortMenu(NSMenu *menu)
-{
-	NSEnumerator *enu = [[menu itemArray] objectEnumerator];
-	NSMenuItem *item;
-	while (item = [enu nextObject]) {
-		if ([item action] == @selector(changeSortModeMenu:)) {
-			return menu;
-		}
-		if ([item submenu]) {
-			NSMenu *foundMenu = COFindSortMenu([item submenu]);
-			if (foundMenu) {
-				return foundMenu;
-			}
-		}
-	}
-	return nil;
-}
-
 static NSString *COPathForHistoryLookup(NSString *path)
 {
 	if (path == nil) {
@@ -103,11 +85,11 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 - (NSDictionary *)historyEntry:(NSString *)list path:(NSString *)path index:(int *)index;
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
 - (void)applyLayoutSettings;
+- (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (void)updateReadingLocation;
 - (void)setDisplayFitMode:(int)mode;
 - (void)setCurrentBookPath:(NSString *)path;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
-- (void)co_installSortMenuIfNeeded;
 - (BOOL)co_syncSecondaryDisplayBackground;
 - (NSColor *)co_viewBackgroundColor;
 - (NSColor *)co_effectiveSecondaryDisplayColor;
@@ -387,8 +369,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (!COIsValidSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"])) {
 		[defaults setDouble:CODefaultSlideshowDelay forKey:@"SlideshowDelay"];
 	}
-	[self co_installSortMenuIfNeeded];
-	[self installSlideshowIntervalsInMenu:[[NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Slideshow", @"")] submenu]];
+	[self updateReadingMenus];
+	[self installSlideshowIntervalsInMenu:intervalMenu];
 	
 	fitScreenMode = 0;
 	rotateMode=0;
@@ -510,8 +492,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[defaults setBool:fitOriginal forKey:@"FitOriginal"];
 	
 	
-	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	[defaults setInteger:readMode forKey:@"ReadMode"];
+	readMode = COReadingDefaults(defaults).readMode;
 	
 
 	
@@ -1069,7 +1050,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (goToLastPageMode >= 2) return 0;
 	int page = [self savedPageForLoader:loader historyPath:path].intValue;
 	if (page <= 0 || page >= loader.itemCount) return 0;
-	return goToLastPageMode == 0 && ![self confirmResumeAtPage:page] ? 0 : page;
+	return goToLastPageMode == 0 && ![self confirmResumeAtPage:page kind:COReadingKindForLoader(loader)] ? 0 : page;
 }
 
 - (NSArray *)bookmarksForLoader:(COImageLoader *)loader settings:(NSDictionary *)settings
@@ -1079,17 +1060,18 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return loader.mode == COImageLoaderModeDirectory ? [self mappedShelfBookmarks:bookmarks loader:loader] : bookmarks;
 }
 
-- (BOOL)confirmResumeAtPage:(int)page
+- (BOOL)confirmResumeAtPage:(int)page kind:(COReadingKind)kind
 {
-	NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Go to the last page", @""),
-		NSLocalizedString(@"Do you want to go to %i page?", @""),
+	NSString *question = kind == COReadingImages ? NSLocalizedString(@"Resume at image %i?", @"") :
+		kind == COReadingFolder ? NSLocalizedString(@"Resume at item %i?", @"") : NSLocalizedString(@"Resume at page %i?", @"");
+	NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Resume Reading", @""), question,
 		NSLocalizedString(@"OK", @""), NSLocalizedString(@"Cancel", @""), nil, page + 1);
 	return result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn;
 }
 
 - (IBAction)openTheLastPage:(id)sender
 {
-	if ([imageView image]) {
+	if (currentBookPath) {
 		NSNumber *page = [self savedPageForCurrentBook];
 		if (page) [self goTo:page.intValue array:nil];
 	} else {
@@ -1725,6 +1707,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (selectedImage) page = (int)[completeMutableArray indexOfObject:selectedImage];
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
 	readMode = incoming.readMode;
+	[self updateReadingMenus];
 	BOOL earlier = ![settings[COPagesListFoldersKey] boolValue];
 	[marksArray setArray:earlier ? [self marksCountingFolders:settings[@"marks"]] : settings[@"marks"] ?: @[]];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
@@ -1873,10 +1856,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	NSMenu *menu=[[[NSMenu alloc] init] autorelease];
 	
-	if (![imageView image]) {
+	if (!currentBookPath) {
 		NSMenuItem *menuItem;
 		menuItem=[[NSMenuItem alloc] init];
-		[menuItem setTitle:NSLocalizedString(@"Open the last page", @"")];
+		[menuItem setTitle:NSLocalizedString(@"Open Previous Item", @"")];
 		[menuItem setAction:@selector(openTheLastPage:)];
 		[menu addItem:menuItem];
 		[menuItem release];
@@ -2893,6 +2876,7 @@ static NSString *COShortBookTitle(NSString *name)
 	if (!currentBookPath || NSMaxRange(range) > completeMutableArray.count) return nil;
 	NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"path": currentBookPath,
+		@"readingKind": @(COReadingKindForLoader(imageLoader)),
 		@"name": COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent),
 		@"parents": [[archiveNavigationStack copy] autorelease],
 		@"items": COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath)
@@ -3001,7 +2985,10 @@ static NSString *COShortBookTitle(NSString *name)
 	if (!current.length) return;
 	[self setSwitchbackBook:[self switchbackBookForRange:current] range:current];
 	[self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
-	NSString *format = current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	NSString *format = kind == COReadingImages ? NSLocalizedString(@"Remembered image %@", @"") :
+		kind == COReadingFolder ? NSLocalizedString(@"Remembered item %@", @"") :
+		current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
 	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
 }
 
@@ -3011,11 +2998,16 @@ static NSString *COShortBookTitle(NSString *name)
 	BOOL back = [self isAtSwitchbackPosition] && switchbackReturnRange.length;
 	NSDictionary *book = back ? switchbackReturnBook : switchbackBook;
 	NSRange range = back ? switchbackReturnRange : switchbackRange;
+	COReadingKind kind = [book[@"readingKind"] integerValue];
 	if (![self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
-		NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
+		NSString *format = kind == COReadingImages ? NSLocalizedString(@"Switchback (%@, Image %@)", @"") :
+			kind == COReadingFolder ? NSLocalizedString(@"Switchback (%@, Item %@)", @"") :
+			range.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
 		return [NSString stringWithFormat:format, book[@"name"], COPageNumbers(range)];
 	}
-	NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
+	NSString *format = kind == COReadingImages ? NSLocalizedString(@"Switchback (Image %@)", @"") :
+		kind == COReadingFolder ? NSLocalizedString(@"Switchback (Item %@)", @"") :
+		range.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
 	return [NSString stringWithFormat:format, COPageNumbers(range)];
 }
 
@@ -3198,18 +3190,7 @@ static NSString *COShortBookTitle(NSString *name)
         [[imageView enclosingScrollView] setBackgroundColor:viewBackGround];
     }
 	
-	if ([imageView image]) {
-		NSDictionary *saved = [self searchFromBookSettings:currentBookPath key:NULL];
-		if (!currentBookSetting[@"readMode"] && !saved[@"readMode"] && readMode != [defaults integerForKey:@"ReadMode"]) {
-			[self applyReadMode:(int)[defaults integerForKey:@"ReadMode"] rememberForBook:NO];
-		}
-		if (!currentBookSetting[@"sortMode"] && !currentBookSetting[@"sortDescending"] &&
-			!saved[@"sortMode"] && !saved[@"sortDescending"] &&
-			(sortMode != [defaults integerForKey:@"SortMode"] || sortDescending != [defaults boolForKey:@"SortDescending"])) {
-			[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
-			[self goTo:0 array:nil];
-		}
-	}
+	if (imageLoader && currentBookPath) [self applyReadingDefaultsResettingOverrides:NO];
 	if (singleSetting != [defaults integerForKey:@"SingleSetting"]) {
 		[self collectReadyPages];
 		singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
@@ -3312,15 +3293,21 @@ static NSString *COShortBookTitle(NSString *name)
 
 
 
+- (BOOL)thumbnailMenuActive
+{
+	return thumController.isVisible && (!NSApp.keyWindow || thumController.thumbnailWindow == NSApp.keyWindow);
+}
+
 - (void)updateShortcut:(NSMenuItem *)item action:(int)action
 {
 	// Even a disabled menu shortcut can consume a panel's keystroke.
-	if (NSApp.keyWindow && !window.isKeyWindow) {
+	BOOL grid = self.thumbnailMenuActive;
+	if (grid ? ![thumController canPerformGridAction:action] : (NSApp.keyWindow && !window.isKeyWindow)) {
 		item.keyEquivalent = @"";
 		item.keyEquivalentModifierMask = 0;
 		return;
 	}
-	NSArray *modeBindings = fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
+	NSArray *modeBindings = grid ? nil : fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
 	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
 	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
 														  readFromLeft:[self readFromLeft]];
@@ -3333,6 +3320,14 @@ static NSString *COShortBookTitle(NSString *name)
 	if (modifier & COKeyModifierNumeric) flags |= NSEventModifierFlagNumericPad;
 	item.keyEquivalent = [binding[@"key"] lowercaseString] ?: @"";
 	item.keyEquivalentModifierMask = flags;
+	if (action == 34 && self.isBookShelf && !flags && item.keyEquivalent.length == 1) {
+		for (int slot = 0; slot < self.shelfColumns; ++slot) {
+			if ([self positionKeyForDisplayedImageAtIndex:slot] == [item.keyEquivalent characterAtIndex:0]) {
+				item.keyEquivalent = @"";
+				break;
+			}
+		}
+	}
 }
 
 - (BOOL)currentSpreadHasBookmark
@@ -3340,20 +3335,58 @@ static NSString *COShortBookTitle(NSString *name)
 	return [self isBookmarkedPage:nowPage] || (secondImage && [self isBookmarkedPage:nowPage - 1]);
 }
 
+- (NSString *)subfolderTitleForward:(BOOL)forward grid:(BOOL)grid
+{
+	NSString *title = forward ? NSLocalizedString(@"Start of Next Subfolder", @"") : NSLocalizedString(@"Start of Previous Subfolder", @"");
+	int page = grid ? thumController.gridPage : nowPage - (!forward && secondImage ? 1 : 0);
+	if (page < 1 || page > self.pageCount || !imageLoader.hasMultipleFolders) return title;
+	int target = forward ? [imageLoader nextFolder:page] : [imageLoader prevFolder:page];
+	if (target < 0 || target >= completeMutableArray.count) return title;
+	NSString *path = completeMutableArray[target];
+	NSString *folder = path.stringByDeletingLastPathComponent;
+	NSString *prefix = [imageLoader.filePath stringByAppendingString:@"/"];
+	if (sortMode != 0 || !folder.length || [folder isEqual:imageLoader.filePath]) {
+		NSString *relative = [path hasPrefix:prefix] ? [path substringFromIndex:prefix.length] : path;
+		return [NSString stringWithFormat:forward ? NSLocalizedString(@"Forward to %@", @"") : NSLocalizedString(@"Back to %@", @""), relative];
+	}
+	if (!forward && target < page - 1 && [folder isEqual:[completeMutableArray[page - 1] stringByDeletingLastPathComponent]])
+		return NSLocalizedString(@"Start of This Subfolder", @"");
+	return title;
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	BOOL grid = self.thumbnailMenuActive;
 	if (anItem.action == @selector(togglePositionKeys:)) {
-		anItem.state = self.showsPositionKeys ? NSControlStateValueOn : NSControlStateValueOff;
+		anItem.title = self.showsPositionKeys ? NSLocalizedString(@"Hide Position Keys", @"") : NSLocalizedString(@"Show Position Keys", @"");
 		return YES;
 	}
-	if (!imageLoader.supportsSpreads && anItem.action == @selector(switchSingle:)) return NO;
-	if (self.isBookShelf && (anItem.action == @selector(fitToScreen:) ||
-		anItem.action == @selector(fitToScreenWidth:) || anItem.action == @selector(fitToScreenWidthDivide:) ||
-		anItem.action == @selector(noScale:) || anItem.action == @selector(rotateRight:) || anItem.action == @selector(rotateLeft:))) return NO;
 	if (anItem.action == @selector(goBookmark:)) {
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;
 	}
 	if (anItem.action == @selector(performViewerMenuAction:)) {
+		NSString *label = COReadingActionTitle(kind, anItem.tag, grid, numberSwitch);
+		if (anItem.tag == 18) label = grid ? NSLocalizedString(@"Close Thumbnails", @"") : NSLocalizedString(@"Show Thumbnails", @"");
+		if (anItem.tag == 20) label = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
+		if (anItem.tag == 34) label = [imageView isLoupeVisible] ? NSLocalizedString(@"Hide Loupe", @"") : NSLocalizedString(@"Show Loupe", @"");
+		if (anItem.tag == 15 || anItem.tag == 16) {
+			BOOL left = anItem.tag == 16;
+			if (self.isBookShelf) label = left ? NSLocalizedString(@"Show Left Neighbor at Actual Size", @"") : NSLocalizedString(@"Show Right Neighbor at Actual Size", @"");
+			else if (secondImage) label = left ? NSLocalizedString(@"Show Left Image at Actual Size", @"") : NSLocalizedString(@"Show Right Image at Actual Size", @"");
+			else label = left ? NSLocalizedString(@"Show at Actual Size on Left", @"") : NSLocalizedString(@"Show at Actual Size on Right", @"");
+		}
+		if (anItem.tag == 35 || anItem.tag == 36) label = [self subfolderTitleForward:anItem.tag == 35 grid:grid];
+		if (label) anItem.title = label;
+		if (grid) {
+			[self updateShortcut:anItem action:(int)anItem.tag];
+			if (![thumController canPerformGridAction:anItem.tag]) return NO;
+			if (anItem.tag == COViewerParentFolder) return [self enclosingArchive] || [self parentChildPath];
+			if (anItem.tag == COViewerNextFolder || anItem.tag == COViewerPreviousFolder ||
+				anItem.tag == COViewerFirstFolder || anItem.tag == COViewerLastFolder)
+				return siblingOrder && [siblingOrder indexForAction:anItem.tag] != NSNotFound;
+			return YES;
+		}
 		if (anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
 			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
 			if (!window.isKeyWindow || ![self currentDisplayRange].length) {
@@ -3395,15 +3428,17 @@ static NSString *COShortBookTitle(NSString *name)
 				if (imageLoader.showsEmptyPlaceholder) return NO;
 				anItem.title = [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
 				break;
-			case 12: anItem.state = numberSwitch; break;
-			case 20: anItem.state = pageBar; break;
-			case 34: anItem.state = [imageView isLoupeVisible]; break;
 		}
 		return window.isKeyWindow;
 	}
 	if (anItem.action == @selector(switchSingle:)) {
-		[self updateShortcut:anItem action:11];
-		return window.isKeyWindow;
+		BOOL enabled = window.isKeyWindow && imageLoader.supportsSpreads && self.pageCount > 1;
+		anItem.title = !imageLoader.supportsSpreads || self.pageCount < 2 ? NSLocalizedString(@"Toggle Spread", @"") :
+			secondImage ? NSLocalizedString(@"Show This Page Alone", @"") :
+			nowPage == self.pageCount ? NSLocalizedString(@"Pair with Previous Page", @"") : NSLocalizedString(@"Pair with Next Page", @"");
+		if (enabled) [self updateShortcut:anItem action:11];
+		else anItem.keyEquivalent = @"";
+		return enabled;
 	}
 	if (anItem.action == @selector(fullscreen:)) {
 		[self updateShortcut:anItem action:49];
@@ -3415,241 +3450,71 @@ static NSString *COShortBookTitle(NSString *name)
 		return YES;
 	}
 	if (anItem.action == @selector(slideshow:)) {
+		anItem.title = timer ? NSLocalizedString(@"Stop Slideshow", @"") : NSLocalizedString(@"Start Slideshow", @"");
 		[self updateShortcut:anItem action:17];
 		return window.isKeyWindow;
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Edit Bookmark...", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			//	return NO;
-			return YES;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Open the last page", @"")] == YES) {
-		if ([window isVisible] || [window isMiniaturized]) return [self savedPageForCurrentBook] != nil;
-		return [defaults arrayForKey:@"RecentItems"].count > 0;
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Delete Settings", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Right to Left", @"")] == YES) {
-		if (!self.isBookShelf && !imageLoader.supportsSpreads) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (self.isBookShelf ? !self.readFromLeft : readMode == 0) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Left to Right", @"")] == YES) {
-		if (!self.isBookShelf && !imageLoader.supportsSpreads) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (self.isBookShelf ? self.readFromLeft : readMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Right to Left (single)", @"")] == YES) {
-		if (self.isBookShelf) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (readMode == 2) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Left to Right (single)", @"")] == YES) {
-		if (self.isBookShelf) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (readMode == 3) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 0) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen Width", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"No Scale", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 2) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen Width(divide)", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 3) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Rotate Left", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}	
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Rotate Right", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}
-		
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Name", @"")] == YES) {
-		if ([window isVisible]) {
-			// While shuffling, show checkmark on the pre-shuffle sort mode
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 0) ? NSControlStateValueOn : NSControlStateValueOff];
-			return sortMode != 1;  // grayed out while shuffle is active
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Shuffle", @"")] == YES) {
-		if ([window isVisible]) {
-			if (sortMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Creation Date", @"")] == YES) {
-		if ([window isVisible]) {
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 2) ? NSControlStateValueOn : NSControlStateValueOff];
-			if (sortMode == 1) {
-				return NO;  // grayed out while shuffle is active
-			}
-			return [imageLoader canSortByDate];
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Modification Date", @"")] == YES) {
-		if ([window isVisible]) {
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 3) ? NSControlStateValueOn : NSControlStateValueOff];
-			if (sortMode == 1) {
-				return NO;  // grayed out while shuffle is active
-			}
-			return [imageLoader canSortByDate];
-		} else {
-			return NO;
-		} 
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Ascending", @"Sort order")] == YES) {
-		[anItem setState:sortDescending ? NSControlStateValueOff : NSControlStateValueOn];
-		return [window isVisible] && [self co_sortModeSupportsDescending:sortMode];
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Descending", @"Sort order")] == YES) {
-		[anItem setState:sortDescending ? NSControlStateValueOn : NSControlStateValueOff];
-		return [window isVisible] && [self co_sortModeSupportsDescending:sortMode];
-	} else {
-		/*contextMenu*/
-		if (anItem.action == @selector(contextAction:)) {
-			if ([anItem.title isEqualToString:NSLocalizedString(@"View at Original Size", @"")] ||
-				[anItem.title isEqualToString:NSLocalizedString(@"Show in Finder", @"")])
-				return [pointerPosition belongsTo:readingSequence];
-			if ([anItem.title isEqualToString:NSLocalizedString(@"Add Bookmark", @"")] ||
-				[anItem.title isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-				anItem.title = [self isBookmarkedPage:pointerPosition.index + 1] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
-				return [pointerPosition belongsTo:readingSequence];
-			}
-		}
-		NSRect left,right;
-		if (![self readFromLeft]) {
-			NSDivideRect ([[window contentView] frame], &left, &right, [[window contentView] frame].size.width/2, NSMinXEdge);
-		} else {
-			NSDivideRect ([[window contentView] frame], &right, &left, [[window contentView] frame].size.width/2, NSMinXEdge);
-		}
-		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")] 
-			|| [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-			BOOL bookmarked = [self currentSpreadHasBookmark];
-			if (bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Remove Bookmark", @"")];
-			} else if (!bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Add Bookmark", @"")];
-			}
-		}
-		
-
-		if (NSPointInRect([[NSApp currentEvent] locationInWindow], left)) {
-			if ([[anItem title]  isEqualToString:NSLocalizedString(@"Previous Bookmark", @"")] ){
-				[anItem setTitle:NSLocalizedString(@"Next Bookmark", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Go to FirstPage", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Go to LastPage", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Previous Folder", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Next Folder", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"View at Original Size", @"")]) {
-				[anItem setTag:1];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Show in Finder", @"")]) {
-				[anItem setTag:1];
-			}
-		} else {
-			if ([[anItem title]  isEqualToString:NSLocalizedString(@"Next Bookmark", @"")] ){
-				[anItem setTitle:NSLocalizedString(@"Previous Bookmark", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Go to LastPage", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Go to FirstPage", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Next Folder", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Previous Folder", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"View at Original Size", @"")]) {
-				[anItem setTag:0];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Show in Finder", @"")]) {
-				[anItem setTag:0];
-			}
-		}
-		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Start Slideshow", @"")]) {
-			if (timer) [anItem setTitle:NSLocalizedString(@"Stop Slideshow", @"")];
-		} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Stop Slideshow", @"")]) {
-			if (!timer) [anItem setTitle:NSLocalizedString(@"Start Slideshow", @"")];
-		}
+	} else if (anItem.action == @selector(editBookmark:)) {
 		return YES;
+	} else if (anItem.action == @selector(openTheLastPage:)) {
+		anItem.title = currentBookPath ? NSLocalizedString(@"Open the last page", @"") : NSLocalizedString(@"Open Previous Item", @"");
+		return currentBookPath ? [self savedPageForCurrentBook] != nil : [defaults arrayForKey:@"RecentItems"].count > 0;
+	} else if (anItem.action == @selector(confirmResetReadingSettings:)) {
+		return window.isVisible && currentBookPath && !imageLoader.showsEmptyPlaceholder;
+	} else if (anItem.action == @selector(changeReadModeMenu:)) {
+		int selected = imageLoader.supportsSpreads ? readMode : readMode & 1;
+		anItem.state = window.isVisible && anItem.tag == selected ? NSControlStateValueOn : NSControlStateValueOff;
+		return window.isVisible && !anItem.hidden && (imageLoader.supportsSpreads || anItem.tag < 2);
+	} else if (anItem.action == @selector(changeSortModeMenu:)) {
+		int mode = self.unshuffledSortMode;
+		BOOL checked = anItem.tag == 1 ? sortMode == 1 : anItem.tag == 4 ? !sortDescending :
+			anItem.tag == 5 ? sortDescending : anItem.tag == mode;
+		anItem.state = window.isVisible && checked ? NSControlStateValueOn : NSControlStateValueOff;
+		if (!window.isVisible || anItem.hidden || (sortMode == 1 && anItem.tag != 1)) return NO;
+		return (anItem.tag != 2 && anItem.tag != 3) || imageLoader.canSortByDate;
+	} else if (anItem.action == @selector(fitToScreen:) || anItem.action == @selector(fitToScreenWidth:) ||
+		anItem.action == @selector(noScale:) || anItem.action == @selector(fitToScreenWidthDivide:)) {
+		int mode = anItem.action == @selector(fitToScreen:) ? 0 : anItem.action == @selector(fitToScreenWidth:) ? 1 :
+			anItem.action == @selector(noScale:) ? 2 : 3;
+		if (mode == 3) anItem.title = imageLoader.supportsSpreads ? NSLocalizedString(@"Split Spread", @"") : NSLocalizedString(@"Split Image", @"");
+		anItem.state = window.isVisible && !self.isBookShelf && mode == fitScreenMode ? NSControlStateValueOn : NSControlStateValueOff;
+		return window.isKeyWindow && !self.isBookShelf;
+	} else if (anItem.action == @selector(rotateLeft:) || anItem.action == @selector(rotateRight:)) {
+		return window.isKeyWindow && !self.isBookShelf;
 	}
+	if (anItem.action != @selector(contextAction:)) return YES;
+
+	// Keep the context menu's action stable across localization and title changes.
+	BOOL right = NSApp.currentEvent.locationInWindow.x >= NSMidX(window.contentView.bounds);
+	BOOL forward = right == self.readFromLeft;
+	switch (anItem.tag) {
+		case 4: case 5:
+			anItem.tag = forward ? 4 : 5;
+			anItem.title = COReadingActionTitle(kind, anItem.tag, NO, NO);
+			break;
+		case 6: case 7:
+			anItem.tag = forward ? 6 : 7;
+			anItem.title = forward ? NSLocalizedString(@"Next Bookmark", @"") : NSLocalizedString(@"Previous Bookmark", @"");
+			return [self bookmarkPageForward:forward] != nil;
+		case COViewerNextFolder: case COViewerPreviousFolder:
+			anItem.tag = forward ? COViewerNextFolder : COViewerPreviousFolder;
+			anItem.title = forward ? NSLocalizedString(@"Next Folder", @"") : NSLocalizedString(@"Previous Folder", @"");
+			return siblingOrder && [siblingOrder indexForAction:anItem.tag] != NSNotFound;
+		case 10:
+			if (![pointerPosition belongsTo:readingSequence]) return NO;
+			anItem.title = [self isBookmarkedPage:pointerPosition.index + 1] ?
+				NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
+			break;
+		case 15: case 16:
+			anItem.tag = right ? 15 : 16;
+			return [pointerPosition belongsTo:readingSequence];
+		case 17:
+			anItem.title = timer ? NSLocalizedString(@"Stop Slideshow", @"") : NSLocalizedString(@"Start Slideshow", @"");
+			break;
+		case 22:
+			return [pointerPosition belongsTo:readingSequence];
+	}
+	return YES;
 }
-
-
 
 - (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original
 {
@@ -3819,15 +3684,22 @@ static NSString *COShortBookTitle(NSString *name)
 				item.target = self;
 				item.representedObject = object;
 			} else if ([object objectForKey:@"page"]) {
-				int page = [[object objectForKey:@"page"] intValue];
+				int page = [object[@"page"] intValue] + 1;
+				NSString *location = [NSString stringWithFormat:@"(P%i)", page];
+				if (COReadingKindForRecord(object) == COReadingImages) {
+					NSString *item = object[@"pageItem"][@"temppath"];
+					NSString *root = [object[@"temppath"] stringByAppendingString:@"/"];
+					NSString *relative = root && [item hasPrefix:root] ? [item substringFromIndex:root.length] : item.lastPathComponent;
+					location = [@"—  " stringByAppendingString:relative.length ? relative : [NSString stringWithFormat:NSLocalizedString(@"Image %i", @""), page]];
+				}
 				NSMenuItem *menuItem;
 				SEL selector = @selector(openFromOpenRecent:);
 				if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
-					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ (P%i)",[path lastPathComponent],page+1]
+					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ %@",path.lastPathComponent,location]
 														  action:selector
 												   keyEquivalent:@""];
 				} else {
-					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ (P%i)",path,page+1]
+					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ %@",path,location]
 														  action:selector
 												   keyEquivalent:@""];
 					[menuItem setEnabled:NO];
@@ -3906,68 +3778,37 @@ static NSString *COShortBookTitle(NSString *name)
 }
 
 
-- (IBAction)changeReadModeMenu:(id)sender
+- (IBAction)changeReadModeMenu:(NSMenuItem *)sender
 {
-    if ([[sender title] isEqualToString:NSLocalizedString(@"Right to Left", @"")] == YES) {
-		[self changeReadMode:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Left to Right", @"")] == YES) {
-		[self changeReadMode:1];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Right to Left (single)", @"")] == YES) {
-		[self changeReadMode:2];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Left to Right (single)", @"")] == YES) {
-		[self changeReadMode:3];
-	}
+	if (sender.tag < 0 || sender.tag >= (imageLoader.supportsSpreads ? 4 : 2)) return;
+	[self changeReadMode:(int)sender.tag];
 }
 
-
-- (IBAction)changeSortModeMenu:(id)sender
+- (IBAction)changeSortModeMenu:(NSMenuItem *)sender
 {
-    if ([[sender title] isEqualToString:NSLocalizedString(@"Name", @"")] == YES) {
-		[self setSortMode:0 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Shuffle", @"")] == YES) {
-		if (sortMode == 1) {
-			// Deactivate Shuffle: restore the pre-shuffle sort mode and navigate to the same image
-			NSString *currentImagePath = nil;
-			int displayedIdx = (nowPage > 0 && nowPage <= (int)[completeMutableArray count]) ? nowPage - 1 : 0;
-			if ([completeMutableArray count] > 0) {
-				currentImagePath = [[[completeMutableArray objectAtIndex:displayedIdx] retain] autorelease];
-			}
-			int restoreMode = preShuffleSortMode;  // restore what was active before shuffle
-			[self setSortMode:restoreMode page:-1];
-			// p=-1 skips the settings save inside setSortMode, so save explicitly here
-			if (rememberBookSettings) {
-				[currentBookSetting setObject:[NSNumber numberWithInt:restoreMode] forKey:@"sortMode"];
-				[currentBookSetting setObject:[NSNumber numberWithBool:sortDescending] forKey:@"sortDescending"];
-			}
-			// Find the current image in the newly sorted array and go there
-			if (currentImagePath) {
-				NSInteger newIdx = [completeMutableArray indexOfObject:currentImagePath];
-				[self goTo:(newIdx != NSNotFound ? (int)newIdx : 0) array:nil];
-			} else {
-				[self goTo:0 array:nil];
-			}
-		} else {
-			// Activate Shuffle: remember current sort mode, then reshuffle
-			preShuffleSortMode = sortMode;
-			[self setSortMode:1 page:0];
-		}
-		// Restore the menu bar policy after the menu tracking loop unwinds.
-		[NSObject cancelPreviousPerformRequestsWithTarget:window
-												 selector:@selector(refreshMenuBarVisibility)
-												   object:nil];
-		[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.0];
-		[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.5];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Creation Date", @"")] == YES) {
-		[self setSortMode:2 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Modification Date", @"")] == YES) {
-		[self setSortMode:3 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Ascending", @"Sort order")] == YES) {
-		[self setSortDescending:NO page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Descending", @"Sort order")] == YES) {
-		[self setSortDescending:YES page:0];
+	switch (sender.tag) {
+		case 0: case 2: case 3:
+			if (sortMode != 1 && (sender.tag == 0 || imageLoader.canSortByDate)) [self setSortMode:(int)sender.tag page:0];
+			return;
+		case 4: case 5:
+			if (sortMode != 1) [self setSortDescending:sender.tag == 5 page:0];
+			return;
+		case 1: break;
+		default: return;
 	}
+	if (sortMode == 1) {
+		// Leaving a temporary shuffle must not pin the inherited sort as an override.
+		COReadingPosition *selection = [self positionAtIndex:self.navigationPageIndex];
+		[self setSortMode:preShuffleSortMode page:-1];
+		NSUInteger index = selection ? [completeMutableArray indexOfObject:selection.item] : NSNotFound;
+		[self goTo:index == NSNotFound ? 0 : (int)index array:nil];
+	} else {
+		[self setSortMode:1 page:0];
+	}
+	[NSObject cancelPreviousPerformRequestsWithTarget:window selector:@selector(refreshMenuBarVisibility) object:nil];
+	[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.0];
+	[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.5];
 }
-
 
 - (BOOL)canGoToBookmarkPage:(int)page
 {
@@ -4012,17 +3853,57 @@ static NSString *COShortBookTitle(NSString *name)
 }
 
 
+- (void)applyReadingDefaultsResettingOverrides:(BOOL)reset
+{
+	NSMutableDictionary *overrides = nil;
+	if (!reset) {
+		overrides = [NSMutableDictionary dictionaryWithDictionary:[self searchFromBookSettings:currentBookPath key:NULL] ?: @{}];
+		[overrides addEntriesFromDictionary:currentBookSetting];
+	}
+	COReadingSettings values = COResolveReadingSettings(defaults, overrides, imageLoader);
+	if (!reset && (sortMode == 1 || (sortMode == values.sortMode && sortDescending == values.descending))) {
+		BOOL refresh = readMode != values.readMode || self.unshuffledSortMode != values.sortMode || sortDescending != values.descending;
+		// Editing preferences while shuffled only changes the order to return to.
+		if (sortMode == 1) preShuffleSortMode = values.sortMode;
+		sortDescending = values.descending;
+		[self applyReadMode:values.readMode rememberForBook:NO];
+		if (refresh) [thumController refreshReadingSettings];
+		return;
+	}
+
+	int page = [self restorePageForCurrentDisplay];
+	COReadingPosition *anchor = [self positionAtIndex:page];
+	if (reset) [marksArray removeAllObjects];
+	readMode = values.readMode;
+	[self setSortMode:values.sortMode descending:values.descending page:-1];
+	NSUInteger index = anchor ? [completeMutableArray indexOfObject:anchor.item] : NSNotFound;
+	[self goTo:index == NSNotFound ? MIN(page, MAX(0, self.pageCount - 1)) : (int)index array:nil];
+	if (reset) {
+		[self saveCurrentBookSettingsResettingOverrides:YES];
+		[self setInfoString:NSLocalizedString(@"Defaults Restored", @"")];
+	}
+}
+
 - (IBAction)deleteSettings:(id)sender
 {
 	if (!currentBookPath) return;
-	int page = [self restorePageForCurrentDisplay];
-	[self cancelInFlightLoad];
-	[marksArray removeAllObjects];
-	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
-	[self viewSet];
-	[self goTo:page array:nil];
-	[self saveCurrentBookSettingsResettingOverrides:YES];
+	[self applyReadingDefaultsResettingOverrides:YES];
+}
+
+- (IBAction)confirmResetReadingSettings:(id)sender
+{
+	if (!currentBookPath) return;
+	COReadingSequence *sequence = [[readingSequence retain] autorelease];
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Restore Defaults?", @"");
+	switch (COReadingKindForLoader(imageLoader)) {
+		case COReadingFolder: alert.informativeText = NSLocalizedString(@"Reset folder settings", @""); break;
+		case COReadingImages: alert.informativeText = NSLocalizedString(@"Reset image settings", @""); break;
+		default: alert.informativeText = NSLocalizedString(@"Reset book settings", @""); break;
+	}
+	[alert addButtonWithTitle:NSLocalizedString(@"Restore Defaults", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")].keyEquivalent = @"\e";
+	if ([alert runModal] == NSAlertFirstButtonReturn && sequence == readingSequence) [self deleteSettings:sender];
 }
 
 #pragma mark -
@@ -4377,6 +4258,11 @@ static NSString *COShortBookTitle(NSString *name)
 	return sortMode;
 }
 
+- (int)unshuffledSortMode
+{
+	return sortMode == 1 ? preShuffleSortMode : sortMode;
+}
+
 - (BOOL)sortDescending
 {
 	return sortDescending;
@@ -4387,37 +4273,23 @@ static NSString *COShortBookTitle(NSString *name)
 	return mode != 1;
 }
 
-- (void)co_installSortMenuIfNeeded
+- (void)updateReadingMenus
 {
-	NSMenu *sortMenu = COFindSortMenu([NSApp mainMenu]);
-	if (!sortMenu) {
-		return;
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	NSArray *titles = COReadingModes(kind);
+	readingDirectionMenu.title = COReadingDirectionTitle(kind);
+	NSMenu *parent = readingDirectionMenu.supermenu;
+	NSInteger parentIndex = [parent indexOfItemWithSubmenu:readingDirectionMenu];
+	if (parentIndex >= 0 && parentIndex < parent.numberOfItems) [parent itemAtIndex:parentIndex].title = readingDirectionMenu.title;
+	for (NSMenuItem *item in readingDirectionMenu.itemArray) {
+		item.hidden = item.tag >= (NSInteger)titles.count;
+		if (!item.hidden) item.title = titles[item.tag];
 	}
-	NSString *ascendingTitle = NSLocalizedString(@"Ascending", @"Sort order");
-	if ([sortMenu itemWithTitle:ascendingTitle]) {
-		return;
+	// Only a book's page order can be reversed. Date fields belong to files.
+	for (NSMenuItem *item in readingSortMenu.itemArray) {
+		if (item.tag == 4) break;
+		item.hidden = kind == COReadingBook;
 	}
-	int insertIndex = (int)[sortMenu numberOfItems];
-	NSMenuItem *shuffleItem = [sortMenu itemWithTitle:NSLocalizedString(@"Shuffle", @"")];
-	if (shuffleItem) {
-		insertIndex = (int)[sortMenu indexOfItem:shuffleItem];
-	}
-	// Build: [Ascending][Descending][separator][Shuffle]
-	// Insert in reverse order so each pushes the previous down
-	NSString *descendingTitle = NSLocalizedString(@"Descending", @"Sort order");
-
-	// 1. separator goes just before Shuffle
-	[sortMenu insertItem:[NSMenuItem separatorItem] atIndex:insertIndex];
-
-	// 2. Descending goes before separator
-	NSMenuItem *descendingItem = [[[NSMenuItem alloc] initWithTitle:descendingTitle action:@selector(changeSortModeMenu:) keyEquivalent:@""] autorelease];
-	[descendingItem setTarget:self];
-	[sortMenu insertItem:descendingItem atIndex:insertIndex];
-
-	// 3. Ascending goes before Descending
-	NSMenuItem *ascendingItem = [[[NSMenuItem alloc] initWithTitle:ascendingTitle action:@selector(changeSortModeMenu:) keyEquivalent:@""] autorelease];
-	[ascendingItem setTarget:self];
-	[sortMenu insertItem:ascendingItem atIndex:insertIndex];
 }
 
 - (int)openLinkMode

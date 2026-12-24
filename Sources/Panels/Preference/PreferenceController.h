@@ -60,8 +60,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
 	NSUserDefaults *defaults;
 
-	IBOutlet NSPopUpButton *sortModePopUpButton;
-	NSButton *sortDescendingButton;
+	IBOutlet NSBox *readingBox;
 
 
 	IBOutlet NSButton *changeOpenWithCheck;
@@ -113,9 +112,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 	IBOutlet NSButton *pageNumAutoHideCheck;
     IBOutlet NSPanel *preferences;
     IBOutlet NSPopUpButton *prevPageActionPopUpButton;
-    IBOutlet NSButtonCell *readLeftButton;
-    IBOutlet NSButtonCell *readRightButton;
-    IBOutlet NSButton *readSingleCheckButton;
     IBOutlet NSButton *readSubFolderCheck;
     IBOutlet NSButton *rememberBookSettingsCheck;
     IBOutlet NSTextField *singleSettingTextField;

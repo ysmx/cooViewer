@@ -17,13 +17,13 @@
 "Are you sure you want to reset the %@ mode mouse setting?" = "Are you sure you want to reset the %@ mode mouse setting?";
 
 /* No comment provided by engineer. */
-"BackSkip" = "BackSkip";
+"BackSkip" = "Skip Backward";
 
 /* No comment provided by engineer. */
-"ChangeReadMode" = "ChangeReadMode";
+"ChangeReadMode" = "Cycle Reading Mode or Direction";
 
 /* No comment provided by engineer. */
-"ChangeSortMode" = "ChangeSortMode";
+"ChangeSortMode" = "Cycle Sort Order";
 
 /* No comment provided by engineer. */
 "ChangeViewMode" = "ChangeViewMode";
@@ -44,16 +44,10 @@
 "Descending" = "Descending";
 
 /* No comment provided by engineer. */
-"Delete Settings" = "Delete Settings";
-
-/* No comment provided by engineer. */
 "Delete this Bookmark" = "Delete this Bookmark";
 
 /* No comment provided by engineer. */
 "Do you really want to move %@ to the trash?" = "Do you really want to move %@ to the trash?";
-
-/* No comment provided by engineer. */
-"Do you want to go to %i page?" = "Do you want to go to %i page?";
 
 /* No comment provided by engineer. */
 "DragScroll" = "DragScroll";
@@ -65,7 +59,7 @@
 "Fit to Screen" = "Fit to Screen";
 
 /* No comment provided by engineer. */
-"Fit to Screen Width" = "Fit to Screen Width";
+"Fit to Screen Width" = "Fit to Width";
 
 /* No comment provided by engineer. */
 "Fit to Screen Width(divide)" = "Fit to Screen Width(divide)";
@@ -77,16 +71,16 @@
 "General" = "General";
 
 /* No comment provided by engineer. */
-"Go to %" = "Go to %";
+"Go to %" = "Go to Percentage";
 
 /* No comment provided by engineer. */
-"Go to FirstPage" = "Go to FirstPage";
+"Go to FirstPage" = "First";
 
 /* No comment provided by engineer. */
-"Go to LastPage" = "Go to LastPage";
+"Go to LastPage" = "Last";
 
 /* No comment provided by engineer. */
-"Go to Page" = "Go to Page";
+"Go to Page" = "Go to Number";
 "Remember This Position" = "Remember This Position";
 "Switchback" = "Switchback";
 "Switchback (Page %@)" = "Switchback (Page %@)";
@@ -97,22 +91,19 @@
 "Remembered pages %@" = "Remembered pages %@";
 
 /* No comment provided by engineer. */
-"Go to the last page" = "Go to the last page";
+"HalfNext/PrevPage*" = "Move by One*";
 
 /* No comment provided by engineer. */
-"HalfNext/PrevPage*" = "HalfNext/PrevPage*";
+"HalfNextPage" = "Advance by One";
 
 /* No comment provided by engineer. */
-"HalfNextPage" = "HalfNextPage";
-
-/* No comment provided by engineer. */
-"HalfPreviousPage" = "HalfPreviousPage";
+"HalfPreviousPage" = "Go Back by One";
 
 /* No comment provided by engineer. */
 "Input" = "Input";
 
 /* No comment provided by engineer. */
-"Last/TopPage*" = "Last/TopPage*";
+"Last/TopPage*" = "Last/First*";
 
 /* No comment provided by engineer. */
 "Left to Right" = "Left to Right";
@@ -148,73 +139,73 @@
 "Next Bookmark" = "Next Bookmark";
 
 /* No comment provided by engineer. */
-"Next Folder" = "Next Folder";
+"Next Folder" = "Next Book or Folder";
 
 /* No comment provided by engineer. */
 "Next/PrevBookmark*" = "Next/PrevBookmark*";
 
 /* No comment provided by engineer. */
-"Next/PrevFolder(Archive)*" = "Next/PrevFolder(Archive)*";
+"Next/PrevFolder(Archive)*" = "Next/Previous Book or Folder*";
 
 /* No comment provided by engineer. */
-"Next/PrevPage*" = "Next/PrevPage*";
+"Next/PrevPage*" = "Next/Previous*";
 
 /* No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)*" = "Next/PrevSubFolder(Archive)*";
+"Next/PrevSubFolder(Archive)*" = "Start of Next/Previous Subfolder*";
 
 /* No comment provided by engineer. */
 "NextBookmark" = "NextBookmark";
 
 /* No comment provided by engineer. */
-"NextFolder(Archive)" = "Next Book";
+"NextFolder(Archive)" = "Next Book or Folder";
 
 /* No comment provided by engineer. */
-"NextPage" = "NextPage";
+"NextPage" = "Next";
 
 /* No comment provided by engineer. */
-"NextSubFolder(Archive)" = "Next Subfolder";
+"NextSubFolder(Archive)" = "Start of Next Subfolder";
 
 /* No comment provided by engineer. */
-"No Scale" = "No Scale";
+"No Scale" = "Actual Size";
 
 /* No comment provided by engineer. */
-"Open the last page" = "Open the last page";
+"Open the last page" = "Return to Last Position";
 
 /* No comment provided by engineer. */
 "PageDown" = "PageDown";
 
 /* No comment provided by engineer. */
-"PageDown + NextPage" = "PageDown + NextPage";
+"PageDown + NextPage" = "Scroll Down or Advance";
 
 /* No comment provided by engineer. */
 "PageUp" = "PageUp";
 
 /* No comment provided by engineer. */
-"PageUp + PrevPage" = "PageUp + PrevPage";
+"PageUp + PrevPage" = "Scroll Up or Go Back";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage" = "PageUp/Down + Prev/NextPage";
+"PageUp/Down + Prev/NextPage" = "Scroll or Navigate";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage*" = "PageUp/Down + Prev/NextPage*";
+"PageUp/Down + Prev/NextPage*" = "Scroll or Navigate*";
 
 /* No comment provided by engineer. */
 "Previous Bookmark" = "Previous Bookmark";
 
 /* No comment provided by engineer. */
-"Previous Folder" = "Previous Folder";
+"Previous Folder" = "Previous Book or Folder";
 
 /* No comment provided by engineer. */
 "PreviousBookmark" = "PreviousBookmark";
 
 /* No comment provided by engineer. */
-"PreviousFolder(Archive)" = "Previous Book";
+"PreviousFolder(Archive)" = "Previous Book or Folder";
 
 /* No comment provided by engineer. */
-"PreviousPage" = "PreviousPage";
+"PreviousPage" = "Previous";
 
 /* No comment provided by engineer. */
-"PreviousSubFolder(Archive)" = "Previous Subfolder";
+"PreviousSubFolder(Archive)" = "Start of Previous Subfolder";
 
 /* No comment provided by engineer. */
 "Remove Bookmark" = "Remove Bookmark";
@@ -277,25 +268,25 @@
 "Show in Finder(right)" = "Show in Finder(right)";
 
 /* No comment provided by engineer. */
-"Show Thumbnail" = "Show Thumbnail";
+"Show Thumbnail" = "Show Thumbnails";
 
 /* No comment provided by engineer. */
 "ShowLoupe" = "ShowLoupe";
 
 /* No comment provided by engineer. */
-"ShowNumber" = "ShowNumber";
+"ShowNumber" = "Show Numbers";
 
 /* No comment provided by engineer. */
-"ShowPageBar" = "ShowPageBar";
+"ShowPageBar" = "Show Navigation Bar";
 
 /* No comment provided by engineer. */
 "Shuffle" = "Shuffle";
 
 /* No comment provided by engineer. */
-"Skip" = "Skip";
+"Skip" = "Skip Forward";
 
 /* No comment provided by engineer. */
-"Skip/BackSkip*" = "Skip/BackSkip*";
+"Skip/BackSkip*" = "Skip Forward/Backward*";
 
 /* No comment provided by engineer. */
 "Slideshow" = "Slideshow";
@@ -310,16 +301,16 @@
 "Stop Slideshow" = "Stop Slideshow";
 
 /* No comment provided by engineer. */
-"Switch Single/Bind" = "Switch Single/Bind";
+"Switch Single/Bind" = "Toggle Spread";
 
 /* No comment provided by engineer. */
-"SwitchSingle/Bind" = "SwitchSingle/Bind";
+"SwitchSingle/Bind" = "Toggle Spread";
 
 /* No comment provided by engineer. */
 "unknown" = "unknown";
 
 /* No comment provided by engineer. */
-"View at Original Size" = "View at Original Size";
+"View at Original Size" = "Show at Actual Size";
 
 /* No comment provided by engineer. */
 "ViewOriginal(L/R)*" = "ViewOriginal(L/R)*";
@@ -382,10 +373,10 @@
 "EnlargeViewMode" = "EnlargeViewMode";
 
 /* No comment provided by engineer. */
-"HalfNext/PrevPage**" = "HalfNext/PrevPage**";
+"HalfNext/PrevPage**" = "Move by One**";
 
 /* No comment provided by engineer. */
-"Last/TopPage**" = "Last/TopPage**";
+"Last/TopPage**" = "Last/First**";
 
 /* No comment provided by engineer. */
 "Move to Trash(L/R)**" = "Move to Trash(L/R)**";
@@ -394,16 +385,16 @@
 "Next/PrevBookmark**" = "Next/PrevBookmark**";
 
 /* No comment provided by engineer. */
-"Next/PrevFolder(Archive)**" = "Next/PrevFolder(Archive)**";
+"Next/PrevFolder(Archive)**" = "Next/Previous Book or Folder**";
 
 /* No comment provided by engineer. */
-"Next/PrevPage**" = "Next/PrevPage**";
+"Next/PrevPage**" = "Next/Previous**";
 
 /* No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)**" = "Next/PrevSubFolder(Archive)**";
+"Next/PrevSubFolder(Archive)**" = "Start of Next/Previous Subfolder**";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage**" = "PageUp/Down + Prev/NextPage**";
+"PageUp/Down + Prev/NextPage**" = "Scroll or Navigate**";
 
 /* No comment provided by engineer. */
 "ReduceViewMode" = "ReduceViewMode";
@@ -415,7 +406,7 @@
 "Show in Finder(L/R)**" = "Show in Finder(L/R)**";
 
 /* No comment provided by engineer. */
-"Skip/BackSkip**" = "Skip/BackSkip**";
+"Skip/BackSkip**" = "Skip Forward/Backward**";
 
 /* No comment provided by engineer. */
 "ViewOriginal(L/R)**" = "ViewOriginal(L/R)**";
@@ -457,8 +448,8 @@
 "Custom (%@)…" = "Custom (%@)…";
 "Enter a value from 0.1 to 300 seconds." = "Enter a value from 0.1 to 300 seconds.";
 
-"First Folder" = "First Book";
-"Last Folder" = "Last Book";
+"First Folder" = "First Book or Folder";
+"Last Folder" = "Last Book or Folder";
 "Open Selected Item" = "Open Selected Item";
 "Enclosing Folder" = "Enclosing Folder";
 
@@ -481,3 +472,92 @@
 "Folder slots" = "Folder slots";
 "Thumbnail columns" = "Thumbnail columns";
 "Thumbnail rows" = "Thumbnail rows";
+"Image" = "Image";
+"Browse" = "Browse";
+"Sort Order" = "Sort Order";
+"Sort By" = "Sort By";
+"Page Order" = "Page Order";
+"Right to Left (Spread)" = "Right to Left (Spread)";
+"Left to Right (Spread)" = "Left to Right (Spread)";
+"Reading Direction and Spreads" = "Reading Direction and Spreads";
+"Image Direction" = "Image Direction";
+"Layout Direction" = "Layout Direction";
+"Restore Defaults?" = "Restore Defaults?";
+"Restore Defaults" = "Restore Defaults";
+"Reset folder settings" = "Restore the direction and sort order for this folder.";
+"Reset image settings" = "Restore the viewing direction and sort order for images in this folder.";
+"Reset book settings" = "Restore the reading mode and page order for this book and clear individual spread settings.";
+"Cycle Reading Mode" = "Cycle Reading Mode";
+"Reverse Image Direction" = "Reverse Image Direction";
+"Reverse Layout Direction" = "Reverse Layout Direction";
+"Split Spread" = "Show Spread One Side at a Time";
+"Split Image" = "Show Image One Side at a Time";
+"Toggle Spread" = "Toggle Spread";
+"Show This Page Alone" = "Show This Page Alone";
+"Pair with Next Page" = "Pair with Next Page";
+"Pair with Previous Page" = "Pair with Previous Page";
+"Resume Reading" = "Resume Reading";
+"Resume at image %i?" = "Resume at image %i?";
+"Resume at page %i?" = "Resume at page %i?";
+"Resume at item %i?" = "Resume at item %i?";
+"Show Navigation Bar" = "Show Navigation Bar";
+"Hide Navigation Bar" = "Hide Navigation Bar";
+"Show Position Keys" = "Show Position Keys";
+"Hide Position Keys" = "Hide Position Keys";
+"Show Thumbnails" = "Show Thumbnails";
+"Close Thumbnails" = "Close Thumbnails";
+"Show Loupe" = "Show Loupe";
+"Hide Loupe" = "Hide Loupe";
+"Show Left Image at Actual Size" = "Show Left Image at Actual Size";
+"Show Right Image at Actual Size" = "Show Right Image at Actual Size";
+"Show at Actual Size on Left" = "Show at Actual Size on Left";
+"Show at Actual Size on Right" = "Show at Actual Size on Right";
+"Show Left Neighbor at Actual Size" = "Show Left Neighbor at Actual Size";
+"Show Right Neighbor at Actual Size" = "Show Right Neighbor at Actual Size";
+"Start of Next Subfolder" = "Start of Next Subfolder";
+"Start of This Subfolder" = "Start of This Subfolder";
+"Start of Previous Subfolder" = "Start of Previous Subfolder";
+"Forward to %@" = "Forward to %@";
+"Back to %@" = "Back to %@";
+"Switchback (Image %@)" = "Switchback (Image %@)";
+"Switchback (%@, Image %@)" = "Switchback (%@, Image %@)";
+"Switchback (Item %@)" = "Switchback (Item %@)";
+"Switchback (%@, Item %@)" = "Switchback (%@, Item %@)";
+"Remembered image %@" = "Remembered image %@";
+"Remembered item %@" = "Remembered item %@";
+"Image %i" = "Image %i";
+"Item %i" = "Item %i";
+"Position" = "Position";
+"Next Page" = "Next Page";
+"Previous Page" = "Previous Page";
+"First Page" = "First Page";
+"Last Page" = "Last Page";
+"Page Number" = "Page Number";
+"Go to Page…" = "Go to Page…";
+"Show Page Number" = "Show Page Number";
+"Hide Page Number" = "Hide Page Number";
+"Next Image" = "Next Image";
+"Previous Image" = "Previous Image";
+"First Image" = "First Image";
+"Last Image" = "Last Image";
+"Image Number" = "Image Number";
+"Go to Image…" = "Go to Image…";
+"Show Image Number" = "Show Image Number";
+"Hide Image Number" = "Hide Image Number";
+"Next Item" = "Next Item";
+"Previous Item" = "Previous Item";
+"First Item" = "First Item";
+"Last Item" = "Last Item";
+"Item Number" = "Item Number";
+"Go to Item…" = "Go to Item…";
+"Show Item Number" = "Show Item Number";
+"Hide Item Number" = "Hide Item Number";
+"Next Grid" = "Next Grid";
+"Previous Grid" = "Previous Grid";
+"First Grid" = "First Grid";
+"Last Grid" = "Last Grid";
+"Reading Direction" = "Reading Direction";
+"Show books as spreads" = "Show books as spreads";
+"Defaults Restored" = "Defaults Restored";
+"Open Previous Item" = "Open Previous Item";
+"%@ (%@)" = "%@ (%@)";

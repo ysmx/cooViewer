@@ -6,6 +6,7 @@
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
 #import "COReadingNavigation.h"
+#import "COReadingSettings.h"
 #import "COReaderLoad.h"
 
 #import "AppleRemote.h"
@@ -171,6 +172,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	int maxEnlargement;
 
     IBOutlet NSMenu *bookmarkMenuItem;
+	IBOutlet NSMenu *readingDirectionMenu, *readingSortMenu, *intervalMenu;
 	
 	
 	NSUserDefaults *defaults;
@@ -309,11 +311,14 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 
 - (void)setPageTextField;
 - (NSString*)pageTextFieldString;
-- (IBAction)changeReadModeMenu:(id)sender;
-- (IBAction)changeSortModeMenu:(id)sender;
+- (IBAction)changeReadModeMenu:(NSMenuItem *)sender;
+- (IBAction)changeSortModeMenu:(NSMenuItem *)sender;
 - (void)goBookmark:(id)sender;
 - (IBAction)editBookmark:(id)sender;
 - (IBAction)deleteSettings:(id)sender;
+- (IBAction)confirmResetReadingSettings:(id)sender;
+- (void)updateReadingMenus;
+- (BOOL)thumbnailMenuActive;
 
 
 - (IBAction)fitToScreen:(id)sender;
@@ -384,6 +389,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)bookmark:(NSDictionary *)bookmark matchesPage:(int)page;
 - (id)openSameFolderMenuItem;
 - (int)sortMode;
+- (int)unshuffledSortMode;
 - (BOOL)sortDescending;
 - (int)openLinkMode;
 

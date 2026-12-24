@@ -20,7 +20,7 @@
 "Are you sure you want to reset the %@ mode mouse setting?" = "%@モードのマウス設定をリセットしますか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"BackSkip" = "指定ページ戻る";
+"BackSkip" = "指定数戻る";
 
 /* No comment provided by engineer.No comment provided by engineer. */
 "Cancel" = "キャンセル";
@@ -29,10 +29,10 @@
 "Change current folder" = "カレントフォルダの変更";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"ChangeReadMode" = "ページ方向を切り替え";
+"ChangeReadMode" = "読み方・方向を切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"ChangeSortMode" = "ソートモードを切り替え";
+"ChangeSortMode" = "並び順を切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "ChangeViewMode" = "表示モードを切り替え";
@@ -53,8 +53,6 @@
 "Descending" = "降順";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Delete Settings" = "設定を削除";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Delete this Bookmark" = "このブックマークを削除";
 
@@ -71,8 +69,6 @@
 "Do you really want to move %@ to the trash?" = "本当に %@ をゴミ箱に移動しますか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Do you want to go to %i page?" = "%iページに移動しますか？";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "DragScroll" = "ドラッグスクロール";
 
@@ -89,7 +85,7 @@
 "Fit to Screen" = "画面内に収める";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Fit to Screen Width" = "画面の横幅に合わせる";
+"Fit to Screen Width" = "横幅に合わせる";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Fit to Screen Width(divide)" = "見開き分割";
@@ -101,16 +97,16 @@
 "General" = "一般";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Go to %" = "%ページへ";
+"Go to %" = "割合で移動";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Go to FirstPage" = "最初のページへ";
+"Go to FirstPage" = "先頭へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Go to LastPage" = "最後のページへ";
+"Go to LastPage" = "末尾へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Go to Page" = "指定ページへ";
+"Go to Page" = "番号で移動";
 "Remember This Position" = "ここを覚える";
 "Switchback" = "スイッチバック";
 "Switchback (Page %@)" = "スイッチバック（%@ページ）";
@@ -121,28 +117,26 @@
 "Remembered pages %@" = "%@ページを覚えました";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Go to the last page" = "最後に開いたページへ移動";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"HalfNext/PrevPage*" = "1ページだけ次/前のページへ*";
+"HalfNext/PrevPage*" = "1つ進む／戻る*";
 
 /* No comment provided by engineer. */
-"HalfNext/PrevPage**" = "1ページだけ次/前のページへ**";
+"HalfNext/PrevPage**" = "1つ進む／戻る**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"HalfNextPage" = "1ページだけ次のページへ";
+"HalfNextPage" = "1つ進む";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"HalfPreviousPage" = "1ページだけ前のページへ";
+"HalfPreviousPage" = "1つ戻る";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Input" = "入力";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Last/TopPage*" = "最初/最後のページへ*";
+"Last/TopPage*" = "末尾へ／先頭へ*";
 
 /* No comment provided by engineer. */
-"Last/TopPage**" = "最初/最後のページへ**";
+"Last/TopPage**" = "末尾へ／先頭へ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Left to Right" = "左から右";
@@ -187,10 +181,10 @@
 "Name" = "ファイル名";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Next Bookmark" = "次のブックマークへ";
+"Next Bookmark" = "次のブックマーク";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Next Folder" = "次のフォルダ・アーカイブへ";
+"Next Folder" = "次の本・フォルダ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Next/PrevBookmark*" = "次/前のブックマークへ*";
@@ -199,37 +193,37 @@
 "Next/PrevBookmark**" = "次/前のブックマークへ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Next/PrevFolder(Archive)*" = "次/前のフォルダ・アーカイブへ*";
+"Next/PrevFolder(Archive)*" = "次／前の本・フォルダ*";
 
 /* No comment provided by engineer. */
-"Next/PrevFolder(Archive)**" = "次/前のフォルダ・アーカイブへ**";
+"Next/PrevFolder(Archive)**" = "次／前の本・フォルダ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Next/PrevPage*" = "次/前のページへ*";
+"Next/PrevPage*" = "次へ／前へ*";
 
 /* No comment provided by engineer. */
-"Next/PrevPage**" = "次/前のページへ**";
+"Next/PrevPage**" = "次へ／前へ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)*" = "次/前のサブフォルダ・アーカイブへ*";
+"Next/PrevSubFolder(Archive)*" = "次／前のサブフォルダの先頭へ*";
 
 /* No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)**" = "次/前のサブフォルダ・アーカイブへ**";
+"Next/PrevSubFolder(Archive)**" = "次／前のサブフォルダの先頭へ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "NextBookmark" = "次のブックマークへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"NextFolder(Archive)" = "次の本";
+"NextFolder(Archive)" = "次の本・フォルダ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"NextPage" = "次のページへ";
+"NextPage" = "次へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"NextSubFolder(Archive)" = "次のサブフォルダ";
+"NextSubFolder(Archive)" = "次のサブフォルダの先頭へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"No Scale" = "画面に合わせない";
+"No Scale" = "拡大・縮小しない";
 
 /* No comment provided by engineer.No comment provided by engineer. */
 "OK" = "OK";
@@ -241,7 +235,7 @@
 "Open '%@' in default browser?" = "'%@' をデフォルトブラウザで開きますか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Open the last page" = "最後に開いたページを開く";
+"Open the last page" = "前回の位置に戻る";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Open URL" = "URLを開く";
@@ -250,40 +244,40 @@
 "PageDown" = "1画面分下へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PageDown + NextPage" = "1画面分下へ+次のページへ";
+"PageDown + NextPage" = "1画面下へ／次へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "PageUp" = "1画面分上へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PageUp + PrevPage" = "1画面分上へ+前のページへ";
+"PageUp + PrevPage" = "1画面上へ／前へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage" = "1画面分上へ/下へ+前/次のページへ";
+"PageUp/Down + Prev/NextPage" = "1画面上／下へ・前／次へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage*" = "一画面分上へ/下へ+前/次のページへ*";
+"PageUp/Down + Prev/NextPage*" = "1画面上／下へ・前／次へ*";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage**" = "一画面分上へ/下へ+前/次のページへ**";
+"PageUp/Down + Prev/NextPage**" = "1画面上／下へ・前／次へ**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Previous Bookmark" = "前のブックマークへ";
+"Previous Bookmark" = "前のブックマーク";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Previous Folder" = "前のフォルダ・アーカイブへ";
+"Previous Folder" = "前の本・フォルダ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "PreviousBookmark" = "前のブックマークへ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PreviousFolder(Archive)" = "前の本";
+"PreviousFolder(Archive)" = "前の本・フォルダ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PreviousPage" = "前のページへ";
+"PreviousPage" = "前へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"PreviousSubFolder(Archive)" = "前のサブフォルダ";
+"PreviousSubFolder(Archive)" = "前のサブフォルダの先頭へ";
 
 /* No comment provided by engineer. */
 "ReduceViewMode" = "表示モードを縮小";
@@ -355,49 +349,49 @@
 "Show in Finder(right)" = "右の画像をFinder に表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Show Thumbnail" = "一覧を表示";
+"Show Thumbnail" = "サムネイルを表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "ShowLoupe" = "ルーペを表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"ShowNumber" = "ページ数を表示";
+"ShowNumber" = "番号を表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"ShowPageBar" = "ページバーを表示";
+"ShowPageBar" = "移動バーを表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Shuffle" = "シャッフル";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Skip" = "指定ページ進む";
+"Skip" = "指定数進む";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Skip/BackSkip*" = "指定ページ進む/戻る*";
+"Skip/BackSkip*" = "指定数進む／戻る*";
 
 /* No comment provided by engineer. */
-"Skip/BackSkip**" = "指定ページ進む/戻る**";
+"Skip/BackSkip**" = "指定数進む／戻る**";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Slideshow" = "スライドショウ";
+"Slideshow" = "スライドショー";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Start Slideshow" = "スライドショウを開始";
+"Start Slideshow" = "スライドショーを開始";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Start/Stop" = "開始/停止";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Stop Slideshow" = "スライドショウを停止";
+"Stop Slideshow" = "スライドショーを停止";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Switch Single/Bind" = "単ページ・見開きを切り替え";
+"Switch Single/Bind" = "見開きを切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "SwitchFullscreen" = "フルスクリーン切替";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"SwitchSingle/Bind" = "単ページ・見開きを切り替え";
+"SwitchSingle/Bind" = "見開きを切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "The current opening book was moved. Are you sure you want to change current folder?" = "現在開いている本が移動されました。カレントフォルダを変更してもよろしいですか？";
@@ -421,7 +415,7 @@
 "Unregistering will delete all of its bookmarks." = "解除に伴い、すべてのブックマークが削除されます。";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"View at Original Size" = "実際のサイズで表示";
+"View at Original Size" = "実寸で表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "ViewOriginal(L/R)*" = "左/右の画像を実際のサイズで表示*";
@@ -468,15 +462,15 @@
 /* Preference checkbox */
 "Sync background with external display" = "拡張ディスプレイの背景を同期";
 
-"Slide Interval" = "スライドショウの間隔";
+"Slide Interval" = "スライドの間隔";
 "%@ sec" = "%@秒";
-"Default (%@)" = "デフォルト（%@）";
+"Default (%@)" = "標準（%@）";
 "Custom…" = "カスタム…";
 "Custom (%@)…" = "カスタム（%@）…";
 "Enter a value from 0.1 to 300 seconds." = "0.1〜300秒の範囲で入力してください。";
 
-"First Folder" = "最初の本";
-"Last Folder" = "最後の本";
+"First Folder" = "最初の本・フォルダ";
+"Last Folder" = "最後の本・フォルダ";
 "Open Selected Item" = "選択項目を開く";
 "Enclosing Folder" = "親フォルダへ";
 
@@ -499,3 +493,92 @@
 "Folder slots" = "フォルダの表示枠数";
 "Thumbnail columns" = "サムネイルの列数";
 "Thumbnail rows" = "サムネイルの段数";
+"Image" = "画像";
+"Browse" = "閲覧";
+"Sort Order" = "並び順";
+"Sort By" = "並べ替え";
+"Page Order" = "ページ順";
+"Right to Left (Spread)" = "右から左（見開き）";
+"Left to Right (Spread)" = "左から右（見開き）";
+"Reading Direction and Spreads" = "読み方向と見開き";
+"Image Direction" = "画像の送り方向";
+"Layout Direction" = "並べる方向";
+"Restore Defaults?" = "標準に戻しますか？";
+"Restore Defaults" = "標準に戻す";
+"Reset folder settings" = "このフォルダの方向と並び順を標準に戻します。";
+"Reset image settings" = "このフォルダの画像の送り方向と並び順を標準に戻します。";
+"Reset book settings" = "この本の読み方と並び順を標準に戻し、ページごとの見開き指定を解除します。";
+"Cycle Reading Mode" = "読み方を切り替える";
+"Reverse Image Direction" = "画像の送り方向を反転";
+"Reverse Layout Direction" = "並べる方向を反転";
+"Split Spread" = "見開きを片側ずつ表示";
+"Split Image" = "画像を片側ずつ表示";
+"Toggle Spread" = "見開きを切り替える";
+"Show This Page Alone" = "このページを単独で表示";
+"Pair with Next Page" = "次のページと見開きにする";
+"Pair with Previous Page" = "前のページと見開きにする";
+"Resume Reading" = "前回の位置から再開";
+"Resume at image %i?" = "前回の画像（%i枚目）から再開しますか？";
+"Resume at page %i?" = "%iページから再開しますか？";
+"Resume at item %i?" = "%i番目の項目から再開しますか？";
+"Show Navigation Bar" = "移動バーを表示";
+"Hide Navigation Bar" = "移動バーを隠す";
+"Show Position Keys" = "位置キーを表示";
+"Hide Position Keys" = "位置キーを隠す";
+"Show Thumbnails" = "サムネイルを表示";
+"Close Thumbnails" = "サムネイルを閉じる";
+"Show Loupe" = "ルーペを表示";
+"Hide Loupe" = "ルーペを隠す";
+"Show Left Image at Actual Size" = "左の画像を実寸で表示";
+"Show Right Image at Actual Size" = "右の画像を実寸で表示";
+"Show at Actual Size on Left" = "画像を左側に実寸表示";
+"Show at Actual Size on Right" = "画像を右側に実寸表示";
+"Show Left Neighbor at Actual Size" = "左隣を実寸で表示";
+"Show Right Neighbor at Actual Size" = "右隣を実寸で表示";
+"Start of Next Subfolder" = "次のサブフォルダの先頭へ";
+"Start of This Subfolder" = "このサブフォルダの先頭へ";
+"Start of Previous Subfolder" = "前のサブフォルダの先頭へ";
+"Forward to %@" = "「%@」へ進む";
+"Back to %@" = "「%@」へ戻る";
+"Switchback (Image %@)" = "スイッチバック（%@枚目）";
+"Switchback (%@, Image %@)" = "スイッチバック（%@・%@枚目）";
+"Switchback (Item %@)" = "スイッチバック（%@番目の項目）";
+"Switchback (%@, Item %@)" = "スイッチバック（%@・%@番目の項目）";
+"Remembered image %@" = "%@枚目を覚えました";
+"Remembered item %@" = "%@番目の項目を覚えました";
+"Image %i" = "%i枚目";
+"Item %i" = "%i番目の項目";
+"Position" = "位置";
+"Next Page" = "次のページ";
+"Previous Page" = "前のページ";
+"First Page" = "最初のページ";
+"Last Page" = "最後のページ";
+"Page Number" = "ページ番号";
+"Go to Page…" = "ページ番号で移動…";
+"Show Page Number" = "ページ番号を表示";
+"Hide Page Number" = "ページ番号を隠す";
+"Next Image" = "次の画像";
+"Previous Image" = "前の画像";
+"First Image" = "最初の画像";
+"Last Image" = "最後の画像";
+"Image Number" = "画像番号";
+"Go to Image…" = "画像番号で移動…";
+"Show Image Number" = "画像番号を表示";
+"Hide Image Number" = "画像番号を隠す";
+"Next Item" = "次の項目";
+"Previous Item" = "前の項目";
+"First Item" = "最初の項目";
+"Last Item" = "最後の項目";
+"Item Number" = "項目番号";
+"Go to Item…" = "項目番号で移動…";
+"Show Item Number" = "項目番号を表示";
+"Hide Item Number" = "項目番号を隠す";
+"Next Grid" = "次の一覧";
+"Previous Grid" = "前の一覧";
+"First Grid" = "最初の一覧";
+"Last Grid" = "最後の一覧";
+"Reading Direction" = "送り方向";
+"Show books as spreads" = "本を見開きで表示";
+"Defaults Restored" = "標準に戻しました";
+"Open Previous Item" = "前回の項目を開く";
+"%@ (%@)" = "%@（%@）";

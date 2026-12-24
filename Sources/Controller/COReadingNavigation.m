@@ -1,6 +1,7 @@
 #import "COReadingNavigation.h"
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
+#import "COReadingSettings.h"
 
 COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode loop)
 {
@@ -54,10 +55,10 @@ COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode
 			settings = record;
 			break;
 		}
-		_sort = [settings[@"sortMode"] ?: [defaults objectForKey:@"SortMode"] integerValue];
-		_descending = [settings[@"sortDescending"] ?: [defaults objectForKey:@"SortDescending"] boolValue];
-		NSInteger read = [settings[@"readMode"] ?: [defaults objectForKey:@"ReadMode"] integerValue];
-		_readFromLeft = read == 1 || read == 3;
+		COReadingSettings values = COResolveReadingSettings(defaults, settings, nil);
+		_sort = values.sortMode;
+		_descending = values.descending;
+		_readFromLeft = values.readMode & 1;
 	}
 	return self;
 }
@@ -156,11 +157,10 @@ static BOOL COBackwards(COSiblingAction action)
 {
 	if ((self = [super init])) {
 		_settings = [settings copy];
-		_sortMode = [settings[@"sortMode"] ?: [defaults objectForKey:@"SortMode"] intValue];
-		if (_sortMode == 1) _sortMode = 0; // Shuffle is transient.
-		_descending = [settings[@"sortDescending"] ?: [defaults objectForKey:@"SortDescending"] boolValue];
-		_readMode = [settings[@"readMode"] ?: [defaults objectForKey:@"ReadMode"] intValue];
-		if (!loader.supportsSpreads && !loader.isBookShelf) _readMode |= 2;
+		COReadingSettings values = COResolveReadingSettings(defaults, settings, loader);
+		_sortMode = values.sortMode;
+		_descending = values.descending;
+		_readMode = values.readMode;
 		[loader applyInitialSort:_sortMode descending:_descending];
 	}
 	return self;

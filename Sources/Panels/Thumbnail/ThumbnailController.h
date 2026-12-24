@@ -113,6 +113,10 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)wheelSetting:(float)set;
 
 -(void)setPageKey:(NSArray*)array;
+- (void)refreshReadingSettings;
+- (int)gridPage;
+- (BOOL)canPerformGridAction:(NSInteger)action;
+- (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)updatePositionKeyVisibility;
 - (void)refreshPositionKeys;
 -(IBAction)sort:(id)sender;
