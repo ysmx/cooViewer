@@ -565,3 +565,16 @@
 "Hide Filters" = "Hide Filters";
 "Page Order (Ascending)" = "Page Order (Ascending)";
 "Page Order (Descending)" = "Page Order (Descending)";
+"Basic (Fit to Screen)" = "Basic (Fit to Screen)";
+"Add Shortcut…" = "Add Shortcut…";
+"Remove" = "Remove";
+"Navigation" = "Navigation";
+"Hierarchy & Books" = "Hierarchy & Books";
+"File & Other" = "File & Other";
+"Scroll" = "Scroll";
+"Percentage Jumps" = "Percentage Jumps";
+"Apple Remote" = "Apple Remote";
+"Skip Forward %@" = "Skip Forward %@";
+"Skip Backward %@" = "Skip Backward %@";
+"Go to %@%%" = "Go to %@%%";
+"Reverses when moving from left to right." = "Reverses when moving from left to right.";

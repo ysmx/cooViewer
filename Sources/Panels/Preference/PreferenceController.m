@@ -39,6 +39,208 @@
 }
 @end
 
+@interface COKeyBindingRow : NSObject
+@property (nonatomic) BOOL isSection;
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic) int action;
+@property (nonatomic, retain) id value;
+@property (nonatomic, copy) NSArray<NSDictionary *> *bindings;
+@end
+
+@implementation COKeyBindingRow
+- (void)dealloc
+{
+	[_title release];
+	[_value release];
+	[_bindings release];
+	[super dealloc];
+}
+@end
+
+@interface COKeyCapButton : NSButton
+@property (nonatomic, retain) NSDictionary *binding;
+@property (nonatomic) BOOL primary;
+@end
+
+@implementation COKeyCapButton
+- (void)dealloc
+{
+	[_binding release];
+	[super dealloc];
+}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+	NSRect bounds = NSInsetRect(self.bounds, 0.5, 0.5);
+	NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5.0 yRadius:5.0];
+	CGFloat bgAlpha = self.isHighlighted ? 0.18 : (self.primary ? 0.08 : 0.03);
+	CGFloat strokeAlpha = self.isHighlighted ? 0.45 : (self.primary ? 0.28 : 0.16);
+	[[NSColor.labelColor colorWithAlphaComponent:bgAlpha] setFill];
+	[path fill];
+	[[NSColor.labelColor colorWithAlphaComponent:strokeAlpha] setStroke];
+	path.lineWidth = 1.0;
+	[path stroke];
+
+	NSFont *font = [NSFont systemFontOfSize:12.0 weight:self.primary ? NSFontWeightMedium : NSFontWeightRegular];
+	NSColor *textColor = self.primary ? NSColor.labelColor : NSColor.secondaryLabelColor;
+	NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: textColor};
+	NSSize size = [self.title sizeWithAttributes:attrs];
+	NSPoint pt = NSMakePoint(round((NSWidth(self.bounds) - size.width) / 2.0),
+							 round((NSHeight(self.bounds) - size.height) / 2.0));
+	[self.title drawAtPoint:pt withAttributes:attrs];
+}
+@end
+
+@interface COKeyAddButton : NSButton
+@property (nonatomic) int actionTag;
+@property (nonatomic, retain) id actionValue;
+@end
+
+@implementation COKeyAddButton
+- (void)dealloc
+{
+	[_actionValue release];
+	[super dealloc];
+}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+	NSRect bounds = NSInsetRect(self.bounds, 1.0, 1.0);
+	if (self.isHighlighted) {
+		NSBezierPath *bg = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5.0 yRadius:5.0];
+		[[NSColor.labelColor colorWithAlphaComponent:0.12] setFill];
+		[bg fill];
+	}
+	NSFont *font = [NSFont systemFontOfSize:14.0 weight:NSFontWeightRegular];
+	NSColor *color = self.isHighlighted ? NSColor.labelColor : NSColor.tertiaryLabelColor;
+	NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: color};
+	NSSize size = [@"+" sizeWithAttributes:attrs];
+	NSPoint pt = NSMakePoint(round((NSWidth(self.bounds) - size.width) / 2.0),
+							 round((NSHeight(self.bounds) - size.height) / 2.0));
+	[@"+" drawAtPoint:pt withAttributes:attrs];
+}
+@end
+
+@interface PreferenceController (KeyBindingsAdapter)
+- (NSArray<COKeyBindingRow *> *)co_keyDisplayRows;
+- (void)co_keyCapClicked:(COKeyCapButton *)sender;
+- (void)co_keyAddClicked:(COKeyAddButton *)sender;
+@end
+
+@interface COKeyBindingsTableAdapter : NSObject <NSTableViewDataSource, NSTableViewDelegate>
+@property (nonatomic, assign) PreferenceController *owner;
+@end
+
+@implementation COKeyBindingsTableAdapter
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView
+{
+	return (NSInteger)[self.owner co_keyDisplayRows].count;
+}
+
+- (BOOL)tableView:(NSTableView *)tableView isGroupRow:(NSInteger)row
+{
+	NSArray<COKeyBindingRow *> *rows = [self.owner co_keyDisplayRows];
+	return row >= 0 && row < (NSInteger)rows.count && rows[row].isSection;
+}
+
+- (CGFloat)tableView:(NSTableView *)tableView heightOfRow:(NSInteger)row
+{
+	NSArray<COKeyBindingRow *> *rows = [self.owner co_keyDisplayRows];
+	if (row >= 0 && row < (NSInteger)rows.count && rows[row].isSection) return 26.0;
+	return 32.0;
+}
+
+- (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row
+{
+	return NO;
+}
+
+- (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)rowIndex
+{
+	NSArray<COKeyBindingRow *> *rows = [self.owner co_keyDisplayRows];
+	if (rowIndex < 0 || rowIndex >= (NSInteger)rows.count) return nil;
+	COKeyBindingRow *row = rows[rowIndex];
+	CGFloat width = NSWidth(tableView.bounds);
+	if (width <= 0) width = 488.0;
+
+	if (row.isSection) {
+		NSView *header = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, width, 26.0)] autorelease];
+		NSTextField *label = [NSTextField labelWithString:row.title ?: @""];
+		label.font = [NSFont systemFontOfSize:11.0 weight:NSFontWeightSemibold];
+		label.textColor = NSColor.secondaryLabelColor;
+		label.frame = NSMakeRect(10.0, 4.0, width - 20.0, 15.0);
+		label.autoresizingMask = NSViewWidthSizable;
+		[header addSubview:label];
+		return header;
+	}
+
+	NSView *cell = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, width, 32.0)] autorelease];
+	CGFloat rightX = width - 10.0;
+
+	COKeyAddButton *addBtn = [[[COKeyAddButton alloc] initWithFrame:NSMakeRect(rightX - 22.0, 5.0, 22.0, 22.0)] autorelease];
+	addBtn.bordered = NO;
+	addBtn.title = @"+";
+	addBtn.actionTag = row.action;
+	addBtn.actionValue = row.value;
+	addBtn.target = self.owner;
+	addBtn.action = @selector(co_keyAddClicked:);
+	addBtn.toolTip = NSLocalizedString(@"Add Shortcut…", @"");
+	addBtn.autoresizingMask = NSViewMinXMargin;
+	[cell addSubview:addBtn];
+	rightX -= 28.0;
+
+	NSMutableArray<COKeyCapButton *> *buttons = [NSMutableArray arrayWithCapacity:row.bindings.count];
+	for (NSUInteger i = 0; i < row.bindings.count; i++) {
+		NSDictionary *binding = row.bindings[i];
+		BOOL primary = (i == 0);
+		BOOL reverses = [binding[@"switchAction"] boolValue];
+		NSString *keyText = [binding co_displayKeyName];
+		NSString *capTitle = reverses ? [NSString stringWithFormat:@"⇄ %@", keyText] : keyText;
+		NSFont *font = [NSFont systemFontOfSize:12.0 weight:primary ? NSFontWeightMedium : NSFontWeightRegular];
+		CGFloat textW = ceil([capTitle sizeWithAttributes:@{NSFontAttributeName: font}].width);
+		CGFloat capW = MAX(28.0, textW + 14.0);
+		COKeyCapButton *btn = [[[COKeyCapButton alloc] initWithFrame:NSMakeRect(0, 5.0, capW, 22.0)] autorelease];
+		btn.bordered = NO;
+		btn.title = capTitle;
+		btn.binding = binding;
+		btn.primary = primary;
+		btn.target = self.owner;
+		btn.action = @selector(co_keyCapClicked:);
+		if (reverses) btn.toolTip = NSLocalizedString(@"Reverses when moving from left to right.", @"");
+		btn.autoresizingMask = NSViewMinXMargin;
+		[buttons addObject:btn];
+	}
+	CGFloat x = rightX;
+	for (NSInteger i = (NSInteger)buttons.count - 1; i >= 0; i--) {
+		COKeyCapButton *btn = buttons[i];
+		CGFloat w = NSWidth(btn.frame);
+		x -= w;
+		btn.frame = NSMakeRect(x, 5.0, w, 22.0);
+		[cell addSubview:btn];
+		x -= 6.0;
+	}
+
+	CGFloat labelMaxW = MAX(80.0, x - 14.0);
+	NSTextField *titleField = [NSTextField labelWithString:row.title ?: @""];
+	titleField.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightRegular];
+	titleField.textColor = NSColor.labelColor;
+	titleField.lineBreakMode = NSLineBreakByTruncatingTail;
+	titleField.frame = NSMakeRect(14.0, 7.0, labelMaxW, 18.0);
+	titleField.autoresizingMask = NSViewWidthSizable;
+	[cell addSubview:titleField];
+
+	NSBox *divider = [[[NSBox alloc] initWithFrame:NSMakeRect(14.0, 0.0, width - 24.0, 1.0)] autorelease];
+	divider.boxType = NSBoxSeparator;
+	divider.alphaValue = 0.35;
+	divider.autoresizingMask = NSViewWidthSizable;
+	[cell addSubview:divider];
+
+	return cell;
+}
+
+@end
+
 @interface PreferenceController ()
 {
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
@@ -50,6 +252,7 @@
 	NSTextField *previewUsage, *previewLimitField;
 	NSUInteger previewUsageRequest;
 	BOOL clearingPreviews;
+	COKeyBindingsTableAdapter *keyTableAdapter;
 }
 @property (retain) COSettingsCleanup *cleanup;
 @property (retain) NSDictionary *bindingBeingEdited;
@@ -1195,16 +1398,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 	}
 
 	if (keyResetButton) {
-		NSRect popupFrame = [keyModePopUpButton frame];
-		// Only push the popup right if the reset button (to its left, at
-		// a fixed position) would otherwise overlap it; never move it
-		// left of its XIB-authored position.
-		CGFloat minimumX = NSMaxX([keyResetButton frame]) + 8.0;
-		CGFloat maximumWidth = NSWidth([keyboardInputView bounds]) - 12.0 - minimumX;
-
-		popupFrame.origin.x = MAX(popupFrame.origin.x, minimumX);
-		popupFrame.size.width = MIN(popupFrame.size.width, maximumWidth);
-		[keyModePopUpButton setFrame:popupFrame];
+		[self co_installKeyboardBindingsLayoutInView:keyboardInputView resetButton:keyResetButton];
 	}
 
 	if (mouseResetButton) {
@@ -1221,10 +1415,369 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[mouseModePopUpButton setFrame:popupFrame];
 	}
 
-	[self co_expandStaticLabelsInView:keyboardInputView minimumY:20.0 maximumY:30.0 rightMargin:12.0];
 	[self co_expandStaticLabelsInView:mouseInputView minimumY:130.0 maximumY:150.0 rightMargin:12.0];
 
 	didInstallAppearanceLayout = YES;
+}
+
+- (void)co_installKeyboardBindingsLayoutInView:(NSView *)container resetButton:(NSButton *)resetButton
+{
+	if (!container || !inputTableView) return;
+	NSRect bounds = container.bounds;
+	CGFloat margin = 20.0;
+	CGFloat contentWidth = NSWidth(bounds) - margin * 2.0;
+
+	keyModePopUpButton.hidden = YES;
+	if (!keyModeSegmentedControl) {
+		NSArray *labels = @[
+			NSLocalizedString(@"Basic (Fit to Screen)", @""),
+			NSLocalizedString(@"Fit to Screen Width", @""),
+			NSLocalizedString(@"No Scale", @"")
+		];
+		keyModeSegmentedControl = [[NSSegmentedControl segmentedControlWithLabels:labels
+																   trackingMode:NSSegmentSwitchTrackingSelectOne
+																		 target:self
+																		 action:@selector(co_keyModeSegmentChanged:)] retain];
+		keyModeSegmentedControl.controlSize = NSControlSizeSmall;
+		if (@available(macOS 10.13, *)) {
+			keyModeSegmentedControl.segmentDistribution = NSSegmentDistributionFillEqually;
+		}
+		[container addSubview:keyModeSegmentedControl];
+	}
+	keyModeSegmentedControl.frame = NSMakeRect(margin, NSHeight(bounds) - 30.0, contentWidth, 24.0);
+	keyModeSegmentedControl.selectedSegment = MAX(0, [keyModePopUpButton indexOfSelectedItem]);
+
+	NSScrollView *scrollView = inputTableView.enclosingScrollView;
+	if (scrollView) {
+		scrollView.frame = NSMakeRect(margin, 38.0, contentWidth, NSHeight(bounds) - 76.0);
+	}
+
+	inputTableView.headerView = nil;
+	inputTableView.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
+	inputTableView.intercellSpacing = NSMakeSize(0.0, 0.0);
+	inputTableView.usesAlternatingRowBackgroundColors = NO;
+	while (inputTableView.tableColumns.count > 1) {
+		[inputTableView removeTableColumn:inputTableView.tableColumns.lastObject];
+	}
+	if (inputTableView.tableColumns.count == 1) {
+		NSTableColumn *col = inputTableView.tableColumns.firstObject;
+		col.identifier = @"shortcutRow";
+		col.width = contentWidth - 18.0;
+		col.minWidth = 200.0;
+	}
+	if (!keyTableAdapter) {
+		keyTableAdapter = [[COKeyBindingsTableAdapter alloc] init];
+		keyTableAdapter.owner = self;
+	}
+	inputTableView.dataSource = keyTableAdapter;
+	inputTableView.delegate = keyTableAdapter;
+
+	NSButton *addButton = nil;
+	for (NSView *subview in container.subviews) {
+		if ([subview isKindOfClass:NSTextField.class]) {
+			subview.hidden = YES;
+		} else if ([subview isKindOfClass:NSButton.class]) {
+			NSButton *btn = (NSButton *)subview;
+			if (btn.action == @selector(keyConfigDelete:)) {
+				btn.hidden = YES;
+			} else if (btn.action == @selector(keyConfig:)) {
+				addButton = btn;
+			}
+		}
+	}
+	if (addButton) {
+		addButton.title = NSLocalizedString(@"Add Shortcut…", @"");
+		[addButton sizeToFit];
+		NSRect f = addButton.frame;
+		f.origin = NSMakePoint(margin - 4.0, 4.0);
+		f.size.width = MAX(f.size.width + 8.0, 110.0);
+		addButton.frame = f;
+	}
+	if (resetButton) {
+		[resetButton sizeToFit];
+		NSRect f = resetButton.frame;
+		f.size.width = MAX(f.size.width + 8.0, 82.0);
+		f.origin = NSMakePoint(margin + contentWidth - f.size.width + 4.0, 4.0);
+		resetButton.frame = f;
+	}
+
+	[self co_installKeyPanelLayout];
+}
+
+- (void)co_installKeyPanelLayout
+{
+	if (!keyConfigPanel) return;
+	NSView *content = keyConfigPanel.contentView;
+	if (!content) return;
+	CGFloat w = NSWidth(content.bounds);
+
+	NSScrollView *textScroll = keyPanelTextView.enclosingScrollView;
+	if (textScroll) {
+		textScroll.frame = NSMakeRect(20.0, 116.0, w - 40.0, 32.0);
+		textScroll.borderType = NSBezelBorder;
+	}
+	keyPanelTextView.font = [NSFont systemFontOfSize:16.0 weight:NSFontWeightMedium];
+	keyPanelTextView.alignment = NSTextAlignmentCenter;
+
+	if (keyPanelPopUpButton) {
+		keyPanelPopUpButton.frame = NSMakeRect(17.0, 76.0, 230.0, 26.0);
+	}
+	if (keyValueTextField) {
+		keyValueTextField.frame = NSMakeRect(256.0, 79.0, 56.0, 20.0);
+	}
+	if (keyPanelSwitchActionCheck) {
+		keyPanelSwitchActionCheck.frame = NSMakeRect(20.0, 48.0, w - 40.0, 18.0);
+	}
+
+	for (NSView *subview in content.subviews) {
+		if (![subview isKindOfClass:NSButton.class]) continue;
+		NSButton *btn = (NSButton *)subview;
+		if (btn.action == @selector(keyPanelOk:)) {
+			btn.frame = NSMakeRect(w - 96.0, 10.0, 82.0, 32.0);
+		} else if (btn.action == @selector(keyPanelCancel:)) {
+			btn.frame = NSMakeRect(w - 190.0, 10.0, 94.0, 32.0);
+		}
+	}
+
+	if (!keyPanelDeleteButton) {
+		keyPanelDeleteButton = [[NSButton buttonWithTitle:NSLocalizedString(@"Remove", @"")
+												   target:self
+												   action:@selector(keyPanelDelete:)] retain];
+		keyPanelDeleteButton.bezelStyle = NSBezelStyleRounded;
+		keyPanelDeleteButton.frame = NSMakeRect(14.0, 10.0, 82.0, 32.0);
+		keyPanelDeleteButton.hidden = YES;
+		[content addSubview:keyPanelDeleteButton];
+	}
+}
+
+- (void)co_keyModeSegmentChanged:(NSSegmentedControl *)sender
+{
+	NSInteger index = sender.selectedSegment;
+	if (index < 0 || index >= [keyModePopUpButton numberOfItems]) return;
+	[keyModePopUpButton selectItemAtIndex:index];
+	[self selectedKeyMode:keyModePopUpButton];
+}
+
+- (NSString *)co_displayTitleForKeyAction:(int)action value:(id)value
+{
+	NSString *valStr = value ? [NSString stringWithFormat:@"%@", value] : nil;
+	switch (action) {
+		case 0: return NSLocalizedString(@"NextPage", @"");
+		case 1: return NSLocalizedString(@"PreviousPage", @"");
+		case 2: return NSLocalizedString(@"HalfNextPage", @"");
+		case 3: return NSLocalizedString(@"HalfPreviousPage", @"");
+		case 4: return NSLocalizedString(@"Go to LastPage", @"");
+		case 5: return NSLocalizedString(@"Go to FirstPage", @"");
+		case 6: return NSLocalizedString(@"NextBookmark", @"");
+		case 7: return NSLocalizedString(@"PreviousBookmark", @"");
+		case 8: return NSLocalizedString(@"NextFolder(Archive)", @"");
+		case 9: return NSLocalizedString(@"PreviousFolder(Archive)", @"");
+		case 10: return NSLocalizedString(@"Add/RemoveBookmark", @"");
+		case 11: return NSLocalizedString(@"SwitchSingle/Bind", @"");
+		case 12: return NSLocalizedString(@"ShowNumber", @"");
+		case 13: return valStr ? [NSString stringWithFormat:NSLocalizedString(@"Skip Forward %@", @""), valStr] : NSLocalizedString(@"Skip", @"");
+		case 14: return valStr ? [NSString stringWithFormat:NSLocalizedString(@"Skip Backward %@", @""), valStr] : NSLocalizedString(@"BackSkip", @"");
+		case 15: return NSLocalizedString(@"ViewOriginal(right)", @"");
+		case 16: return NSLocalizedString(@"ViewOriginal(left)", @"");
+		case 17: return NSLocalizedString(@"Slideshow", @"");
+		case 18: return NSLocalizedString(@"Show Thumbnail", @"");
+		case 19: return NSLocalizedString(@"ChangeReadMode", @"");
+		case 20: return NSLocalizedString(@"ShowPageBar", @"");
+		case 21: return NSLocalizedString(@"Go to Page", @"");
+		case 22: return NSLocalizedString(@"Show in Finder(right)", @"");
+		case 23: return NSLocalizedString(@"Show in Finder(left)", @"");
+		case 24: return NSLocalizedString(@"PageUp", @"");
+		case 25: return NSLocalizedString(@"PageDown", @"");
+		case 26: return NSLocalizedString(@"PageUp + PrevPage", @"");
+		case 27: return NSLocalizedString(@"PageDown + NextPage", @"");
+		case 28: return NSLocalizedString(@"ScrollToTop", @"");
+		case 29: return NSLocalizedString(@"ScrollToEnd", @"");
+		case 30: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"ScrollUp", @""), valStr] : NSLocalizedString(@"ScrollUp", @"");
+		case 31: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"ScrollDown", @""), valStr] : NSLocalizedString(@"ScrollDown", @"");
+		case 32: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"ScrollLeft", @""), valStr] : NSLocalizedString(@"ScrollLeft", @"");
+		case 33: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"ScrollRight", @""), valStr] : NSLocalizedString(@"ScrollRight", @"");
+		case 34: return NSLocalizedString(@"ShowLoupe", @"");
+		case 35: return NSLocalizedString(@"NextSubFolder(Archive)", @"");
+		case 36: return NSLocalizedString(@"PreviousSubFolder(Archive)", @"");
+		case 37: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"LoupePower+", @""), valStr] : NSLocalizedString(@"LoupePower+", @"");
+		case 38: return valStr ? [NSString stringWithFormat:@"%@ (%@)", NSLocalizedString(@"LoupePower-", @""), valStr] : NSLocalizedString(@"LoupePower-", @"");
+		case 39: return valStr ? [NSString stringWithFormat:NSLocalizedString(@"Go to %@%%", @""), valStr] : NSLocalizedString(@"Go to %", @"");
+		case 40: return NSLocalizedString(@"Rotate Right", @"");
+		case 41: return NSLocalizedString(@"Rotate Left", @"");
+		case 42: return NSLocalizedString(@"ChangeViewMode", @"");
+		case 43: return NSLocalizedString(@"Move to Trash(right)", @"");
+		case 44: return NSLocalizedString(@"Move to Trash(left)", @"");
+		case 45: return NSLocalizedString(@"ChangeSortMode", @"");
+		case 46: return NSLocalizedString(@"Close", @"");
+		case 47: return NSLocalizedString(@"Shuffle", @"");
+		case 48: return NSLocalizedString(@"Open the last page", @"");
+		case 49: return NSLocalizedString(@"SwitchFullscreen", @"");
+		case 50: return NSLocalizedString(@"MinimizeWindow", @"");
+		case 51: return NSLocalizedString(@"EnlargeViewMode", @"");
+		case 52: return NSLocalizedString(@"ReduceViewMode", @"");
+		case COViewerRememberPosition: return NSLocalizedString(@"Remember This Position", @"");
+		case COViewerSwitchback: return NSLocalizedString(@"Switchback", @"");
+		case COViewerFirstFolder: return NSLocalizedString(@"First Folder", @"");
+		case COViewerLastFolder: return NSLocalizedString(@"Last Folder", @"");
+		case COViewerOpenSelectedItem: return NSLocalizedString(@"Open Selected Item", @"");
+		case COViewerParentFolder: return NSLocalizedString(@"Enclosing Folder", @"");
+		default: return NSLocalizedString(@"unknown", @"");
+	}
+}
+
+- (NSString *)co_sectionTitleForKeyAction:(int)action isRemote:(BOOL)isRemote
+{
+	if (isRemote) return NSLocalizedString(@"Apple Remote", @"");
+	switch (action) {
+		case 0: case 1: case 2: case 3: case 4: case 5:
+		case 13: case 14: case 21: case 35: case 36:
+		case COViewerRememberPosition: case COViewerSwitchback:
+			return NSLocalizedString(@"Navigation", @"");
+		case COViewerOpenSelectedItem: case COViewerParentFolder:
+		case 8: case 9: case COViewerFirstFolder: case COViewerLastFolder:
+			return NSLocalizedString(@"Hierarchy & Books", @"");
+		case 18: case 42: case 51: case 52: case 12: case 20: case 49:
+			return NSLocalizedString(@"View", @"");
+		case 40: case 41: case 15: case 16: case 34: case 37: case 38:
+			return NSLocalizedString(@"Image", @"");
+		case 19: case 11: case 45: case 47: case 17:
+			return NSLocalizedString(@"Browse", @"");
+		case 10: case 6: case 7:
+			return NSLocalizedString(@"Bookmark", @"");
+		case 24: case 25: case 26: case 27: case 28: case 29:
+		case 30: case 31: case 32: case 33:
+			return NSLocalizedString(@"Scroll", @"");
+		case 39:
+			return NSLocalizedString(@"Percentage Jumps", @"");
+		default:
+			return NSLocalizedString(@"File & Other", @"");
+	}
+}
+
+- (void)co_rebuildKeyDisplayRows
+{
+	NSMutableArray *keyboardBindings = [NSMutableArray array];
+	NSMutableArray *remoteBindings = [NSMutableArray array];
+	for (NSDictionary *binding in currentKeyArray) {
+		if ([binding[@"modifier"] intValue] == 100) [remoteBindings addObject:binding];
+		else [keyboardBindings addObject:binding];
+	}
+
+	NSMutableArray<COKeyBindingRow *> *rows = [NSMutableArray array];
+	void (^appendBindings)(NSArray *, BOOL) = ^(NSArray *list, BOOL isRemote) {
+		NSString *currentSection = nil;
+		COKeyBindingRow *currentRow = nil;
+		NSMutableArray *currentGroup = nil;
+		for (NSDictionary *binding in list) {
+			int action = [binding[@"action"] intValue];
+			id value = binding[@"value"];
+			NSString *section = [self co_sectionTitleForKeyAction:action isRemote:isRemote];
+			if (![section isEqualToString:currentSection]) {
+				if (currentRow) {
+					currentRow.bindings = currentGroup;
+					currentRow = nil;
+					currentGroup = nil;
+				}
+				COKeyBindingRow *header = [[[COKeyBindingRow alloc] init] autorelease];
+				header.isSection = YES;
+				header.title = section;
+				[rows addObject:header];
+				currentSection = section;
+			}
+			BOOL sameValue = (currentRow.value == value) || [currentRow.value isEqual:value];
+			if (currentRow && currentRow.action == action && sameValue) {
+				[currentGroup addObject:binding];
+			} else {
+				if (currentRow) currentRow.bindings = currentGroup;
+				currentRow = [[[COKeyBindingRow alloc] init] autorelease];
+				currentRow.action = action;
+				currentRow.value = value;
+				currentRow.title = [self co_displayTitleForKeyAction:action value:value];
+				currentGroup = [NSMutableArray arrayWithObject:binding];
+				[rows addObject:currentRow];
+			}
+		}
+		if (currentRow) currentRow.bindings = currentGroup;
+	};
+
+	appendBindings(keyboardBindings, NO);
+	appendBindings(remoteBindings, YES);
+
+	[keyDisplayRows release];
+	keyDisplayRows = [rows copy];
+}
+
+- (NSArray<COKeyBindingRow *> *)co_keyDisplayRows
+{
+	if (!keyDisplayRows) [self co_rebuildKeyDisplayRows];
+	return keyDisplayRows;
+}
+
+- (void)co_reloadKeyBindingsTable
+{
+	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
+	[self co_rebuildKeyDisplayRows];
+	if (keyModeSegmentedControl) {
+		keyModeSegmentedControl.selectedSegment = MAX(0, [keyModePopUpButton indexOfSelectedItem]);
+	}
+	[inputTableView reloadData];
+}
+
+- (void)co_keyCapClicked:(COKeyCapButton *)sender
+{
+	NSDictionary *binding = sender.binding;
+	if (!binding || ![currentKeyArray containsObject:binding]) return;
+	self.bindingBeingEdited = binding;
+	[lastInput release];
+	lastInput = [[NSMutableDictionary dictionaryWithDictionary:binding] retain];
+	int tag = [lastInput[@"action"] intValue];
+	[self co_configureActionMenu:[keyPanelPopUpButton menu] action:@selector(keyPanelPopUpButtonAction:) tag:tag lastInput:lastInput valueTextField:keyValueTextField];
+	keyPanelSwitchActionCheck.state = [lastInput[@"switchAction"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+	keyPanelPopUpButton.enabled = YES;
+	keyPanelDeleteButton.hidden = NO;
+	[keyPanelTextView setString:[lastInput co_displayKeyName]];
+	[[NSApplication sharedApplication] beginSheet:keyConfigPanel
+								   modalForWindow:preferences
+									modalDelegate:self
+								   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
+									  contextInfo:nil];
+}
+
+- (void)co_keyAddClicked:(COKeyAddButton *)sender
+{
+	self.bindingBeingEdited = nil;
+	[lastInput release];
+	lastInput = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
+		@(sender.actionTag), @"action",
+		@"", @"keyname",
+		@"", @"key",
+		@0, @"modifier",
+		nil];
+	if (sender.actionValue) lastInput[@"value"] = sender.actionValue;
+	[self co_configureActionMenu:[keyPanelPopUpButton menu] action:@selector(keyPanelPopUpButtonAction:) tag:sender.actionTag lastInput:lastInput valueTextField:keyValueTextField];
+	keyPanelSwitchActionCheck.state = NSControlStateValueOff;
+	keyPanelPopUpButton.enabled = YES;
+	keyPanelDeleteButton.hidden = YES;
+	[keyPanelTextView setString:@"Push any key..."];
+	[[NSApplication sharedApplication] beginSheet:keyConfigPanel
+								   modalForWindow:preferences
+									modalDelegate:self
+								   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
+									  contextInfo:nil];
+}
+
+- (IBAction)keyPanelDelete:(id)sender
+{
+	if (self.bindingBeingEdited) {
+		[currentKeyArray removeObjectIdenticalTo:self.bindingBeingEdited];
+		self.bindingBeingEdited = nil;
+		[self co_reloadKeyBindingsTable];
+	}
+	if (lastInput) {
+		[lastInput release];
+		lastInput = nil;
+	}
+	[[NSApplication sharedApplication] endSheet:keyConfigPanel returnCode:DIALOG_OK];
 }
 #pragma mark Table Delegate:
 
@@ -2017,9 +2570,13 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
 	[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
 
-	[inputTableView setDataSource:(id)self];
-	[inputTableView setDelegate:(id)self];
-	[inputTableView reloadData];
+	if (!keyTableAdapter) {
+		keyTableAdapter = [[COKeyBindingsTableAdapter alloc] init];
+		keyTableAdapter.owner = self;
+	}
+	[inputTableView setDataSource:keyTableAdapter];
+	[inputTableView setDelegate:keyTableAdapter];
+	[self co_reloadKeyBindingsTable];
 
 	[mouseTableView setDataSource:(id)self];
 	[mouseTableView setDelegate:(id)self];
@@ -2516,8 +3073,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		default:break;
 	}
 	
-	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-	[inputTableView reloadData];
+	[self co_reloadKeyBindingsTable];
 }
 
 - (IBAction)selectedMouseMode:(id)sender
@@ -3167,8 +3723,11 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	
 	[keyPanelPopUpButton setTitle:@"Action"];
 	[keyValueTextField setEnabled:NO];
+	[keyValueTextField setHidden:YES];
 	[keyPanelPopUpButton setEnabled:NO];
 	[keyPanelSwitchActionCheck setEnabled:NO];
+	[keyPanelSwitchActionCheck setHidden:YES];
+	keyPanelDeleteButton.hidden = YES;
 	lastInput = nil;
 	[keyPanelTextView setString:@"Push any key..."];
 	[[NSApplication sharedApplication] beginSheet:keyConfigPanel 
@@ -3301,7 +3860,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (IBAction)keyPanelOk:(id)sender
 {
-	if (!lastInput) {
+	if (!lastInput || ![[lastInput objectForKey:@"key"] length]) {
 		NSBeep();
 		return;
 	}
@@ -3328,10 +3887,14 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	}
 	
 	if (![self commitInputToBindings:currentKeyArray]) return;
-	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-	[inputTableView reloadData];
-    [inputTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:[currentKeyArray indexOfObject:lastInput]] byExtendingSelection:NO];
-	[inputTableView scrollRowToVisible:[currentKeyArray indexOfObject:lastInput]];
+	[self co_reloadKeyBindingsTable];
+	for (NSUInteger idx = 0; idx < keyDisplayRows.count; idx++) {
+		COKeyBindingRow *row = keyDisplayRows[idx];
+		if (!row.isSection && [row.bindings containsObject:lastInput]) {
+			[inputTableView scrollRowToVisible:(NSInteger)idx];
+			break;
+		}
+	}
 	[[NSApplication sharedApplication] endSheet:keyConfigPanel returnCode:DIALOG_OK];
 	[lastInput release];
 	lastInput = nil;
@@ -3365,21 +3928,25 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		case 13: case 14: case 39:
 			[fo setFormat:@"0;0;(0)"];
 			[keyValueTextField setEnabled:YES];
+			[keyValueTextField setHidden:NO];
 			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%i", 10]];
 			break;
 		case 30: case 31: case 32: case 33:
 			[fo setFormat:@"0;0;(0)"];
 			[keyValueTextField setEnabled:YES];
+			[keyValueTextField setHidden:NO];
 			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%i", 20]];
 			break;
 		case 37: case 38:
 			[fo setFormat:@"0.00;0.00;(0.00)"];
 			[keyValueTextField setEnabled:YES];
+			[keyValueTextField setHidden:NO];
 			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%f", 1.0]];
 			break;
 		default:
 			[fo setFormat:@"0;0;(0)"];
 			[keyValueTextField setEnabled:NO];
+			[keyValueTextField setHidden:YES];
 			break;
 	}
 	switch ([sender tag]) {
@@ -3390,9 +3957,11 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		case 26: case 27:
 		case 35: case 36:
 			[keyPanelSwitchActionCheck setEnabled:YES];
+			[keyPanelSwitchActionCheck setHidden:NO];
 			break;
 		default:
 			[keyPanelSwitchActionCheck setEnabled:NO];
+			[keyPanelSwitchActionCheck setHidden:YES];
 			break;
 	}
 	[keyPanelPopUpButton setTitle:[sender title]];
@@ -3571,8 +4140,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 				default:
 					break;
 			}
-			[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-			[inputTableView reloadData];
+			[self co_reloadKeyBindingsTable];
 		}
     }
 }

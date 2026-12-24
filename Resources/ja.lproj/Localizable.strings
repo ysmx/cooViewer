@@ -586,3 +586,16 @@
 "Hide Filters" = "フィルターを隠す";
 "Page Order (Ascending)" = "ページ順（昇順）";
 "Page Order (Descending)" = "ページ順（降順）";
+"Basic (Fit to Screen)" = "基本（画面内に収める）";
+"Add Shortcut…" = "割り当てを追加…";
+"Remove" = "削除";
+"Navigation" = "移動";
+"Hierarchy & Books" = "階層・本";
+"File & Other" = "ファイル・その他";
+"Scroll" = "スクロール";
+"Percentage Jumps" = "割合移動";
+"Apple Remote" = "Apple Remote";
+"Skip Forward %@" = "%@ページ進む";
+"Skip Backward %@" = "%@ページ戻る";
+"Go to %@%%" = "%@%%へ移動";
+"Reverses when moving from left to right." = "左から右に読むときは反転します。";

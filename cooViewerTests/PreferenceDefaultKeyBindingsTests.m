@@ -262,4 +262,63 @@
 	[settings removePersistentDomainForName:suite];
 }
 
+- (void)testKeyboardBindingsTableGroupsPrimaryAndAlternativeKeysOnOneRow
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	[editor co_installAppearanceLayoutIfNeeded];
+	NSTableView *table = [editor valueForKey:@"inputTableView"];
+	NSSegmentedControl *segments = [editor valueForKey:@"keyModeSegmentedControl"];
+	XCTAssertNotNil(table);
+	XCTAssertNotNil(segments);
+	XCTAssertEqual(segments.segmentCount, 3);
+	XCTAssertEqual(table.selectionHighlightStyle, NSTableViewSelectionHighlightStyleNone);
+	XCTAssertNil(table.headerView);
+
+	id previousKeyArray = [editor valueForKey:@"currentKeyArray"];
+	@try {
+		[editor setValue:[[PreferenceController defaultKeyArray] mutableCopy] forKey:@"currentKeyArray"];
+		[editor performSelector:@selector(co_reloadKeyBindingsTable)];
+		NSArray *rows = [editor performSelector:@selector(co_keyDisplayRows)];
+		XCTAssertGreaterThan(rows.count, 10U);
+		XCTAssertTrue([[rows.firstObject valueForKey:@"isSection"] boolValue]);
+
+		// Action 0 (Next) groups Space, Left Arrow, and Z on a single row in priority order.
+		id nextRow = nil;
+		for (id row in rows) {
+			if (![[row valueForKey:@"isSection"] boolValue] && [[row valueForKey:@"action"] intValue] == 0) {
+				nextRow = row;
+				break;
+			}
+		}
+		XCTAssertNotNil(nextRow);
+		NSArray *bindings = [nextRow valueForKey:@"bindings"];
+		XCTAssertEqual(bindings.count, 3U);
+		XCTAssertEqualObjects(bindings[0][@"key"], @" ");
+		XCTAssertEqualObjects(bindings[1][@"key"], @"\uF702");
+		XCTAssertEqualObjects(bindings[2][@"key"], @"z");
+
+		// Apple Remote bindings are grouped into their own trailing section.
+		BOOL foundRemoteSection = NO;
+		for (id row in rows) {
+			if ([[row valueForKey:@"isSection"] boolValue] && [[row valueForKey:@"title"] isEqualToString:@"Apple Remote"]) {
+				foundRemoteSection = YES;
+			}
+		}
+		XCTAssertTrue(foundRemoteSection);
+
+		// Table cell renders keycap buttons and an inline + button for the row.
+		NSInteger nextIndex = [rows indexOfObject:nextRow];
+		NSView *cell = [table.delegate tableView:table viewForTableColumn:table.tableColumns.firstObject row:nextIndex];
+		XCTAssertNotNil(cell);
+		NSUInteger buttonCount = 0;
+		for (NSView *sub in cell.subviews) {
+			if ([sub isKindOfClass:NSButton.class]) buttonCount++;
+		}
+		XCTAssertEqual(buttonCount, bindings.count + 1);
+	} @finally {
+		[editor setValue:previousKeyArray forKey:@"currentKeyArray"];
+		[editor performSelector:@selector(co_reloadKeyBindingsTable)];
+	}
+}
+
 @end

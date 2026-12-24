@@ -85,6 +85,9 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet NSPopUpButton *keyModePopUpButton;
     IBOutlet NSPopUpButton *keyPanelPopUpButton;
 	IBOutlet NSButton *keyPanelSwitchActionCheck;
+	NSSegmentedControl *keyModeSegmentedControl;
+	NSButton *keyPanelDeleteButton;
+	NSArray *keyDisplayRows;
     IBOutlet NSTextField *keyValueTextField;
     IBOutlet NSPopUpButton *loopPopUpButton;
     IBOutlet NSTextField *loupeSizeTextField;
