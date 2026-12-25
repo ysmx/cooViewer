@@ -5,6 +5,15 @@
 #import "AccessorySettingView.h"
 #import "cooViewer-Swift.h"
 
+// The settings surface can hold focus without adding a stop to Tab / Shift-Tab.
+@interface COSettingsContentView : NSView
+@end
+
+@implementation COSettingsContentView
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)canBecomeKeyView { return NO; }
+@end
+
 @interface COFontPreviewCell : NSTextFieldCell
 @end
 
@@ -39,7 +48,7 @@
 }
 @end
 
-@interface PreferenceController ()
+@interface PreferenceController () <NSTabViewDelegate>
 {
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
@@ -1632,6 +1641,16 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[defaults setInteger:[changeCurrentFolderPopUpButton indexOfSelectedItem] forKey:@"ChangeCurrentFolder"];
 }
 
+- (BOOL)tabView:(NSTabView *)tabView shouldSelectTabViewItem:(NSTabViewItem *)item
+{
+	// Move focus out of the outgoing pane before AppKit transfers it to the next field.
+	NSWindow *panel = tabView.window;
+	NSResponder *focus = panel.firstResponder;
+	if (item == tabView.selectedTabViewItem || ![focus isKindOfClass:NSView.class] ||
+		![(NSView *)focus isDescendantOf:tabView.selectedTabViewItem.view]) return YES;
+	return [panel makeFirstResponder:panel.contentView];
+}
+
 - (void)preferences
 {
 	[accessorySettingView setPreferences];
@@ -1657,6 +1676,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	if ([window isVisible]) {
 		[preferences setLevel:NSModalPanelWindowLevel];
 	}
+	[preferences makeFirstResponder:preferences.contentView];
 	int result;
 	result = (int)[[NSApplication sharedApplication] runModalForWindow:preferences];
 	[inputView finish];

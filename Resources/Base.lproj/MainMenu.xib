@@ -543,12 +543,12 @@
             </items>
             <point key="canvasLocation" x="5" y="1096"/>
         </menu>
-        <window title="Settings" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" hidesOnDeactivate="YES" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="448" userLabel="Preference" customClass="NSPanel">
+        <window title="Settings" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="YES" hidesOnDeactivate="YES" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="448" userLabel="Preference" customClass="NSPanel">
             <windowStyleMask key="styleMask" titled="YES"/>
             <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
             <rect key="contentRect" x="335" y="172" width="633" height="580"/>
             <rect key="screenRect" x="0.0" y="0.0" width="1440" height="877"/>
-            <view key="contentView" id="447">
+            <view key="contentView" id="447" customClass="COSettingsContentView">
                 <rect key="frame" x="0.0" y="0.0" width="633" height="580"/>
                 <autoresizingMask key="autoresizingMask"/>
                 <subviews>

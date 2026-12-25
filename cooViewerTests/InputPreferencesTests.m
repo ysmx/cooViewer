@@ -181,6 +181,99 @@
 	XCTAssertTrue(entered);
 }
 
+- (void)testOpeningAndSwitchingPanesWaitsForExplicitTextInput
+{
+	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
+	NSTabView *tabs = input.tabView;
+	[self modal:^{
+		NSWindow *panel = tabs.window;
+		NSSearchField *search = [self control:@"search"];
+		XCTAssertNil(search.currentEditor);
+		for (NSTabViewItem *item in tabs.tabViewItems) {
+			if (item == input) continue;
+			[search selectText:nil];
+			XCTAssertNotNil(search.currentEditor);
+			[tabs selectTabViewItem:item];
+			XCTAssertFalse([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
+			NSResponder *start = panel.firstResponder;
+			[panel selectNextKeyView:nil];
+			XCTAssertNotEqual(panel.firstResponder, start, @"%@", item.label);
+			if (!NSApp.isFullKeyboardAccessEnabled)
+				XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
+			[tabs selectTabViewItem:input];
+			XCTAssertNil(search.currentEditor);
+			start = panel.firstResponder;
+			[panel selectPreviousKeyView:nil];
+			XCTAssertNotEqual(panel.firstResponder, start);
+			if (!NSApp.isFullKeyboardAccessEnabled) XCTAssertNotNil(search.currentEditor);
+		}
+		[search selectText:nil];
+	} save:NO];
+	[self modal:^{
+		NSSearchField *search = [self control:@"search"];
+		XCTAssertNil(search.currentEditor);
+		NSResponder *start = tabs.window.firstResponder;
+		[tabs.window selectNextKeyView:nil];
+		XCTAssertNotEqual(tabs.window.firstResponder, start);
+		if (!NSApp.isFullKeyboardAccessEnabled) XCTAssertNotNil(search.currentEditor);
+	} save:NO];
+}
+
+- (void)testNumberEntryRequiresFocusAndSurvivesPaneChangesUntilCancel
+{
+	[self.settings setInteger:740 forKey:@"SingleSetting"];
+	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
+	NSTextField *number = [self.preferences valueForKey:@"singleSettingTextField"];
+	[self modal:^{
+		[input.tabView selectFirstTabViewItem:nil];
+		NSEvent *digit = [self key:@"5" flags:0 window:number.window];
+		[number.window sendEvent:digit];
+		XCTAssertEqualObjects(number.stringValue, @"740");
+		[number selectText:nil];
+		[number.window sendEvent:digit];
+		[input.tabView selectTabViewItem:input];
+		[input.tabView selectFirstTabViewItem:nil];
+		XCTAssertEqualObjects(number.stringValue, @"5");
+		XCTAssertNil(number.currentEditor);
+		[input.tabView selectTabViewItem:input];
+	} save:NO];
+	XCTAssertEqual([self.settings integerForKey:@"SingleSetting"], 740);
+}
+
+- (void)testCommandFFindsInputBindingsOnlyInTheActivePane
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
+		NSWindow *panel = input.tabView.window;
+		NSSearchField *search = [self control:@"search"];
+		NSEvent *find = [self key:@"f" flags:NSEventModifierFlagCommand window:panel];
+		[input.tabView selectFirstTabViewItem:nil];
+		XCTAssertFalse([panel performKeyEquivalent:find]);
+		[input.tabView selectTabViewItem:input];
+		NSEvent *filters = [self key:@"f" flags:NSEventModifierFlagCommand | NSEventModifierFlagShift window:panel];
+		XCTAssertFalse([panel performKeyEquivalent:filters]);
+		XCTAssertTrue([panel performKeyEquivalent:find]);
+		NSTextView *field = (NSTextView *)search.currentEditor;
+		XCTAssertNotNil(field);
+		[field insertText:@"d" replacementRange:field.selectedRange];
+		[field doCommandBySelector:@selector(moveDown:)];
+		XCTAssertEqual(panel.firstResponder, [self control:@"binding.0.100.0"]);
+		XCTAssertTrue([panel performKeyEquivalent:find]);
+		XCTAssertNotNil(search.currentEditor);
+		XCTAssertEqualObjects(search.stringValue, @"d");
+		XCTAssertTrue(NSEqualRanges(search.currentEditor.selectedRange, NSMakeRange(0, 1)));
+		[(NSTextView *)search.currentEditor doCommandBySelector:@selector(insertNewline:)];
+		XCTAssertEqual(panel.firstResponder, [self control:@"binding.0.100.0"]);
+		[self open:@"binding.0.100.0"];
+		XCTAssertFalse([panel performKeyEquivalent:find]);
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"f" flags:NSEventModifierFlagCommand window:self.sheet]]);
+		XCTAssertEqualObjects([[self control:@"recorded"] stringValue], @"⌘F");
+		[self end:@"cancel"];
+	} save:NO];
+}
+
 - (void)testUneditedRoundTripAndGeneralScrollSettings
 {
 	NSArray *keys = [PreferenceController defaultKeyArray];

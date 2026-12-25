@@ -172,6 +172,16 @@ import AppKit
 	@objc private func clipResized() { list.reflow(size: scroll.contentSize) }
 	@objc private func scrolled() { list.pinHeadings() }
 
+	override func performKeyEquivalent(with event: NSEvent) -> Bool {
+		guard let window, window.attachedSheet == nil, !isHiddenOrHasHiddenAncestor,
+			  event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+			  event.charactersIgnoringModifiers?.lowercased() == "f" else {
+			return super.performKeyEquivalent(with: event)
+		}
+		search.selectText(nil)
+		return true
+	}
+
 	func controlTextDidChange(_ notification: Notification) {
 		rebuild()
 		list.restore(nil)
