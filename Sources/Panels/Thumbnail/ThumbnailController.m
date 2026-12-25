@@ -140,13 +140,15 @@
 	
 	[matrix setIntercellSpacing:NSMakeSize(3,3)];
 	
+	// The thumbnail toolbar has a dark backdrop in both system appearances.
+	sortPopUpButton.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
 	NSRect sortFrame = [sortPopUpButton frame];
 	NSButton *button = [[[NSButton alloc] initWithFrame:NSMakeRect(sortFrame.origin.x, sortFrame.origin.y, 80, sortFrame.size.height)] autorelease];
+	button.appearance = sortPopUpButton.appearance;
 	[button setButtonType:NSButtonTypeSwitch];
 	[button setControlSize:NSControlSizeSmall];
 	[button setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
-	NSDictionary *titleAttrs = @{NSFontAttributeName: [button font], NSForegroundColorAttributeName: [NSColor whiteColor]};
-	[button setAttributedTitle:[[[NSAttributedString alloc] initWithString:NSLocalizedString(@"Descending", @"") attributes:titleAttrs] autorelease]];
+	[button setTitle:NSLocalizedString(@"Descending", @"")];
 	[button setTarget:self];
 	[button setAction:@selector(sortDescending:)];
 	[button setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
@@ -157,6 +159,17 @@
 	buttonFrame.size.height = sortFrame.size.height;
 	[button setFrame:buttonFrame];
 	sortFrame.size.width = buttonFrame.origin.x - sortFrame.origin.x - 4;
+	// Leave room for the longest sort title beside the localized checkbox.
+	// The filename already fits the space up to the first right-aligned tool.
+	CGFloat extra = ceil(sortPopUpButton.intrinsicContentSize.width - NSWidth(sortFrame));
+	if (extra > 0) {
+		for (NSView *tool in sortPopUpButton.superview.subviews) {
+			if ((tool.autoresizingMask & NSViewMinXMargin) && NSMaxX(tool.frame) <= NSMinX(sortFrame))
+				tool.frame = NSOffsetRect(tool.frame, -extra, 0);
+		}
+		sortFrame.origin.x -= extra;
+		sortFrame.size.width += extra;
+	}
 	[sortPopUpButton setFrame:sortFrame];
 	[[sortPopUpButton superview] addSubview:button];
 	sortDescendingButton = button;

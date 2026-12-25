@@ -69,6 +69,38 @@
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
+- (void)testSortControlsUseLightTextOnTheDarkThumbnailToolbar
+{
+	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];
+	NSWindow *panel = grid.thumbnailWindow;
+	XCTAssertNotNil(panel);
+	NSAppearance *original = panel.appearance;
+	@try {
+		for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
+			panel.appearance = [NSAppearance appearanceNamed:name];
+			for (NSString *outlet in @[@"sortPopUpButton", @"sortDescendingButton"]) {
+				NSControl *control = [grid valueForKey:outlet];
+				XCTAssertEqual(control.window, panel);
+				[control.effectiveAppearance performAsCurrentDrawingAppearance:^{
+					NSColor *text = [NSColor.controlTextColor colorUsingColorSpace:NSColorSpace.genericGrayColorSpace];
+					XCTAssertGreaterThan(text.whiteComponent, 0.75, @"%@ in %@", outlet, name);
+				}];
+			}
+		}
+	} @finally {
+		panel.appearance = original;
+	}
+}
+
+- (void)testThumbnailSortMenuFitsItsLongestLocalizedTitleBesideDescending
+{
+	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];
+	NSPopUpButton *popup = [grid valueForKey:@"sortPopUpButton"];
+	NSButton *descending = [grid valueForKey:@"sortDescendingButton"];
+	XCTAssertGreaterThanOrEqual(NSWidth(popup.frame), popup.intrinsicContentSize.width);
+	XCTAssertLessThanOrEqual(NSMaxX(popup.frame), NSMinX(descending.frame));
+}
+
 - (void)testFullscreenMenuStaysAutomaticAtTheTopEdgeAfterClosingThumbnailsWithT
 {
 	[self.window setFullScreen:YES];
