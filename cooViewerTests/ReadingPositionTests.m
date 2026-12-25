@@ -671,6 +671,20 @@
 	XCTAssertEqualObjects([self.viewer positionAtIndex:self.viewer.co_firstImagePageIndex].item, photo);
 }
 
+- (void)testReturningFromAnUppercasePhotoKeepsTheFileInItsFolderAndGrid
+{
+	NSString *path = [self addImage:@"Photos/旅行 01.PNG" width:615];
+	[self openPhoto:path expectedPages:1];
+	[self loadBook:^{ XCTAssertTrue([self.viewer openParentFolder]); } expectedPages:1];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, path);
+	XCTAssertEqual([self.viewer shelfCoverAtIndex:0].size.width, 615);
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb showThumbnail:1];
+	XCTAssertEqualObjects(thumb.cell.position.item, path);
+	XCTAssertEqualObjects(thumb.cell.position.originalForFileAction.path, path);
+}
+
 - (void)testEmptyParentCannotReplaceCurrentBook
 {
 	[self.preferences setInteger:2 forKey:@"ReadMode"];

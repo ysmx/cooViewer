@@ -11,9 +11,27 @@
 
 #import <XCTest/XCTest.h>
 #import <CoreServices/CoreServices.h>
+#include <sys/stat.h>
 #import "COImageLoader.h"
 #import "XADWrapper.h"
 #import "XADItem.h"
+
+// Supply Spotlight hits in a known order without waiting for a temporary folder to be indexed.
+@interface COImageLoader (SearchFixture)
+- (NSError *)collectSearchPaths:(NSArray<NSString *> *)paths;
+@end
+
+@interface COFixtureSearchLoader : COImageLoader
+@end
+
+@implementation COFixtureSearchLoader
+- (NSError *)collectSavedSearch
+{
+	NSError *error = nil;
+	NSArray *paths = [NSArray arrayWithContentsOfURL:[NSURL fileURLWithPath:self.filePath] error:&error];
+	return paths ? [self collectSearchPaths:paths] : error;
+}
+@end
 
 @interface COImageLoaderTests : XCTestCase
 @property (nonatomic, copy) NSString *tempDirectoryPath;
@@ -151,6 +169,91 @@
 	XCTAssertEqualObjects([[loader itemPathAtIndex:2] lastPathComponent], @"03.png");
 }
 
+- (void)testPhotoSequenceFolderAndCaptionAgreeForEveryJPEGAndPNGExtensionCase
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSString *folder = [root stringByAppendingPathComponent:@"Photos"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO attributes:nil error:nil]);
+	NSData *png = [NSData dataWithContentsOfFile:[root stringByAppendingPathComponent:@"01.png"]];
+	NSData *jpeg = [[NSBitmapImageRep imageRepWithData:png] representationUsingType:NSBitmapImageFileTypeJPEG properties:@{}];
+	NSMutableArray *expected = [NSMutableArray array];
+	for (NSString *ext in @[@"jpg", @"jpeg", @"png"]) {
+		for (NSUInteger mask = 0; mask < (1u << ext.length); mask++) {
+			NSMutableString *suffix = [NSMutableString string];
+			for (NSUInteger i = 0; i < ext.length; i++) {
+				NSString *letter = [ext substringWithRange:NSMakeRange(i, 1)];
+				[suffix appendString:mask & (1u << i) ? letter.uppercaseString : letter];
+			}
+			NSString *name = [NSString stringWithFormat:@"Case%02lu.%@", (unsigned long)expected.count, suffix];
+			NSString *path = [folder stringByAppendingPathComponent:name];
+			XCTAssertTrue([([ext isEqual:@"png"] ? png : jpeg) writeToFile:path atomically:YES]);
+			[expected addObject:path];
+		}
+	}
+	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:folder readSubFolder:NO controller:nil];
+	COImageLoader *shelf = [[COImageLoader alloc] initWithPath:folder readSubFolder:NO controller:nil];
+	XCTAssertEqualObjects(photos.pathArray, expected);
+	XCTAssertEqualObjects(shelf.pathArray, expected);
+	for (int index = 0; index < shelf.realItemCount; ++index) {
+		XCTAssertFalse([shelf isCoverAtIndex:index]);
+		XCTAssertNotNil([shelf itemAtIndex:index allowPlaceholder:NO]);
+	}
+	COImageLoader *parent = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
+	COImageSource *cover = [parent.requests sourceForItem:folder priority:COReadSelected owner:nil];
+	XCTAssertEqualObjects(cover.coverPath, expected.firstObject);
+	NSArray *tiles = [parent folderTilesAtPath:folder cover:cover pixelLimit:48 operation:nil resuming:nil progress:nil];
+	XCTAssertEqualObjects([tiles valueForKey:@"coverPath"], [expected subarrayWithRange:NSMakeRange(0, 6)]);
+	XCTAssertEqualObjects([parent folderItemCountForItem:folder], @32);
+}
+
+- (void)testBooksAndDirectoriesWithMixedCaseExtensionsKeepTheirRoles
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSArray *books = @[@"04.CbZ", @"05.ZIP", @"06.PdF"];
+	for (NSString *name in books) {
+		NSString *source = [self fixturePathForResource:@"sample" ofType:[name isEqual:@"06.PdF"] ? @"pdf" : @"zip"];
+		XCTAssertTrue([manager copyItemAtPath:source toPath:[root stringByAppendingPathComponent:name] error:nil]);
+	}
+	NSString *directory = [root stringByAppendingPathComponent:@"07.JPG"];
+	XCTAssertTrue([manager createDirectoryAtPath:directory withIntermediateDirectories:NO attributes:nil error:nil]);
+	XCTAssertTrue([manager copyItemAtPath:[root stringByAppendingPathComponent:@"01.png"]
+		toPath:[directory stringByAppendingPathComponent:@"Inside.PnG"] error:nil]);
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
+	XCTAssertEqual(loader.realItemCount, 7);
+	XCTAssertEqualObjects(loader.listedFolders, [NSSet setWithObject:directory]);
+	for (int i = 0; i < 3; ++i) {
+		XCTAssertEqualObjects([loader itemNameAtIndex:i + 3].lastPathComponent, books[i]);
+		XCTAssertTrue([loader isCoverAtIndex:i + 3]);
+		XCTAssertNotNil([loader itemAtIndex:i + 3 allowPlaceholder:NO]);
+		XCTAssertEqual([loader coverPageCountAtIndex:i + 3], 3);
+	}
+	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	XCTAssertEqual(photos.realItemCount, 4);
+	XCTAssertTrue([photos.pathArray containsObject:[directory stringByAppendingPathComponent:@"Inside.PnG"]]);
+	COImageLoader *child = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	XCTAssertEqualObjects(child.siblingBookPaths, [[root stringsByAppendingPaths:books] arrayByAddingObject:directory]);
+}
+
+- (void)testOnlyRegularFilesAndLinksToRegularFilesBecomePages
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	NSString *pipe = [root stringByAppendingPathComponent:@"Pipe.PNG"];
+	XCTAssertEqual(mkfifo(pipe.fileSystemRepresentation, 0600), 0);
+	NSDictionary *links = @{@"Picture.PnG": @"01.png", @"Loop.JPG": @".", @"Missing.png": @"absent", @"PipeLink.png": @"Pipe.PNG"};
+	for (NSString *name in links) {
+		XCTAssertTrue([manager createSymbolicLinkAtPath:[root stringByAppendingPathComponent:name]
+			withDestinationPath:links[name] error:nil]);
+	}
+	XCTAssertTrue([NSData.data writeToFile:[root stringByAppendingPathComponent:@"NotAPackage.CvBdL"] atomically:YES]);
+	NSArray *expected = [root stringsByAppendingPaths:@[@"01.png", @"02.png", @"03.png", @"Picture.PnG"]];
+	COImageLoader *shelf = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
+	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	XCTAssertEqualObjects(shelf.pathArray, expected);
+	XCTAssertEqualObjects(photos.pathArray, expected);
+}
+
 - (void)testExactImageLoadingRejectsMissingBrokenAndPlaceholderPages
 {
 	NSString *directory = [self makeTempDirectoryWithSampleImages];
@@ -263,6 +366,34 @@
 	[task waitUntilExit];
 	XCTAssertEqual(task.terminationStatus, 0);
 	return path;
+}
+
+- (void)testArchiveKeepsMixedCaseEntryNamesAndIgnoresFinderMetadata
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSString *archive = [root stringByAppendingPathComponent:@"Album.CbZ"];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"sample" ofType:@"zip"]
+		toPath:[root stringByAppendingPathComponent:@"Book.ZiP"] error:nil]);
+	XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"sample" ofType:@"pdf"]
+		toPath:[root stringByAppendingPathComponent:@"Document.PdF"] error:nil]);
+	// Generate both spellings even on a case-insensitive volume.
+	NSTask *task = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/tar"]
+		arguments:@[@"--format=zip", @"-cf", archive, @"-C", root,
+			@"-s", @",^01.png$,Page.PNG,", @"-s", @",^02.png$,Page.png,",
+			@"-s", @",^03.png$,__MACOSX/._Document.PdF,",
+			@"01.png", @"02.png", @"03.png", @"Book.ZiP", @"Document.PdF"]
+		error:nil terminationHandler:nil];
+	[task waitUntilExit];
+	XCTAssertNotNil(task);
+	XCTAssertEqual(task.terminationStatus, 0);
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:archive readSubFolder:NO controller:nil];
+	XCTAssertEqual(loader.loadState, COImageLoadReady);
+	XCTAssertEqual(loader.realItemCount, 8);
+	NSArray *pages = @[@"Page.PNG", @"Page.png", @"Book.ZiP/01.png", @"Book.ZiP/02.png", @"Book.ZiP/03.png",
+		@"Document.PdF/1.pdf", @"Document.PdF/2.pdf", @"Document.PdF/3.pdf"];
+	XCTAssertEqualObjects([NSSet setWithArray:loader.pathArray], [NSSet setWithArray:[archive stringsByAppendingPaths:pages]]);
+	for (int i = 0; i < loader.realItemCount; i++) XCTAssertNotNil([loader itemAtIndex:i allowPlaceholder:NO]);
 }
 
 - (void)testCorruptNestedBookRejectsThePartialArchive
@@ -426,6 +557,31 @@
 }
 
 #pragma mark - savedSearch mode
+
+- (void)testOverlappingSearchResultsIncludeEachFileOnceAndNeverTreatFoldersAsImages
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSString *folder = [root stringByAppendingPathComponent:@"Album"];
+	NSString *child = [folder stringByAppendingPathComponent:@"Folder.PNG"];
+	NSString *photo = [child stringByAppendingPathComponent:@"Image.PnG"];
+	NSString *book = [folder stringByAppendingPathComponent:@"Book.CbZ"];
+	NSString *other = [root stringByAppendingPathComponent:@"Album.PDF"];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	XCTAssertTrue([manager createDirectoryAtPath:child withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"01" ofType:@"png"] toPath:photo error:nil]);
+	XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"sample" ofType:@"zip"] toPath:book error:nil]);
+	XCTAssertTrue([manager copyItemAtPath:[self fixturePathForResource:@"sample" ofType:@"pdf"] toPath:other error:nil]);
+	NSString *path = [root stringByAppendingPathComponent:@"query.SaVeDsEaRcH"];
+	for (NSArray *hits in @[@[photo, child, other, folder], @[folder, other, child, photo]]) {
+		XCTAssertTrue([hits writeToFile:path atomically:YES]);
+		COImageLoader *flat = [[COFixtureSearchLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		COImageLoader *recursive = [[COFixtureSearchLoader alloc] initWithPath:path readSubFolder:YES controller:nil];
+		XCTAssertEqual(flat.realItemCount, 2);
+		XCTAssertEqual(recursive.realItemCount, 3);
+		XCTAssertEqualObjects([NSSet setWithArray:flat.pathArray], ([NSSet setWithObjects:photo, other, nil]));
+		XCTAssertEqualObjects([NSSet setWithArray:recursive.pathArray], ([NSSet setWithObjects:photo, book, other, nil]));
+	}
+}
 
 // A .savedSearch file's scope only makes sense as an absolute path fixed at
 // test-run time, so it's synthesized here rather than checked in as a static

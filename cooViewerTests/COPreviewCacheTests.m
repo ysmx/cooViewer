@@ -229,6 +229,38 @@
 	XCTAssertEqual(loader.reads, 1);
 }
 
+- (void)testLegacyArchiveCoverRecountsPagesWithoutDiscardingPhotoPreviews
+{
+	NSString *book = [self copyFixture:@"sample.zip" to:@"shelf/Book.CbZ"];
+	NSString *photo = [self copyFixture:@"01.png" to:@"shelf/Photo.PNG"];
+	NSString *folder = book.stringByDeletingLastPathComponent;
+	NSData *bitmap = [NSData dataWithContentsOfFile:photo];
+	// A legacy cover could count a metadata entry as a page or skip a book
+	// entirely and show the next photo as the folder cover.
+	for (NSString *item in @[book, photo, folder]) {
+		NSArray *key = @[@(COImageLoaderModeDirectory), item, item, @2048.0, @2048.0, @YES];
+		NSArray *candidates = [item isEqual:folder] ? @[COFileVersion(book), COFileVersion(photo)] : @[];
+		NSDictionary *record = @{@"png":bitmap, @"width":@64, @"height":@64, @"candidates":candidates,
+			@"version":COFileVersion(item), @"pages":[item isEqual:book] ? @4 : @0};
+		[self.cache storeForKey:key generation:self.cache.generation cost:bitmap.length produce:^NSDictionary *{ return record; }];
+	}
+	XCTAssertGreaterThan(self.size, 0);
+	for (int pass = 0; pass < 2; pass++) {
+		self.cache = [self newCache];
+		COCountingPreviewLoader *shelf = [self open:folder];
+		XCTAssertNotNil([shelf.requests shelfCoverForItem:photo priority:COReadSelected owner:nil].image);
+		XCTAssertEqual(shelf.reads, 0);
+		XCTAssertNotNil([shelf.requests shelfCoverForItem:book priority:COReadSelected owner:nil].image);
+		XCTAssertEqual([shelf coverPageCountForItem:book], 3);
+		XCTAssertEqual(shelf.reads, pass == 0 ? 1 : 0);
+		COCountingPreviewLoader *parent = [self open:folder.stringByDeletingLastPathComponent];
+		COImageSource *cover = [parent.requests shelfCoverForItem:folder priority:COReadSelected owner:nil];
+		XCTAssertEqualObjects(cover.coverPath, book);
+		XCTAssertEqual(parent.reads, pass == 0 ? 1 : 0);
+		XCTAssertGreaterThan(self.size, 0);
+	}
+}
+
 - (void)testBookTotalsAndDifferentPagesSurviveReopeningPDFAndArchive
 {
 	for (NSString *name in @[@"sample.pdf", @"sample.zip"]) {

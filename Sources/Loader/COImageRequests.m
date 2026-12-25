@@ -91,6 +91,7 @@ static NSString *COBackingPath(COImageLoader *loader, NSString *item)
 // from the current contents and never restore a reading position from here.
 static const NSInteger COMaxPreviewSide = 4096;
 static const NSInteger COShelfPreviewSide = 2048;
+static const NSInteger COArchiveListingVersion = 1;
 
 static BOOL COUsableSize(NSSize size)
 {
@@ -104,7 +105,8 @@ static NSDictionary *COPreviewRecord(NSBitmapImageRep *bitmap, NSSize size, COIm
 	NSData *data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 	if (!data.length) return nil;
 	return @{@"png":data, @"width":@(size.width), @"height":@(size.height),
-		@"version":source.version, @"candidates":source.coverVersions ?: @[], @"pages":@(pages)};
+		@"version":source.version, @"candidates":source.coverVersions ?: @[], @"pages":@(pages),
+		@"archiveListing":@(COArchiveListingVersion)};
 }
 
 static NSBitmapImageRep *COReadBitmap(NSData *data)
@@ -150,6 +152,10 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 			preview.coverVersions = record[@"candidates"];
 			preview.coverVersion = preview.coverVersions.lastObject;
 		} else if (![@[] isEqual:record[@"candidates"]]) return nil;
+		// Earlier listings counted Finder metadata. A folder may also have skipped
+		// a readable archive before settling on a later cover.
+		if (![record[@"archiveListing"] isEqual:@(COArchiveListingVersion)] &&
+			(preview.coverVersions.count > 1 || [COImageLoader isArchivePath:preview.coverPath ?: item])) return nil;
 		return preview;
 	}];
 	if (!result || owner.cancelled) return nil;

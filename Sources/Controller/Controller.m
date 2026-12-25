@@ -951,7 +951,7 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	NSModalResponse openPanelResult;
 	
 	[openPanel setCanChooseDirectories:YES];
-	NSArray *extensions = [[COImageLoader fileTypes] arrayByAddingObjectsFromArray:COImageLoader.imageFileExtensions];
+	NSArray *extensions = COImageLoader.openableFileExtensions;
 	if (@available(macOS 11.0, *)) {
 		NSMutableOrderedSet<UTType *> *types = [NSMutableOrderedSet orderedSet];
 		for (NSString *extension in extensions) {
@@ -1905,12 +1905,11 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 {
 	if (path == nil) return NO;
 	if (currentBookPath != nil && COPathsEqualForHistoryLookup(path, currentBookPath)) return NO;
-	NSString *extension = [[path pathExtension] lowercaseString];
 	BOOL isDirectory = NO;
 	if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDirectory]) return NO;
 	if (isDirectory) return imageLoader.mode == COImageLoaderModeDirectory &&
 		COPathsEqualForHistoryLookup(path.stringByDeletingLastPathComponent, currentBookPath);
-	return [[COImageLoader fileTypes] containsObject:extension];
+	return [COImageLoader isBookPath:path];
 }
 
 - (void)renewReadingSequence

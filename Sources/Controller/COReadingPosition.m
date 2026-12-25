@@ -134,7 +134,7 @@ static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLo
 	_folder = [loader.listedFolders containsObject:_item];
 	_cover = [loader isCoverAtIndex:index];
 	NSString *path = [loader openablePathAtIndex:index];
-	if (![path isEqual:sequence.root] && (loader.isBookShelf || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]))
+	if (![path isEqual:sequence.root] && (loader.isBookShelf || [COImageLoader isBookPath:path]))
 		_openPath = path;
 	return self;
 }

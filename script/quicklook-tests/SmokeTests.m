@@ -264,6 +264,10 @@ int main(int argc, const char **argv) {
         checkArchiveError(error, COComicArchiveUnreadablePage, @"UnreadablePage", translations);
         check(![noCover imageAtPage:9 maxPixelSize:160 error:&error], @"missing page rejected");
         checkArchiveError(error, COComicArchivePageOutOfRange, @"PageOutOfRange", translations);
+        COComicArchive *mixedCase = [[COComicArchive alloc] initWithURL:url(@"case.CbZ") error:&error];
+        check([mixedCase.pageNames isEqual:@[@"page2.PnG", @"page10.PNG"]] &&
+              [mixedCase imageAtPage:0 maxPixelSize:32 error:&error] && [mixedCase imageAtPage:1 maxPixelSize:32 error:&error],
+              @"mixed-case archive and page extensions preserve both original names");
         for (NSString *name in @[@"normal.cbz", @"normal.cbr", @"normal.zip", @"normal.rar", @"mixed.cbz", @"mixed.cbr", @"mixed.zip", @"mixed.rar"]) {
             NSError *error = nil;
             COComicArchive *comic = [[COComicArchive alloc] initWithURL:url(name) error:&error];

@@ -41,17 +41,17 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 	
 	NSString *password;
 	XADWrapper *archiveContainer;
-	NSArray *filterArray;
 	
 	BOOL readSubFolder;
 	NSOperation *previewOperation;
 	COImageLoaderMode mode;
 	COPDFImageRep *pdfRep;
 }
-+(NSArray *)fileTypes;
-+(NSArray *)archiveTypes;
-+ (NSArray<NSString *> *)imageFileExtensions;
++ (NSArray<NSString *> *)openableFileExtensions;
+// Format lookups do not access the filesystem. Check for directories first.
 + (BOOL)isPhotoPath:(NSString *)path;
++ (BOOL)isBookPath:(NSString *)path;
++ (BOOL)isArchivePath:(NSString *)path;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
 - (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
