@@ -219,7 +219,7 @@ final class InputShortcutList: NSView {
 					let intrinsic = item.intrinsicContentSize
 					let w = min(limit, max(32, ceil(intrinsic.width) + 4))
 					if !line.isEmpty && used + 4 + w > limit { place() }
-					let h = max(22, ceil(intrinsic.height))
+					let h = item is NSButton ? max(22, ceil(intrinsic.height)) : ceil(intrinsic.height)
 					item.setFrameSize(NSSize(width: w, height: h))
 					used += (line.isEmpty ? 0 : 4) + w
 					lineHeight = max(lineHeight, h)

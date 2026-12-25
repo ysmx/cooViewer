@@ -608,6 +608,8 @@
 "Input.Button0" = "左";
 "Input.Button1" = "右";
 "Input.Button2" = "中央";
+"Input.SecondaryClick" = "右クリック";
+"Input.ControlClick" = "⌃クリック";
 "Input.Motion0" = "クリック";
 "Input.Motion1" = "ドラッグ";
 "Input.Motion2" = "左ドラッグ";

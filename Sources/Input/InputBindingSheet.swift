@@ -200,7 +200,8 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		let hasTrigger = fields["modifier"] != nil
 		let valid = hasAction && target.spec.allowsNew(target.trigger, layer: layer)
 		let current = hasTrigger ? InputCatalog.triggerName(target) : inputString("Unassigned")
-		let fallback = layer == .base || !hasTrigger ? nil : target.winner(in: profile, at: .base)
+		let reserved = InputReference.reserved(target) && source?.trigger != target.trigger
+		let fallback = layer == .base || !hasTrigger || reserved ? nil : target.winner(in: profile, at: .base)
 		let overriding = localID == nil && fallback != nil
 		let command = localID != nil ? "Edit" : overriding ? "Override" : "New"
 		let scope: String
@@ -230,10 +231,9 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		plainDrag.isHidden = true
 		if device == .mouse, case .drag(_, .some, _) = target.trigger { plainDrag.isHidden = listening }
 		for control in [picker, amount, remove, reverse] as [NSControl] { control.isEnabled = !listening }
-		updateConflicts(profile.entries(catalog.domain, layer), target: target)
+		updateConflicts(reserved ? [] : profile.entries(catalog.domain, layer), target: target)
 
 		let result = candidate()
-		let reserved = InputReference.reserved(target) && source?.trigger != target.trigger
 		let error: String?
 		if listening { error = nil }
 		else if reserved { error = String(format: inputString("Reserved"), current) }
@@ -249,9 +249,9 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		} else if let source, layer != source.layer && !listening {
 			notes.append(String(format: inputString("StillAvailable"), InputCatalog.triggerName(source)))
 		}
-		if layer == .base { notes.append(inputString("CommonScope")) }
-		if layer == .mode3 && device != .mouse { notes.append(inputString("KeyScope")) }
-		if let preview = target.spec.preview(readFromLeft: false), hasAction {
+		if !reserved && layer == .base { notes.append(inputString("CommonScope")) }
+		if !reserved && layer == .mode3 && device != .mouse { notes.append(inputString("KeyScope")) }
+		if !reserved, let preview = target.spec.preview(readFromLeft: false), hasAction {
 			notes.append("◧ " + NSLocalizedString(preview, comment: ""))
 		}
 		note.textColor = error == nil ? .secondaryLabelColor : .systemRed
@@ -427,9 +427,8 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		}
 		guard device == .mouse else { return false }
 		let point = event.locationInWindow
-		let mask = InputTrigger.keyboardMask(event.modifierFlags, code: 0) & 7
 		var button: Int
-		var modifier = mask
+		var modifier = ViewerActionResolver.mouseMask(event)
 		switch event.type {
 		case .leftMouseDown, .rightMouseDown, .otherMouseDown:
 			guard input.bounds.contains(input.convert(point, from: nil)) else { return false }
@@ -437,9 +436,10 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 			return true
 		case .leftMouseUp, .rightMouseUp, .otherMouseUp:
 			guard let down else { return false }
-			button = event.buttonNumber
+			button = Int(ViewerActionResolver.mouseButton(event))
 			let direction = ViewerMouseGesture.gestureCode(movedX: point.y - down.y, movedY: point.x - down.x)
 			if direction >= 0 { modifier += picker.selectedTag() == 41 ? 100 : (direction + 2) * 100 }
+			else { modifier = ViewerActionResolver.clickMask(event) }
 		case .swipe:
 			guard event.deltaX != 0 || event.deltaY != 0 else { return true }
 			button = event.deltaX < 0 ? 1000 : event.deltaX > 0 ? 2000 : event.deltaY < 0 ? 3000 : 4000

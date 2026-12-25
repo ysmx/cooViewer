@@ -342,19 +342,90 @@
 	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], (@[remote, backspace]));
 }
 
+- (void)recordClickWithRightButton:(BOOL)right flags:(NSEventModifierFlags)flags
+{
+	[self click:@"trigger"];
+	NSControl *pad = [self control:@"recorded"];
+	NSPoint point = [pad convertPoint:NSMakePoint(8, 8) toView:nil];
+	NSArray *types = right ? @[@(NSEventTypeRightMouseDown), @(NSEventTypeRightMouseUp)] :
+		@[@(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)];
+	for (NSNumber *type in types) {
+		NSEvent *event = [NSEvent mouseEventWithType:type.integerValue location:point modifierFlags:flags
+			timestamp:0 windowNumber:self.sheet.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];
+		XCTAssertTrue([self.sheet consume:event]);
+	}
+}
+
+- (void)testContextClicksStayLockedAcrossModesAndAllowAnAdditionalShortcut
+{
+	NSArray *legacy = @[@{@"button":@1, @"modifier":@0, @"action":@59},
+						@{@"button":@0, @"modifier":@4, @"action":@6}];
+	[self.settings setObject:legacy forKey:@"MouseArray"];
+	[self.settings setObject:legacy forKey:@"MouseArrayMode2"];
+	NSString *secondary = NSLocalizedString(@"Input.SecondaryClick", @"");
+	NSString *control = NSLocalizedString(@"Input.ControlClick", @"");
+	[self modal:^{
+		[self select:@"devices" segment:1];
+		for (int layer = 0; layer < 3; layer++) {
+			[self select:@"modes" segment:layer];
+			NSTextField *right = [self control:[@"fixed." stringByAppendingString:secondary]];
+			NSTextField *ctrl = [self control:[@"fixed." stringByAppendingString:control]];
+			XCTAssertTrue([right isKindOfClass:NSTextField.class]);
+			XCTAssertTrue([ctrl isKindOfClass:NSTextField.class]);
+			XCTAssertTrue([right.accessibilityLabel containsString:NSLocalizedString(@"Input.Fixed", @"")]);
+			CGFloat center = NSMidY([[self control:@"label.59"] frame]);
+			for (NSTextField *label in @[right, ctrl]) {
+				XCTAssertEqualWithAccuracy(NSMinY(label.frame) + label.intrinsicContentSize.height / 2, center, 1);
+				XCTAssertGreaterThanOrEqual(NSWidth(label.frame), label.intrinsicContentSize.width);
+			}
+			XCTAssertFalse(NSIntersectsRect(right.frame, ctrl.frame));
+			XCTAssertFalse(NSIntersectsRect(ctrl.frame, [[self control:@"add.59"] frame]));
+			XCTAssertNil(([self find:[NSString stringWithFormat:@"binding.%d.1.0", layer] in:self.pane]));
+			XCTAssertNil(([self find:[NSString stringWithFormat:@"binding.%d.0.4", layer] in:self.pane]));
+		}
+		[self filter:@"control"];
+		[self control:[@"fixed." stringByAppendingString:control]];
+		XCTAssertNil([self find:[@"fixed." stringByAppendingString:secondary] in:self.pane]);
+		[self filter:@""];
+		[self select:@"modes" segment:1];
+		[self open:@"add.6"];
+		[self recordClickWithRightButton:YES flags:0];
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		XCTAssertTrue([[self control:@"conflict"] isHidden]);
+		NSString *message = [NSString stringWithFormat:NSLocalizedString(@"Input.Reserved", @""), secondary];
+		XCTAssertEqualObjects([[self control:@"note"] stringValue], message);
+		[self recordClickWithRightButton:YES flags:NSEventModifierFlagCommand];
+		XCTAssertTrue([[self control:@"apply"] isEnabled]);
+		XCTAssertEqualObjects([[self control:@"recorded"] stringValue], [@"⌘" stringByAppendingString:secondary]);
+		XCTAssertEqualObjects([[self control:@"apply"] title], NSLocalizedString(@"Input.New", @""));
+		[self end:@"apply"];
+		[self open:@"binding.1.1.16"];
+		XCTAssertEqualObjects([[self control:@"remove"] title], NSLocalizedString(@"Input.Delete", @""));
+		[self end:@"remove"];
+		[self open:@"add.59"];
+		[self recordClickWithRightButton:NO flags:NSEventModifierFlagControl];
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		XCTAssertTrue([[self control:@"conflict"] isHidden]);
+		[self recordClickWithRightButton:YES flags:NSEventModifierFlagOption];
+		[self end:@"apply"];
+		[self open:@"binding.1.1.2"];
+		XCTAssertEqual([[self control:@"action"] selectedTag], 59);
+		[self recordClickWithRightButton:YES flags:0];
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		[self end:@"cancel"];
+	} save:YES];
+	XCTAssertEqualObjects([self.settings arrayForKey:@"MouseArray"], legacy);
+	NSArray *updated = [self.settings arrayForKey:@"MouseArrayMode2"];
+	XCTAssertEqualObjects(updated, ([legacy arrayByAddingObject:@{@"button":@1, @"modifier":@2, @"action":@59}]));
+	XCTAssertEqual(self.settings.bindingWrites, 1U);
+}
+
 - (void)testMouseRecordingAndInvalidValuePreservesOriginal
 {
 	[self modal:^{
 		[self select:@"devices" segment:1];
 		[self open:@"add.5"];
-		[self click:@"trigger"];
-		NSControl *pad = [self control:@"recorded"];
-		NSPoint point = [pad convertPoint:NSMakePoint(8, 8) toView:nil];
-		for (NSNumber *type in @[@(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)]) {
-			NSEvent *event = [NSEvent mouseEventWithType:type.integerValue location:point modifierFlags:0
-				timestamp:0 windowNumber:self.sheet.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];
-			XCTAssertTrue([self.sheet consume:event]);
-		}
+		[self recordClickWithRightButton:NO flags:0];
 		[self end:@"apply"];
 	} save:YES];
 	NSArray *original = [self.settings arrayForKey:@"MouseArray"];

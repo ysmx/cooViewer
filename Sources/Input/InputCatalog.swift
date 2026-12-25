@@ -108,7 +108,10 @@ struct InputCatalog {
 		default:
 			let b = entry.lookup.code
 			let m = entry.lookup.modifier
-			let prefix = (m & 4 != 0 ? "⌃" : "") + (m & 2 != 0 ? "⌥" : "") + (m & 1 != 0 ? "⇧" : "")
+			if b == 0 && entry.lookup.fixedClick != nil { return inputString("ControlClick") }
+			let mask = m % 100
+			let prefix = (mask & 4 != 0 ? "⌃" : "") + (mask & 2 != 0 ? "⌥" : "") + (mask & 1 != 0 ? "⇧" : "")
+			if b == 1 && m < 100 { return prefix + (mask & 16 != 0 ? "⌘" : "") + inputString("SecondaryClick") }
 			if b >= 1000 { return prefix + inputString("Gesture\(b / 1000)") }
 			let name = b < 3 ? inputString("Button\(b)") : inputString("Button") + " \(b)"
 			return prefix + name + " " + inputString("Motion\(m / 100)")
@@ -141,7 +144,16 @@ struct InputReference {
 									   aliases: [inputString("HoldAlias"), "command"])
 	static let menuKeys: [Int32: String] = [41: "⌘5", 40: "⌘6", 48: "⇧⌘O", 46: "⌘W", 50: "⌘M"]
 
+	static func fixedShortcuts(for action: Int32, device: InputDevice) -> [String] {
+		switch device {
+		case .keyboard: return menuKeys[action].map { [$0] } ?? []
+		case .mouse: return BindingLookup.contextMenuClicks.filter { $0.spec.code == action }.map(InputCatalog.triggerName)
+		case .remote: return []
+		}
+	}
+
 	static func reserved(_ entry: BindingEntry) -> Bool {
+		if entry.device == .mouse { return entry.lookup.fixedClick != nil }
 		guard entry.device == .keyboard else { return false }
 		let key = InputCatalog.triggerName(entry)
 		return modes.contains { $0.key == key } || menuKeys.values.contains(key)

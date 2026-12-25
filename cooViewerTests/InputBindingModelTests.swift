@@ -13,6 +13,75 @@ final class InputBindingModelTests: XCTestCase {
 	private let menu = BindingLookup(domain: .key, code: 8, modifier: 100)
 	private let drag = BindingLookup(domain: .mouse, code: 0, modifier: 202)
 
+	func testFixedContextClicksWinInAllModesWithoutRewritingSavedBindings() throws {
+		let old = [mouse(0, 6, button: 1), mouse(4, 7), mouse(0, 59, button: 1)]
+		let arrays = ["MouseArray": old, "MouseArrayMode2": old, "MouseArrayMode3": old]
+		let editor = InputBindingEditor()
+		editor.begin(arrays)
+		for mode: Int32 in 0...3 {
+			for (button, mask): (Int32, Int32) in [(1, 0), (0, 4)] {
+				let result = editor.resolve(.mouse, code: button, modifier: mask, kind: .click, mode: mode, readFromLeft: true)
+				XCTAssertEqual(result?["action"] as? Int32, 59)
+				let id = try XCTUnwrap(result?["id"] as? UUID)
+				XCTAssertFalse(editor.remove(id))
+				XCTAssertFalse(editor.edit(id, changes: ["action": 7]))
+				XCTAssertNil(editor.overrideBase(id, layer: 1, changes: ["action": 7]))
+			}
+		}
+		XCTAssertFalse(editor.hasChanges)
+		XCTAssertEqual(editor.profile?.arrays as NSDictionary?, arrays as NSDictionary)
+	}
+
+	func testCannotRecordOrReplaceFixedClicksButCanAddOtherContextMenuTriggers() throws {
+		let editor = InputBindingEditor()
+		editor.begin(["MouseArray": [mouse(0, 43, button: 2)]])
+		let id = try XCTUnwrap(editor.profile?.entries(.mouse, .base).first?.id)
+		for fixed in [mouse(0, 59, button: 1), mouse(4, 6)] {
+			for layer: Int32 in 0...2 {
+				XCTAssertNil(editor.append(fixed, device: .mouse, layer: layer))
+				XCTAssertNil(editor.overrideBase(id, layer: layer, changes: fixed))
+			}
+			XCTAssertFalse(editor.edit(id, changes: fixed))
+		}
+		XCTAssertFalse(editor.hasChanges)
+		for extra in [mouse(2, 59, button: 1), mouse(200, 59, button: 1), mouse(104, 41),
+					  mouse(0, 59, button: 3), mouse(0, 59, button: 1000)] {
+			XCTAssertNotNil(editor.append(extra, device: .mouse, layer: 1))
+		}
+		XCTAssertTrue(editor.edit(id, changes: ["action": 59]))
+		XCTAssertTrue(editor.remove(id))
+	}
+
+	func testCommandRightClickCanBeAssignedWithoutReplacingItsDefault() throws {
+		let editor = InputBindingEditor()
+		editor.begin(["MouseArray": [mouse(2, 7, button: 1)]])
+		func action(_ mask: Int32, mode: Int32 = 1) -> Int32? {
+			editor.resolve(.mouse, code: 1, modifier: mask, kind: .click, mode: mode, readFromLeft: false)?["action"] as? Int32
+		}
+		XCTAssertEqual(action(16), 59)
+		XCTAssertEqual(action(18), 7)
+		let id = try XCTUnwrap(editor.append(mouse(16, 6, button: 1), device: .mouse, layer: 1))
+		let entry = try XCTUnwrap(editor.profile?.entries(.mouse, .mode2).first)
+		XCTAssertEqual(entry.trigger, .click(1, 16))
+		XCTAssertEqual(InputCatalog.triggerName(entry), "⌘" + inputString("SecondaryClick"))
+		XCTAssertEqual(action(16), 6)
+		XCTAssertEqual(action(16, mode: 3), 6)
+		XCTAssertEqual(action(16, mode: 0), 59)
+		XCTAssertEqual(action(0), 59)
+		XCTAssertTrue(editor.remove(id))
+		XCTAssertEqual(action(16), 59)
+	}
+
+	func testRightDragDirectionDoesNotAddAControlModifierToItsLabel() {
+		for direction in 1...5 {
+			for mask in [0, 4] {
+				let fields = mouse(direction * 100 + mask, 59, button: 1)
+				let drag = BindingEntry(domain: .mouse, layer: .base, index: 0, fields: fields)
+				XCTAssertEqual(InputCatalog.triggerName(drag).hasPrefix("⌃"), mask == 4)
+			}
+		}
+	}
+
 	func testDividedWidthRoutes() {
 		for kind: InputTriggerKind in [.keyboard, .remote, .directionalDrag, .dragScroll, .multiTouch] {
 			XCTAssertEqual(BindingLayer.resolve(for: kind, viewerMode: .dividedWidth), .mode3)
@@ -93,7 +162,7 @@ final class InputBindingModelTests: XCTestCase {
 		for action: Any? in [nil, "999"] {
 			var row = mouse(202, 1)
 			row["action"] = action
-			guard case .matchedExecutable(_, 0) = drag.resolve([row], readFromLeft: false, fields: { $0 }) else { return XCTFail() }
+			guard case .matchedExecutable(_, 0) = drag.resolve([row], readFromLeft: false) else { return XCTFail() }
 		}
 		for code in [41, 999] {
 			let profile = InputProfile(["MouseArrayMode3": [mouse(202, code), mouse(202, 1)], "MouseArray": [mouse(202, 2)]])
@@ -118,7 +187,7 @@ final class InputBindingModelTests: XCTestCase {
 		XCTAssertEqual(profile.resolve(lookup, kind: .keyboard, mode: .fitWidth).entry?.id, entries[0].id)
 		profile.remove(entries[0].id)
 		XCTAssertEqual(profile.resolve(lookup, kind: .keyboard, mode: .fitWidth).entry?.id, entries[1].id)
-		let first = profile.append(key("b", 0, 3), domain: .key, layer: .mode2)
+		let first = try XCTUnwrap(profile.append(key("b", 0, 3), domain: .key, layer: .mode2))
 		let override = try XCTUnwrap(profile.overrideBase(entries[1].id, in: .mode2, changes: ["action": 4]))
 		XCTAssertEqual(profile.entries(.key, .mode2).map(\.id), [first, override])
 		XCTAssertEqual(profile.entries(.key, .base)[0].spec.code, 14)

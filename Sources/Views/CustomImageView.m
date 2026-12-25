@@ -256,27 +256,22 @@ typedef struct {
 
 -(void)mouseDown:(NSEvent *)event
 {
-	if (event.buttonNumber != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle)
+	int button = [ViewerActionResolver mouseButton:event];
+	BOOL contextClick = [ViewerActionResolver isContextMenuClick:event];
+	if (button != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle || contextClick)
 		[self cancelPointerInteraction];
-	pressedButton = event.buttonNumber;
+	pressedButton = button;
 	pointerPhase = COPointerPressed;
 	time = [event timestamp];
 	cursorMoved = NSMakePoint(0,0);
 	oldPoint=[event locationInWindow];
 	
-	int button = (int)[event buttonNumber];
-	if (button != 0 || event.clickCount == 1) {
+	if (button != 0 || event.clickCount == 1 || contextClick) {
 		pressedPosition = [[self positionForEvent:event] retain];
 		pendingDoubleClickRestorePage = target.isBookShelf ? pressedPosition.index : [target restorePageForCurrentDisplay];
 	}
 	
-	unsigned int cMod = 100;
-	if (([event modifierFlags] & NSEventModifierFlagShift))
-		cMod += 1;
-	if (([event modifierFlags] & NSEventModifierFlagOption))
-		cMod += 2;
-	if (([event modifierFlags] & NSEventModifierFlagControl))
-		cMod += 4;
+	unsigned int cMod = 100 + [ViewerActionResolver mouseMask:event];
 	
 	NSArray *array = dragScrollDic[@(fitScreenMode).stringValue];
 	if ([ViewerActionResolver armsScroll:array ?: @[] button:button modifier:cMod mode:fitScreenMode]) {
@@ -287,7 +282,7 @@ typedef struct {
 
 - (void)mouseDragged:(NSEvent *)event
 {	
-	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
 	if (pointerPhase == COPointerScrollArmed || pointerPhase == COPointerScrolling) {
 		pointerPhase = COPointerScrolling;
 		[self dragScroll:event];
@@ -300,7 +295,7 @@ typedef struct {
 
 -(void)mouseUp:(NSEvent *)event
 {	
-	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
 	COPointerPhase phase = pointerPhase;
 	pointerPhase = COPointerIdle;
 	if (phase == COPointerScrollArmed || phase == COPointerScrolling)
@@ -314,6 +309,10 @@ typedef struct {
 	if (gestureCode >= 0) {
 		[target gestureAction:event moved:gestureCode];
 		[self cancelPointerInteraction];
+	} else if ([ViewerActionResolver isContextMenuClick:event]) {
+		// Resolve after drag detection, before page bar, link and double-click actions.
+		[target mouseAction:event];
+		[self cancelPointerInteraction];
 	} else {
 		if (NSPointInRect([event locationInWindow], [accessoryView pageBarRect])){
 			if ([target indicator] && ![lensWindow isVisible]) {
@@ -325,7 +324,7 @@ typedef struct {
 			}
 			[self cancelPointerInteraction];
 		} else {
-			if ([event buttonNumber]==0) {
+			if (pressedButton == 0) {
 				NSURL *url = [self urlWithPoint:[event locationInWindow]];
 				if (url!=nil) {
 					[self cancelPointerInteraction];
@@ -351,14 +350,6 @@ typedef struct {
 -(void)rightMouseDown:(NSEvent *)event
 {
 	[self mouseDown:event];
-	/*
-	rightClick = YES;
-	time = [event timestamp];
-	cursorMoved = NSMakePoint(0,0);
-	oldPoint=[event locationInWindow];
-	
-	[super rightMouseDown:event];
-	*/
 }
 
 - (void)rightMouseDragged:(NSEvent *)theEvent

@@ -70,7 +70,7 @@ import AppKit
 	/// (with its action code already mirrored, if applicable), or nil.
 	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
 		let lookup = BindingLookup(domain: .key, code: Int32(character), modifier: modifier)
-		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft) { $0 })
+		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft))
 	}
 
 	static func mirror(_ action: Int32, domain: BindingDomain) -> Int32? {
@@ -119,7 +119,34 @@ import AppKit
 	/// +[PreferenceController setDefaultMouseArray]).
 	@objc static func resolveMouseAction(button: Int32, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
 		let lookup = BindingLookup(domain: .mouse, code: button, modifier: modifier)
-		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft) { $0 })
+		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft))
+	}
+
+	@objc(mouseMask:)
+	static func mouseMask(_ event: NSEvent) -> Int32 {
+		InputTrigger.keyboardMask(event.modifierFlags, code: 0) & 7
+	}
+
+	@objc(clickMask:)
+	static func clickMask(_ event: NSEvent) -> Int32 {
+		let mask = mouseMask(event)
+		return mouseButton(event) == 1 && event.modifierFlags.contains(.command) ? mask | 16 : mask
+	}
+
+	// AppKit gives primary and secondary clicks their own event types.
+	// Only other buttons need their device-specific number.
+	@objc(mouseButton:)
+	static func mouseButton(_ event: NSEvent) -> Int32 {
+		switch event.type {
+		case .leftMouseDown, .leftMouseDragged, .leftMouseUp: return 0
+		case .rightMouseDown, .rightMouseDragged, .rightMouseUp: return 1
+		default: return Int32(event.buttonNumber)
+		}
+	}
+
+	@objc(isContextMenuClick:)
+	static func isContextMenuClick(_ event: NSEvent) -> Bool {
+		BindingLookup(domain: .mouse, code: mouseButton(event), modifier: clickMask(event)).fixedClick != nil
 	}
 
 	@objc(layerForKind:mode:)

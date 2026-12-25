@@ -205,13 +205,13 @@ import AppKit
 				for value in sorted {
 					let name = catalog.displayName(code, value: value)
 					let all = groups[value] ?? []
-					let fixed = device == .keyboard ? InputReference.menuKeys[code] : nil
+					let fixed = InputReference.fixedShortcuts(for: code, device: device)
 					let match = showAll || query.matches(name) || query.matches(catalog.displayName(code))
-						|| (all.isEmpty && fixed == nil && query.matches(inputString("Unassigned")))
+						|| (all.isEmpty && fixed.isEmpty && query.matches(inputString("Unassigned")))
 						|| (domain == .key && code == 42 && query.matches(inputString("DisplayMode")))
 					var cols = [[NSView]](repeating: [], count: device == .keyboard ? 3 : 1)
-					if let fixed, match || query.matchesKey(fixed) || query.matches(inputString("Fixed")) {
-						cols[1].append(fixedLabel(fixed, action: name))
+					for key in fixed where match || query.matchesKey(key) || query.matches(inputString("Fixed")) {
+						cols[device == .keyboard ? 1 : 0].append(fixedLabel(key, action: name))
 					}
 					let sortedKeys = all.sorted { ($0.lookup.code == 13 ? 0 : 1) < ($1.lookup.code == 13 ? 0 : 1) }
 					for entry in sortedKeys {

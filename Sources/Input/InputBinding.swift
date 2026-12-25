@@ -69,6 +69,7 @@ enum InputTrigger: Equatable {
 		if (1000...8000).contains(button), button % 1000 == 0, (0...7).contains(mod) {
 			return .multiTouch(button, mod)
 		}
+		if button == 1, (16...23).contains(mod) { return .click(button, mod) }
 		guard (0...31).contains(button), (0...507).contains(mod), mod % 100 <= 7 else { return nil }
 		if mod < 100 { return .click(button, mod) }
 		return .drag(button, direction: mod < 200 ? nil : mod / 100, modifiers: mod % 100)
@@ -107,6 +108,17 @@ struct BindingLookup {
 	let code: Int32
 	let modifier: Int32
 
+	// These clicks belong to the viewer in every mode, even with an empty or older profile.
+	static let contextMenuClicks = [(1, 0), (0, 4)].map { button, mask in
+		BindingEntry(domain: .mouse, layer: .base, index: -1,
+					 fields: ["button": button, "modifier": mask, "action": 59])
+	}
+
+	var fixedClick: BindingEntry? {
+		guard domain == .mouse, modifier < 100 else { return nil }
+		return Self.contextMenuClicks.first { matches($0.fields) }
+	}
+
 	// Matching uses the legacy wire values independently of editor support.
 	func matches(_ fields: BindingFields) -> Bool {
 		guard (fields["modifier"] as? NSNumber)?.int32Value ?? 0 == modifier else { return false }
@@ -121,12 +133,18 @@ struct BindingLookup {
 			(fields["action"] as? NSNumber)?.int32Value == 41 && matches(fields)
 	}
 
-	func resolve<Entry>(_ entries: [Entry], readFromLeft: Bool, fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
+	func resolve<Entry>(_ entries: [Entry], readFromLeft: Bool, fixed: (BindingEntry) -> Entry,
+						fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
+		if let click = fixedClick { return .matchedExecutable(fixed(click), click.spec.code) }
 		guard let entry = entries.first(where: { matches(fields($0)) }) else { return .noMatch }
 		let binding = fields(entry)
 		let spec = ActionSpec(domain: domain, fields: binding)
 		guard spec.executable else { return .matchedNoOp(entry) }
 		return .matchedExecutable(entry, spec.resolved(binding, readFromLeft: readFromLeft))
+	}
+
+	func resolve(_ entries: [BindingFields], readFromLeft: Bool) -> BindingResult<BindingFields> {
+		resolve(entries, readFromLeft: readFromLeft, fixed: \.fields, fields: \.self)
 	}
 
 	static func search(kind: InputTriggerKind, mode: ViewerMode, modifier: Int32,
@@ -139,7 +157,10 @@ struct BindingLookup {
 		func searchLayers(_ mod: Int32) -> Bool {
 			visit(target, mod) || (target != .base && visit(.base, mod))
 		}
-		if !searchLayers(modifier), kind == .directionalDrag { _ = searchLayers(100) }
+		if searchLayers(modifier) { return }
+		if kind == .directionalDrag { _ = searchLayers(100) }
+		// Older mouse profiles ignored Command. Preserve that behavior unless explicitly bound.
+		if kind == .click && (16...23).contains(modifier) { _ = searchLayers(modifier & 7) }
 	}
 }
 
@@ -181,7 +202,10 @@ extension BindingEntry {
 
 	func winner(in profile: InputProfile, at layer: BindingLayer) -> BindingEntry? {
 		let mode: ViewerMode = layer == .base ? .fitScreen : layer == .mode2 ? .fitWidth : .actualSize
-		return profile.resolve(lookup, kind: kind, mode: mode).entry
+		guard let match = profile.resolve(lookup, kind: kind, mode: mode).entry else { return nil }
+		// A click inherited by ignoring Command isn't an assignment for this shortcut in the editor.
+		if kind == .click && !lookup.matches(match.fields) { return nil }
+		return match
 	}
 }
 

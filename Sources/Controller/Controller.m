@@ -728,21 +728,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 				 [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]] colorWithAlphaComponent:0.8]] forKey:@"PageBarBGColor"];
 		 }
 	}
-	if ([@"1.2b17" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
-		[mouseArray addObject:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:59],@"action",
-				[NSNumber numberWithInt:1],@"button",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil]];
-		[mouseArray addObject:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:59],@"action",
-				[NSNumber numberWithInt:0],@"button",
-				[NSNumber numberWithInt:4],@"modifier",
-				nil]];
-		[defaults setObject:mouseArray forKey:@"MouseArray"];
-	}
 	if ([@"1.2b23" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
 		NSArray *multiTouchMouseArray = [[NSMutableArray alloc] initWithObjects:
 		 [NSDictionary dictionaryWithObjectsAndKeys:

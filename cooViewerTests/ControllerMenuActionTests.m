@@ -11,6 +11,7 @@
 #import <XCTest/XCTest.h>
 #import "Controller.h"
 #import "PreferenceController.h"
+#import "AccessoryView.h"
 
 @interface PreferenceController (ReadingSettingsTests)
 - (void)co_loadReadingSettings;
@@ -59,6 +60,33 @@
 - (void)prevPage { self.movedBack = YES; }
 @end
 
+@interface ContextClickViewer : Controller
+@property NSUInteger menus, links, jumps, advances;
+@end
+
+@implementation ContextClickViewer
+- (BOOL)indicator { return YES; }
+- (void)goToPar:(float)position { self.jumps++; }
+- (void)openLink:(NSURL *)url { self.links++; }
+- (void)co_performContextMenu { self.menus++; }
+- (void)co_performNextPage { self.advances++; }
+@end
+
+@interface ContextClickCanvas : CustomImageView
+@end
+@implementation ContextClickCanvas
+- (NSURL *)urlWithPoint:(NSPoint)point
+{
+	return point.y == 50 ? [NSURL URLWithString:@"https://example.invalid/"] : nil;
+}
+@end
+
+@interface ContextClickOverlay : AccessoryView
+@end
+@implementation ContextClickOverlay
+- (NSRect)pageBarRect { return NSMakeRect(0, 0, 300, 20); }
+@end
+
 @interface MenuWindowStub : NSObject
 @property (nonatomic) BOOL inBackground;
 @end
@@ -71,6 +99,53 @@
 @end
 
 @implementation ControllerMenuActionTests
+
+- (void)testContextClicksPrecedePageBarAndLinksWithoutTakingOverRightDrags
+{
+	ContextClickViewer *viewer = [ContextClickViewer new];
+	ContextClickCanvas *canvas = [[ContextClickCanvas alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)];
+	[canvas setTarget:viewer];
+	[canvas setValue:[ContextClickOverlay new] forKey:@"accessoryView"];
+	[viewer setValue:canvas forKey:@"imageView"];
+	NSArray *bindings = @[@{@"button":@1, @"modifier":@0, @"action":@6},
+						  @{@"button":@0, @"modifier":@4, @"action":@6},
+						  @{@"button":@1, @"modifier":@2, @"action":@6},
+						  @{@"button":@1, @"modifier":@16, @"action":@6},
+						  @{@"button":@1, @"modifier":@300, @"action":@6}];
+	for (NSString *key in @[@"mouseArray", @"mouseArrayMode2", @"mouseArrayMode3"])
+		[viewer setValue:bindings forKey:key];
+	NSEvent *(^mouse)(NSEventType, CGFloat, CGFloat, NSEventModifierFlags) =
+		^NSEvent *(NSEventType type, CGFloat x, CGFloat y, NSEventModifierFlags flags) {
+			return [NSEvent mouseEventWithType:type location:NSMakePoint(x, y) modifierFlags:flags
+				timestamp:0 windowNumber:0 context:nil eventNumber:1 clickCount:1 pressure:1];
+		};
+	for (int mode = 0; mode < 4; mode++) {
+		[viewer setValue:@(mode) forKey:@"fitScreenMode"];
+		[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 10, 0)];
+		[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 10, 0)];
+		[canvas mouseDown:mouse(NSEventTypeLeftMouseDown, 80, 50, NSEventModifierFlagControl)];
+		[canvas mouseUp:mouse(NSEventTypeLeftMouseUp, 80, 50, NSEventModifierFlagControl)];
+		XCTAssertEqual(viewer.menus, 2 * (mode + 1));
+	}
+	XCTAssertEqual(viewer.jumps + viewer.links + viewer.advances, 0U);
+	for (NSNumber *y in @[@10, @50]) {
+		[canvas mouseDown:mouse(NSEventTypeLeftMouseDown, 80, y.doubleValue, 0)];
+		[canvas mouseUp:mouse(NSEventTypeLeftMouseUp, 80, y.doubleValue, 0)];
+	}
+	XCTAssertEqual(viewer.jumps, 1U);
+	XCTAssertEqual(viewer.links, 1U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, NSEventModifierFlagOption)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 100, NSEventModifierFlagOption)];
+	XCTAssertEqual(viewer.advances, 1U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, NSEventModifierFlagCommand)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 100, NSEventModifierFlagCommand)];
+	XCTAssertEqual(viewer.advances, 2U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, 0)];
+	[canvas rightMouseDragged:mouse(NSEventTypeRightMouseDragged, 160, 100, 0)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 160, 100, 0)];
+	XCTAssertEqual(viewer.advances, 3U);
+	XCTAssertEqual(viewer.menus, 8U);
+}
 
 - (void)testGeneralSettingsShareOneDirectionAndSortOrderWithoutShuffle
 {

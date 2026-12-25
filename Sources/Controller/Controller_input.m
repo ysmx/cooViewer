@@ -131,6 +131,11 @@
 	[self showThumbnail];
 }
 
+- (void)co_performContextMenu
+{
+	[NSMenu popUpContextMenu:imageView.menu withEvent:NSApp.currentEvent forView:imageView];
+}
+
 - (void)co_performChangeReadMode
 {
 	[self collectReadyPages];
@@ -848,23 +853,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 {
 	[self stopSlideshow];
 	
-	int button = (int)[sender buttonNumber];
+	int button = [ViewerActionResolver mouseButton:sender];
 	pointerPosition = [[imageView positionForEvent:sender] retain];
-	unsigned int cMod = 0;
-	BOOL shift = ([sender modifierFlags] & NSEventModifierFlagShift) ? YES : NO;
-	BOOL option = ([sender modifierFlags] & NSEventModifierFlagOption) ? YES : NO;
-	BOOL control = ([sender modifierFlags] & NSEventModifierFlagControl) ? YES : NO;
-	
-	if (shift) {
-		cMod += 1;
-	}
-	if (option) {
-		cMod += 2;
-	}
-	if (control) {
-		cMod += 4;
-	}
-	
+	int cMod = [ViewerActionResolver clickMask:sender];
 	
 	useComposedImage = NO;
 	NSRect left,right;
@@ -896,7 +887,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 - (void)multiTouchAction:(NSEvent*)sender action:(int)action
 {
 	pointerPosition = [[imageView positionForEvent:sender] retain];
-	unsigned int cMod = 0;
+	int cMod = [ViewerActionResolver mouseMask:sender];
 	int button = 0;
 	switch (action) {
 		case 0:
@@ -934,21 +925,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		default:
 			break;
 	}
-	BOOL shift = ([sender modifierFlags] & NSEventModifierFlagShift) ? YES : NO;
-	BOOL option = ([sender modifierFlags] & NSEventModifierFlagOption) ? YES : NO;
-	BOOL control = ([sender modifierFlags] & NSEventModifierFlagControl) ? YES : NO;
-	
-	if (shift) {
-		cMod += 1;
-	}
-	if (option) {
-		cMod += 2;
-	}
-	if (control) {
-		cMod += 4;
-	}
-	
-	
+
 	useComposedImage = NO;
 	NSRect left,right;
 	switch (readMode) {
@@ -978,9 +955,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)gestureAction:(NSEvent*)sender moved:(int)moved
 {
-	int button = (int)[sender buttonNumber];
+	int button = [ViewerActionResolver mouseButton:sender];
 	pointerPosition = [[imageView positionForEvent:sender] retain];
-	unsigned int cMod = 0;
+	int cMod = [ViewerActionResolver mouseMask:sender];
 	switch (moved) {
 		case 0:
 			//left
@@ -1001,21 +978,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		default:
 			break;
 	}
-	BOOL shift = ([sender modifierFlags] & NSEventModifierFlagShift) ? YES : NO;
-	BOOL option = ([sender modifierFlags] & NSEventModifierFlagOption) ? YES : NO;
-	BOOL control = ([sender modifierFlags] & NSEventModifierFlagControl) ? YES : NO;
-	
-	if (shift) {
-		cMod += 1;
-	}
-	if (option) {
-		cMod += 2;
-	}
-	if (control) {
-		cMod += 4;
-	}
-	
-	
+
 	useComposedImage = NO;
 	NSRect left,right;
 	switch (readMode) {
@@ -1389,8 +1352,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 					[self setSortMode:1 page:0];
 					break;
 				case 59:
-					//ContextualMenu
-					[NSMenu popUpContextMenu:[imageView menu] withEvent:[NSApp currentEvent] forView:imageView];
+					[self co_performContextMenu];
 					break;
 				case 60:
 					//openTheLastPage

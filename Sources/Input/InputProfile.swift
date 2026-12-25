@@ -23,6 +23,14 @@ struct BindingEntry {
 	var spec: ActionSpec { ActionSpec(domain: domain, fields: fields) }
 	var switchAction: Bool { (fields["switchAction"] as? NSNumber)?.boolValue ?? false }
 	var group: BindingGroup { BindingGroup(action: spec.action, value: spec.parameter?.effective(fields["value"])) }
+
+	func applying(_ changes: BindingFields) -> BindingEntry? {
+		var result = self
+		for (field, value) in changes {
+			result.fields[field] = value is NSNull ? nil : value
+		}
+		return result.lookup.fixedClick == nil ? result : nil
+	}
 }
 
 struct BindingGroup: Hashable {
@@ -55,7 +63,9 @@ struct InputProfile {
 	var hasChanges: Bool { !changes.isEmpty }
 
 	func entries(_ domain: BindingDomain, _ layer: BindingLayer) -> [BindingEntry] {
-		rows[domain.defaultsKey(layer)] ?? []
+		let saved = rows[domain.defaultsKey(layer)] ?? []
+		// Keep legacy mouse assignments intact on disk, outside the editable list.
+		return domain == .mouse ? saved.filter { $0.lookup.fixedClick == nil } : saved
 	}
 }
 
@@ -65,12 +75,12 @@ extension InputProfile {
 		var result: BindingResult<BindingEntry> = .noMatch
 		BindingLookup.search(kind: kind, mode: mode, modifier: lookup.modifier) { layer, modifier in
 			let query = BindingLookup(domain: lookup.domain, code: lookup.code, modifier: modifier)
-			let candidates = entries(lookup.domain, layer)
+			let candidates = rows[lookup.domain.defaultsKey(layer)] ?? []
 			if kind == .dragScroll {
 				guard let entry = candidates.first(where: { query.matchesScroll($0.fields) }) else { return false }
 				result = .matchedExecutable(entry, 41)
 			} else {
-				result = query.resolve(candidates, readFromLeft: readFromLeft) { $0.fields }
+				result = query.resolve(candidates, readFromLeft: readFromLeft, fixed: { $0 }, fields: \.fields)
 			}
 			return result.entry != nil
 		}
@@ -97,7 +107,7 @@ extension InputProfile {
 extension InputProfile {
 	private func location(_ id: UUID) -> (String, Int)? {
 		for (key, entries) in rows {
-			if let index = entries.firstIndex(where: { $0.id == id }) { return (key, index) }
+			if let index = entries.firstIndex(where: { $0.id == id && $0.lookup.fixedClick == nil }) { return (key, index) }
 		}
 		return nil
 	}
@@ -105,10 +115,8 @@ extension InputProfile {
 	// Replacement is an edit of the selected conflict. NSNull explicitly removes a field.
 	@discardableResult
 	mutating func edit(_ id: UUID, changes: BindingFields) -> Bool {
-		guard let (key, index) = location(id) else { return false }
-		for (field, value) in changes {
-			rows[key]![index].fields[field] = value is NSNull ? nil : value
-		}
+		guard let (key, index) = location(id), let updated = rows[key]?[index].applying(changes) else { return false }
+		rows[key]![index] = updated
 		return true
 	}
 
@@ -120,19 +128,18 @@ extension InputProfile {
 	}
 
 	@discardableResult
-	mutating func append(_ fields: BindingFields, domain: BindingDomain, layer: BindingLayer) -> UUID {
+	mutating func append(_ fields: BindingFields, domain: BindingDomain, layer: BindingLayer) -> UUID? {
 		let key = domain.defaultsKey(layer)
 		let entry = BindingEntry(domain: domain, layer: layer, index: rows[key]?.count ?? 0, fields: fields)
+		guard entry.lookup.fixedClick == nil else { return nil }
 		rows[key, default: []].append(entry)
 		return entry.id
 	}
 
 	mutating func overrideBase(_ id: UUID, in layer: BindingLayer, changes: BindingFields) -> UUID? {
 		guard layer != .base, let (key, index) = location(id), let source = rows[key]?[index],
-			  source.layer == .base else { return nil }
-		let newID = append(source.fields, domain: source.domain, layer: layer)
-		edit(newID, changes: changes)
-		return newID
+			  source.layer == .base, let updated = source.applying(changes) else { return nil }
+		return append(updated.fields, domain: source.domain, layer: layer)
 	}
 
 	mutating func reset(_ device: InputDevice, defaults: BindingArrays) {
@@ -228,7 +235,7 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 		let spec = ActionSpec(domain: domain, fields: fields)
 		guard let layer = BindingLayer(rawValue: layer), domain.device(fields) == device,
 			  fields["action"] is NSNumber, spec.allowsNew(.decode(fields, domain: domain), layer: layer) else { return nil }
-		return update { $0.append(fields, domain: domain, layer: layer) }
+		return update { $0.append(fields, domain: domain, layer: layer) } ?? nil
 	}
 
 	@objc func overrideBase(_ id: UUID, layer: Int32, changes: BindingFields) -> UUID? {

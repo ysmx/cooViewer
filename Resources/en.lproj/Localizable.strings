@@ -583,6 +583,8 @@
 "Input.Button0" = "Left";
 "Input.Button1" = "Right";
 "Input.Button2" = "Middle";
+"Input.SecondaryClick" = "Right-click";
+"Input.ControlClick" = "⌃Click";
 "Input.Motion0" = "click";
 "Input.Motion1" = "drag";
 "Input.Motion2" = "drag ←";

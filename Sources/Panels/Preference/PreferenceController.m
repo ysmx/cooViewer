@@ -712,16 +712,6 @@ static const int DIALOG_CANCEL	= 129;
 			[NSNumber numberWithInt:2],@"button",
 			[NSNumber numberWithInt:0],@"modifier",
 			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:59],@"action",
-			[NSNumber numberWithInt:1],@"button",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:59],@"action",
-			[NSNumber numberWithInt:0],@"button",
-			[NSNumber numberWithInt:4],@"modifier",
-			nil],
 		nil];
 }
 + (void)setDefaultMouseArray
