@@ -200,6 +200,7 @@
 @property (nonatomic, strong) NSTextField *status;
 @property (nonatomic, strong) NSPopUpButton *orderMenu;
 @property (nonatomic, strong) NSButton *descending;
+@property (nonatomic, strong) NSButton *spreadButton;
 @property (nonatomic, strong) XCTestExpectation *filled;
 @property (nonatomic) NSUInteger showCount;
 @property (nonatomic) BOOL showFullGrid;
@@ -219,10 +220,14 @@
 		matrix = self.grid;
 		panel = (ThumbnailPanel *)self.visibleWindow;
 		stateTextField = self.status;
+		NSButton *button = [(id)NSApp.delegate valueForKeyPath:@"thumController.comicModeButton"];
+		self.spreadButton = [[NSButton alloc] initWithFrame:button.frame];
+		self.spreadButton.cell = [button.cell copy];
+		self.spreadButton.target = self;
+		comicModeButton = self.spreadButton;
 		thumImageArray = [NSMutableArray array];
 		[self setImageLoader:[viewer valueForKey:@"imageLoader"]];
 		[self setmaxCacheCount:6];
-		mangaMode = YES;
 	}
 	return self;
 }
@@ -1757,7 +1762,6 @@
 	[self addImage:@"Shelf/02/02.png" width:600];
 	[self openRecursivePhotos:shelf expectedPages:4];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:2 columns:2];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; }];
@@ -2150,8 +2154,12 @@
 	[self addImage:@"A/2/3.png" width:600];
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:3];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	for (NSNumber *manga in @[@YES, @NO]) {
-		[thumb setValue:manga forKey:@"mangaMode"];
+	XCTAssertFalse(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	for (NSNumber *requested in @[@YES, @NO]) {
+		NSButton *sender = [NSButton new];
+		sender.state = requested.intValue;
+		[thumb comicMode:sender];
 		[thumb showThumbnail:1];
 		XCTAssertFalse(thumb.cell.paired);
 		XCTAssertEqualObjects(thumb.cell.title, @"");
@@ -5656,7 +5664,6 @@
 	[self enableSiblingKeys];
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600, @600, @600, @600]] expectedPages:9];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:2 columns:4];
 	[thumb setPageKey:@[@{@"key":@"h", @"modifier":@0, @"action":@0},
 		@{@"key":@"o", @"modifier":@0, @"action":@20}, @{@"key":@"l", @"modifier":@0, @"action":@34}]];
@@ -5704,7 +5711,6 @@
 	[self open:[self imageBookWithWidths:@[@600, @600, @600, @600, @600, @600, @600, @600]] expectedPages:8];
 	[self.viewer setValue:[@[@{@"page": @"2", @"name": @"mark"}] mutableCopy] forKey:@"bookmarkArray"];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid awakeFromNib];
 	[thumb.grid renewRows:2 columns:3];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
@@ -5742,6 +5748,124 @@
 	[self.viewer setValue:thumb forKey:@"thumController"];
 	[self fillBookmarks:thumb action:^{ [self.viewer showThumbnail]; }];
 	return thumb;
+}
+
+- (void)testThumbnailButtonFollowsTheReadersSpreadSettingInBothDirections
+{
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self open:self.book];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:1 columns:1];
+	XCTAssertTrue(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
+	XCTAssertTrue(thumb.cell.paired);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1-2/3");
+	for (NSNumber *mode in @[@2,@1,@3,@0]) {
+		[self.preferences setInteger:mode.intValue forKey:@"ReadMode"];
+		[self fillBookmarks:thumb action:^{ [self.viewer applyReadingDefaultsResettingOverrides:NO]; }];
+		[self.viewer waitForInFlightLoad];
+		BOOL paired = mode.intValue < 2;
+		XCTAssertEqual(thumb.spreadButton.state, paired ? NSControlStateValueOn : NSControlStateValueOff);
+		XCTAssertEqual(thumb.cell.paired, paired);
+		XCTAssertEqualObjects(thumb.status.stringValue, paired ? @"1-2/3" : @"1-1/3");
+	}
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testThumbnailSpreadSwitchIsLocalAndKeepsTheBrowsedPage
+{
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self open:[self imageBookWithWidths:@[@600,@600,@600,@600,@600,@600]] expectedPages:6];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:1 columns:1];
+	thumb.visibleWindow.closesPanel = YES;
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"3-4/6");
+	[self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"3-3/6");
+	XCTAssertFalse(thumb.cell.paired);
+	[self fillBookmarks:thumb action:^{ [thumb applyRows:1 columns:2]; }];
+	XCTAssertEqual(thumb.gridPage, 3);
+	XCTAssertFalse(thumb.cell.paired);
+	XCTAssertTrue(self.viewer.readsSpreads);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[thumb action:[self navigationKey:'t' flags:0]];
+	XCTAssertFalse(thumb.isVisible);
+	thumb.visibleWindow.closeCount = 0;
+	[self fillBookmarks:thumb action:^{ [self.viewer showThumbnail]; }];
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
+	XCTAssertTrue(thumb.cell.paired);
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1-4/6");
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testThumbnailSpreadPreviewLeavesSinglePagePDFReadingUnchanged
+{
+	[self.preferences setInteger:3 forKey:@"ReadMode"];
+	[self open:[[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"]];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:1 columns:1];
+	thumb.visibleWindow.closesPanel = YES;
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertFalse(thumb.cell.paired);
+	[self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
+	XCTAssertTrue(thumb.cell.paired);
+	XCTAssertTrue(thumb.cell.readFromLeft);
+	XCTAssertFalse(self.viewer.readsSpreads);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[thumb action:[self navigationKey:0x1B flags:0]];
+	thumb.visibleWindow.closeCount = 0;
+	[self fillBookmarks:thumb action:^{ [self.viewer showThumbnail]; }];
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertFalse(thumb.cell.paired);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testThumbnailCrossingPreparesTheDestinationBooksOwnLayout
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self open:self.other];
+	[self.viewer changeReadMode:2];
+	[self open:self.book];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:1 columns:1];
+	XCTAssertTrue(thumb.cell.paired);
+	thumb.filled = [self expectationWithDescription:@"First single page"];
+	[self loadBook:^{ [thumb action:[self navigationKey:NSDownArrowFunctionKey flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.other);
+	XCTAssertFalse(thumb.cell.paired);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	thumb.filled = [self expectationWithDescription:@"Both pages of the first spread"];
+	[self loadBook:^{ [thumb action:[self navigationKey:NSUpArrowFunctionKey flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.book);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
+	XCTAssertTrue(thumb.cell.paired);
+	XCTAssertNotNil(thumb.cell.pairedImage);
+	XCTAssertEqual(thumb.cell.pairedPosition.index, 1);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testThumbnailPositionKeyOpensSpreadsAndParentRestoresSingleCovers
+{
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self open:self.directory expectedPages:2];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:1 columns:1];
+	XCTAssertFalse(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertFalse(thumb.cell.paired);
+	thumb.filled = [self expectationWithDescription:@"First spread in the selected book"];
+	[self loadBook:^{ [thumb action:[self navigationKey:'k' flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.book);
+	XCTAssertTrue(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
+	XCTAssertTrue(thumb.cell.paired);
+	XCTAssertEqual(thumb.cell.pairedPosition.index, 1);
+	thumb.filled = [self expectationWithDescription:@"Selected cover in the parent folder"];
+	[self loadBook:^{ [thumb action:[self navigationKey:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand]]; } expectedPages:2];
+	XCTAssertEqualObjects(thumb.cell.position.openPath, self.book);
+	XCTAssertFalse(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertFalse(thumb.cell.paired);
+	[self.viewer setValue:nil forKey:@"thumController"];
 }
 
 - (void)testOpeningThumbnailsDuringTheLastSlideStaysInTheCurrentFolder
@@ -5857,7 +5981,6 @@
 	[self enableSiblingKeys];
 	[self open:self.book];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:1 columns:2];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[self.viewer setValue:thumb forKey:@"thumController"];
@@ -6255,7 +6378,6 @@
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	[self.viewer setValue:thumb forKey:@"thumController"];
 	[thumb setmaxCacheCount:0];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	XCTestExpectation *started = [self expectationWithDescription:@"page bar request started"];
 	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
 	NSMutableArray *reads = [NSMutableArray array];
@@ -6482,7 +6604,6 @@
 	};
 	[self open:root expectedPages:4];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:1 columns:2];
 	XCTestExpectation *started = [self expectationWithDescription:@"first grid waiting for a slow drive"];
 	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
@@ -6508,7 +6629,6 @@
 {
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600]] expectedPages:6];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:1 columns:2];
 	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; [thumb prev:nil]; }];
 	XCTAssertEqualObjects(thumb.status.stringValue, @"5-6/6");
@@ -6522,7 +6642,6 @@
 {
 	[self open:[self imageFolderWithWidths:@[@600, @600, @600, @600, @600, @600, @600]] expectedPages:7];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:2 columns:3];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[self fillBookmarks:thumb action:^{
@@ -6689,7 +6808,6 @@
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[thumb.grid renewRows:1 columns:3];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb setValue:@3 forKey:@"now"];
 	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; }];
 	for (NSArray *step in @[
@@ -7064,7 +7182,6 @@
 	}
 	[self open:self.directory expectedPages:8];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb setmaxCacheCount:8];
 	NSArray *counts = @[@3, @3, @3, @0, @0, @0, @1, @7];
 	NSMutableArray *images = [NSMutableArray array];
@@ -7503,16 +7620,18 @@
 	thumb.visibleWindow.closesPanel = YES;
 	thumb.showFullGrid = YES;
 	[thumb.grid renewRows:2 columns:3];
-	[thumb setValue:@(pairs) forKey:@"mangaMode"];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[self.viewer setValue:thumb forKey:@"thumController"];
 	[self fillBookmarks:thumb action:^{ [self.viewer showThumbnail]; }];
+	if (!pairs) [self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
+	XCTAssertEqual(thumb.spreadButton.state, pairs ? NSControlStateValueOn : NSControlStateValueOff);
 	thumb.filled = [self expectationWithDescription:@"Last page of previous book"];
 	[self loadBook:^{ [thumb prev:nil]; } expectedPages:7];
 	XCTAssertEqualObjects(self.viewer.readingSequence.root, previous);
 	XCTAssertEqual(self.viewer.co_secondImagePageIndex, 6);
 	XCTAssertEqual(self.viewer.hasSecondImage, width < 1000);
 	NSString *initial = thumb.status.stringValue;
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
 	XCTAssertTrue([initial hasSuffix:@"-7/7"], @"%@", initial);
 	[thumb action:[self navigationKey:'t' flags:0]];
 	XCTAssertFalse(thumb.isVisible);
@@ -7581,11 +7700,14 @@
 	XCTAssertTrue(self.viewer.hasSecondImage);
 	XCTAssertEqual(self.viewer.co_secondImagePageIndex, 6);
 	ReadingThumbnails *thumb = [self showFolderGridWithRows:2 columns:3];
-	[self fillBookmarks:thumb action:^{
-		[thumb setValue:@NO forKey:@"mangaMode"];
-		[self.viewer showThumbnail];
-	}];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1-7/7");
+	[self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
 	XCTAssertEqualObjects(thumb.status.stringValue, @"7-7/7");
+	[self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
+	XCTAssertEqualObjects(thumb.status.stringValue, @"1-7/7");
+	COThumbnailCell *last = [thumb.grid cellAtRow:1 column:0];
+	XCTAssertEqual(last.position.index, 5);
+	XCTAssertEqual(last.pairedPosition.index, 6);
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
 
@@ -7710,7 +7832,6 @@
 	for (int n = 2; n <= 12; ++n) [self addImage:[NSString stringWithFormat:@"Mixed/%02d.png", n] width:600];
 	[self open:root expectedPages:12];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setValue:@NO forKey:@"mangaMode"];
 	[thumb.grid renewRows:2 columns:3];
 	[thumb setPageKey:[PreferenceController defaultKeyArray]];
 	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; }];

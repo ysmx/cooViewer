@@ -15,6 +15,7 @@ typedef struct {
 
 FOUNDATION_EXPORT COReadingKind COReadingKindForLoader(COImageLoader *loader);
 FOUNDATION_EXPORT COReadingKind COReadingKindForRecord(NSDictionary *record);
+FOUNDATION_EXPORT BOOL COReadsSpreads(COImageLoader *loader, int readMode);
 FOUNDATION_EXPORT COReadingSettings COReadingDefaults(NSUserDefaults *defaults);
 FOUNDATION_EXPORT void COSaveReadingDefaults(NSUserDefaults *defaults, COReadingSettings settings);
 FOUNDATION_EXPORT COReadingSettings COResolveReadingSettings(NSUserDefaults *defaults, NSDictionary *overrides, COImageLoader *loader);

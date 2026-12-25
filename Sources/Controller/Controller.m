@@ -1402,7 +1402,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		}];
 		read = [cover autorelease];
 	} else {
-		NSUInteger width = loader.supportsSpreads && incoming.readMode < 2 ? MIN(2, loader.itemCount) : 1;
+		NSUInteger width = COReadsSpreads(loader, incoming.readMode) ? MIN(2, loader.itemCount) : 1;
 		int first = last ? loader.itemCount - (int)width : incoming.anchor;
 		read = [[[COReaderLoad alloc] initWithSequence:sequence index:first initial:@[] count:width prefetch:NO] autorelease];
 	}
@@ -2133,7 +2133,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (BOOL)readsSpreads
 {
-	return imageLoader.supportsSpreads && readMode < 2;
+	return COReadsSpreads(imageLoader, readMode);
 }
 
 // Only deliberate neighbor steps slide. Even an adjacent destination can be

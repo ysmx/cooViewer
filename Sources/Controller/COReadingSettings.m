@@ -17,6 +17,11 @@ COReadingKind COReadingKindForRecord(NSDictionary *record)
 	return COReadingBook;
 }
 
+BOOL COReadsSpreads(COImageLoader *loader, int readMode)
+{
+	return loader.supportsSpreads && readMode < 2;
+}
+
 // 1 is shuffle, which is only valid for a live viewing session.
 static BOOL COStoredSortModeIsValid(NSInteger mode)
 {
