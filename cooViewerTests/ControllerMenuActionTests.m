@@ -377,6 +377,17 @@
 	[settings removeObjectForKey:@"SlideshowDelay"];
 }
 
+- (void)testOpeningPreferencesCancelsRemoteRepeatBeforeModalLoop
+{
+	Controller *viewer = [Controller new];
+	NSTimer *repeat = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {}];
+	[viewer setValue:repeat forKey:@"remoteRepeatTimer"];
+	// A standalone controller has no nib owner, so this exercises the transition only.
+	[viewer preferences:nil];
+	XCTAssertFalse(repeat.valid);
+	XCTAssertNil([viewer valueForKey:@"remoteRepeatTimer"]);
+}
+
 - (void)testRemoteHoldDuringModalKeyRegistration
 {
 	RemoteEventRecorder *recorder = [RemoteEventRecorder new];

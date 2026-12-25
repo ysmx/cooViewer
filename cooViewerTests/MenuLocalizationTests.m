@@ -51,10 +51,10 @@
 	XCTAssertEqualObjects(NSLocalizedString(@"Remember This Position", @""), remember);
 	XCTAssertEqualObjects(NSLocalizedString(@"Switchback", @""), back);
 	id preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
-	for (NSString *outlet in @[@"keyPanelPopUpButton", @"mousePanelActionPopUpButton"]) {
-		NSPopUpButton *popup = [preferences valueForKey:outlet];
-		NSMenu *navigation = [popup.menu itemAtIndex:1].submenu;
-		NSInteger tag = [outlet isEqualToString:@"keyPanelPopUpButton"] ? 53 : 65;
+	for (NSString *outlet in @[@"keyActions", @"mouseActions"]) {
+		NSMenu *menu = [preferences valueForKey:outlet];
+		NSMenu *navigation = [menu itemAtIndex:1].submenu;
+		NSInteger tag = [outlet isEqualToString:@"keyActions"] ? 53 : 65;
 		XCTAssertEqualObjects([navigation itemWithTag:tag].title, remember);
 		XCTAssertEqualObjects([navigation itemWithTag:tag + 1].title, back);
 	}

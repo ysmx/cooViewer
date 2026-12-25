@@ -278,16 +278,10 @@ typedef struct {
 	if (([event modifierFlags] & NSEventModifierFlagControl))
 		cMod += 4;
 	
-	NSArray *array =[dragScrollDic objectForKey:[NSString stringWithFormat:@"%i",fitScreenMode]];
-	NSEnumerator *enu = [array objectEnumerator];
-	id object;
-	while (object = [enu nextObject]) {
-		if (button == [[object objectForKey:@"button"] intValue] && cMod == [[object objectForKey:@"modifier"] intValue]){
-			pointerPhase = COPointerScrollArmed;
-			if (!lensWindow && ![accessoryView isMouseInPageBar]) {
-				[[NSCursor closedHandCursor] set];
-			} 
-		}
+	NSArray *array = dragScrollDic[@(fitScreenMode).stringValue];
+	if ([ViewerActionResolver armsScroll:array ?: @[] button:button modifier:cMod mode:fitScreenMode]) {
+		pointerPhase = COPointerScrollArmed;
+		if (!lensWindow && ![accessoryView isMouseInPageBar]) [[NSCursor closedHandCursor] set];
 	}
 }
 

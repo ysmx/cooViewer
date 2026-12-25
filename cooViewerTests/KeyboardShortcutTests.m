@@ -8,11 +8,12 @@
 #import "cooViewer_Prefix.pch"
 
 @interface Controller (KeyboardTesting)
+- (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating;
 - (void)openPageLoadDidFinish:(NSDictionary *)info;
 @end
 
-@interface PreferenceController (KeyboardTesting)
-- (BOOL)commitInputToBindings:(NSMutableArray *)bindings;
+@protocol KeyboardRecording
++ (NSDictionary *)keyboardFields:(NSEvent *)event;
 @end
 
 @interface ShortcutImageView : CustomImageView
@@ -42,6 +43,17 @@
 - (void)composeImage { self.composedRange = NSMakeRange([self co_firstImagePageIndex], 2); }
 - (void)setSameFolderMenu {}
 - (void)setOpenRecentMenu {}
+@end
+
+@interface ShortcutGrid : ThumbnailController
+@property NSInteger lastAction;
+@end
+
+@implementation ShortcutGrid
+- (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
+{
+	self.lastAction = action;
+}
 @end
 
 @interface KeyboardShortcutTests : XCTestCase
@@ -85,16 +97,16 @@
 
 - (void)testPreferencesCanRecordAndSaveEveryDefaultKeyboardCombination
 {
-	PreferenceController *preferences = [PreferenceController new];
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
 	for (NSArray *group in self.groups) {
 		NSMutableArray *edited = [NSMutableArray array];
 		for (NSDictionary *binding in group) {
 			if ([binding[@"modifier"] intValue] == 100) continue;
-			[preferences setValue:[@{@"action":binding[@"action"]} mutableCopy] forKey:@"lastInput"];
-			[preferences keyConfigAction:[self eventForBinding:binding]];
-			XCTAssertTrue([preferences commitInputToBindings:edited]);
+			NSDictionary *fields = [recorder keyboardFields:[self eventForBinding:binding]];
+			XCTAssertNotNil(fields);
+			if (fields) [edited addObject:fields];
 		}
 		[settings setObject:edited forKey:@"KeyArray"];
 		NSArray *saved = [settings arrayForKey:@"KeyArray"];
@@ -189,6 +201,54 @@
 			}
 		}
 	}
+}
+
+- (void)testOriginalImageKeepsBackspaceSeparateAndReservesSpaceInBothDirections
+{
+	NSRect frame = NSMakeRect(0, 0, 300, 200);
+	FullImagePanel *panel = [[FullImagePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:YES];
+	NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+	scroll.documentView = [[FullImageView alloc] initWithFrame:scroll.contentView.bounds];
+	[panel.contentView addSubview:scroll];
+	[panel setTarget:self.viewer];
+	[panel setPageKey:@[
+		@{@"key":@"\b", @"modifier":@0, @"action":@0},
+		@{@"key":@"\177", @"modifier":@0, @"action":@1},
+		@{@"key":@" ", @"modifier":@0, @"action":@1},
+		@{@"key":@" ", @"modifier":@1, @"action":@0}
+	]];
+	[panel keyDown:[self key:@"\b" flags:0]];
+	[panel keyDown:[self key:@"\177" flags:0]];
+	[panel keyDown:[self key:@" " flags:0]];
+	[panel keyDown:[self key:@" " flags:NSEventModifierFlagShift]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@0, @1, @0, @1]));
+}
+
+- (void)testThumbnailRemoteMenuUsesBaseAndKeepsItsButtonCode
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setPageKey:@[
+		@{@"key":@"\177", @"modifier":@100, @"action":@1},
+		@{@"key":@"\b", @"modifier":@0, @"action":@5},
+		@{@"key":@"\b", @"modifier":@100, @"action":@4}
+	]];
+	[grid appleRemoteAction:@"\b"];
+	XCTAssertEqual(grid.lastAction, 4);
+	XCTAssertFalse([grid canPerformGridAction:34]);
+}
+
+- (void)testDividedWidthRemoteMenuAndKeyboardBackspaceUseDifferentBindings
+{
+	[self.viewer setValue:@3 forKey:@"fitScreenMode"];
+	[self.viewer setValue:@[
+		@{@"key":@"\b", @"modifier":@100, @"action":@4},
+		@{@"key":@"\177", @"modifier":@100, @"action":@5},
+		@{@"key":@"\177", @"modifier":@0, @"action":@1}
+	] forKey:@"keyArrayMode3"];
+	[self.viewer timeredRemoteButtonEvent:@"\b" repeating:NO];
+	[self.viewer keyAction:[self key:@"\b" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@4, @1]));
 }
 
 - (void)testOriginalImageUsesTheSameReadingDirectionAsTheViewer
@@ -291,7 +351,8 @@
 	XCTAssertEqual(self.viewer.actions.count, 0U);
 	[[ThumbnailController new] action:event];
 	[[FullImagePanel new] keyDown:event];
-	[[PreferenceController new] keyConfigAction:event];
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
+	XCTAssertNil([recorder keyboardFields:event]);
 }
 
 - (void)testPageNumberBeforeTheFirstImageIsReady

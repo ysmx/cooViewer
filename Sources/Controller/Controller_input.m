@@ -340,7 +340,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (BOOL)shouldReceiveRemoteInput
 {
-	return [prefController inKeyEdit] || (!NSApp.modalWindow &&
+	return [prefController isRecordingRemote] || (!NSApp.modalWindow &&
 		![[NSRunLoop currentRunLoop].currentMode isEqualToString:NSModalPanelRunLoopMode]);
 }
 
@@ -384,8 +384,8 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	}
 	NSString *characters = [NSString stringWithCharacters:&character length:1];
 	
-	if ([prefController inKeyEdit]) {
-		[prefController setKeyCharacters:characters];
+	if ([prefController isRecordingRemote]) {
+		[prefController recordRemote:characters];
 		return;
 	}
 	if (![window isVisible] || ![window isKeyWindow]) {
@@ -403,6 +403,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 - (void)repeatRemoteButton:(NSTimer *)timer
 {
 	if (timer != remoteRepeatTimer) return;
+	if (![self shouldReceiveRemoteInput]) { [self cancelRemoteInput]; return; }
 	unichar key = [timer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
 	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1] repeating:YES];
 }
@@ -422,7 +423,8 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 - (unichar)availablePositionKey:(unichar)key
 {
 	if (!key) return 0;
-	NSArray *mode = fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
+	int layer = [ViewerActionResolver layerForKind:InputTriggerKindKeyboard mode:fitScreenMode];
+	NSArray *mode = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	for (NSArray *bindings in @[mode ?: @[], keyArray ?: @[]]) {
 		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key modifier:0 bindings:bindings
 			readFromLeft:self.readFromLeft];
@@ -501,14 +503,14 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			return;
 		}
 	} else if (character == NSDeleteCharacter || character == NSBackspaceCharacter) {
-		character = NSDeleteCharacter;
+		character = [ViewerActionResolver keyboardCode:character surface:InputTriggerKindKeyboard];
 		if ([imageView pageMover]) {
 			[imageView deletePageDigit];
 			return;
 		}
 	} 
 	
-	unsigned int cMod = COKeyModifierMaskForEvent(sender, character, YES);
+	unsigned int cMod = [ViewerActionResolver keyboardMask:sender.modifierFlags code:character];
 	if (!cMod && ![imageView pageMover] && [self handleCoverPositionKey:sender]) return;
 	if (cMod == COKeyModifierCommand && character == 'w') {
 		[window performClose:self];
@@ -525,9 +527,10 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)dispatchKey:(unichar)character mod:(int)cMod slideshow:(BOOL)slideshow repeating:(BOOL)repeating
 {
-	int mode = MIN(fitScreenMode, 2);
-	if (mode > 0 && [self getKeyAction:character mod:cMod mode:mode slideshow:slideshow repeating:repeating]) return;
-	[self getKeyAction:character mod:cMod mode:0 slideshow:slideshow repeating:repeating];
+	InputTriggerKind kind = cMod == 100 ? InputTriggerKindRemote : InputTriggerKindKeyboard;
+	[ViewerActionResolver searchKind:kind mode:fitScreenMode modifier:cMod visit:^BOOL(int layer, int modifier) {
+		return [self getKeyAction:character mod:modifier mode:layer slideshow:slideshow repeating:repeating];
+	}];
 }
 
 - (BOOL)getKeyAction:(unichar)character mod:(int)cMod mode:(int)mode slideshow:(BOOL)slideshow
@@ -553,6 +556,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
 	if (!resolution) return NO;
+	if (!resolution.executable) return YES;
 	if (repeating && COIgnoresKeyRepeat(resolution.action)) return YES;
 	[self performViewerAction:resolution.action binding:resolution.binding slideshow:slideshow];
 	return YES;
@@ -882,17 +886,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			break;
 	}
 	BOOL leftBool = NSPointInRect([sender locationInWindow], left);
-	if (fitScreenMode == 0) {
-		[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-	} else if (fitScreenMode == 1 || fitScreenMode == 3) {
-		if (![self getMouseAction:button mod:cMod mode:1 left:leftBool]) {
-			[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-		}
-	} else if (fitScreenMode == 2) {
-		if (![self getMouseAction:button mod:cMod mode:2 left:leftBool]) {
-			[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-		}
-	}
+	[ViewerActionResolver searchKind:InputTriggerKindClick mode:fitScreenMode modifier:cMod visit:^BOOL(int layer, int modifier) {
+		return [self getMouseAction:button mod:modifier mode:layer left:leftBool];
+	}];
 	[pointerPosition release];
 	pointerPosition = nil;
 }
@@ -973,17 +969,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			break;
 	}
 	BOOL leftBool = NSPointInRect([sender locationInWindow], left);
-	if (fitScreenMode == 0) {
-		[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-	} else if (fitScreenMode == 1) {
-		if (![self getMouseAction:button mod:cMod mode:1 left:leftBool]) {
-			[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-		}
-	} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-		if (![self getMouseAction:button mod:cMod mode:2 left:leftBool]) {
-			[self getMouseAction:button mod:cMod mode:0 left:leftBool];
-		}
-	}
+	[ViewerActionResolver searchKind:InputTriggerKindMultiTouch mode:fitScreenMode modifier:cMod visit:^BOOL(int layer, int modifier) {
+		return [self getMouseAction:button mod:modifier mode:layer left:leftBool];
+	}];
 	[pointerPosition release];
 	pointerPosition = nil;
 }
@@ -1048,27 +1036,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			break;
 	}
 	BOOL leftBool = NSPointInRect([sender locationInWindow], left);
-	if (fitScreenMode == 0) {
-		if (![self getMouseAction:button mod:cMod mode:0 left:leftBool]) {
-			[self getMouseAction:button mod:100 mode:0 left:leftBool];
-		}
-	} else if (fitScreenMode == 1) {
-		if (![self getMouseAction:button mod:cMod mode:1 left:leftBool]) {
-			if (![self getMouseAction:button mod:cMod mode:0 left:leftBool]) {
-				if (![self getMouseAction:button mod:100 mode:1 left:leftBool]) {
-					[self getMouseAction:button mod:100 mode:0 left:leftBool];
-				}
-			}
-		}
-	} else if (fitScreenMode == 2 || fitScreenMode == 3) {
-		if (![self getMouseAction:button mod:cMod mode:2 left:leftBool]) {
-			if (![self getMouseAction:button mod:cMod mode:0 left:leftBool]) {
-				if (![self getMouseAction:button mod:100 mode:2 left:leftBool]) {
-					[self getMouseAction:button mod:100 mode:0 left:leftBool];
-				}
-			}
-		}
-	}
+	[ViewerActionResolver searchKind:InputTriggerKindDirectionalDrag mode:fitScreenMode modifier:cMod visit:^BOOL(int layer, int modifier) {
+		return [self getMouseAction:button mod:modifier mode:layer left:leftBool];
+	}];
 	[pointerPosition release];
 	pointerPosition = nil;
 }
@@ -1096,6 +1066,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 																						 bindings:bindings ?: @[]
 																					 readFromLeft:[self readFromLeft]];
 		if (resolution) {
+			if (!resolution.executable) return YES;
 			int action = resolution.action;
 			NSDictionary *dic = resolution.binding;
 			switch (action) {

@@ -1,0 +1,200 @@
+import AppKit
+
+typealias BindingFields = [String: Any]
+
+enum BindingLayer: Int32, CaseIterable { case base, mode2, mode3 }
+enum ViewerMode: Int32 { case fitScreen, fitWidth, actualSize, dividedWidth }
+@objc enum InputTriggerKind: Int {
+	case keyboard, remote, click, drag, directionalDrag, dragScroll, multiTouch, thumbnail, fullImagePanel
+}
+@objc enum InputDevice: Int { case keyboard, remote, mouse }
+
+extension BindingLayer {
+	static func resolve(for kind: InputTriggerKind, viewerMode: ViewerMode) -> BindingLayer {
+		if kind == .thumbnail || kind == .fullImagePanel { return .base }
+		switch viewerMode {
+		case .fitScreen: return .base
+		case .fitWidth: return .mode2
+		case .actualSize: return .mode3
+		case .dividedWidth: return kind == .click ? .mode2 : .mode3
+		}
+	}
+}
+
+enum BindingDomain: String, CaseIterable {
+	case key = "KeyArray", mouse = "MouseArray"
+
+	func defaultsKey(_ layer: BindingLayer) -> String {
+		rawValue + (layer == .base ? "" : "Mode\(layer.rawValue + 1)")
+	}
+
+	func device(_ fields: BindingFields) -> InputDevice {
+		if self == .mouse { return .mouse }
+		return (fields["modifier"] as? NSNumber)?.int32Value == 100 ? .remote : .keyboard
+	}
+}
+
+enum InputTrigger: Equatable {
+	case keyboard(UInt16, Int32)
+	case remote(UInt16)
+	case click(Int32, Int32)
+	case drag(Int32, direction: Int32?, modifiers: Int32)
+	case multiTouch(Int32, Int32)
+	case raw(InputDevice, NSDictionary)
+
+	// Stored keys are never normalized, even when they contain U+0008.
+	static func decode(_ fields: BindingFields, domain: BindingDomain) -> Self {
+		let device = domain.device(fields)
+		let trigger: Self?
+		switch device {
+		case .keyboard, .remote: trigger = decodeKey(fields, device: device)
+		case .mouse: trigger = decodeMouse(fields)
+		}
+		return trigger ?? .raw(device, fields as NSDictionary)
+	}
+
+	private static func decodeKey(_ fields: BindingFields, device: InputDevice) -> Self? {
+		guard let text = fields["key"] as? String, let code = text.utf16.first,
+			  let mod = (fields["modifier"] as? NSNumber)?.int32Value else { return nil }
+		if device == .remote {
+			guard text.utf16.count == 1, (2...4096).contains(code), code.nonzeroBitCount == 1 else { return nil }
+			return .remote(code)
+		}
+		return (0...31).contains(mod) ? .keyboard(code, mod) : nil
+	}
+
+	private static func decodeMouse(_ fields: BindingFields) -> Self? {
+		guard let button = (fields["button"] as? NSNumber)?.int32Value,
+			  let mod = (fields["modifier"] as? NSNumber)?.int32Value else { return nil }
+		if (1000...8000).contains(button), button % 1000 == 0, (0...7).contains(mod) {
+			return .multiTouch(button, mod)
+		}
+		guard (0...31).contains(button), (0...507).contains(mod), mod % 100 <= 7 else { return nil }
+		if mod < 100 { return .click(button, mod) }
+		return .drag(button, direction: mod < 200 ? nil : mod / 100, modifiers: mod % 100)
+	}
+
+	static func eventCode(_ code: UInt16, device: InputDevice, surface: InputTriggerKind) -> UInt16 {
+		device == .keyboard && surface != .fullImagePanel && code == 8 ? 127 : code
+	}
+
+	static func keyboardMask(_ flags: NSEvent.ModifierFlags, code: UInt16) -> Int32 {
+		var mask: Int32 = 0
+		if flags.contains(.shift) { mask |= 1 }
+		if flags.contains(.option) { mask |= 2 }
+		if flags.contains(.control) { mask |= 4 }
+		if flags.contains(.numericPad), !(0xF700...0xF703).contains(code) { mask |= 8 }
+		if flags.contains(.command) { mask |= 16 }
+		return mask
+	}
+}
+
+enum BindingResult<Entry> {
+	case noMatch
+	case matchedExecutable(Entry, Int32)
+	case matchedNoOp(Entry)
+
+	var entry: Entry? {
+		switch self {
+		case .noMatch: return nil
+		case .matchedExecutable(let entry, _), .matchedNoOp(let entry): return entry
+		}
+	}
+}
+
+struct BindingLookup {
+	let domain: BindingDomain
+	let code: Int32
+	let modifier: Int32
+
+	// Matching uses the legacy wire values independently of editor support.
+	func matches(_ fields: BindingFields) -> Bool {
+		guard (fields["modifier"] as? NSNumber)?.int32Value ?? 0 == modifier else { return false }
+		switch domain {
+		case .key: return Int32((fields["key"] as? String)?.utf16.first ?? 0) == code
+		case .mouse: return (fields["button"] as? NSNumber)?.int32Value ?? 0 == code
+		}
+	}
+
+	func matchesScroll(_ fields: BindingFields) -> Bool {
+		domain == .mouse && (100...107).contains(modifier) &&
+			(fields["action"] as? NSNumber)?.int32Value == 41 && matches(fields)
+	}
+
+	func resolve<Entry>(_ entries: [Entry], readFromLeft: Bool, fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
+		guard let entry = entries.first(where: { matches(fields($0)) }) else { return .noMatch }
+		let binding = fields(entry)
+		let spec = ActionSpec(domain: domain, fields: binding)
+		guard spec.executable else { return .matchedNoOp(entry) }
+		return .matchedExecutable(entry, spec.resolved(binding, readFromLeft: readFromLeft))
+	}
+
+	static func search(kind: InputTriggerKind, mode: ViewerMode, modifier: Int32,
+					   visit: (BindingLayer, Int32) -> Bool) {
+		let target = BindingLayer.resolve(for: kind, viewerMode: mode)
+		if kind == .dragScroll {
+			if target != .base { _ = visit(target, modifier) }
+			return
+		}
+		func searchLayers(_ mod: Int32) -> Bool {
+			visit(target, mod) || (target != .base && visit(.base, mod))
+		}
+		if !searchLayers(modifier), kind == .directionalDrag { _ = searchLayers(100) }
+	}
+}
+
+extension InputBindingEditor {
+	@objc static func keyboardFields(_ event: NSEvent) -> BindingFields? {
+		guard let text = event.charactersIgnoringModifiers, let first = text.utf16.first, first != 27 else { return nil }
+		let code = InputTrigger.eventCode(first, device: .keyboard, surface: .keyboard)
+		let mask = InputTrigger.keyboardMask(event.modifierFlags, code: code)
+		let names: [UInt16: String] = [
+			3: "enter", 9: "tab", 13: "return", 25: "tab", 32: "space", 127: "delete",
+			0xF700: "up arrow", 0xF701: "down arrow", 0xF702: "left arrow", 0xF703: "right arrow",
+			0xF728: "Fwd Delete", 0xF729: "home", 0xF72B: "end", 0xF72C: "page up",
+			0xF72D: "page down", 0xF739: "clear", 0xF746: "help"
+		]
+		let prefix = [(1, "shift+"), (2, "option+"), (4, "control+"), (16, "command+"), (8, "num ")]
+			.filter { mask & Int32($0.0) != 0 }.map { $0.1 }.joined()
+		let name = (0xF704...0xF726).contains(code) ? "F\(code - 0xF703)" : names[code] ?? text
+		return ["key": first == 8 ? "\u{7f}" : text, "modifier": mask, "keyname": prefix + name]
+	}
+}
+
+extension BindingEntry {
+	var lookup: BindingLookup {
+		let key = Int32((fields["key"] as? String)?.utf16.first ?? 0)
+		return BindingLookup(domain: domain, code: domain == .key ? key : (fields["button"] as? NSNumber)?.int32Value ?? 0,
+							 modifier: (fields["modifier"] as? NSNumber)?.int32Value ?? 0)
+	}
+
+	var kind: InputTriggerKind {
+		switch trigger {
+		case .keyboard: return .keyboard
+		case .remote: return .remote
+		case .multiTouch: return .multiTouch
+		case .drag(_, nil, _): return spec.code == 41 ? .dragScroll : .drag
+		case .drag: return .directionalDrag
+		default: return .click
+		}
+	}
+
+	func winner(in profile: InputProfile, at layer: BindingLayer) -> BindingEntry? {
+		let mode: ViewerMode = layer == .base ? .fitScreen : layer == .mode2 ? .fitWidth : .actualSize
+		return profile.resolve(lookup, kind: kind, mode: mode).entry
+	}
+}
+
+
+enum InputKeyColumn: Int, CaseIterable {
+	case arrows, characters, other
+
+	init(_ trigger: InputTrigger) {
+		guard case .keyboard(let key, _) = trigger else { self = .other; return }
+		switch key {
+		case 0xF700...0xF703: self = .arrows
+		case 0...32, 127, 0xF700...0xF8FF: self = .other
+		default: self = .characters
+		}
+	}
+}

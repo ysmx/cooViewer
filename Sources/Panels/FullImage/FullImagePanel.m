@@ -69,7 +69,7 @@
 		// pgup
 		//[view imageScroll:NSMakePoint(0,-30000)];
 		[view scrollUp];
-	} else if (character == 0x20) {
+	} else if ([ViewerActionResolver isPanelSpace:character]) {
 		BOOL backwards = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
 		NSClipView *clip = [[view enclosingScrollView] contentView];
 		NSRect visible = [clip documentVisibleRect];
@@ -82,7 +82,7 @@
 			else [view scrollDown];
 		}
 	} else {
-		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
+		unsigned int cMod = [ViewerActionResolver keyboardMask:event.modifierFlags code:character];
 		if (cMod == COKeyModifierCommand && character == 'w') {
 			[self performClose:self];
 			return;

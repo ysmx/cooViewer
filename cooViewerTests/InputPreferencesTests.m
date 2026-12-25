@@ -1,0 +1,549 @@
+#import <XCTest/XCTest.h>
+#import "PreferenceController.h"
+#import "RemoteControl.h"
+
+@interface Controller (InputPreferencesTesting)
+- (void)remoteButton:(RemoteControlEventIdentifier)button pressedDown:(BOOL)down clickCount:(unsigned int)count;
+- (BOOL)shouldReceiveRemoteInput;
+@end
+
+@protocol InputEventRecording
+- (BOOL)consume:(NSEvent *)event;
+@end
+
+@interface InputTestDefaults : NSUserDefaults
+@property NSUInteger bindingWrites;
+@end
+
+@implementation InputTestDefaults
+- (void)setObject:(id)value forKey:(NSString *)key
+{
+	if ([key hasPrefix:@"KeyArray"] || [key hasPrefix:@"MouseArray"]) self.bindingWrites++;
+	[super setObject:value forKey:key];
+}
+@end
+
+@interface InputPreferencesTests : XCTestCase
+@property (strong) PreferenceController *preferences;
+@property (strong) NSUserDefaults *original;
+@property (strong) InputTestDefaults *settings;
+@property (copy) NSString *suite;
+@property (strong) NSTabViewItem *previousTab;
+@property (strong) NSView *pane;
+@end
+
+@implementation InputPreferencesTests
+- (void)setUp
+{
+	[super setUp];
+	self.preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
+	self.original = [self.preferences valueForKey:@"defaults"];
+	self.suite = NSUUID.UUID.UUIDString;
+	self.settings = [[InputTestDefaults alloc] initWithSuiteName:self.suite];
+	[self.settings setPersistentDomain:self.original.dictionaryRepresentation forName:self.suite];
+	[self.preferences setValue:self.settings forKey:@"defaults"];
+	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
+	self.previousTab = input.tabView.selectedTabViewItem;
+	[input.tabView selectTabViewItem:input];
+	for (NSString *prefix in @[@"KeyArray", @"MouseArray"]) {
+		for (NSString *suffix in @[@"", @"Mode2", @"Mode3"]) {
+			[self.settings setObject:@[] forKey:[prefix stringByAppendingString:suffix]];
+		}
+	}
+}
+
+- (void)tearDown
+{
+	[self.preferences setValue:self.original forKey:@"defaults"];
+	[self.previousTab.tabView selectTabViewItem:self.previousTab];
+	[self.settings removePersistentDomainForName:self.suite];
+	[super tearDown];
+}
+
+- (NSControl *)find:(NSString *)identifier in:(NSView *)root
+{
+	for (NSView *view in root.subviews) {
+		if ([view.identifier isEqualToString:identifier]) return (NSControl *)view;
+		NSControl *nested = [self find:identifier in:view];
+		if (nested) return nested;
+	}
+	return nil;
+}
+
+- (id)control:(NSString *)identifier
+{
+	NSControl *control = [self find:identifier in:self.pane.window.attachedSheet.contentView] ?: [self find:identifier in:self.pane];
+	XCTAssertNotNil(control, @"%@", identifier);
+	return control;
+}
+
+- (NSPanel<InputEventRecording> *)sheet
+{
+	return (NSPanel<InputEventRecording> *)self.pane.window.attachedSheet;
+}
+
+- (void)waitFor:(BOOL (^)(void))ready
+{
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.5];
+	while (!ready() && deadline.timeIntervalSinceNow > 0) {
+		[NSRunLoop.currentRunLoop runMode:NSModalPanelRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+	}
+	XCTAssertTrue(ready(), @"App active %d, key %@, sheet %@ (key %d, visible %d, canBecomeKey %d)", NSApp.active, NSApp.keyWindow, self.sheet, self.sheet.keyWindow, self.sheet.visible, self.sheet.canBecomeKeyWindow);
+}
+
+- (void)click:(NSString *)identifier
+{
+	NSButton *button = [self control:identifier];
+	XCTAssertTrue(button.enabled, @"%@", identifier);
+	[button performClick:nil];
+}
+
+- (void)open:(NSString *)identifier
+{
+	[self click:identifier];
+	[self waitFor:^BOOL{ return self.sheet.visible; }];
+	XCTAssertEqual(self.sheet.sheetParent, self.pane.window);
+	XCTAssertTrue(self.sheet.worksWhenModal);
+	XCTAssertEqual(NSApp.modalWindow, self.pane.window);
+}
+
+- (void)end:(NSString *)identifier
+{
+	[self click:identifier];
+	[self waitFor:^BOOL{ return self.sheet == nil; }];
+}
+
+- (NSEvent *)key:(NSString *)key flags:(NSEventModifierFlags)flags window:(NSWindow *)window
+{
+	return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0
+		windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key
+		isARepeat:NO keyCode:[key isEqualToString:@"\e"] ? 53 : 0];
+}
+
+- (void)setNumber:(NSString *)number
+{
+	NSTextField *value = [self control:@"parameter"];
+	value.stringValue = number;
+	[value.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:value]];
+}
+
+- (void)filter:(NSString *)value
+{
+	NSSearchField *search = [self control:@"search"];
+	search.stringValue = value;
+	[search.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:search]];
+}
+
+- (void)select:(NSString *)identifier segment:(NSInteger)index
+{
+	NSSegmentedControl *control = [self control:identifier];
+	control.selectedSegment = index;
+	[control sendAction:control.action to:control.target];
+	[self.pane layoutSubtreeIfNeeded];
+}
+
+- (void)chooseAction:(NSInteger)tag
+{
+	NSPopUpButton *popup = [self control:@"action"];
+	XCTAssertTrue([popup selectItemWithTag:tag]);
+	[popup sendAction:popup.action to:popup.target];
+}
+
+- (void)modal:(void (^)(void))body save:(BOOL)save
+{
+	self.settings.bindingWrites = 0;
+	__block BOOL entered = NO;
+	[NSRunLoop.currentRunLoop performInModes:@[NSModalPanelRunLoopMode] block:^{
+		entered = YES;
+		self.pane = [self.preferences valueForKey:@"inputView"];
+		XCTAssertEqual(NSApp.modalWindow, self.pane.window);
+		@try {
+			[self select:@"devices" segment:0];
+			[self select:@"modes" segment:0];
+			body();
+		} @finally {
+			if (self.sheet) {
+				XCTFail(@"Unexpected sheet still open");
+				[self.pane.window endSheet:self.sheet returnCode:NSModalResponseCancel];
+				[self waitFor:^BOOL{ return self.sheet == nil; }];
+			}
+			if (save) [self.preferences sheetOk:nil];
+			else [self.preferences sheetCancel:nil];
+		}
+	}];
+	NSTimer *timeout = [NSTimer timerWithTimeInterval:12 repeats:NO block:^(NSTimer *timer) {
+		XCTFail(@"Preferences did not close");
+		[NSApp abortModal];
+	}];
+	[NSRunLoop.currentRunLoop addTimer:timeout forMode:NSModalPanelRunLoopMode];
+	[self.preferences preferences];
+	[timeout invalidate];
+	XCTAssertTrue(entered);
+}
+
+- (void)testUneditedRoundTripAndGeneralScrollSettings
+{
+	NSArray *keys = [PreferenceController defaultKeyArray];
+	[self.settings setObject:keys forKey:@"KeyArray"];
+	[self.settings setFloat:0 forKey:@"WheelSensitivity"];
+	[self modal:^{
+		NSSlider *slider = [self.preferences valueForKey:@"wheelSlider"];
+		NSPopUpButton *previous = [self.preferences valueForKey:@"prevPageActionPopUpButton"];
+		NSBox *reading = [self.preferences valueForKey:@"readingBox"];
+		XCTAssertTrue([previous isDescendantOf:reading.superview]);
+		XCTAssertTrue(slider.hidden);
+		[self select:@"devices" segment:1];
+		XCTAssertFalse(slider.hidden);
+		XCTAssertEqual(slider.floatValue, 0);
+		slider.floatValue = 1.5;
+		[previous selectItemAtIndex:1];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], keys);
+	XCTAssertEqualWithAccuracy([self.settings floatForKey:@"WheelSensitivity"], 0.6, 0.001);
+	XCTAssertEqual([self.settings integerForKey:@"PrevPageMode"], 1);
+	[self modal:^{
+		NSSlider *slider = [self.preferences valueForKey:@"wheelSlider"];
+		XCTAssertEqualWithAccuracy(slider.floatValue, 1.5, 0.001);
+		slider.floatValue = 0;
+	} save:YES];
+	XCTAssertEqual([self.settings floatForKey:@"WheelSensitivity"], 0);
+}
+
+- (void)testInvalidDraftStaysInSheetUntilExplicitCancellation
+{
+	NSArray *original = @[@{@"key":@"a", @"modifier":@0, @"action":@13, @"value":@4, @"extra":@1}];
+	[self.settings setObject:original forKey:@"KeyArray"];
+	[self modal:^{
+		[self open:@"binding.0.97.0"];
+		NSTextField *value = [self control:@"parameter"];
+		[self setNumber:@"-1"];
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		[self.preferences sheetOk:nil];
+		XCTAssertEqual(value, [self control:@"parameter"]);
+		[self end:@"cancel"];
+		[self select:@"modes" segment:1];
+		XCTAssertNil([self find:@"parameter" in:self.pane]);
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], original);
+}
+
+- (void)testKeyboardRecordingAndParentCancellation
+{
+	for (NSNumber *save in @[@NO, @YES]) {
+		[self modal:^{
+			[self open:@"add.53"];
+			XCTAssertEqual([[self control:@"action"] selectedTag], 53);
+			NSEvent *event = [self key:@"b" flags:NSEventModifierFlagOption window:self.sheet];
+			XCTAssertFalse([self.sheet consume:event]);
+			[self click:@"trigger"];
+			XCTAssertFalse([self.sheet consume:[self key:@"z" flags:0 window:self.pane.window]]);
+			XCTAssertTrue([self.sheet consume:event]);
+			XCTAssertFalse([self.sheet consume:event]);
+			[self end:@"apply"];
+			XCTAssertEqual(self.settings.bindingWrites, 0U);
+		} save:save.boolValue];
+		XCTAssertEqual(self.settings.bindingWrites, save.unsignedIntegerValue);
+	}
+	NSDictionary *binding = [self.settings arrayForKey:@"KeyArray"].firstObject;
+	XCTAssertEqualObjects(binding[@"keyname"], @"option+b");
+	XCTAssertEqualObjects(binding[@"action"], @53);
+}
+
+- (void)testEscapeStopsRecordingBeforeClosingTheEditorAndFixedKeysStayReserved
+{
+	[self modal:^{
+		[self open:@"add.0"];
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"1" flags:NSEventModifierFlagCommand window:self.sheet]]);
+		XCTAssertEqualObjects([[self control:@"recorded"] stringValue], @"⌘1");
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		XCTAssertFalse([[self control:@"note"] isHidden]);
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"\e" flags:0 window:self.sheet]]);
+		XCTAssertTrue(self.sheet.visible);
+		XCTAssertFalse([self.sheet consume:[self key:@"z" flags:0 window:self.sheet]]);
+		XCTAssertEqualObjects([[self control:@"recorded"] stringValue], @"⌘1");
+		[self.sheet cancelOperation:nil];
+		[self waitFor:^BOOL{ return self.sheet == nil; }];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
+- (void)testMultipleSpecialKeysInOneColumnRetainIndependentSettings
+{
+	NSArray *inputs = @[@"\t", @"\r", @" ", @"\b"];
+	NSArray *codes = @[@9, @13, @32, @127];
+	[self modal:^{
+		for (NSUInteger i = 0; i < inputs.count; i++) {
+			[self open:@"add.0"];
+			[self click:@"trigger"];
+			XCTAssertTrue([self.sheet consume:[self key:inputs[i] flags:0 window:self.sheet]]);
+			if (i == 2) [self click:@"reverse"];
+			[self end:@"apply"];
+		}
+		for (NSNumber *code in codes) {
+			NSButton *key = [self control:[NSString stringWithFormat:@"binding.0.%@.0", code]];
+			XCTAssertTrue([key.title containsString:@"⇄"] == (code.intValue == 32));
+		}
+	} save:YES];
+	NSArray *saved = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertEqualObjects([saved valueForKey:@"key"], (@[@"\t", @"\r", @" ", @"\177"]));
+	XCTAssertEqualObjects(saved[2][@"switchAction"], @YES);
+}
+
+- (void)testPercentageEntryRejectsInvalidValuesAndAcceptsBothEndpoints
+{
+	[self modal:^{
+		[self open:@"add.39"];
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"9" flags:0 window:self.sheet]]);
+		for (NSString *invalid in @[@"-1", @"0.5", @"101", @""]) {
+			[self setNumber:invalid];
+			XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		}
+		[self setNumber:@"0"];
+		XCTAssertTrue([[self control:@"apply"] isEnabled]);
+		[self setNumber:@"100"];
+		[self end:@"apply"];
+	} save:YES];
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"].firstObject[@"value"], @100);
+}
+
+- (void)testResetRequiresConfirmationAndRemainsPartOfTheParentDraft
+{
+	NSDictionary *remote = @{@"key":@"\010", @"modifier":@100, @"action":@53};
+	[self.settings setObject:@[remote] forKey:@"KeyArray"];
+	[self modal:^{
+		for (NSNumber *response in @[@(NSAlertSecondButtonReturn), @(NSAlertFirstButtonReturn)]) {
+			[self click:@"reset"];
+			[self waitFor:^BOOL{ return self.sheet.visible; }];
+			XCTAssertEqual(self.sheet.sheetParent, self.pane.window);
+			[self.pane.window endSheet:self.sheet returnCode:response.integerValue];
+			[self waitFor:^BOOL{ return self.sheet == nil; }];
+			XCTAssertEqual([self find:@"binding.0.122.0" in:self.pane] != nil, response.integerValue == NSAlertFirstButtonReturn);
+		}
+		[self select:@"modes" segment:3];
+		[self control:@"binding.2.63234.0"];
+		[self select:@"devices" segment:2];
+		[self open:@"binding.0.8.100"];
+		XCTAssertEqual([[self control:@"action"] selectedTag], 53);
+		[self end:@"cancel"];
+	} save:NO];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], @[remote]);
+}
+
+- (void)testMouseRecordingAndInvalidValuePreservesOriginal
+{
+	[self modal:^{
+		[self select:@"devices" segment:1];
+		[self open:@"add.5"];
+		[self click:@"trigger"];
+		NSControl *pad = [self control:@"recorded"];
+		NSPoint point = [pad convertPoint:NSMakePoint(8, 8) toView:nil];
+		for (NSNumber *type in @[@(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)]) {
+			NSEvent *event = [NSEvent mouseEventWithType:type.integerValue location:point modifierFlags:0
+				timestamp:0 windowNumber:self.sheet.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];
+			XCTAssertTrue([self.sheet consume:event]);
+		}
+		[self end:@"apply"];
+	} save:YES];
+	NSArray *original = [self.settings arrayForKey:@"MouseArray"];
+	XCTAssertEqualObjects(original.firstObject[@"button"], @0);
+	XCTAssertEqualObjects(original.firstObject[@"value"], @10);
+	[self modal:^{
+		[self select:@"devices" segment:1];
+		[self open:@"binding.0.0.0"];
+		[self setNumber:@"1.5"];
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		[self end:@"cancel"];
+		[self select:@"devices" segment:0];
+	} save:YES];
+	XCTAssertEqualObjects([self.settings arrayForKey:@"MouseArray"], original);
+}
+
+- (void)testRemoteButtonOverridesRecordingAndRestore
+{
+	Controller *viewer = (Controller *)NSApp.delegate;
+	[self.settings setObject:@[@{@"key":@"\010", @"modifier":@100, @"action":@1}] forKey:@"KeyArray"];
+	[self modal:^{
+		[self select:@"devices" segment:2];
+		for (NSNumber *code in @[@2, @4, @64, @32, @8, @16]) {
+			for (int layer = 1; layer <= 2; layer++) {
+				[self control:[NSString stringWithFormat:@"add.%d.%@", layer, code]];
+			}
+		}
+		[self open:@"add.2.8"];
+		[self chooseAction:1];
+		[self end:@"apply"];
+		[self open:@"binding.2.8.100"];
+		XCTAssertFalse([viewer shouldReceiveRemoteInput]);
+		[[self control:@"trigger"] performClick:nil];
+		XCTAssertTrue([viewer shouldReceiveRemoteInput]);
+		[viewer remoteButton:kRemoteButtonMenu pressedDown:YES clickCount:1];
+		XCTAssertFalse([viewer shouldReceiveRemoteInput]);
+		[self end:@"cancel"];
+	} save:YES];
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArrayMode3"].firstObject[@"key"], @"\010");
+	[self modal:^{
+		[self select:@"devices" segment:2];
+		[self open:@"binding.2.8.100"];
+		[self end:@"remove"];
+	} save:YES];
+	XCTAssertEqual([self.settings arrayForKey:@"KeyArrayMode3"].count, 0U);
+	XCTAssertEqual([self.settings arrayForKey:@"KeyArray"].count, 1U);
+}
+
+- (void)testReplacementOnlyChangesSelectedDuplicate
+{
+	NSDictionary *first = @{@"key":@"a", @"modifier":@0, @"action":@0, @"other":@"first"};
+	NSDictionary *second = @{@"key":@"a", @"modifier":@0, @"action":@1, @"other":@"second"};
+	[self.settings setObject:@[first, second] forKey:@"KeyArray"];
+	[self modal:^{
+		[self open:@"add.53"];
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"a" flags:0 window:self.sheet]]);
+		XCTAssertFalse([[self control:@"apply"] isEnabled]);
+		NSPopUpButton *conflict = [self control:@"conflict"];
+		XCTAssertEqual(conflict.numberOfItems, 4);
+		[conflict selectItemAtIndex:3];
+		[conflict sendAction:conflict.action to:conflict.target];
+		[self end:@"apply"];
+	} save:YES];
+	NSArray *saved = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertEqual(saved.count, 2U);
+	XCTAssertEqualObjects(saved.firstObject, first);
+	XCTAssertEqualObjects(saved.lastObject[@"other"], @"second");
+	XCTAssertEqualObjects(saved.lastObject[@"action"], @53);
+}
+
+- (void)testAlternativesWrapAndKeepDraftOnResize
+{
+	NSMutableArray *rows = [NSMutableArray array];
+	for (int code = 97; code <= 122; code++) {
+		[rows addObject:@{@"key":[NSString stringWithFormat:@"%c", code], @"modifier":@17, @"action":@13, @"value":@5}];
+	}
+	[self.settings setObject:rows forKey:@"KeyArray"];
+	[self modal:^{
+		NSButton *first = [self control:@"binding.0.97.17"];
+		NSButton *last = [self control:@"binding.0.122.17"];
+		XCTAssertGreaterThan(NSMinY(last.frame), NSMinY(first.frame));
+		[self open:@"binding.0.97.17"];
+		NSTextField *parameter = [self control:@"parameter"];
+		parameter.stringValue = @"11";
+		NSSize size = self.pane.frame.size;
+		[self.pane setFrameSize:NSMakeSize(size.width - 80, size.height)];
+		[self.pane layoutSubtreeIfNeeded];
+		XCTAssertEqual(parameter, [self control:@"parameter"]);
+		XCTAssertEqualObjects(parameter.stringValue, @"11");
+		XCTAssertEqual(parameter.window, self.sheet);
+		[self.pane setFrameSize:size];
+		[last performClick:nil];
+		XCTAssertEqualObjects([[self control:@"parameter"] stringValue], @"11");
+		[self end:@"cancel"];
+		[self open:@"binding.0.122.17"];
+		XCTAssertEqualObjects([[self control:@"parameter"] stringValue], @"5");
+		[self end:@"cancel"];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
+- (void)loadKeyboardDefaults
+{
+	[self.settings setObject:PreferenceController.defaultKeyArray forKey:@"KeyArray"];
+	[self.settings setObject:PreferenceController.defaultKeyArrayMode2 forKey:@"KeyArrayMode2"];
+	[self.settings setObject:PreferenceController.defaultKeyArrayMode3 forKey:@"KeyArrayMode3"];
+}
+
+- (void)testActionOrderColumnsAndFixedOperations
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		NSSegmentedControl *modes = [self control:@"modes"];
+		XCTAssertEqual(modes.segmentCount, 4);
+		for (int i = 0; i < 4; i++) {
+			NSString *key = [NSString stringWithFormat:@"⌘%d", i + 1];
+			XCTAssertTrue([[modes labelForSegment:i] containsString:key]);
+			XCTAssertTrue([[self control:[@"fixed." stringByAppendingString:key]] isKindOfClass:NSTextField.class]);
+		}
+		for (int i = 0; i < 59; i++) [self control:[NSString stringWithFormat:@"label.%d", i]];
+		NSButton *arrow = [self control:@"binding.0.63234.0"];
+		NSButton *letter = [self control:@"binding.0.122.0"];
+		NSButton *space = [self control:@"binding.0.32.0"];
+		XCTAssertLessThan(NSMidX(arrow.frame), NSMidX(letter.frame));
+		XCTAssertLessThan(NSMidX(letter.frame), NSMidX(space.frame));
+		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(space.frame), 1);
+		XCTAssertEqualWithAccuracy(NSMidX(arrow.frame), NSMidX([[self control:@"binding.0.63235.1"] frame]), 1);
+		XCTAssertEqualWithAccuracy(NSMidX(letter.frame), NSMidX([[self control:@"binding.0.120.2"] frame]), 1);
+		XCTAssertEqualWithAccuracy(NSMidX(space.frame), NSMidX([[self control:@"binding.0.32.1"] frame]), 1);
+		XCTAssertLessThan(NSMidX([[self control:@"binding.0.13.0"] frame]), NSMidX([[self control:@"binding.0.3.8"] frame]));
+		CGFloat y = -1;
+		for (NSNumber *code in @[@0,@1,@2,@3,@13,@14,@5,@4,@21,@8,@9,@35,@57,@58,@39,@30,@10,@6,@7,@53,@54,@18,@42,@51,@52,@49,@41,@19,@48]) {
+			NSControl *label = [self control:[@"label." stringByAppendingString:code.stringValue]];
+			XCTAssertGreaterThan(NSMinY(label.frame), y, @"%@", code);
+			y = NSMinY(label.frame);
+		}
+		XCTAssertNotEqualObjects([[self control:@"label.51"] stringValue], [[self control:@"label.52"] stringValue]);
+		[self filter:@"⌘"];
+		NSString *hold = NSLocalizedString(@"Input.HoldCommand", @"");
+		XCTAssertFalse([[self control:[@"fixed." stringByAppendingString:hold]] isKindOfClass:NSButton.class]);
+		XCTAssertNil([self find:@"binding.0.122.0" in:self.pane]);
+		[self filter:@"shift+left"];
+		[self control:@"binding.0.63234.1"];
+		XCTAssertNil([self find:@"binding.0.63234.0" in:self.pane]);
+		[self filter:@""];
+		[self open:@"binding.0.63234.0"];
+		NSPopUpButton *picker = [self control:@"action"];
+		XCTAssertEqual(picker.selectedTag, 0);
+		XCTAssertEqualObjects(picker.titleOfSelectedItem, [[self control:@"label.0"] stringValue]);
+		XCTAssertFalse(picker.selectedItem.isSeparatorItem);
+		[self end:@"cancel"];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
+- (void)testFourModesProjectTheCurrentKeysWithoutChangingTheirOrder
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		for (int mode = 0; mode < 4; mode++) {
+			[self select:@"modes" segment:mode];
+			NSView *list = [[self control:@"label.0"] superview];
+			NSUInteger count = 0;
+			for (NSView *view in list.subviews) if ([view.identifier hasPrefix:@"binding."]) count++;
+			XCTAssertEqual(count, mode == 0 ? 52 : 56, @"mode %d", mode);
+			[self control:mode >= 2 ? @"binding.2.63234.0" : @"binding.0.63234.0"];
+			[self control:[NSString stringWithFormat:@"binding.%d.32.0", MIN(mode, 2)]];
+			[self control:@"binding.0.122.0"];
+			[self control:@"add.42"];
+			for (int digit = 0; digit <= 9; digit++) {
+				[self control:[NSString stringWithFormat:@"binding.0.%d.0", 48 + digit]];
+			}
+		}
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
+- (void)testEditInheritedShortcutAndRestoreItFromTheOtherSharedMode
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		[self select:@"modes" segment:3];
+		[self open:@"binding.0.122.0"];
+		XCTAssertTrue([self.sheet.title containsString:NSLocalizedString(@"Input.Divided", @"")]);
+		XCTAssertTrue([[[self control:@"note"] stringValue] containsString:NSLocalizedString(@"Input.KeyScope", @"")]);
+		XCTAssertTrue([[self control:@"remove"] isHidden]);
+		[self chooseAction:54];
+		[self end:@"apply"];
+		[self select:@"modes" segment:2];
+		[self open:@"binding.2.122.0"];
+		XCTAssertEqual([[self control:@"action"] selectedTag], 54);
+		XCTAssertEqualObjects([[self control:@"remove"] title], NSLocalizedString(@"Input.Restore", @""));
+		[self end:@"remove"];
+		[self control:@"binding.0.122.0"];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+@end

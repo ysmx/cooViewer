@@ -784,7 +784,7 @@
                                             </textFieldCell>
                                         </textField>
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2907">
-                                            <rect key="frame" x="17" y="50" width="299" height="17"/>
+                                            <rect key="frame" x="17" y="53" width="299" height="17"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Resume from the last position:" id="4282">
                                                 <font key="font" metaFont="system"/>
@@ -793,7 +793,7 @@
                                             </textFieldCell>
                                         </textField>
                                         <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2908">
-                                            <rect key="frame" x="318" y="46" width="98" height="22"/>
+                                            <rect key="frame" x="318" y="49" width="98" height="22"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <popUpButtonCell key="cell" type="push" title="Ask" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2911" id="4283">
                                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -808,7 +808,7 @@
                                             </popUpButtonCell>
                                         </popUpButton>
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2920">
-                                            <rect key="frame" x="37" y="20" width="535" height="28"/>
+                                            <rect key="frame" x="37" y="24" width="535" height="28"/>
                                             <autoresizingMask key="autoresizingMask"/>
                                             <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" id="4284">
                                                 <font key="font" metaFont="smallSystem"/>
@@ -817,6 +817,29 @@
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
+                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1867">
+                                            <rect key="frame" x="17" y="5" width="300" height="14"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="When scrolling back to the previous item:" id="4285">
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
+                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1868">
+                                            <rect key="frame" x="320" y="1" width="165" height="22"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <popUpButtonCell key="cell" type="push" title="Start from PageTop" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1871" id="4286">
+                                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <menu key="menu" title="OtherViews" id="1869">
+                                                    <items>
+                                                        <menuItem title="At the top" state="on" id="1871"/>
+                                                        <menuItem title="At the bottom" id="1870"/>
+                                                    </items>
+                                                </menu>
+                                            </popUpButtonCell>
+                                        </popUpButton>
                                     </subviews>
                                 </view>
                             </tabViewItem>
@@ -1259,434 +1282,29 @@
                                     <rect key="frame" x="10" y="33" width="587" height="488"/>
                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                     <subviews>
-                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1867">
-                                            <rect key="frame" x="17" y="7" width="300" height="14"/>
+                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1862">
+                                            <rect key="frame" x="235" y="38" width="335" height="22"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="When scrolling back to the previous item:" id="4285">
-                                                <font key="font" metaFont="smallSystem"/>
-                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                            </textFieldCell>
-                                        </textField>
-                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1868">
-                                            <rect key="frame" x="320" y="2" width="165" height="22"/>
-                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <popUpButtonCell key="cell" type="push" title="Start from PageTop" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1871" id="4286">
+                                            <popUpButtonCell key="cell" type="push" title="Normal Scroll" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1864" id="4384">
                                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                 <font key="font" metaFont="smallSystem"/>
-                                                <menu key="menu" title="OtherViews" id="1869">
+                                                <menu key="menu" title="OtherViews" id="1863">
                                                     <items>
-                                                        <menuItem title="At the top" state="on" id="1871"/>
-                                                        <menuItem title="At the bottom" id="1870"/>
+                                                        <menuItem title="Normal Scroll" state="on" id="1864"/>
+                                                        <menuItem title="Scroll" id="1879"/>
+                                                        <menuItem title="Scroll and Advance" id="1866"/>
+                                                        <menuItem title="Advance" id="1875"/>
                                                     </items>
                                                 </menu>
                                             </popUpButtonCell>
                                         </popUpButton>
-                                        <tabView fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2066">
-                                            <rect key="frame" x="13" y="21" width="567" height="461"/>
+                                        <slider verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1074">
+                                            <rect key="frame" x="235" y="12" width="335" height="17"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <font key="font" metaFont="system"/>
-                                            <tabViewItems>
-                                                <tabViewItem label="Keyboard &amp; AppleRemote" identifier="" id="2067">
-                                                    <view key="view" ambiguous="YES" id="2069">
-                                                        <rect key="frame" x="10" y="33" width="547" height="415"/>
-                                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                        <subviews>
-                                                            <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" usesPredominantAxisScrolling="NO" translatesAutoresizingMaskIntoConstraints="NO" id="1363">
-                                                                <rect key="frame" x="20" y="45" width="507" height="370"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <clipView key="contentView" ambiguous="YES" id="tU4-ZW-cwx">
-                                                                    <rect key="frame" x="1" y="0.0" width="505" height="369"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                    <subviews>
-                                                                        <tableView verticalHuggingPriority="750" allowsExpansionToolTips="YES" columnAutoresizingStyle="lastColumnOnly" columnSelection="YES" multipleSelection="NO" autosaveColumns="NO" headerView="4433" id="1364">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="505" height="346"/>
-                                                                            <autoresizingMask key="autoresizingMask"/>
-                                                                            <size key="intercellSpacing" width="3" height="2"/>
-                                                                            <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                            <color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog"/>
-                                                                            <tableColumns>
-                                                                                <tableColumn identifier="action" width="215" minWidth="40" maxWidth="1000" id="1366">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Action">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" white="0.33333299" alpha="1" colorSpace="calibratedWhite"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" id="4426">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="switchAction" width="10" minWidth="10" maxWidth="1000" id="2924">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" id="4428">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="keyname" width="224.65576171875" minWidth="57.65576171875" maxWidth="1000" id="1365">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Key">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" white="0.33333299" alpha="1" colorSpace="calibratedWhite"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" id="4425">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="value" width="43.5" minWidth="4" maxWidth="1000" id="1786">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="center">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="right" id="4427">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                            </tableColumns>
-                                                                        </tableView>
-                                                                    </subviews>
-                                                                </clipView>
-                                                                <scroller key="horizontalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="YES" id="4432">
-                                                                    <rect key="frame" x="1" y="353" width="505" height="16"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </scroller>
-                                                                <scroller key="verticalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="NO" id="4434">
-                                                                    <rect key="frame" x="490" y="23" width="16" height="346"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </scroller>
-                                                                <tableHeaderView key="headerView" id="4433">
-                                                                    <rect key="frame" x="0.0" y="0.0" width="505" height="23"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </tableHeaderView>
-                                                            </scrollView>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1368">
-                                                                <rect key="frame" x="93" y="1" width="80" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <buttonCell key="cell" type="push" title="Delete" bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4287">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="keyConfigDelete:" target="1673" id="1725"/>
-                                                                </connections>
-                                                            </button>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1369">
-                                                                <rect key="frame" x="15" y="1" width="80" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <buttonCell key="cell" type="push" title="Add..." bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4288">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="keyConfig:" target="1673" id="1730"/>
-                                                                </connections>
-                                                            </button>
-                                                            <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1814">
-                                                                <rect key="frame" x="392" y="4" width="153" height="22"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <popUpButtonCell key="cell" type="push" title="Fit to Screen" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1818" id="4289">
-                                                                    <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                    <menu key="menu" title="OtherViews" id="1815">
-                                                                        <items>
-                                                                            <menuItem title="Fit to Screen" state="on" id="1818"/>
-                                                                            <menuItem title="Fit to Width" id="1816"/>
-                                                                            <menuItem title="Actual Size" id="1817"/>
-                                                                        </items>
-                                                                    </menu>
-                                                                </popUpButtonCell>
-                                                                <connections>
-                                                                    <action selector="selectedKeyMode:" target="1673" id="1819"/>
-                                                                </connections>
-                                                            </popUpButton>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2305">
-                                                                <rect key="frame" x="306" y="1" width="82" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask"/>
-                                                                <buttonCell key="cell" type="push" title="Reset..." bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4290">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="keyReset:" target="1673" id="2306"/>
-                                                                </connections>
-                                                            </button>
-                                                            <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2926">
-                                                                <rect key="frame" x="24" y="26" width="303" height="17"/>
-                                                                <autoresizingMask key="autoresizingMask"/>
-                                                                <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="*Reverses when moving from left to right." id="4291">
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                    <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
-                                                                    <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                </textFieldCell>
-                                                            </textField>
-                                                        </subviews>
-                                                    </view>
-                                                </tabViewItem>
-                                                <tabViewItem label="Mouse" identifier="" id="2068">
-                                                    <view key="view" id="2070">
-                                                        <rect key="frame" x="10" y="33" width="547" height="415"/>
-                                                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                        <subviews>
-                                                            <scrollView fixedFrame="YES" horizontalLineScroll="19" horizontalPageScroll="10" verticalLineScroll="19" verticalPageScroll="10" usesPredominantAxisScrolling="NO" translatesAutoresizingMaskIntoConstraints="NO" id="1428">
-                                                                <rect key="frame" x="20" y="167" width="507" height="248"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <clipView key="contentView" ambiguous="YES" id="dFS-QD-UCW">
-                                                                    <rect key="frame" x="1" y="0.0" width="505" height="247"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                    <subviews>
-                                                                        <tableView verticalHuggingPriority="750" allowsExpansionToolTips="YES" columnAutoresizingStyle="lastColumnOnly" columnSelection="YES" multipleSelection="NO" autosaveColumns="NO" headerView="4436" id="1429">
-                                                                            <rect key="frame" x="0.0" y="0.0" width="505" height="224"/>
-                                                                            <autoresizingMask key="autoresizingMask"/>
-                                                                            <size key="intercellSpacing" width="3" height="2"/>
-                                                                            <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                            <color key="gridColor" name="gridColor" catalog="System" colorSpace="catalog"/>
-                                                                            <tableColumns>
-                                                                                <tableColumn identifier="action" width="215" minWidth="40" maxWidth="1000" id="1430">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Action">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" white="0.33333299" alpha="1" colorSpace="calibratedWhite"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" id="4429">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="switchAction" width="10" minWidth="10" maxWidth="3.4028234663852886e+38" id="4065">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" title="Text Cell" id="4066">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="button" width="224.7939453125" minWidth="42.7939453125" maxWidth="1000" id="1431">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="left" title="Mouse">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" white="0.33333299" alpha="1" colorSpace="calibratedWhite"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="left" id="4430">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                                <tableColumn identifier="value" width="43" minWidth="8" maxWidth="1000" id="1787">
-                                                                                    <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" alignment="center">
-                                                                                        <font key="font" metaFont="smallSystem"/>
-                                                                                        <color key="textColor" name="headerTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="headerColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </tableHeaderCell>
-                                                                                    <textFieldCell key="dataCell" lineBreakMode="truncatingTail" selectable="YES" editable="YES" alignment="right" id="4431">
-                                                                                        <font key="font" metaFont="system"/>
-                                                                                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                        <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                                                                    </textFieldCell>
-                                                                                    <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
-                                                                                </tableColumn>
-                                                                            </tableColumns>
-                                                                        </tableView>
-                                                                    </subviews>
-                                                                </clipView>
-                                                                <scroller key="horizontalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="YES" id="4435">
-                                                                    <rect key="frame" x="1" y="231" width="505" height="16"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </scroller>
-                                                                <scroller key="verticalScroller" wantsLayer="YES" verticalHuggingPriority="750" horizontal="NO" id="4437">
-                                                                    <rect key="frame" x="490" y="23" width="16" height="224"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </scroller>
-                                                                <tableHeaderView key="headerView" id="4436">
-                                                                    <rect key="frame" x="0.0" y="0.0" width="505" height="23"/>
-                                                                    <autoresizingMask key="autoresizingMask"/>
-                                                                </tableHeaderView>
-                                                            </scrollView>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1426">
-                                                                <rect key="frame" x="15" y="107" width="80" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <buttonCell key="cell" type="push" title="Add..." bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4292">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="mouseConfig:" target="1673" id="1726"/>
-                                                                </connections>
-                                                            </button>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1427">
-                                                                <rect key="frame" x="93" y="107" width="80" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <buttonCell key="cell" type="push" title="Delete" bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4293">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="mouseConfigDelete:" target="1673" id="1727"/>
-                                                                </connections>
-                                                            </button>
-                                                            <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1799">
-                                                                <rect key="frame" x="372" y="110" width="158" height="22"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <popUpButtonCell key="cell" type="push" title="Fit to Screen" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1802" id="4294">
-                                                                    <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                    <menu key="menu" title="OtherViews" id="1800">
-                                                                        <items>
-                                                                            <menuItem title="Fit to Screen" state="on" id="1802"/>
-                                                                            <menuItem title="Fit to Width" id="1803"/>
-                                                                            <menuItem title="Actual Size" id="1801"/>
-                                                                        </items>
-                                                                    </menu>
-                                                                </popUpButtonCell>
-                                                                <connections>
-                                                                    <action selector="selectedMouseMode:" target="1673" id="1820"/>
-                                                                </connections>
-                                                            </popUpButton>
-                                                            <box fixedFrame="YES" title="MouseWheel" translatesAutoresizingMaskIntoConstraints="NO" id="1882">
-                                                                <rect key="frame" x="17" y="4" width="513" height="102"/>
-                                                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                <view key="contentView" id="LH6-Hw-7ke">
-                                                                    <rect key="frame" x="3" y="3" width="507" height="84"/>
-                                                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                                                    <subviews>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="976">
-                                                                            <rect key="frame" x="9" y="53" width="65" height="14"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" controlSize="small" sendsActionOnEndEditing="YES" alignment="left" title="Sensitivity :" id="4380">
-                                                                                <font key="font" metaFont="smallSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                        <slider verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1074">
-                                                                            <rect key="frame" x="79" y="55" width="414" height="17"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <sliderCell key="cell" controlSize="small" alignment="left" maxValue="2" doubleValue="1" tickMarkPosition="below" numberOfTickMarks="21" allowsTickMarkValuesOnly="YES" sliderType="linear" id="4381">
-                                                                                <font key="font" size="12" name="Helvetica"/>
-                                                                            </sliderCell>
-                                                                        </slider>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1077">
-                                                                            <rect key="frame" x="96" y="36" width="20" height="11"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="low" id="4382">
-                                                                                <font key="font" metaFont="miniSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1078">
-                                                                            <rect key="frame" x="472" y="36" width="24" height="11"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="right" title="high" id="4383">
-                                                                                <font key="font" metaFont="miniSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1862">
-                                                                            <rect key="frame" x="157" y="7" width="146" height="22"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <popUpButtonCell key="cell" type="push" title="Normal Scroll" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1864" id="4384">
-                                                                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                                                                                <font key="font" metaFont="smallSystem"/>
-                                                                                <menu key="menu" title="OtherViews" id="1863">
-                                                                                    <items>
-                                                                                        <menuItem title="Normal Scroll" state="on" id="1864"/>
-                                                                                        <menuItem title="Scroll" id="1879"/>
-                                                                                        <menuItem title="Scroll and Advance" id="1866"/>
-                                                                                        <menuItem title="Advance" id="1875"/>
-                                                                                    </items>
-                                                                                </menu>
-                                                                            </popUpButtonCell>
-                                                                        </popUpButton>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1874">
-                                                                            <rect key="frame" x="9" y="12" width="145" height="14"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="When you can scroll :" id="4385">
-                                                                                <font key="font" metaFont="smallSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1887">
-                                                                            <rect key="frame" x="76" y="36" width="16" height="11"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="off" id="4386">
-                                                                                <font key="font" metaFont="miniSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                        <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1888">
-                                                                            <rect key="frame" x="269" y="36" width="35" height="11"/>
-                                                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="default" id="4387">
-                                                                                <font key="font" metaFont="miniSystem"/>
-                                                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                            </textFieldCell>
-                                                                        </textField>
-                                                                    </subviews>
-                                                                </view>
-                                                            </box>
-                                                            <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2307">
-                                                                <rect key="frame" x="306" y="107" width="82" height="28"/>
-                                                                <autoresizingMask key="autoresizingMask"/>
-                                                                <buttonCell key="cell" type="push" title="Reset..." bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4295">
-                                                                    <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                </buttonCell>
-                                                                <connections>
-                                                                    <action selector="mouseReset:" target="1673" id="2308"/>
-                                                                </connections>
-                                                            </button>
-                                                            <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2927">
-                                                                <rect key="frame" x="24" y="132" width="370" height="17"/>
-                                                                <autoresizingMask key="autoresizingMask"/>
-                                                                <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="**Action will change according to operation in right side or left side." id="4296">
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                    <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
-                                                                    <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                </textFieldCell>
-                                                            </textField>
-                                                            <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="4063">
-                                                                <rect key="frame" x="24" y="147" width="303" height="17"/>
-                                                                <autoresizingMask key="autoresizingMask"/>
-                                                                <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="*Reverses when moving from left to right." id="4297">
-                                                                    <font key="font" metaFont="smallSystem"/>
-                                                                    <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
-                                                                    <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                                                                </textFieldCell>
-                                                            </textField>
-                                                        </subviews>
-                                                    </view>
-                                                </tabViewItem>
-                                            </tabViewItems>
-                                        </tabView>
+                                            <sliderCell key="cell" controlSize="small" alignment="left" maxValue="2" doubleValue="1" tickMarkPosition="below" numberOfTickMarks="21" allowsTickMarkValuesOnly="YES" sliderType="linear" id="4381">
+                                                <font key="font" size="12" name="Helvetica"/>
+                                            </sliderCell>
+                                        </slider>
                                     </subviews>
                                 </view>
                             </tabViewItem>
@@ -1972,120 +1590,6 @@ Gw
                 <outlet property="window" destination="21" id="495"/>
             </connections>
         </customObject>
-        <window title="keyPanel" allowsToolTipsWhenApplicationIsInactive="NO" hidesOnDeactivate="YES" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="520" userLabel="KeyConfigPanel" customClass="NSPanel">
-            <windowStyleMask key="styleMask" titled="YES"/>
-            <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
-            <rect key="contentRect" x="597" y="346" width="425" height="173"/>
-            <rect key="screenRect" x="0.0" y="0.0" width="1440" height="877"/>
-            <view key="contentView" id="521">
-                <rect key="frame" x="0.0" y="0.0" width="425" height="173"/>
-                <autoresizingMask key="autoresizingMask"/>
-                <subviews>
-                    <scrollView fixedFrame="YES" horizontalLineScroll="10" horizontalPageScroll="10" verticalLineScroll="10" verticalPageScroll="10" hasHorizontalScroller="NO" hasVerticalScroller="NO" usesPredominantAxisScrolling="NO" translatesAutoresizingMaskIntoConstraints="NO" id="2904">
-                        <rect key="frame" x="34" y="98" width="357" height="18"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <clipView key="contentView" ambiguous="YES" drawsBackground="NO" id="ftu-4p-hzE">
-                            <rect key="frame" x="1" y="1" width="355" height="16"/>
-                            <autoresizingMask key="autoresizingMask"/>
-                            <subviews>
-                                <textView ambiguous="YES" importsGraphics="NO" richText="NO" verticallyResizable="YES" usesFontPanel="YES" allowsDocumentBackgroundColorChange="YES" usesRuler="YES" quoteSubstitution="YES" dashSubstitution="YES" textReplacement="YES" spellingCorrection="YES" smartInsertDelete="YES" id="2905" customClass="COTextView">
-                                    <rect key="frame" x="0.0" y="0.0" width="355" height="16"/>
-                                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                    <color key="textColor" name="textColor" catalog="System" colorSpace="catalog"/>
-                                    <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                                    <size key="minSize" width="355" height="16"/>
-                                    <size key="maxSize" width="357" height="10000000"/>
-                                    <attributedString key="textStorage">
-                                        <fragment content="Push any key...">
-                                            <attributes>
-                                                <color key="NSColor" name="textColor" catalog="System" colorSpace="catalog"/>
-                                                <font key="NSFont" metaFont="user"/>
-                                            </attributes>
-                                        </fragment>
-                                    </attributedString>
-                                    <color key="insertionPointColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                                </textView>
-                            </subviews>
-                        </clipView>
-                        <scroller key="horizontalScroller" hidden="YES" wantsLayer="YES" verticalHuggingPriority="750" doubleValue="1" horizontal="YES" id="4438">
-                            <rect key="frame" x="-100" y="-100" width="87" height="18"/>
-                            <autoresizingMask key="autoresizingMask"/>
-                        </scroller>
-                        <scroller key="verticalScroller" hidden="YES" wantsLayer="YES" verticalHuggingPriority="750" doubleValue="1" horizontal="NO" id="4439">
-                            <rect key="frame" x="-100" y="-100" width="15" height="20"/>
-                            <autoresizingMask key="autoresizingMask"/>
-                        </scroller>
-                    </scrollView>
-                    <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1378">
-                        <rect key="frame" x="329" y="32" width="82" height="32"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="push" title="OK" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4320">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                        <connections>
-                            <action selector="keyPanelOk:" target="1673" id="1722"/>
-                        </connections>
-                    </button>
-                    <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1379">
-                        <rect key="frame" x="235" y="32" width="94" height="32"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="push" title="Cancel" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4321">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                            <string key="keyEquivalent" base64-UTF8="YES">
-Gw
-</string>
-                        </buttonCell>
-                        <connections>
-                            <action selector="keyPanelCancel:" target="1673" id="1723"/>
-                        </connections>
-                    </button>
-                    <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1380">
-                        <rect key="frame" x="17" y="36" width="165" height="26"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <popUpButtonCell key="cell" type="push" title="Action" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" inset="2" pullsDown="YES" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1384" id="4322">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="menu"/>
-                            <menu key="menu" title="OtherViews" id="1381">
-                                <items>
-                                    <menuItem title="Action" hidden="YES" id="1384"/>
-                                </items>
-                            </menu>
-                        </popUpButtonCell>
-                        <connections>
-                            <action selector="keyPanelPopUpButtonAction:" target="1673" id="1780"/>
-                            <outlet property="menu" destination="2363" id="2449"/>
-                        </connections>
-                    </popUpButton>
-                    <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1768">
-                        <rect key="frame" x="187" y="40" width="36" height="19"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <textFieldCell key="cell" controlSize="small" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" enabled="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" title="10" drawsBackground="YES" id="4323">
-                            <numberFormatter key="formatter" formatterBehavior="10_0" positiveFormat="0" negativeFormat="0" hasThousandSeparators="NO" thousandSeparator="," id="1784">
-                                <attributedString key="attributedStringForZero">
-                                    <fragment content="0"/>
-                                </attributedString>
-                                <decimal key="minimum" value="NaN"/>
-                                <decimal key="maximum" value="NaN"/>
-                            </numberFormatter>
-                            <font key="font" metaFont="smallSystem"/>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2921">
-                        <rect key="frame" x="29" y="18" width="312" height="16"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="check" title="Reverse when moving from left to right" bezelStyle="regularSquare" imagePosition="left" alignment="left" controlSize="small" inset="2" id="4324">
-                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                            <font key="font" metaFont="smallSystem"/>
-                        </buttonCell>
-                    </button>
-                </subviews>
-            </view>
-            <point key="canvasLocation" x="141.5" y="1280.5"/>
-        </window>
         <customObject id="617" userLabel="BookmarkController" customClass="BookmarkController">
             <connections>
                 <outlet property="allBookNameTableView" destination="997" id="1020"/>
@@ -2688,182 +2192,6 @@ Gw
                 <outlet property="stateTextField" destination="1243" id="1262"/>
             </connections>
         </customObject>
-        <window title="MousePanel" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" hidesOnDeactivate="YES" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="1436" userLabel="MouseConfigPanel" customClass="NSPanel">
-            <windowStyleMask key="styleMask" titled="YES"/>
-            <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
-            <rect key="contentRect" x="152" y="325" width="425" height="204"/>
-            <rect key="screenRect" x="0.0" y="0.0" width="1440" height="877"/>
-            <view key="contentView" id="1437">
-                <rect key="frame" x="0.0" y="0.0" width="425" height="204"/>
-                <autoresizingMask key="autoresizingMask"/>
-                <subviews>
-                    <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1461">
-                        <rect key="frame" x="116" y="129" width="19" height="17"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="center" title="+" id="4353">
-                            <font key="font" metaFont="system"/>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1438">
-                        <rect key="frame" x="329" y="53" width="82" height="32"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="push" title="OK" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4351">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                        <connections>
-                            <action selector="mousePanelOk:" target="1673" id="1720"/>
-                        </connections>
-                    </button>
-                    <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1462">
-                        <rect key="frame" x="225" y="53" width="104" height="32"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="push" title="Cancel" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4354">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                            <string key="keyEquivalent" base64-UTF8="YES">
-Gw
-</string>
-                        </buttonCell>
-                        <connections>
-                            <action selector="mousePanelCancel:" target="1673" id="1721"/>
-                        </connections>
-                    </button>
-                    <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1439">
-                        <rect key="frame" x="17" y="57" width="165" height="26"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <popUpButtonCell key="cell" type="push" title="Action" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" borderStyle="borderAndBezel" inset="2" pullsDown="YES" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2648" id="4352">
-                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="menu"/>
-                            <menu key="menu" title="OtherViews" id="1440">
-                                <items>
-                                    <menuItem title="Action" hidden="YES" id="2648"/>
-                                </items>
-                            </menu>
-                        </popUpButtonCell>
-                        <connections>
-                            <action selector="mousePanelActionPopUpButtonAction:" target="1673" id="1783"/>
-                            <outlet property="menu" destination="2507" id="2760"/>
-                        </connections>
-                    </popUpButton>
-                    <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1468">
-                        <rect key="frame" x="161" y="123" width="116" height="26"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <popUpButtonCell key="cell" type="push" title="button0" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1472" id="4355">
-                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="menu"/>
-                            <menu key="menu" title="OtherViews" id="1469">
-                                <items>
-                                    <menuItem title="button0" state="on" id="1472"/>
-                                    <menuItem title="button1" tag="1" id="1481"/>
-                                    <menuItem title="button2" tag="2" id="1482"/>
-                                    <menuItem title="button3" tag="3" id="1483"/>
-                                    <menuItem title="button4" tag="4" id="1484"/>
-                                    <menuItem title="button5" tag="5" id="1485"/>
-                                    <menuItem title="button6" tag="6" id="1486"/>
-                                    <menuItem title="button7" tag="7" id="1487"/>
-                                    <menuItem title="button8" tag="8" id="1488"/>
-                                    <menuItem title="button9" tag="9" id="1489"/>
-                                    <menuItem title="button10" tag="10" id="1490"/>
-                                    <menuItem title="swipe right" tag="1000" id="3694"/>
-                                    <menuItem title="swipe left" tag="2000" id="3695"/>
-                                    <menuItem title="swipe up" tag="3000" id="3696"/>
-                                    <menuItem title="swipe down" tag="4000" id="3697"/>
-                                    <menuItem title="pinch in" tag="5000" id="3698"/>
-                                    <menuItem title="pinch out" tag="6000" id="3699"/>
-                                    <menuItem title="rotate right" tag="7000" id="3700"/>
-                                    <menuItem title="rotate left" tag="8000" id="3701"/>
-                                </items>
-                            </menu>
-                        </popUpButtonCell>
-                        <connections>
-                            <action selector="dummyAction:" target="1673" id="2298"/>
-                        </connections>
-                    </popUpButton>
-                    <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1503">
-                        <rect key="frame" x="30" y="148" width="51" height="18"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="check" title="shift" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4356">
-                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                    </button>
-                    <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1504">
-                        <rect key="frame" x="30" y="108" width="67" height="18"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="check" title="control" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4357">
-                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                    </button>
-                    <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1505">
-                        <rect key="frame" x="30" y="128" width="63" height="18"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="check" title="option" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4358">
-                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                    </button>
-                    <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1748">
-                        <rect key="frame" x="279" y="123" width="129" height="26"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <popUpButtonCell key="cell" type="push" title="click" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1752" id="4359">
-                            <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="menu"/>
-                            <menu key="menu" title="OtherViews" id="1749">
-                                <items>
-                                    <menuItem title="click" state="on" id="1752"/>
-                                    <menuItem title="drag" id="1751"/>
-                                    <menuItem title="drag left" id="1754"/>
-                                    <menuItem title="drag right" id="1755"/>
-                                    <menuItem title="drag up" id="1750"/>
-                                    <menuItem title="drag down" id="1753"/>
-                                </items>
-                            </menu>
-                        </popUpButtonCell>
-                        <connections>
-                            <action selector="dummyAction:" target="1673" id="2297"/>
-                        </connections>
-                    </popUpButton>
-                    <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1769">
-                        <rect key="frame" x="187" y="62" width="36" height="19"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <textFieldCell key="cell" controlSize="small" scrollable="YES" lineBreakMode="clipping" selectable="YES" editable="YES" enabled="NO" sendsActionOnEndEditing="YES" state="on" borderStyle="bezel" title="10" drawsBackground="YES" id="4360">
-                            <numberFormatter key="formatter" formatterBehavior="10_0" positiveFormat="0" negativeFormat="0" hasThousandSeparators="NO" thousandSeparator="," id="1785">
-                                <attributedString key="attributedStringForZero">
-                                    <fragment content="0"/>
-                                </attributedString>
-                                <decimal key="minimum" value="NaN"/>
-                                <decimal key="maximum" value="NaN"/>
-                            </numberFormatter>
-                            <font key="font" metaFont="smallSystem"/>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2764">
-                        <rect key="frame" x="29" y="20" width="364" height="14"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="*Action will change according to operation in right side or left side." id="4361">
-                            <font key="font" metaFont="smallSystem"/>
-                            <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
-                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="4067">
-                        <rect key="frame" x="29" y="40" width="312" height="16"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <buttonCell key="cell" type="check" title="Reverse when moving from left to right" bezelStyle="regularSquare" imagePosition="left" alignment="left" controlSize="small" inset="2" id="4362">
-                            <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                            <font key="font" metaFont="smallSystem"/>
-                        </buttonCell>
-                    </button>
-                </subviews>
-            </view>
-            <point key="canvasLocation" x="197.5" y="3640"/>
-        </window>
         <customObject id="1673" userLabel="PreferenceController" customClass="PreferenceController">
             <connections>
                 <outlet property="accessorySettingPanel" destination="2863" id="2865"/>
@@ -2884,29 +2212,10 @@ Gw
                 <outlet property="fontTextField" destination="2769" id="2772"/>
                 <outlet property="goToLastPopUpButton" destination="2908" id="2913"/>
                 <outlet property="imageCacheTextField" destination="2048" id="2090"/>
-                <outlet property="inputTabView" destination="2066" id="2923"/>
-                <outlet property="inputTableView" destination="1364" id="1691"/>
                 <outlet property="interpolationPopUpButton" destination="1618" id="1692"/>
-                <outlet property="keyConfigPanel" destination="520" id="1693"/>
-                <outlet property="keyModePopUpButton" destination="1814" id="1859"/>
-                <outlet property="keyPanelPopUpButton" destination="1380" id="1795"/>
-                <outlet property="keyPanelSwitchActionCheck" destination="2921" id="2922"/>
-                <outlet property="keyPanelTextView" destination="2905" id="2906"/>
-                <outlet property="keyValueTextField" destination="1768" id="1790"/>
                 <outlet property="loopPopUpButton" destination="923" id="1696"/>
                 <outlet property="loupeRateTextField" destination="2062" id="2087"/>
                 <outlet property="loupeSizeTextField" destination="1997" id="2029"/>
-                <outlet property="mouseConfigPanel" destination="1436" id="1697"/>
-                <outlet property="mouseModePopUpButton" destination="1799" id="1860"/>
-                <outlet property="mousePanelActionPopUpButton" destination="1439" id="1698"/>
-                <outlet property="mousePanelButtonPopUpButton" destination="1468" id="1699"/>
-                <outlet property="mousePanelClickPopUpButton" destination="1748" id="1781"/>
-                <outlet property="mousePanelControlCheck" destination="1504" id="1700"/>
-                <outlet property="mousePanelOptionCheck" destination="1505" id="1701"/>
-                <outlet property="mousePanelShiftCheck" destination="1503" id="1702"/>
-                <outlet property="mousePanelSwitchActionCheck" destination="4067" id="4069"/>
-                <outlet property="mouseTableView" destination="1429" id="1703"/>
-                <outlet property="mouseValueTextField" destination="1769" id="1778"/>
                 <outlet property="numberOfOpenRecentTextField" destination="2009" id="2044"/>
                 <outlet property="openLastFolderCheck" destination="1407" id="1704"/>
                 <outlet property="openLinkPopUpButton" destination="3101" id="3111"/>
@@ -2939,6 +2248,9 @@ Gw
                 <outlet property="viewBackGroundColor" destination="2143" id="2168"/>
                 <outlet property="wheelSlider" destination="1074" id="1718"/>
                 <outlet property="window" destination="21" id="1676"/>
+                <outlet property="inputTab" destination="851" id="inp-tab-001"/>
+                <outlet property="keyActions" destination="2363" id="inp-key-001"/>
+                <outlet property="mouseActions" destination="2507" id="inp-mse-001"/>
             </connections>
         </customObject>
         <customObject id="7Ik-II-pge" customClass="FilterPanelController">
@@ -2979,8 +2291,8 @@ Gw
                         <items>
                             <menuItem title="Next" id="2368"/>
                             <menuItem title="Previous" tag="1" id="2384"/>
-                            <menuItem title="Advance by One" tag="2" id="2385"/>
-                            <menuItem title="Go Back by One" tag="3" id="2386"/>
+                            <menuItem title="Forward One Page" tag="2" id="2385"/>
+                            <menuItem title="Back One Page" tag="3" id="2386"/>
                             <menuItem title="Last" tag="4" id="2387"/>
                             <menuItem title="First" tag="5" id="2388"/>
                             <menuItem title="Skip Forward" tag="13" id="2389"/>
@@ -3011,19 +2323,19 @@ Gw
                 <menuItem title="Scroll" tag="-1" id="2372">
                     <menu key="submenu" title="Scroll" id="2373">
                         <items>
-                            <menuItem title="PageUp" tag="24" id="2428"/>
-                            <menuItem title="PageDown" tag="25" id="2429"/>
+                            <menuItem title="Page Up" tag="24" id="2428"/>
+                            <menuItem title="Page Down" tag="25" id="2429"/>
                             <menuItem title="Scroll Up or Go Back" tag="26" id="2430"/>
                             <menuItem title="Scroll Down or Advance" tag="27" id="2431"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2682">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="ScrollToTop" tag="28" id="2432"/>
-                            <menuItem title="ScrollToEnd" tag="29" id="2433"/>
-                            <menuItem title="ScrollUp" tag="30" id="2434"/>
-                            <menuItem title="ScrollDown" tag="31" id="2435"/>
-                            <menuItem title="ScrollLeft" tag="32" id="2436"/>
-                            <menuItem title="ScrollRight" tag="33" id="2437"/>
+                            <menuItem title="Scroll to Top" tag="28" id="2432"/>
+                            <menuItem title="Scroll to Bottom" tag="29" id="2433"/>
+                            <menuItem title="Scroll Up" tag="30" id="2434"/>
+                            <menuItem title="Scroll Down" tag="31" id="2435"/>
+                            <menuItem title="Scroll Left" tag="32" id="2436"/>
+                            <menuItem title="Scroll Right" tag="33" id="2437"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -3035,7 +2347,7 @@ Gw
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2688">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Add/RemoveBookmark" tag="10" id="2399"/>
+                            <menuItem title="Add or Remove Bookmark" tag="10" id="2399"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -3043,7 +2355,7 @@ Gw
                     <menu key="submenu" title="Browse" id="2415">
                         <items>
                             <menuItem title="Toggle Spread" tag="11" id="2417"/>
-                            <menuItem title="Cycle Reading Mode or Direction" tag="19" id="2418"/>
+                            <menuItem title="Cycle Reading Mode" tag="19" id="2418"/>
                             <menuItem title="Cycle Sort Order" tag="45" id="2444"/>
                             <menuItem title="Shuffle" tag="47" id="2842"/>
                         </items>
@@ -3052,39 +2364,39 @@ Gw
                 <menuItem title="View setting" tag="-1" id="2375">
                     <menu key="submenu" title="View setting" id="2376">
                         <items>
-                            <menuItem title="RotateRight" tag="40" id="2441"/>
-                            <menuItem title="RotateLeft" tag="41" id="2442"/>
+                            <menuItem title="Rotate Right" tag="40" id="2441"/>
+                            <menuItem title="Rotate Left" tag="41" id="2442"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2762">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="ChangeViewMode" tag="42" id="2443"/>
-                            <menuItem title="EnlargeViewMode" tag="51" id="3888"/>
-                            <menuItem title="ReduceViewMode" tag="52" id="3889"/>
+                            <menuItem title="Cycle Display Modes" tag="42" id="2443"/>
+                            <menuItem title="Larger Display Mode" tag="51" id="3888"/>
+                            <menuItem title="Smaller Display Mode" tag="52" id="3889"/>
                         </items>
                     </menu>
                 </menuItem>
                 <menuItem title="Other" tag="-1" id="2394">
                     <menu key="submenu" title="Other" id="2395">
                         <items>
-                            <menuItem title="ViewOriginal(right)" tag="15" id="2447"/>
-                            <menuItem title="ViewOriginal(left)" tag="16" id="2448"/>
+                            <menuItem title="Show Right Image at Actual Size" tag="15" id="2447"/>
+                            <menuItem title="Show Left Image at Actual Size" tag="16" id="2448"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2689">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Show Thumbnails" tag="18" id="2446"/>
                             <menuItem title="Show Numbers" tag="12" id="2423"/>
                             <menuItem title="Show Navigation Bar" tag="20" id="2424"/>
-                            <menuItem title="ShowLoupe" tag="34" id="2425"/>
+                            <menuItem title="Show Loupe" tag="34" id="2425"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2690">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="LoupePower+" tag="37" id="2426"/>
-                            <menuItem title="LoupePower-" tag="38" id="2427"/>
+                            <menuItem title="Increase Loupe Magnification" tag="37" id="2426"/>
+                            <menuItem title="Decrease Loupe Magnification" tag="38" id="2427"/>
                             <menuItem isSeparatorItem="YES" id="3496">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="SwitchFullscreen" tag="49" id="3497"/>
-                            <menuItem title="MinimizeWindow" tag="50" id="3498"/>
+                            <menuItem title="Toggle Full Screen" tag="49" id="3497"/>
+                            <menuItem title="Minimize Window" tag="50" id="3498"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -3102,13 +2414,13 @@ Gw
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2691">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Show in Finder(right)" tag="22" id="2409"/>
-                            <menuItem title="Show in Finder(left)" tag="23" id="2411"/>
+                            <menuItem title="Show Right Image in Finder" tag="22" id="2409"/>
+                            <menuItem title="Show Left Image in Finder" tag="23" id="2411"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2692">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Move to Trash(right)" tag="43" id="2439"/>
-                            <menuItem title="Move to Trash(left)" tag="44" id="2440"/>
+                            <menuItem title="Move Right Image to Trash" tag="43" id="2439"/>
+                            <menuItem title="Move Left Image to Trash" tag="44" id="2440"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2794">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
@@ -3168,12 +2480,12 @@ Gw
                 <menuItem title="Scroll" id="2531">
                     <menu key="submenu" title="Scroll" id="2532">
                         <items>
-                            <menuItem title="DragScroll" tag="41" id="2637"/>
+                            <menuItem title="Drag to Scroll" tag="41" id="2637"/>
                             <menuItem isSeparatorItem="YES" id="2680">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="PageUp" tag="31" id="2638"/>
-                            <menuItem title="PageDown" tag="32" id="2639"/>
+                            <menuItem title="Page Up" tag="31" id="2638"/>
+                            <menuItem title="Page Down" tag="32" id="2639"/>
                             <menuItem title="Scroll Up or Go Back" tag="33" id="2640"/>
                             <menuItem title="Scroll Down or Advance" tag="34" id="2641"/>
                             <menuItem title="Scroll or Navigate" tag="42" keyEquivalent="*" id="2673">
@@ -3182,12 +2494,12 @@ Gw
                             <menuItem isSeparatorItem="YES" id="2681">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="ScrollToTop" tag="35" id="2642"/>
-                            <menuItem title="ScrollToEnd" tag="36" id="2643"/>
-                            <menuItem title="ScrollUp" tag="37" id="2644"/>
-                            <menuItem title="ScrollDown" tag="38" id="2645"/>
-                            <menuItem title="ScrollLeft" tag="39" id="2646"/>
-                            <menuItem title="ScrollRight" tag="40" id="2647"/>
+                            <menuItem title="Scroll to Top" tag="35" id="2642"/>
+                            <menuItem title="Scroll to Bottom" tag="36" id="2643"/>
+                            <menuItem title="Scroll Up" tag="37" id="2644"/>
+                            <menuItem title="Scroll Down" tag="38" id="2645"/>
+                            <menuItem title="Scroll Left" tag="39" id="2646"/>
+                            <menuItem title="Scroll Right" tag="40" id="2647"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -3195,14 +2507,8 @@ Gw
                     <menu key="submenu" title="Bookmark" id="2529">
                         <items>
                             <menuItem title="Next Bookmark" tag="12" id="2600">
-                                <connections>
-                                    <action selector="mousePanelActionPopUpButtonAction:" target="1673" id="2603"/>
-                                </connections>
                             </menuItem>
                             <menuItem title="Previous Bookmark" tag="13" id="2601">
-                                <connections>
-                                    <action selector="mousePanelActionPopUpButtonAction:" target="1673" id="2604"/>
-                                </connections>
                             </menuItem>
                             <menuItem title="Next/PrevBookmark" tag="3" keyEquivalent="*" id="2649">
                                 <modifierMask key="keyEquivalentModifierMask"/>
@@ -3210,10 +2516,7 @@ Gw
                             <menuItem isSeparatorItem="YES" id="2667">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Add/RemoveBookmark" tag="16" id="2602">
-                                <connections>
-                                    <action selector="mousePanelActionPopUpButtonAction:" target="1673" id="2605"/>
-                                </connections>
+                            <menuItem title="Add or Remove Bookmark" tag="16" id="2602">
                             </menuItem>
                         </items>
                     </menu>
@@ -3222,7 +2525,7 @@ Gw
                     <menu key="submenu" title="Browse" id="2526">
                         <items>
                             <menuItem title="Toggle Spread" tag="17" id="2669"/>
-                            <menuItem title="Cycle Reading Mode or Direction" tag="25" id="2670"/>
+                            <menuItem title="Cycle Reading Mode" tag="25" id="2670"/>
                             <menuItem title="Cycle Sort Order" tag="56" id="2763"/>
                             <menuItem title="Shuffle" tag="58" id="2843"/>
                         </items>
@@ -3231,25 +2534,25 @@ Gw
                 <menuItem title="View setting" id="2522">
                     <menu key="submenu" title="View setting" id="2523">
                         <items>
-                            <menuItem title="RotateRight" tag="49" id="2751"/>
-                            <menuItem title="RotateLeft" tag="50" id="2752"/>
+                            <menuItem title="Rotate Right" tag="49" id="2751"/>
+                            <menuItem title="Rotate Left" tag="50" id="2752"/>
                             <menuItem title="Rotate(L/R)" tag="55" keyEquivalent="*" id="2758">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="2761">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="ChangeViewMode" tag="51" id="2753"/>
-                            <menuItem title="EnlargeViewMode" tag="63" id="3703"/>
-                            <menuItem title="ReduceViewMode" tag="64" id="3704"/>
+                            <menuItem title="Cycle Display Modes" tag="51" id="2753"/>
+                            <menuItem title="Larger Display Mode" tag="63" id="3703"/>
+                            <menuItem title="Smaller Display Mode" tag="64" id="3704"/>
                         </items>
                     </menu>
                 </menuItem>
                 <menuItem title="Other" id="2519">
                     <menu key="submenu" title="Other" id="2520">
                         <items>
-                            <menuItem title="ViewOriginal(right)" tag="21" id="2656"/>
-                            <menuItem title="ViewOriginal(left)" tag="22" id="2657"/>
+                            <menuItem title="Show Right Image at Actual Size" tag="21" id="2656"/>
+                            <menuItem title="Show Left Image at Actual Size" tag="22" id="2657"/>
                             <menuItem title="ViewOriginal(L/R)" tag="27" keyEquivalent="*" id="2655">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>
@@ -3259,21 +2562,21 @@ Gw
                             <menuItem title="Show Thumbnails" tag="24" id="2685"/>
                             <menuItem title="Show Numbers" tag="18" id="2658"/>
                             <menuItem title="Show Navigation Bar" tag="26" id="2659"/>
-                            <menuItem title="ShowLoupe" tag="43" id="2660"/>
+                            <menuItem title="Show Loupe" tag="43" id="2660"/>
                             <menuItem isSeparatorItem="YES" id="2749">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="LoupeRate+" tag="47" id="2661"/>
-                            <menuItem title="LoupeRate-" tag="48" id="2662"/>
+                            <menuItem title="Increase Loupe Magnification" tag="47" id="2661"/>
+                            <menuItem title="Decrease Loupe Magnification" tag="48" id="2662"/>
                             <menuItem isSeparatorItem="YES" id="2929">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="ContextualMenu" tag="59" id="2928"/>
+                            <menuItem title="Context Menu" tag="59" id="2928"/>
                             <menuItem isSeparatorItem="YES" id="3493">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="SwitchFullscreen" tag="61" id="3494"/>
-                            <menuItem title="MinimizeWindow" tag="62" id="3495"/>
+                            <menuItem title="Toggle Full Screen" tag="61" id="3494"/>
+                            <menuItem title="Minimize Window" tag="62" id="3495"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -3297,16 +2600,16 @@ Gw
                             <menuItem isSeparatorItem="YES" id="2666">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Show in Finder(right)" tag="28" id="2618"/>
-                            <menuItem title="Show in Finder(left)" tag="29" id="2619"/>
+                            <menuItem title="Show Right Image in Finder" tag="28" id="2618"/>
+                            <menuItem title="Show Left Image in Finder" tag="29" id="2619"/>
                             <menuItem title="Show in Finder(L/R)" tag="30" keyEquivalent="*" id="2668">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="2754">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Move to Trash(right)" tag="52" id="2755"/>
-                            <menuItem title="Move to Trash(left)" tag="53" id="2756"/>
+                            <menuItem title="Move Right Image to Trash" tag="52" id="2755"/>
+                            <menuItem title="Move Left Image to Trash" tag="53" id="2756"/>
                             <menuItem title="Move to Trash(L/R)" tag="54" keyEquivalent="*" id="2757">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                             </menuItem>

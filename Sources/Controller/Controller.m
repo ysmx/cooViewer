@@ -821,32 +821,22 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 }
 
 
+- (void)applyInputBindings
+{
+	NSMutableArray *base = [NSMutableArray arrayWithArray:keyArray];
+	[fullImagePanel setPageKey:base];
+	[thumController setPageKey:base];
+	NSArray *width = [ViewerActionResolver scrollBindings:mouseArrayMode2 ?: @[]];
+	NSArray *actual = [ViewerActionResolver scrollBindings:mouseArrayMode3 ?: @[]];
+	for (int mode = 1; mode <= 3; ++mode) {
+		int layer = [ViewerActionResolver layerForKind:InputTriggerKindDragScroll mode:mode];
+		[imageView setDragScroll:(layer == 1 ? width : actual) mode:mode];
+	}
+}
+
  - (void)applicationDidFinishLaunching:(NSNotification *)notification
 {		
-	NSEnumerator *enu = [keyArray objectEnumerator];
-	id object;
-	NSMutableArray *array = [NSMutableArray arrayWithArray:keyArray];
-	[fullImagePanel setPageKey:array];
-	[thumController setPageKey:array];
-	
-	NSMutableArray *array2 = [NSMutableArray array];
-	enu = [mouseArrayMode2 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array2 addObject:object];
-		}
-	}
-	[imageView setDragScroll:array2 mode:1];
-	
-	NSMutableArray *array3 = [NSMutableArray array];
-	enu = [mouseArrayMode3 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array3 addObject:object];
-		}
-	}
-	[imageView setDragScroll:array3 mode:2];
-	[imageView setDragScroll:array3 mode:3];
+	[self applyInputBindings];
 	
 	if ([defaults boolForKey:@"OpenLastFolder"] == YES) {
 		if (![window isVisible]) {
@@ -3145,6 +3135,7 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (IBAction)preferences:(id)sender
 {
+	[self cancelRemoteInput];
 	[prefController preferences];
 }
 
@@ -3307,39 +3298,7 @@ static NSString *COShortBookTitle(NSString *name)
 		[imageView wheelSetting:wheelSensitivity];
 		[thumController wheelSetting:wheelSensitivity];
 	
-	NSEnumerator *enu = [keyArray objectEnumerator];
-	id object;
-	/*
-	 NSMutableArray *array = [NSMutableArray array];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] < 2) {
-			[array addObject:object];
-		}
-	}
-	 */
-	NSMutableArray *array = [NSMutableArray arrayWithArray:keyArray];
-
-	[fullImagePanel setPageKey:array];
-	[thumController setPageKey:array];
-	
-	NSMutableArray *array2 = [NSMutableArray array];
-	enu = [mouseArrayMode2 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array2 addObject:object];
-		}
-	}
-	[imageView setDragScroll:array2 mode:1];
-	
-	NSMutableArray *array3 = [NSMutableArray array];
-	enu = [mouseArrayMode3 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array3 addObject:object];
-		}
-	}
-	[imageView setDragScroll:array3 mode:2];
-	[imageView setDragScroll:array3 mode:3];
+	[self applyInputBindings];
 }
 
 #pragma mark menu
@@ -3360,7 +3319,8 @@ static NSString *COShortBookTitle(NSString *name)
 		item.keyEquivalentModifierMask = 0;
 		return;
 	}
-	NSArray *modeBindings = grid ? nil : fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
+	int layer = [ViewerActionResolver layerForKind:(grid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard) mode:fitScreenMode];
+	NSArray *modeBindings = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
 	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
 														  readFromLeft:[self readFromLeft]];

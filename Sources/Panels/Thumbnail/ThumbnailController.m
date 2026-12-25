@@ -1324,7 +1324,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		self.gridPage = now + 1;
 		[self setImageCells:NO];
 	} else {
-		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
+		unsigned int cMod = [ViewerActionResolver keyboardMask:event.modifierFlags code:character];
 		COThumbnailCell *cell = cMod == 0 ? positionCells[@(event.keyCode)] : nil;
 		if (cell.positionKey) {
 			if (!event.isARepeat) [self openCell:cell];
@@ -1334,7 +1334,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 			[panel performClose:self];
 			return;
 		}
-		if (character == NSBackspaceCharacter) character = NSDeleteCharacter;
+		character = [ViewerActionResolver keyboardCode:character surface:InputTriggerKindThumbnail];
 		[self co_performThumbnailKeyAction:character modifier:cMod repeating:event.isARepeat];
 	}
 }

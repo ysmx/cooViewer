@@ -68,9 +68,6 @@
 /* Class = "NSBox"; title = "Slideshow Interval"; ObjectID = "478"; */
 "478.title" = "Slideshow Interval";
 
-/* Class = "NSWindow"; title = "keyPanel"; ObjectID = "520"; */
-"520.title" = "keyPanel";
-
 /* Class = "NSWindow"; title = "Bookmark"; ObjectID = "561"; */
 "561.title" = "Bookmark";
 
@@ -230,66 +227,6 @@
 /* Class = "NSMenuItem"; title = "Show Thumbnails"; ObjectID = "1314"; */
 "1314.title" = "Show Thumbnails";
 
-/* Class = "NSTableColumn"; headerCell.title = "Key"; ObjectID = "1365"; */
-"1365.headerCell.title" = "Key";
-
-/* Class = "NSTableColumn"; headerCell.title = "Action"; ObjectID = "1366"; */
-"1366.headerCell.title" = "Action";
-
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1381"; */
-"1381.title" = "OtherViews";
-
-/* Class = "NSMenuItem"; title = "Action"; ObjectID = "1384"; */
-"1384.title" = "Action";
-
-/* Class = "NSTableColumn"; headerCell.title = "Action"; ObjectID = "1430"; */
-"1430.headerCell.title" = "Action";
-
-/* Class = "NSTableColumn"; headerCell.title = "Mouse"; ObjectID = "1431"; */
-"1431.headerCell.title" = "Mouse";
-
-/* Class = "NSWindow"; title = "MousePanel"; ObjectID = "1436"; */
-"1436.title" = "MousePanel";
-
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1440"; */
-"1440.title" = "OtherViews";
-
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1469"; */
-"1469.title" = "OtherViews";
-
-/* Class = "NSMenuItem"; title = "button0"; ObjectID = "1472"; */
-"1472.title" = "button0";
-
-/* Class = "NSMenuItem"; title = "button1"; ObjectID = "1481"; */
-"1481.title" = "button1";
-
-/* Class = "NSMenuItem"; title = "button2"; ObjectID = "1482"; */
-"1482.title" = "button2";
-
-/* Class = "NSMenuItem"; title = "button3"; ObjectID = "1483"; */
-"1483.title" = "button3";
-
-/* Class = "NSMenuItem"; title = "button4"; ObjectID = "1484"; */
-"1484.title" = "button4";
-
-/* Class = "NSMenuItem"; title = "button5"; ObjectID = "1485"; */
-"1485.title" = "button5";
-
-/* Class = "NSMenuItem"; title = "button6"; ObjectID = "1486"; */
-"1486.title" = "button6";
-
-/* Class = "NSMenuItem"; title = "button7"; ObjectID = "1487"; */
-"1487.title" = "button7";
-
-/* Class = "NSMenuItem"; title = "button8"; ObjectID = "1488"; */
-"1488.title" = "button8";
-
-/* Class = "NSMenuItem"; title = "button9"; ObjectID = "1489"; */
-"1489.title" = "button9";
-
-/* Class = "NSMenuItem"; title = "button10"; ObjectID = "1490"; */
-"1490.title" = "button10";
-
 /* Class = "NSMenuItem"; title = "Return to Last Position"; ObjectID = "1513"; */
 "1513.title" = "Return to Last Position";
 
@@ -371,51 +308,6 @@
 /* Class = "NSMenuItem"; title = "Actual Size"; ObjectID = "1746"; */
 "1746.title" = "Actual Size";
 
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1749"; */
-"1749.title" = "OtherViews";
-
-/* Class = "NSMenuItem"; title = "drag up"; ObjectID = "1750"; */
-"1750.title" = "drag up";
-
-/* Class = "NSMenuItem"; title = "drag"; ObjectID = "1751"; */
-"1751.title" = "drag";
-
-/* Class = "NSMenuItem"; title = "click"; ObjectID = "1752"; */
-"1752.title" = "click";
-
-/* Class = "NSMenuItem"; title = "drag down"; ObjectID = "1753"; */
-"1753.title" = "drag down";
-
-/* Class = "NSMenuItem"; title = "drag left"; ObjectID = "1754"; */
-"1754.title" = "drag left";
-
-/* Class = "NSMenuItem"; title = "drag right"; ObjectID = "1755"; */
-"1755.title" = "drag right";
-
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1800"; */
-"1800.title" = "OtherViews";
-
-/* Class = "NSMenuItem"; title = "Actual Size"; ObjectID = "1801"; */
-"1801.title" = "Actual Size";
-
-/* Class = "NSMenuItem"; title = "Fit to Screen"; ObjectID = "1802"; */
-"1802.title" = "Fit to Screen";
-
-/* Class = "NSMenuItem"; title = "Fit to Width"; ObjectID = "1803"; */
-"1803.title" = "Fit to Width";
-
-/* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1815"; */
-"1815.title" = "OtherViews";
-
-/* Class = "NSMenuItem"; title = "Fit to Width"; ObjectID = "1816"; */
-"1816.title" = "Fit to Width";
-
-/* Class = "NSMenuItem"; title = "Actual Size"; ObjectID = "1817"; */
-"1817.title" = "Actual Size";
-
-/* Class = "NSMenuItem"; title = "Fit to Screen"; ObjectID = "1818"; */
-"1818.title" = "Fit to Screen";
-
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1863"; */
 "1863.title" = "OtherViews";
 
@@ -429,19 +321,16 @@
 "1869.title" = "OtherViews";
 
 /* Class = "NSMenuItem"; title = "At the bottom"; ObjectID = "1870"; */
-"1870.title" = "At the bottom";
+"1870.title" = "Bottom";
 
 /* Class = "NSMenuItem"; title = "At the top"; ObjectID = "1871"; */
-"1871.title" = "At the top";
+"1871.title" = "Top";
 
 /* Class = "NSMenuItem"; title = "Advance"; ObjectID = "1875"; */
 "1875.title" = "Advance";
 
 /* Class = "NSMenuItem"; title = "Scroll"; ObjectID = "1879"; */
 "1879.title" = "Scroll";
-
-/* Class = "NSBox"; title = "MouseWheel"; ObjectID = "1882"; */
-"1882.title" = "MouseWheel";
 
 /* Class = "NSMenuItem"; title = "Rotate Right"; ObjectID = "1892"; */
 "1892.title" = "Rotate Right";
@@ -475,12 +364,6 @@
 
 /* Class = "NSBox"; title = "View"; ObjectID = "2037"; */
 "2037.title" = "View";
-
-/* Class = "NSTabViewItem"; label = "Keyboard & AppleRemote"; ObjectID = "2067"; */
-"2067.label" = "Keyboard & AppleRemote";
-
-/* Class = "NSTabViewItem"; label = "Mouse"; ObjectID = "2068"; */
-"2068.label" = "Mouse";
 
 /* Class = "NSMenuItem"; title = "Start Slideshow"; ObjectID = "2099"; */
 "2099.title" = "Start Slideshow";
@@ -582,10 +465,10 @@
 "2384.title" = "Previous";
 
 /* Class = "NSMenuItem"; title = "Advance by One"; ObjectID = "2385"; */
-"2385.title" = "Advance by One";
+"2385.title" = "Forward One Page";
 
 /* Class = "NSMenuItem"; title = "Go Back by One"; ObjectID = "2386"; */
-"2386.title" = "Go Back by One";
+"2386.title" = "Back One Page";
 
 /* Class = "NSMenuItem"; title = "Last"; ObjectID = "2387"; */
 "2387.title" = "Last";
@@ -615,7 +498,7 @@
 "2398.title" = "Previous Bookmark";
 
 /* Class = "NSMenuItem"; title = "Add/RemoveBookmark"; ObjectID = "2399"; */
-"2399.title" = "Add/RemoveBookmark";
+"2399.title" = "Add or Remove Bookmark";
 
 /* Class = "NSMenuItem"; title = "File navigation"; ObjectID = "2400"; */
 "2400.title" = "File navigation";
@@ -636,10 +519,10 @@
 "2405.title" = "Start of Previous Subfolder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2409"; */
-"2409.title" = "Show in Finder(right)";
+"2409.title" = "Show Right Image in Finder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(left)"; ObjectID = "2411"; */
-"2411.title" = "Show in Finder(left)";
+"2411.title" = "Show Left Image in Finder";
 
 /* Class = "NSMenuItem"; title = "Browse"; ObjectID = "2414"; */
 "2414.title" = "Browse";
@@ -651,7 +534,7 @@
 "2417.title" = "Toggle Spread";
 
 /* Class = "NSMenuItem"; title = "Cycle Reading Mode or Direction"; ObjectID = "2418"; */
-"2418.title" = "Cycle Reading Mode or Direction";
+"2418.title" = "Cycle Reading Mode";
 
 /* Class = "NSMenuItem"; title = "Show Numbers"; ObjectID = "2423"; */
 "2423.title" = "Show Numbers";
@@ -660,19 +543,19 @@
 "2424.title" = "Show Navigation Bar";
 
 /* Class = "NSMenuItem"; title = "ShowLoupe"; ObjectID = "2425"; */
-"2425.title" = "ShowLoupe";
+"2425.title" = "Show Loupe";
 
 /* Class = "NSMenuItem"; title = "LoupePower+"; ObjectID = "2426"; */
-"2426.title" = "LoupePower+";
+"2426.title" = "Increase Loupe Magnification";
 
 /* Class = "NSMenuItem"; title = "LoupePower-"; ObjectID = "2427"; */
-"2427.title" = "LoupePower-";
+"2427.title" = "Decrease Loupe Magnification";
 
 /* Class = "NSMenuItem"; title = "PageUp"; ObjectID = "2428"; */
-"2428.title" = "PageUp";
+"2428.title" = "Page Up";
 
 /* Class = "NSMenuItem"; title = "PageDown"; ObjectID = "2429"; */
-"2429.title" = "PageDown";
+"2429.title" = "Page Down";
 
 /* Class = "NSMenuItem"; title = "Scroll Up or Go Back"; ObjectID = "2430"; */
 "2430.title" = "Scroll Up or Go Back";
@@ -681,37 +564,37 @@
 "2431.title" = "Scroll Down or Advance";
 
 /* Class = "NSMenuItem"; title = "ScrollToTop"; ObjectID = "2432"; */
-"2432.title" = "ScrollToTop";
+"2432.title" = "Scroll to Top";
 
 /* Class = "NSMenuItem"; title = "ScrollToEnd"; ObjectID = "2433"; */
-"2433.title" = "ScrollToEnd";
+"2433.title" = "Scroll to Bottom";
 
 /* Class = "NSMenuItem"; title = "ScrollUp"; ObjectID = "2434"; */
-"2434.title" = "ScrollUp";
+"2434.title" = "Scroll Up";
 
 /* Class = "NSMenuItem"; title = "ScrollDown"; ObjectID = "2435"; */
-"2435.title" = "ScrollDown";
+"2435.title" = "Scroll Down";
 
 /* Class = "NSMenuItem"; title = "ScrollLeft"; ObjectID = "2436"; */
-"2436.title" = "ScrollLeft";
+"2436.title" = "Scroll Left";
 
 /* Class = "NSMenuItem"; title = "ScrollRight"; ObjectID = "2437"; */
-"2437.title" = "ScrollRight";
+"2437.title" = "Scroll Right";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(right)"; ObjectID = "2439"; */
-"2439.title" = "Move to Trash(right)";
+"2439.title" = "Move Right Image to Trash";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(left)"; ObjectID = "2440"; */
-"2440.title" = "Move to Trash(left)";
+"2440.title" = "Move Left Image to Trash";
 
 /* Class = "NSMenuItem"; title = "RotateRight"; ObjectID = "2441"; */
-"2441.title" = "RotateRight";
+"2441.title" = "Rotate Right";
 
 /* Class = "NSMenuItem"; title = "RotateLeft"; ObjectID = "2442"; */
-"2442.title" = "RotateLeft";
+"2442.title" = "Rotate Left";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2443"; */
-"2443.title" = "ChangeViewMode";
+"2443.title" = "Cycle Display Modes";
 
 /* Class = "NSMenuItem"; title = "Cycle Sort Order"; ObjectID = "2444"; */
 "2444.title" = "Cycle Sort Order";
@@ -723,10 +606,10 @@
 "2446.title" = "Show Thumbnails";
 
 /* Class = "NSMenuItem"; title = "ViewOriginal(right)"; ObjectID = "2447"; */
-"2447.title" = "ViewOriginal(right)";
+"2447.title" = "Show Right Image at Actual Size";
 
 /* Class = "NSMenuItem"; title = "ViewOriginal(left)"; ObjectID = "2448"; */
-"2448.title" = "ViewOriginal(left)";
+"2448.title" = "Show Left Image at Actual Size";
 
 /* Class = "NSMenuItem"; title = "Action"; ObjectID = "2456"; */
 "2456.title" = "Action";
@@ -828,7 +711,7 @@
 "2601.title" = "Previous Bookmark";
 
 /* Class = "NSMenuItem"; title = "Add/RemoveBookmark"; ObjectID = "2602"; */
-"2602.title" = "Add/RemoveBookmark";
+"2602.title" = "Add or Remove Bookmark";
 
 /* Class = "NSMenuItem"; title = " "; ObjectID = "2607"; */
 "2607.title" = " ";
@@ -846,19 +729,19 @@
 "2617.title" = "Start of Previous Subfolder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(right)"; ObjectID = "2618"; */
-"2618.title" = "Show in Finder(right)";
+"2618.title" = "Show Right Image in Finder";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(left)"; ObjectID = "2619"; */
-"2619.title" = "Show in Finder(left)";
+"2619.title" = "Show Left Image in Finder";
 
 /* Class = "NSMenuItem"; title = "DragScroll"; ObjectID = "2637"; */
-"2637.title" = "DragScroll";
+"2637.title" = "Drag to Scroll";
 
 /* Class = "NSMenuItem"; title = "PageUp"; ObjectID = "2638"; */
-"2638.title" = "PageUp";
+"2638.title" = "Page Up";
 
 /* Class = "NSMenuItem"; title = "PageDown"; ObjectID = "2639"; */
-"2639.title" = "PageDown";
+"2639.title" = "Page Down";
 
 /* Class = "NSMenuItem"; title = "Scroll Up or Go Back"; ObjectID = "2640"; */
 "2640.title" = "Scroll Up or Go Back";
@@ -867,25 +750,22 @@
 "2641.title" = "Scroll Down or Advance";
 
 /* Class = "NSMenuItem"; title = "ScrollToTop"; ObjectID = "2642"; */
-"2642.title" = "ScrollToTop";
+"2642.title" = "Scroll to Top";
 
 /* Class = "NSMenuItem"; title = "ScrollToEnd"; ObjectID = "2643"; */
-"2643.title" = "ScrollToEnd";
+"2643.title" = "Scroll to Bottom";
 
 /* Class = "NSMenuItem"; title = "ScrollUp"; ObjectID = "2644"; */
-"2644.title" = "ScrollUp";
+"2644.title" = "Scroll Up";
 
 /* Class = "NSMenuItem"; title = "ScrollDown"; ObjectID = "2645"; */
-"2645.title" = "ScrollDown";
+"2645.title" = "Scroll Down";
 
 /* Class = "NSMenuItem"; title = "ScrollLeft"; ObjectID = "2646"; */
-"2646.title" = "ScrollLeft";
+"2646.title" = "Scroll Left";
 
 /* Class = "NSMenuItem"; title = "ScrollRight"; ObjectID = "2647"; */
-"2647.title" = "ScrollRight";
-
-/* Class = "NSMenuItem"; title = "Action"; ObjectID = "2648"; */
-"2648.title" = "Action";
+"2647.title" = "Scroll Right";
 
 /* Class = "NSMenuItem"; title = "Next/PrevBookmark"; ObjectID = "2649"; */
 "2649.title" = "Next/PrevBookmark";
@@ -900,10 +780,10 @@
 "2655.title" = "ViewOriginal(L/R)";
 
 /* Class = "NSMenuItem"; title = "ViewOriginal(right)"; ObjectID = "2656"; */
-"2656.title" = "ViewOriginal(right)";
+"2656.title" = "Show Right Image at Actual Size";
 
 /* Class = "NSMenuItem"; title = "ViewOriginal(left)"; ObjectID = "2657"; */
-"2657.title" = "ViewOriginal(left)";
+"2657.title" = "Show Left Image at Actual Size";
 
 /* Class = "NSMenuItem"; title = "Show Numbers"; ObjectID = "2658"; */
 "2658.title" = "Show Numbers";
@@ -912,13 +792,13 @@
 "2659.title" = "Show Navigation Bar";
 
 /* Class = "NSMenuItem"; title = "ShowLoupe"; ObjectID = "2660"; */
-"2660.title" = "ShowLoupe";
+"2660.title" = "Show Loupe";
 
 /* Class = "NSMenuItem"; title = "LoupeRate+"; ObjectID = "2661"; */
-"2661.title" = "LoupeRate+";
+"2661.title" = "Increase Loupe Magnification";
 
 /* Class = "NSMenuItem"; title = "LoupeRate-"; ObjectID = "2662"; */
-"2662.title" = "LoupeRate-";
+"2662.title" = "Decrease Loupe Magnification";
 
 /* Class = "NSMenuItem"; title = "Show in Finder(L/R)"; ObjectID = "2668"; */
 "2668.title" = "Show in Finder(L/R)";
@@ -927,7 +807,7 @@
 "2669.title" = "Toggle Spread";
 
 /* Class = "NSMenuItem"; title = "Cycle Reading Mode or Direction"; ObjectID = "2670"; */
-"2670.title" = "Cycle Reading Mode or Direction";
+"2670.title" = "Cycle Reading Mode";
 
 /* Class = "NSMenuItem"; title = "Scroll Up or Go Back"; ObjectID = "2671"; */
 "2671.title" = "Scroll Up or Go Back";
@@ -972,19 +852,19 @@
 "2692.title" = " ";
 
 /* Class = "NSMenuItem"; title = "RotateRight"; ObjectID = "2751"; */
-"2751.title" = "RotateRight";
+"2751.title" = "Rotate Right";
 
 /* Class = "NSMenuItem"; title = "RotateLeft"; ObjectID = "2752"; */
-"2752.title" = "RotateLeft";
+"2752.title" = "Rotate Left";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2753"; */
-"2753.title" = "ChangeViewMode";
+"2753.title" = "Cycle Display Modes";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(right)"; ObjectID = "2755"; */
-"2755.title" = "Move to Trash(right)";
+"2755.title" = "Move Right Image to Trash";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(left)"; ObjectID = "2756"; */
-"2756.title" = "Move to Trash(left)";
+"2756.title" = "Move Left Image to Trash";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(L/R)"; ObjectID = "2757"; */
 "2757.title" = "Move to Trash(L/R)";
@@ -1053,7 +933,7 @@
 "2912.title" = "Never";
 
 /* Class = "NSMenuItem"; title = "ContextualMenu"; ObjectID = "2928"; */
-"2928.title" = "ContextualMenu";
+"2928.title" = "Context Menu";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "3103"; */
 "3103.title" = "OtherViews";
@@ -1071,16 +951,16 @@
 "3296.title" = "disposing of settings";
 
 /* Class = "NSMenuItem"; title = "SwitchFullscreen"; ObjectID = "3494"; */
-"3494.title" = "Toggle Fullscreen";
+"3494.title" = "Toggle Full Screen";
 
 /* Class = "NSMenuItem"; title = "MinimizeWindow"; ObjectID = "3495"; */
-"3495.title" = "MinimizeWindow";
+"3495.title" = "Minimize Window";
 
 /* Class = "NSMenuItem"; title = "SwitchFullscreen"; ObjectID = "3497"; */
-"3497.title" = "Toggle Fullscreen";
+"3497.title" = "Toggle Full Screen";
 
 /* Class = "NSMenuItem"; title = "MinimizeWindow"; ObjectID = "3498"; */
-"3498.title" = "MinimizeWindow";
+"3498.title" = "Minimize Window";
 
 /* Class = "NSMenuItem"; title = " "; ObjectID = "3504"; */
 "3504.title" = " ";
@@ -1094,44 +974,17 @@
 /* Class = "NSMenuItem"; title = "Return to Last Position"; ObjectID = "3510"; */
 "3510.title" = "Return to Last Position";
 
-/* Class = "NSMenuItem"; title = "swipe right"; ObjectID = "3694"; */
-"3694.title" = "swipe right";
-
-/* Class = "NSMenuItem"; title = "swipe left"; ObjectID = "3695"; */
-"3695.title" = "swipe left";
-
-/* Class = "NSMenuItem"; title = "swipe up"; ObjectID = "3696"; */
-"3696.title" = "swipe up";
-
-/* Class = "NSMenuItem"; title = "swipe down"; ObjectID = "3697"; */
-"3697.title" = "swipe down";
-
-/* Class = "NSMenuItem"; title = "pinch in"; ObjectID = "3698"; */
-"3698.title" = "pinch in";
-
-/* Class = "NSMenuItem"; title = "pinch out"; ObjectID = "3699"; */
-"3699.title" = "pinch out";
-
-/* Class = "NSMenuItem"; title = "rotate right"; ObjectID = "3700"; */
-"3700.title" = "rotate right";
-
-/* Class = "NSMenuItem"; title = "rotate left"; ObjectID = "3701"; */
-"3701.title" = "rotate left";
-
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3703"; */
-"3703.title" = "EnlargeViewMode";
+"3703.title" = "Larger Display Mode";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3704"; */
-"3704.title" = "ReduceViewMode";
+"3704.title" = "Smaller Display Mode";
 
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3888"; */
-"3888.title" = "EnlargeViewMode";
+"3888.title" = "Larger Display Mode";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3889"; */
-"3889.title" = "ReduceViewMode";
-
-/* Class = "NSTextFieldCell"; title = "Text Cell"; ObjectID = "4066"; */
-"4066.title" = "Text Cell";
+"3889.title" = "Smaller Display Mode";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "4258"; */
 "4258.title" = "OtherViews";
@@ -1170,40 +1023,13 @@
 "4284.title" = "Return to Last Position and Open Recent always resume from the saved position.";
 
 /* Class = "NSTextFieldCell"; title = "When scrolling back to the previous item:"; ObjectID = "4285"; */
-"4285.title" = "When scrolling back to the previous item:";
-
-/* Class = "NSButtonCell"; title = "Delete"; ObjectID = "4287"; */
-"4287.title" = "Delete";
-
-/* Class = "NSButtonCell"; title = "Add..."; ObjectID = "4288"; */
-"4288.title" = "Add...";
-
-/* Class = "NSButtonCell"; title = "Reset..."; ObjectID = "4290"; */
-"4290.title" = "Reset...";
-
-/* Class = "NSTextFieldCell"; title = "*Reverses when moving from left to right."; ObjectID = "4291"; */
-"4291.title" = "*Reverses when moving from left to right.";
-
-/* Class = "NSButtonCell"; title = "Add..."; ObjectID = "4292"; */
-"4292.title" = "Add...";
-
-/* Class = "NSButtonCell"; title = "Delete"; ObjectID = "4293"; */
-"4293.title" = "Delete";
-
-/* Class = "NSButtonCell"; title = "Reset..."; ObjectID = "4295"; */
-"4295.title" = "Reset...";
+"4285.title" = "When scrolling back to the previous item";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9002"; */
 "9002.title" = "Reset";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "Reset";
-
-/* Class = "NSTextFieldCell"; title = "**Action will change according to operation in right side or left side."; ObjectID = "4296"; */
-"4296.title" = "**Action will change according to operation in right side or left side.";
-
-/* Class = "NSTextFieldCell"; title = "*Reverses when moving from left to right."; ObjectID = "4297"; */
-"4297.title" = "*Reverses when moving from left to right.";
 
 /* Class = "NSTextFieldCell"; title = "Buffering mode:"; ObjectID = "4299"; */
 "4299.title" = "Buffering mode:";
@@ -1259,18 +1085,6 @@
 /* Class = "NSButtonCell"; title = "Cancel"; ObjectID = "4319"; */
 "4319.title" = "Cancel";
 
-/* Class = "NSButtonCell"; title = "OK"; ObjectID = "4320"; */
-"4320.title" = "OK";
-
-/* Class = "NSButtonCell"; title = "Cancel"; ObjectID = "4321"; */
-"4321.title" = "Cancel";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4323"; */
-"4323.title" = "10";
-
-/* Class = "NSButtonCell"; title = "Reverse when moving from left to right"; ObjectID = "4324"; */
-"4324.title" = "Reverse when moving from left to right";
-
 /* Class = "NSButtonCell"; title = "OK"; ObjectID = "4325"; */
 "4325.title" = "OK";
 
@@ -1319,33 +1133,6 @@
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4347"; */
 "4347.title" = "0";
 
-/* Class = "NSButtonCell"; title = "OK"; ObjectID = "4351"; */
-"4351.title" = "OK";
-
-/* Class = "NSTextFieldCell"; title = "+"; ObjectID = "4353"; */
-"4353.title" = "+";
-
-/* Class = "NSButtonCell"; title = "Cancel"; ObjectID = "4354"; */
-"4354.title" = "Cancel";
-
-/* Class = "NSButtonCell"; title = "shift"; ObjectID = "4356"; */
-"4356.title" = "shift";
-
-/* Class = "NSButtonCell"; title = "control"; ObjectID = "4357"; */
-"4357.title" = "control";
-
-/* Class = "NSButtonCell"; title = "option"; ObjectID = "4358"; */
-"4358.title" = "option";
-
-/* Class = "NSTextFieldCell"; title = "10"; ObjectID = "4360"; */
-"4360.title" = "10";
-
-/* Class = "NSTextFieldCell"; title = "*Action will change according to operation in right side or left side."; ObjectID = "4361"; */
-"4361.title" = "*Action will change according to operation in right side or left side.";
-
-/* Class = "NSButtonCell"; title = "Reverse when moving from left to right"; ObjectID = "4362"; */
-"4362.title" = "Reverse when moving from left to right";
-
 /* Class = "NSButtonCell"; title = "Cancel"; ObjectID = "4363"; */
 "4363.title" = "Cancel";
 
@@ -1378,24 +1165,6 @@
 
 /* Class = "NSTextFieldCell"; title = "pixels over (when height=1000pixels)"; ObjectID = "4379"; */
 "4379.title" = "pixels over (when height=1000pixels)";
-
-/* Class = "NSTextFieldCell"; title = "Sensitivity :"; ObjectID = "4380"; */
-"4380.title" = "Sensitivity :";
-
-/* Class = "NSTextFieldCell"; title = "low"; ObjectID = "4382"; */
-"4382.title" = "low";
-
-/* Class = "NSTextFieldCell"; title = "high"; ObjectID = "4383"; */
-"4383.title" = "high";
-
-/* Class = "NSTextFieldCell"; title = "When you can scroll :"; ObjectID = "4385"; */
-"4385.title" = "When you can scroll :";
-
-/* Class = "NSTextFieldCell"; title = "off"; ObjectID = "4386"; */
-"4386.title" = "off";
-
-/* Class = "NSTextFieldCell"; title = "default"; ObjectID = "4387"; */
-"4387.title" = "default";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4388"; */
 "4388.title" = "Background:";

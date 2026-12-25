@@ -14,11 +14,7 @@
 "Are you sure you want to delete the setting which file is not found?" = "ファイルが見つけられない設定を削除してもよろしいですか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode key setting?" = "%@モードのキー設定をリセットしますか？";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode mouse setting?" = "%@モードのマウス設定をリセットしますか？";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "BackSkip" = "指定数戻る";
 
@@ -286,11 +282,7 @@
 "Remove Bookmark" = "ブックマークを削除";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Reset key setting" = "キー設定をリセット";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Reset mouse setting" = "マウス設定をリセット";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Right to Left" = "右から左";
 
@@ -598,4 +590,128 @@
 "Skip Forward %@" = "%@ページ進む";
 "Skip Backward %@" = "%@ページ戻る";
 "Go to %@%%" = "%@%%へ移動";
-"Reverses when moving from left to right." = "左から右に読むときは反転します。";
+/* Input */
+"Input.Keyboard" = "キーボード";
+"Input.Mouse" = "マウス・トラックパッド";
+"Input.Base" = "画面内に収める";
+"Input.Width" = "横幅に合わせる";
+"Input.Actual" = "拡大・縮小しない";
+"Input.MouseScope" = "⌘4のクリックは⌘2、ドラッグとジェスチャは⌘3と共用";
+"Input.KeyScope" = "「拡大・縮小しない」と「片側ずつ表示」で共用します。";
+"Input.Scroll" = "スクロールできるとき";
+"Input.Sensitivity" = "ページ送りの感度";
+"Input.Reverse" = "⇄ 左から右に読むときに反転";
+"Input.Pages" = "ページ";
+"Input.Times" = "倍";
+"Input.Unknown" = "不明な入力";
+"Input.Button" = "ボタン";
+"Input.Button0" = "左";
+"Input.Button1" = "右";
+"Input.Button2" = "中央";
+"Input.Motion0" = "クリック";
+"Input.Motion1" = "ドラッグ";
+"Input.Motion2" = "左ドラッグ";
+"Input.Motion3" = "右ドラッグ";
+"Input.Motion4" = "上ドラッグ";
+"Input.Motion5" = "下ドラッグ";
+"Input.Gesture1" = "右にスワイプ";
+"Input.Gesture2" = "左にスワイプ";
+"Input.Gesture3" = "上にスワイプ";
+"Input.Gesture4" = "下にスワイプ";
+"Input.Gesture5" = "ピンチイン";
+"Input.Gesture6" = "ピンチアウト";
+"Input.Gesture7" = "右回転";
+"Input.Gesture8" = "左回転";
+"Input.Layer0" = "共通";
+"Input.Layer1" = "横幅";
+"Input.Layer2" = "実寸・片側";
+"Input.Volume up" = "音量＋";
+"Input.Volume down" = "音量−";
+"Input.Left" = "左";
+"Input.Right" = "右";
+"Input.Menu" = "Menu";
+"Input.Play" = "Play";
+"Input.Shadowed" = "無効な割り当て。クリックで編集・削除";
+"Input.Add" = "割り当てを追加";
+"Input.Percent" = "割合で移動";
+"Input.Inherited" = "共通の割り当て";
+"Input.Reset" = "初期設定に戻す";
+"Input.Action" = "動作を選択";
+"Input.Listening" = "キーを押してください";
+"Input.Record" = "キーを入力";
+"Input.Conflict" = "重複の処理を選択";
+"Input.Keep" = "両方残す（登録順に優先）";
+"Input.Replace" = "付け替える";
+"Input.Apply" = "確定";
+"Input.Cancel" = "キャンセル";
+"Input.Restore" = "共通に戻す";
+"Input.Delete" = "削除";
+"Input.Invalid" = "動作と対応する入力を指定してください";
+"Input.Number" = "動作に合った範囲と形式の数値を入力してください";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のページ / 画面右半分クリック＝前のページ" = "通常閲覧時・右から左のとき：画面左半分クリック＝次のページ / 画面右半分クリック＝前のページ";
+"通常閲覧時・右から左のとき：画面左半分クリック＝1ページ進む / 画面右半分クリック＝1ページ戻る" = "通常閲覧時・右から左のとき：画面左半分クリック＝1ページ進む / 画面右半分クリック＝1ページ戻る";
+"通常閲覧時・右から左のとき：画面左半分クリック＝最終ページ / 画面右半分クリック＝先頭ページ" = "通常閲覧時・右から左のとき：画面左半分クリック＝最終ページ / 画面右半分クリック＝先頭ページ";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のしおり / 画面右半分クリック＝前のしおり" = "通常閲覧時・右から左のとき：画面左半分クリック＝次のしおり / 画面右半分クリック＝前のしおり";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のフォルダ / 画面右半分クリック＝前のフォルダ" = "通常閲覧時・右から左のとき：画面左半分クリック＝次のフォルダ / 画面右半分クリック＝前のフォルダ";
+"通常閲覧時・右から左のとき：画面左半分クリック＝指定ページ数進む / 画面右半分クリック＝指定ページ数戻る" = "通常閲覧時・右から左のとき：画面左半分クリック＝指定ページ数進む / 画面右半分クリック＝指定ページ数戻る";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左側の原寸表示 / 画面右半分クリック＝右側の原寸表示" = "通常閲覧時・右から左のとき：画面左半分クリック＝左側の原寸表示 / 画面右半分クリック＝右側の原寸表示";
+"通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ" = "通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ" = "通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転" = "通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転";
+"Input.Divided" = "片側ずつ表示";
+"Input.Shortcuts" = "表示方法別のキーボードショートカット";
+"Input.RemoteButtons" = "Apple Remoteのボタン";
+"Input.Search" = "動作またはキーを検索";
+"Input.SearchInput" = "動作または入力を検索";
+"Input.Jump" = "ほかの操作へ移動";
+"Input.NoMatch" = "該当する操作はありません";
+"Input.Arrows" = "矢印";
+"Input.Characters" = "文字・数字";
+"Input.Other" = "その他";
+"Input.Navigation" = "移動";
+"Input.Folders" = "本とフォルダ";
+"Input.Scrolling" = "スクロール";
+"Input.Bookmarks" = "ブックマーク";
+"Input.Switchback" = "スイッチバック";
+"Input.Display" = "表示";
+"Input.Image" = "画像";
+"Input.Reading" = "読み方と並び順";
+"Input.Files" = "ファイルとウインドウ";
+"Input.ForwardBy" = "%@ページ進む";
+"Input.BackBy" = "%@ページ戻る";
+"Input.AtPercent" = "%@%% の位置へ";
+"Input.DisplayMode" = "表示方法の切り替え";
+"Input.ParentPreview" = "親フォルダをプレビュー";
+"Input.HoldCommand" = "⌘長押し";
+"Input.HoldAlias" = "コマンドキーを長押し";
+"Input.Fixed" = "固定のショートカット";
+"Input.Unassigned" = "未設定";
+"Input.Specific" = "この表示方法のみ";
+"Input.SharedWith" = "「%@」と共用";
+"Input.ReverseLegend" = "⇄ 読み方向で反転";
+"Input.ResetKeyboard" = "キーボードを初期設定に戻す…";
+"Input.ResetMouse" = "マウスを初期設定に戻す…";
+"Input.ResetRemote" = "Apple Remoteを初期設定に戻す…";
+"Input.ResetConfirm" = "%@の割り当てを初期設定に戻しますか？";
+"Input.ResetScope" = "すべての表示方法の割り当てが対象です。";
+"Input.ActionLabel" = "動作";
+"Input.Amount" = "数値";
+"Input.Key" = "キー";
+"Input.Trigger" = "入力";
+"Input.Common" = "共通";
+"Input.NewTitle" = "割り当てを追加（%@）";
+"Input.EditTitle" = "割り当てを編集（%@）";
+"Input.OverrideTitle" = "割り当てを上書き（%@）";
+"Input.New" = "追加";
+"Input.Edit" = "変更";
+"Input.Override" = "上書き";
+"Input.ListenMouse" = "ここでクリック、ドラッグなど";
+"Input.ListenRemote" = "ボタンを押してください";
+"Input.Begin" = "入力を開始";
+"Input.Stop" = "中止";
+"Input.CommonScope" = "個別の割り当てがない表示方法でも使います。";
+"Input.ConflictMessage" = "%@ は「%@」で使用中です。";
+"Input.Fallback" = "共通では %@ は「%@」です。";
+"Input.StillAvailable" = "共通の %@ も引き続き使えます。";
+"Input.Reserved" = "%@ は固定のショートカットです。";
+"Input.PercentRange" = "0〜100の整数を入力してください。";

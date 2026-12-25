@@ -11,12 +11,6 @@
 "Appearance" = "Appearance";
 
 /* No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode key setting?" = "Are you sure you want to reset the %@ mode key setting?";
-
-/* No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode mouse setting?" = "Are you sure you want to reset the %@ mode mouse setting?";
-
-/* No comment provided by engineer. */
 "BackSkip" = "Skip Backward";
 
 /* No comment provided by engineer. */
@@ -209,12 +203,6 @@
 
 /* No comment provided by engineer. */
 "Remove Bookmark" = "Remove Bookmark";
-
-/* No comment provided by engineer. */
-"Reset key setting" = "Reset key setting";
-
-/* No comment provided by engineer. */
-"Reset mouse setting" = "Reset mouse setting";
 
 /* No comment provided by engineer. */
 "Right to Left" = "Right to Left";
@@ -577,4 +565,128 @@
 "Skip Forward %@" = "Skip Forward %@";
 "Skip Backward %@" = "Skip Backward %@";
 "Go to %@%%" = "Go to %@%%";
-"Reverses when moving from left to right." = "Reverses when moving from left to right.";
+/* Input */
+"Input.Keyboard" = "Keyboard";
+"Input.Mouse" = "Mouse & Trackpad";
+"Input.Base" = "Fit to Screen";
+"Input.Width" = "Fit to Width";
+"Input.Actual" = "Actual Size";
+"Input.MouseScope" = "⌘4 shares clicks with ⌘2 and drags and gestures with ⌘3.";
+"Input.KeyScope" = "Shared by Actual Size and One Side at a Time.";
+"Input.Scroll" = "When scrolling is possible";
+"Input.Sensitivity" = "Page turn sensitivity";
+"Input.Reverse" = "⇄ Reverse for left-to-right reading";
+"Input.Pages" = " pages";
+"Input.Times" = "×";
+"Input.Unknown" = "Unknown input";
+"Input.Button" = "Button";
+"Input.Button0" = "Left";
+"Input.Button1" = "Right";
+"Input.Button2" = "Middle";
+"Input.Motion0" = "click";
+"Input.Motion1" = "drag";
+"Input.Motion2" = "drag ←";
+"Input.Motion3" = "drag →";
+"Input.Motion4" = "drag ↑";
+"Input.Motion5" = "drag ↓";
+"Input.Gesture1" = "Swipe →";
+"Input.Gesture2" = "Swipe ←";
+"Input.Gesture3" = "Swipe ↑";
+"Input.Gesture4" = "Swipe ↓";
+"Input.Gesture5" = "Pinch in";
+"Input.Gesture6" = "Pinch out";
+"Input.Gesture7" = "Rotate clockwise";
+"Input.Gesture8" = "Rotate counterclockwise";
+"Input.Layer0" = "Common";
+"Input.Layer1" = "Fit Width";
+"Input.Layer2" = "Actual Size / One Side";
+"Input.Volume up" = "Volume +";
+"Input.Volume down" = "Volume −";
+"Input.Left" = "Left";
+"Input.Right" = "Right";
+"Input.Menu" = "Menu";
+"Input.Play" = "Play";
+"Input.Shadowed" = "Inactive binding. Click to edit or delete.";
+"Input.Add" = "Add binding";
+"Input.Percent" = "Go to Percentage";
+"Input.Inherited" = "Common binding";
+"Input.Reset" = "Reset";
+"Input.Action" = "Choose action";
+"Input.Listening" = "Press a key";
+"Input.Record" = "Enter Key";
+"Input.Conflict" = "Resolve conflict";
+"Input.Keep" = "Keep both (first binding wins)";
+"Input.Replace" = "Replace";
+"Input.Apply" = "Apply";
+"Input.Cancel" = "Cancel";
+"Input.Restore" = "Use Common";
+"Input.Delete" = "Delete";
+"Input.Invalid" = "Choose an action and a compatible input.";
+"Input.Number" = "Enter a valid value for this action.";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のページ / 画面右半分クリック＝前のページ" = "Normal reading, right to left — Left half: Next page / Right half: Previous page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝1ページ進む / 画面右半分クリック＝1ページ戻る" = "Normal reading, right to left — Left half: Forward one page / Right half: Back one page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝最終ページ / 画面右半分クリック＝先頭ページ" = "Normal reading, right to left — Left half: Last page / Right half: First page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のしおり / 画面右半分クリック＝前のしおり" = "Normal reading, right to left — Left half: Next bookmark / Right half: Previous bookmark";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のフォルダ / 画面右半分クリック＝前のフォルダ" = "Normal reading, right to left — Left half: Next folder / Right half: Previous folder";
+"通常閲覧時・右から左のとき：画面左半分クリック＝指定ページ数進む / 画面右半分クリック＝指定ページ数戻る" = "Normal reading, right to left — Left half: Skip forward / Right half: Skip backward";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左側の原寸表示 / 画面右半分クリック＝右側の原寸表示" = "Normal reading, right to left — Left half: Actual size on left / Right half: Actual size on right";
+"通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ" = "Normal reading, right to left — Left half: Scroll down or advance / Right half: Scroll up or go back";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ" = "Normal reading, right to left — Left half: Next subfolder / Right half: Previous subfolder";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転" = "Normal reading, right to left — Left half: Rotate left / Right half: Rotate right";
+"Input.Divided" = "One Side at a Time";
+"Input.Shortcuts" = "Shortcuts by display mode";
+"Input.RemoteButtons" = "Apple Remote Buttons";
+"Input.Search" = "Search actions or keys";
+"Input.SearchInput" = "Search actions or inputs";
+"Input.Jump" = "Go to section";
+"Input.NoMatch" = "No matching actions";
+"Input.Arrows" = "Arrows";
+"Input.Characters" = "Characters";
+"Input.Other" = "Other";
+"Input.Navigation" = "Navigation";
+"Input.Folders" = "Books and Folders";
+"Input.Scrolling" = "Scrolling";
+"Input.Bookmarks" = "Bookmarks";
+"Input.Switchback" = "Switchback";
+"Input.Display" = "View";
+"Input.Image" = "Image";
+"Input.Reading" = "Reading and Sorting";
+"Input.Files" = "Files and Windows";
+"Input.ForwardBy" = "Forward %@ Pages";
+"Input.BackBy" = "Back %@ Pages";
+"Input.AtPercent" = "Go to %@%%";
+"Input.DisplayMode" = "Display mode";
+"Input.ParentPreview" = "Preview Enclosing Folder";
+"Input.HoldCommand" = "Hold ⌘";
+"Input.HoldAlias" = "Hold Command";
+"Input.Fixed" = "Fixed shortcut";
+"Input.Unassigned" = "Unassigned";
+"Input.Specific" = "This mode only";
+"Input.SharedWith" = "Shared with %@";
+"Input.ReverseLegend" = "⇄ Reverses with direction";
+"Input.ResetKeyboard" = "Reset Keyboard…";
+"Input.ResetMouse" = "Reset Mouse…";
+"Input.ResetRemote" = "Reset Apple Remote…";
+"Input.ResetConfirm" = "Reset %@ bindings?";
+"Input.ResetScope" = "This affects all display modes.";
+"Input.ActionLabel" = "Action";
+"Input.Amount" = "Value";
+"Input.Key" = "Key";
+"Input.Trigger" = "Input";
+"Input.Common" = "Common";
+"Input.NewTitle" = "Add Binding — %@";
+"Input.EditTitle" = "Edit Binding — %@";
+"Input.OverrideTitle" = "Override Binding — %@";
+"Input.New" = "Add";
+"Input.Edit" = "Change";
+"Input.Override" = "Override";
+"Input.ListenMouse" = "Click or drag here";
+"Input.ListenRemote" = "Press a button";
+"Input.Begin" = "Start Input";
+"Input.Stop" = "Stop";
+"Input.CommonScope" = "Also used in other display modes unless overridden.";
+"Input.ConflictMessage" = "%@ is already assigned to “%@”.";
+"Input.Fallback" = "The common binding for %@ is “%@”.";
+"Input.StillAvailable" = "The common binding for %@ stays active.";
+"Input.Reserved" = "%@ is a fixed shortcut.";
+"Input.PercentRange" = "Enter an integer between 0 and 100.";
