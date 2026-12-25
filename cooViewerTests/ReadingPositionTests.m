@@ -2521,6 +2521,13 @@
 		}
 		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Place Checkpoint", @"")]);
 		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Switch Back to Checkpoint", @"")]);
+		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Input.PreviousLayout", @"")]);
+		XCTAssertFalse([labels containsObject:@"1.7.9"]);
+		XCTAssertTrue([labels containsObject:@"⌥B"]);
+		XCTAssertTrue([labels containsObject:@"⌥C"]);
+		XCTAssertTrue([labels containsObject:@"C / D"]);
+		XCTAssertTrue([labels containsObject:@"B / ⇧B"]);
+		XCTAssertTrue([labels containsObject:@"⌘↑  ⌫"]);
 		XCTAssertFalse([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
 		[self.viewer keyAction:[self navigationKey:27 flags:0]];
 		[self open:self.book];
@@ -2643,6 +2650,9 @@
 		XCTAssertNotNil(change);
 		[change performClick:nil];
 		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
+		XCTAssertTrue([self.shortcutGuideList.subviews indexOfObjectPassingTest:^BOOL(NSView *view, NSUInteger i, BOOL *stop) {
+			return [view isKindOfClass:NSTextField.class] && [[(NSTextField *)view stringValue] isEqual:@"1.7.9"];
+		}] != NSNotFound);
 		[change performClick:nil];
 		XCTAssertFalse([[guide valueForKey:@"showingChanges"] boolValue]);
 		XCTAssertEqual(first, host.firstResponder);

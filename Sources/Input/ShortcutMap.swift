@@ -169,6 +169,52 @@ struct ShortcutSection: Equatable {
 	let rows: [ShortcutRow]
 }
 
+// Compare the saved common shortcuts with the new defaults. The active
+// window's zoom, reading direction and later edits must not change this page.
+struct ShortcutChanges {
+	let previousTitle: String
+	let rows: [(title: String, previous: String, standard: String)]
+
+	init(previous: BindingArrays?, standard: [BindingFields], catalog: InputCatalog) {
+		let source = previous?[BindingDomain.key.defaultsKey(.base)]
+		previousTitle = source == nil ? ShortcutMigration.reference.version : inputString("PreviousLayout")
+
+		func byAction(_ bindings: [BindingFields]) -> [Int32: [ShortcutKey]] {
+			let matches = ShortcutMap.resolved(bindings, context: ShortcutContext())
+			return Dictionary(grouping: matches, by: { $0.1.action }).mapValues {
+				$0.map(\.0).sorted { ($0.displayRank, $0.code, $0.modifiers) < ($1.displayRank, $1.code, $1.modifiers) }
+			}
+		}
+		let old = byAction(source ?? ShortcutMigration.reference.bindings)
+		let new = byAction(standard)
+		func labels(_ actions: [Int32], in keys: [Int32: [ShortcutKey]]) -> String {
+			let columns = actions.map { keys[$0, default: []].map(\.label) }
+			// Keep each next/previous pair together, even in a narrow reader.
+			if columns.count == 2, !columns[0].isEmpty, columns[0].count == columns[1].count {
+				return zip(columns[0], columns[1]).map { $0 + " / " + $1 }.joined(separator: "\n")
+			}
+			return columns.map { $0.isEmpty ? "—" : $0.joined(separator: "  ") }.joined(separator: " / ")
+		}
+
+		var groups: [(String, [Int32])] = [
+			(catalog.displayName(53), [53]), (catalog.displayName(54), [54]),
+			(catalog.displayName(10), [10]), (inputString("ChangeMarks"), [6, 7]),
+			(catalog.displayName(11), [11]), (inputString("ChangeSides"), [16, 15])
+		]
+		// Include any other keys the reader can no longer use for an old action.
+		let featured = Set(groups.flatMap(\.1))
+		for action in InputSection.all.flatMap(\.keys) where !featured.contains(action) {
+			if let keys = old[action], !Set(keys).isSubset(of: new[action] ?? []) {
+				groups.append((catalog.displayName(action), [action]))
+			}
+		}
+		rows = groups.compactMap { title, actions in
+			let before = labels(actions, in: old), after = labels(actions, in: new)
+			return before == after ? nil : (title, before, after)
+		}
+	}
+}
+
 struct ShortcutMap: Equatable {
 	let sections: [ShortcutSection]
 	let pairs: [ShortcutPair]

@@ -716,9 +716,10 @@
 
 "Input.Guide" = "キーボードショートカット";
 "Input.Changes" = "ショートカットの変更点";
-"Input.ToChanges" = "1.7.9からの変更点";
+"Input.ToChanges" = "標準配列の変更点";
 "Input.ToCurrent" = "現在のショートカット";
 "Input.ChangeHeading" = "主な変更";
+"Input.PreviousLayout" = "更新前";
 "Input.NewLayout" = "新しい標準";
 "Input.ToggleHint" = "表示／非表示";
 "Input.Position" = "位置で開く";

@@ -646,8 +646,8 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 		[defaults setObject:mouseArray forKey:@"MouseArray"];
 	}
 #pragma mark set Version
-	if ([nowVersion versionCompare:oldVersion] == NSOrderedDescending) {
-		//NSLog(@"%@ %@ left is big",nowVer,plist);
+	// Keep the source version available if the shortcut backup could not be saved.
+	if ([ShortcutMigration isComplete:defaults] && [nowVersion versionCompare:oldVersion] == NSOrderedDescending) {
 		[defaults setObject:[[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleVersion"] forKey:@"Version"];
 	}
 	[self setupRemoteControl];
@@ -3181,7 +3181,8 @@ static NSString *COShortBookTitle(NSString *name)
 - (void)configureShortcutGuide
 {
 	if (!shortcutGuide) return;
-	[shortcutGuide configure:prefController.keyActions arrays:self.shortcutBindings];
+	[shortcutGuide configure:prefController.keyActions arrays:self.shortcutBindings
+		previous:[ShortcutMigration previousKeyboard:defaults] standard:PreferenceController.defaultKeyArray];
 	[self refreshShortcutGuide];
 }
 

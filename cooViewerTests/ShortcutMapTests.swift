@@ -180,9 +180,41 @@ import XCTest
 		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 111, modifier: 16, bindings: bindings, readFromLeft: false))
 	}
 
+	func testChangesCompareOldBindingsWithFactoryKeysEvenAfterEditing() throws {
+		let old = [key("c", 6), key("d", 7), key("\u{f701}", 6), key("\u{f700}", 7),
+				   key("d", 9, 4), key("\u{f700}", 9, 4), key("c", 6), key("a", 10)]
+		let standard = [key("c", 53, 2), key("c", 54), key("b", 6), key("B", 7, 1), key("b", 10, 2),
+						key("w", 9), key("\u{f700}", 9), key("x", 54, 100)]
+		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: standard, catalog: InputCatalog(menu: NSMenu(), domain: .key))
+		XCTAssertEqual(comparison.rows.first { $0.standard == "⌥C" }?.previous, "—")
+		XCTAssertEqual(comparison.rows.first { $0.standard == "C" }?.previous, "—")
+		let guide = ShortcutGuide(frame: .zero)
+		guide.configure(NSMenu(), arrays: ["KeyArray": [key("j", 54)]], previous: ["KeyArray": old], standard: standard)
+		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+		guide.present(in: host, context: ShortcutContext(), changes: true)
+		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
+		for width in [900, 340, 200, 900] {
+			host.setFrameSize(NSSize(width: width, height: 540))
+			let fields = list.subviews.compactMap { $0 as? NSTextField }
+			let labels = fields.map(\.stringValue)
+			XCTAssertTrue(labels.contains(inputString("PreviousLayout")))
+			XCTAssertFalse(labels.contains("1.7.9"))
+			XCTAssertFalse(labels.contains("J"))
+			XCTAssertTrue(labels.contains("C / D\n↓ / ↑"))
+			XCTAssertTrue(labels.contains("B / ⇧B"))
+			XCTAssertTrue(labels.contains("⌃D  ⌃↑"))
+			XCTAssertEqual(fields.filter { $0.stringValue == "—" }.count, 2)
+			for field in fields {
+				XCTAssertTrue(list.bounds.contains(field.frame), "\(field.stringValue) at \(width)")
+				XCTAssertFalse(fields.contains { $0 !== field && $0.frame.intersects(field.frame) })
+			}
+		}
+		guide.dismiss()
+	}
+
 	func testGuideFeedbackFollowsTheLastKeyAndClearsOnTimeoutOrDismissal() throws {
 		let guide = ShortcutGuide(frame: .zero)
-		guide.configure(NSMenu(), arrays: arrays)
+		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays["KeyArray"]!)
 		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 		guide.present(in: host, context: ShortcutContext(), changes: false)
 		let feedback = try XCTUnwrap(guide.subviews.first { $0.identifier?.rawValue == "guide.feedback" } as? NSTextField)
@@ -204,7 +236,7 @@ import XCTest
 
 	func testOpenGuideFollowsTheActiveSurfaceAndFitsANarrowReader() throws {
 		let guide = ShortcutGuide(frame: .zero)
-		guide.configure(NSMenu(), arrays: arrays)
+		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays["KeyArray"]!)
 		let reader = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 700))
 		let grid = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 440))
 		let c = ShortcutContext()

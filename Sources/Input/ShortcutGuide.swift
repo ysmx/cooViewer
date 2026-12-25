@@ -196,40 +196,42 @@ private final class GuideList: NSView {
 		setFrameSize(NSSize(width: width, height: height))
 	}
 
-	func changes(catalog: InputCatalog, width: CGFloat) {
+	func changes(_ comparison: ShortcutChanges, width: CGFloat) {
 		reset()
-		let changes: [(String, String, String)] = [
-			(catalog.displayName(53), "⌥B", "⌥C"), (catalog.displayName(54), "B", "C"),
-			(catalog.displayName(10), "A", "⌥B"), (inputString("ChangeMarks"), "C / D", "B / ⇧B"),
-			(catalog.displayName(11), "S", "⇧R"), (inputString("ChangeSides"), "Q / W", "⇧Q / ⇧E")
-		]
 		let wide = width > 373
-		let oldWidth: CGFloat = wide ? 76 : 55
+		let oldWidth: CGFloat = wide ? 96 : 68
 		let newWidth: CGFloat = wide ? 106 : 86
 		let first = width - oldWidth - newWidth - 25
 		var y: CGFloat = 4
-		for (i, row) in ([(inputString("ChangeHeading"), "1.7.9", inputString("NewLayout"))] + changes).enumerated() {
+		let header = (inputString("ChangeHeading"), comparison.previousTitle, inputString("NewLayout"))
+		for (i, row) in ([header] + comparison.rows).enumerated() {
 			let title = NSTextField(wrappingLabelWithString: row.0)
 			title.font = .systemFont(ofSize: i == 0 ? 11 : 13, weight: i == 0 ? .semibold : .regular)
-			let size = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: first - 8, height: 200))
-			let h = max(i == 0 ? 30 : 38, ceil(size?.height ?? 17) + 10)
-			let previous = guideLabel(row.1, size: i == 0 ? 11 : 13)
+			let previous = NSTextField(wrappingLabelWithString: row.1)
+			previous.font = .systemFont(ofSize: i == 0 ? 11 : 13)
 			let arrow = guideLabel(i == 0 ? "" : "→", size: 13)
-			let current = guideLabel(row.2, size: i == 0 ? 11 : 13, weight: .semibold)
+			let current = NSTextField(wrappingLabelWithString: row.2)
+			current.font = .systemFont(ofSize: i == 0 ? 11 : 13, weight: .semibold)
 			previous.textColor = .secondaryLabelColor
 			arrow.textColor = .secondaryLabelColor
 			if i == 0 { title.textColor = .secondaryLabelColor; current.textColor = .secondaryLabelColor }
-			title.frame = NSRect(x: 5, y: y + floor((h - (size?.height ?? 17)) / 2), width: first - 8, height: size?.height ?? 17)
-			addSubview(title)
-			var x = first
-			for (field, w) in [(previous, oldWidth), (arrow, CGFloat(25)), (current, newWidth)] {
-				field.frame = NSRect(x: x, y: y + (h - 18) / 2, width: w, height: 18)
-				field.alignment = .center
-				addSubview(field)
+			let fields = [(title, first - 5), (previous, oldWidth), (arrow, CGFloat(25)), (current, newWidth)]
+			var x: CGFloat = 5, h: CGFloat = i == 0 ? 30 : 38
+			for (field, w) in fields {
+				if field !== title { field.alignment = .center }
+				if field.stringValue == "—" { field.setAccessibilityLabel(inputString("Unassigned")) }
+				let bounds = NSRect(x: 0, y: 0, width: w, height: 1000)
+				let height = ceil(field.cell?.cellSize(forBounds: bounds).height ?? 17)
+				field.frame = NSRect(x: x, y: 0, width: w, height: height)
+				h = max(h, height + 10)
 				x += w
 			}
+			for (field, _) in fields {
+				field.frame.origin.y = y + floor((h - field.frame.height) / 2)
+				addSubview(field)
+			}
 			y += h
-			if i < changes.count { rule(x: 5, y: y, width: width - 10, height: 1) }
+			if i < comparison.rows.count { rule(x: 5, y: y, width: width - 10, height: 1) }
 		}
 		setFrameSize(NSSize(width: width, height: y + 6))
 	}
@@ -246,6 +248,7 @@ private final class GuideList: NSView {
 	private let scroll = NSScrollView()
 	private let list = GuideList()
 	private var catalog: InputCatalog!
+	private var comparison: ShortcutChanges!
 	private var arrays: BindingArrays = [:]
 	private var physical: [UInt16] = []
 	private var map: ShortcutMap?
@@ -310,8 +313,9 @@ private final class GuideList: NSView {
 		ShortcutMap.canUseQuestionMark(ShortcutMap.bindings(arrays, context: context), context: context, event: event)
 	}
 
-	@objc func configure(_ menu: NSMenu, arrays: BindingArrays) {
+	@objc func configure(_ menu: NSMenu, arrays: BindingArrays, previous: BindingArrays?, standard: [BindingFields]) {
 		catalog = InputCatalog(menu: menu, domain: .key)
+		comparison = ShortcutChanges(previous: previous, standard: standard, catalog: catalog)
 		self.arrays = arrays
 		physical = ShortcutPair.physicalKeys()
 	}
@@ -354,16 +358,17 @@ private final class GuideList: NSView {
 		let inset: CGFloat = size.width > 580 ? 24 : 8
 		let width = min(showingChanges ? 502 : 638, max(1, size.width - inset * 2))
 		let viewport = max(1, width - 28)
-		let contentWidth = max(210, viewport)
+		let contentWidth = max(showingChanges ? 270 : 210, viewport)
 		let savedY = scroll.contentView.bounds.minY
 		if rebuild || contentWidth != lastWidth {
-			if showingChanges { list.changes(catalog: catalog, width: contentWidth) }
+			if showingChanges { list.changes(comparison, width: contentWidth) }
 			else { list.show(map, width: contentWidth) }
 			list.highlight(activeKey)
 			lastWidth = contentWidth
 		}
 		let maxHeight = size.height - (size.height > 500 ? 114 : 16)
-		let height = min(max(96, maxHeight), list.frame.height + 86, showingChanges ? 420 : 524)
+		let fullHeight = list.frame.height + 86
+		let height = min(max(96, maxHeight), showingChanges ? fullHeight : min(fullHeight, 524))
 		var origin = NSPoint(x: size.width - width - inset, y: (size.height - height) / 2)
 		if let fraction {
 			origin = NSPoint(x: fraction.x * (size.width - width), y: fraction.y * (size.height - height))

@@ -1,6 +1,18 @@
 import XCTest
 
 final class ShortcutMigrationTests: XCTestCase {
+	private final class RejectingDefaults: UserDefaults {
+		var rejectedKey: String?
+
+		override func set(_ value: Any?, forKey key: String) {
+			if key != rejectedKey { super.set(value, forKey: key) }
+		}
+
+		override func set(_ value: Bool, forKey key: String) {
+			if key != rejectedKey { super.set(value, forKey: key) }
+		}
+	}
+
 	private let suite = "cooViewerTests.shortcuts." + UUID().uuidString
 	private lazy var settings = UserDefaults(suiteName: suite)!
 	private let remote: BindingFields = ["key": "\u{8}", "modifier": 100, "action": 13, "value": 17]
@@ -90,6 +102,114 @@ final class ShortcutMigrationTests: XCTestCase {
 		}
 	}
 
+	func testResumeAfterAnySubsetOfTablesWasSaved() throws {
+		var old = legacy("1.7.9")
+		old["KeyArray"]!.reverse()
+		let duplicate = old["KeyArrayMode2"]![0]
+		old["KeyArrayMode2"]!.append(duplicate)
+		let target = factory.mapValues { rows in rows.filter { BindingDomain.key.device($0) == .keyboard } }
+		for mask in 0..<(1 << ShortcutMigration.tables.count) {
+			var partial = old
+			for (index, table) in ShortcutMigration.tables.enumerated() {
+				if mask & (1 << index) != 0 { partial[table] = target[table] }
+				partial[table]!.insert(remote, at: 1)
+			}
+			partial["MouseArray"] = [["button": 2, "modifier": 0, "action": 7]]
+			load(partial)
+			settings.set(old, forKey: ShortcutMigration.backup)
+			ShortcutMigration.migrate(settings, factory: factory)
+			XCTAssertTrue(settings.bool(forKey: ShortcutMigration.completed), "mask \(mask)")
+			XCTAssertTrue(ShortcutMigration.changesPending(settings), "mask \(mask)")
+			XCTAssertEqual(try XCTUnwrap(ShortcutMigration.previousKeyboard(settings)) as NSDictionary, old as NSDictionary)
+			XCTAssertEqual(settings.array(forKey: "MouseArray")! as NSArray, partial["MouseArray"]! as NSArray)
+			for table in ShortcutMigration.tables {
+				var expected = target[table]!
+				expected.insert(remote, at: 1)
+				XCTAssertEqual(settings.array(forKey: table)! as NSArray, expected as NSArray, "\(table), mask \(mask)")
+			}
+			ShortcutMigration.dismissChanges(settings)
+			let installed = settings.persistentDomain(forName: suite)!
+			ShortcutMigration.migrate(settings, factory: factory)
+			XCTAssertEqual(settings.persistentDomain(forName: suite)! as NSDictionary, installed as NSDictionary)
+		}
+	}
+
+	func testFailedWritesDoNotCompleteOrAnnounceAnUpdateAndCanBeRetried() throws {
+		let defaults = try XCTUnwrap(RejectingDefaults(suiteName: suite))
+		let old = legacy("1.7.9")
+		let target = factory.mapValues { $0.filter { BindingDomain.key.device($0) == .keyboard } }
+		for key in [ShortcutMigration.backup] + ShortcutMigration.tables + [ShortcutMigration.pending, ShortcutMigration.completed] {
+			load(old)
+			defaults.rejectedKey = key
+			ShortcutMigration.migrate(defaults, factory: factory)
+			XCTAssertFalse(ShortcutMigration.isComplete(defaults), key)
+			XCTAssertFalse(ShortcutMigration.changesPending(defaults), key)
+			if key == ShortcutMigration.backup || ShortcutMigration.tables.contains(key) {
+				for table in ShortcutMigration.tables {
+					XCTAssertEqual(defaults.array(forKey: table)! as NSArray, old[table]! as NSArray, key)
+				}
+			}
+			if key == ShortcutMigration.backup {
+				XCTAssertNil(ShortcutMigration.previousKeyboard(defaults))
+			} else {
+				XCTAssertEqual(try XCTUnwrap(ShortcutMigration.previousKeyboard(defaults)) as NSDictionary, old as NSDictionary)
+				// Earlier builds could already have advanced the app version.
+				defaults.set("1.8.0", forKey: "Version")
+			}
+			defaults.rejectedKey = nil
+			ShortcutMigration.migrate(settings, factory: factory)
+			XCTAssertTrue(ShortcutMigration.changesPending(settings), key)
+			XCTAssertEqual(try XCTUnwrap(ShortcutMigration.previousKeyboard(settings)) as NSDictionary, old as NSDictionary)
+			for table in ShortcutMigration.tables {
+				XCTAssertEqual(settings.array(forKey: table)! as NSArray, target[table]! as NSArray, key)
+			}
+		}
+	}
+
+	func testRestoreWhileAwaitingRetryIsNotUndoneOnRelaunch() throws {
+		let defaults = try XCTUnwrap(RejectingDefaults(suiteName: suite))
+		let old = legacy("1.7.9")
+		load(old)
+		defaults.rejectedKey = ShortcutMigration.pending
+		ShortcutMigration.migrate(defaults, factory: factory)
+		XCTAssertFalse(ShortcutMigration.isComplete(defaults))
+		let editor = InputBindingEditor()
+		editor.begin(defaults.dictionaryWithValues(forKeys: ShortcutMigration.tables) as! BindingArrays)
+		editor.reset(.keyboard, defaults: try XCTUnwrap(ShortcutMigration.previousKeyboard(defaults)))
+		editor.commit(to: defaults)
+		ShortcutMigration.migrate(settings, factory: factory)
+		XCTAssertFalse(ShortcutMigration.changesPending(settings))
+		for table in ShortcutMigration.tables {
+			XCTAssertEqual(settings.array(forKey: table)! as NSArray, old[table]! as NSArray)
+		}
+	}
+
+	func testResumeNeverOverwritesAnEditOrACompletedRestore() {
+		let old = legacy("1.7.9")
+		for table in ShortcutMigration.tables {
+			var edited = old
+			edited["KeyArray"] = factory["KeyArray"]
+			edited[table]![0]["key"] = "j"
+			load(edited)
+			settings.set(old, forKey: ShortcutMigration.backup)
+			ShortcutMigration.migrate(settings, factory: factory)
+			XCTAssertFalse(ShortcutMigration.changesPending(settings))
+			for key in ShortcutMigration.tables {
+				XCTAssertEqual(settings.array(forKey: key)! as NSArray, edited[key]! as NSArray)
+			}
+			XCTAssertEqual(settings.dictionary(forKey: ShortcutMigration.backup)! as NSDictionary, old as NSDictionary)
+		}
+
+		load(old)
+		settings.set(old, forKey: ShortcutMigration.backup)
+		settings.set(true, forKey: ShortcutMigration.completed)
+		ShortcutMigration.migrate(settings, factory: factory)
+		XCTAssertFalse(ShortcutMigration.changesPending(settings))
+		for key in ShortcutMigration.tables {
+			XCTAssertEqual(settings.array(forKey: key)! as NSArray, old[key]! as NSArray)
+		}
+	}
+
 	func testAnyCustomOrUnrecognizableBindingProtectsAllThreeTables() {
 		let edits: [(inout [BindingFields]) -> Void] = [
 			{ $0.removeLast() }, { $0.removeAll() }, { $0.append(self.binding("?", 1, 11)) },
@@ -139,6 +259,7 @@ final class ShortcutMigrationTests: XCTestCase {
 		var fields = legacy("1.7.9")
 		fields["KeyArrayMode2"]![0]["key"] = "q"
 		settings.set(fields, forKey: ShortcutMigration.backup)
+		settings.set(true, forKey: ShortcutMigration.completed)
 		settings.set(true, forKey: ShortcutMigration.pending)
 		XCTAssertNil(ShortcutMigration.previousKeyboard(settings))
 		XCTAssertFalse(ShortcutMigration.changesPending(settings))

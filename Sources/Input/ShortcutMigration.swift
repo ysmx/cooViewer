@@ -86,60 +86,125 @@ import Foundation
 			}
 			return Set(keys)
 		}
+
+		static func matching(_ keyboard: BindingArrays) -> Layout? {
+			guard keyboard.count == tables.count else { return nil }
+			var candidates = allCases
+			for layer in BindingLayer.allCases {
+				guard let rows = keyboard[BindingDomain.key.defaultsKey(layer)] else { return nil }
+				let parsed = rows.compactMap(Key.init)
+				guard parsed.count == rows.count else { return nil }
+				let keys = Set(parsed)
+				candidates.removeAll { $0.bindings(layer) != keys }
+				if candidates.isEmpty { return nil }
+			}
+			return candidates.first
+		}
+	}
+
+	private static func keyboard(_ rows: [BindingFields]) -> [BindingFields] {
+		rows.filter { BindingDomain.key.device($0) == .keyboard }
+	}
+
+	// The backup is also the start of an unfinished update. Check every layer
+	// before changing any of them; a third value belongs to the user.
+	private struct Update {
+		let original: BindingArrays
+		let target: BindingArrays
+		private let saved: BindingArrays
+
+		init?(_ defaults: UserDefaults, factory: BindingArrays) {
+			let destination = factory.mapValues(keyboard)
+			var saved = BindingArrays()
+			for table in tables {
+				guard let rows = defaults.array(forKey: table) as? [BindingFields],
+					  destination[table]?.isEmpty == false else { return nil }
+				saved[table] = rows
+			}
+			let current = saved.mapValues(keyboard)
+			if let backupValue = defaults.object(forKey: backup) {
+				guard let previous = backupValue as? BindingArrays, let layout = Layout.matching(previous),
+					  layout == Layout(defaults) || defaults.string(forKey: "Version") == "1.8.0" else { return nil }
+				for table in tables {
+					guard let rows = current[table] as NSArray?,
+						  rows.isEqual(previous[table]) || rows.isEqual(destination[table]) else { return nil }
+				}
+				original = previous
+			} else {
+				guard let layout = Layout(defaults), layout == Layout.matching(current) else { return nil }
+				original = current
+			}
+			self.saved = saved
+			target = destination
+		}
+
+		func write(_ keyboard: BindingArrays, to defaults: UserDefaults) {
+			var profile = InputProfile(saved)
+			profile.reset(.keyboard, defaults: keyboard)
+			for (table, bindings) in profile.changes { defaults.set(bindings, forKey: table) }
+		}
+	}
+
+	@objc static func isComplete(_ defaults: UserDefaults) -> Bool {
+		defaults.bool(forKey: completed)
 	}
 
 	@objc static func migrate(_ defaults: UserDefaults, factory: BindingArrays) {
-		guard !defaults.bool(forKey: completed) else { return }
-		defer { defaults.set(true, forKey: completed) }
-		guard let layout = Layout(defaults), defaults.object(forKey: backup) == nil else { return }
-		var saved = BindingArrays(), keyboard = BindingArrays()
-		for layer in BindingLayer.allCases {
-			let table = BindingDomain.key.defaultsKey(layer)
-			guard let rows = defaults.array(forKey: table) as? [BindingFields],
-				  factory[table]?.contains(where: { BindingDomain.key.device($0) == .keyboard }) == true else { return }
-			let keys = rows.filter { BindingDomain.key.device($0) == .keyboard }
-			let parsed = keys.compactMap(Key.init)
-			guard parsed.count == keys.count, Set(parsed) == layout.bindings(layer) else { return }
-			saved[table] = rows
-			keyboard[table] = keys
+		guard !isComplete(defaults) else { return }
+		guard let update = Update(defaults, factory: factory) else {
+			// A new install or a customized profile must never be reconsidered.
+			dismissChanges(defaults)
+			defaults.set(true, forKey: completed)
+			return
 		}
-		var profile = InputProfile(saved)
-		profile.reset(.keyboard, defaults: factory)
-		defaults.set(keyboard, forKey: backup)
-		for (table, bindings) in profile.changes { defaults.set(bindings, forKey: table) }
+		if defaults.object(forKey: backup) == nil {
+			defaults.set(update.original, forKey: backup)
+			guard (defaults.dictionary(forKey: backup) as NSDictionary?)?.isEqual(update.original) == true else { return }
+		}
+		update.write(update.target, to: defaults)
+		for table in tables {
+			guard let rows = defaults.array(forKey: table) as? [BindingFields],
+				  (keyboard(rows) as NSArray).isEqual(update.target[table]) else {
+				// A rejected write must not leave this session with mixed controls.
+				// Recheck before rolling back so concurrent edits are never replaced.
+				if let partial = Update(defaults, factory: factory) {
+					partial.write(partial.original, to: defaults)
+				}
+				return
+			}
+		}
 		defaults.set(true, forKey: pending)
+		guard defaults.bool(forKey: pending) else { return }
+		defaults.set(true, forKey: completed)
 	}
 
 	@objc static func previousKeyboard(_ defaults: UserDefaults) -> BindingArrays? {
-		guard let saved = defaults.dictionary(forKey: backup) as? BindingArrays else { return nil }
-		var layouts = Layout.allCases
-		for layer in BindingLayer.allCases {
-			guard let rows = saved[BindingDomain.key.defaultsKey(layer)] else { return nil }
-			let parsed = rows.compactMap(Key.init)
-			guard parsed.count == rows.count else { return nil }
-			let keys = Set(parsed)
-			layouts.removeAll { $0.bindings(layer) != keys }
-			if layouts.isEmpty { return nil }
-		}
+		guard let saved = defaults.dictionary(forKey: backup) as? BindingArrays, Layout.matching(saved) != nil else { return nil }
 		return saved
 	}
 
-	// Saving a different keyboard before opening the first book supersedes
-	// the announcement. A mouse or Remote edit leaves it pending.
+	// The Help page is also available on a fresh install, without a personal backup.
+	static let reference: (version: String, bindings: [BindingFields]) = ("1.7.9", Layout.hierarchy.bindings(.base).map {
+		["key": $0.text, "modifier": $0.modifiers, "action": $0.action]
+	})
+
+	// A manual keyboard change supersedes both the announcement and any retry.
+	// Mouse and Remote edits leave the keyboard decision untouched.
 	static func willSave(_ changes: BindingArrays, to defaults: UserDefaults) {
-		guard defaults.bool(forKey: pending) else { return }
-		let keyboard: (BindingFields) -> Bool = { BindingDomain.key.device($0) == .keyboard }
+		let unfinished = !isComplete(defaults) && defaults.object(forKey: backup) != nil
+		guard unfinished || defaults.bool(forKey: pending) else { return }
 		for key in tables {
 			guard let new = changes[key], let old = defaults.array(forKey: key) as? [BindingFields] else { continue }
-			if !(new.filter(keyboard) as NSArray).isEqual(to: old.filter(keyboard)) {
+			if !(keyboard(new) as NSArray).isEqual(to: keyboard(old)) {
 				dismissChanges(defaults)
+				if unfinished { defaults.set(true, forKey: completed) }
 				return
 			}
 		}
 	}
 
 	@objc static func changesPending(_ defaults: UserDefaults) -> Bool {
-		defaults.bool(forKey: pending) && previousKeyboard(defaults) != nil
+		defaults.bool(forKey: pending) && isComplete(defaults) && previousKeyboard(defaults) != nil
 	}
 
 	@objc static func dismissChanges(_ defaults: UserDefaults) {

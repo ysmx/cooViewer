@@ -694,9 +694,10 @@
 
 "Input.Guide" = "Keyboard Shortcuts";
 "Input.Changes" = "Shortcut Changes";
-"Input.ToChanges" = "Changes since 1.7.9";
+"Input.ToChanges" = "Default Shortcut Changes";
 "Input.ToCurrent" = "Current Shortcuts";
 "Input.ChangeHeading" = "Main Changes";
+"Input.PreviousLayout" = "Before";
 "Input.NewLayout" = "New Defaults";
 "Input.ToggleHint" = "Show/Hide";
 "Input.Position" = "Open by Position";
