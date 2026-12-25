@@ -257,6 +257,28 @@ final class InputBindingModelTests: XCTestCase {
 		XCTAssertFalse(InputSearch("+").matchesKey("Z"))
 	}
 
+	func testSingleLetterSearchMatchesTheKeyRegardlessOfModifiers() {
+		for text in ["b", "B", " Ｂ "] {
+			let query = InputSearch(text)
+			XCTAssertTrue(query.matchesKey("B"))
+			XCTAssertTrue(query.matchesKey("⌃⌥⇧⌘B"))
+			XCTAssertFalse(query.matchesKey("⇥"))
+			XCTAssertFalse(query.matchesKey("⇧⇥"))
+			XCTAssertFalse(query.matches("Bookmarks"))
+		}
+		XCTAssertFalse(InputSearch("s").matchesKey("Space"))
+		XCTAssertFalse(InputSearch("e").matchesKey("⇧Space"))
+		XCTAssertFalse(InputSearch("f").matchesKey("F1"))
+		XCTAssertFalse(InputSearch("c").matchesKey("⌘1"))
+		XCTAssertFalse(InputSearch("h").matchesKey("Hold ⌘"))
+		XCTAssertTrue(InputSearch("w").matchesKey("⌘W"))
+		XCTAssertTrue(InputSearch("tab").matchesKey("⇧⇥"))
+		XCTAssertTrue(InputSearch("book").matches("Bookmarks"))
+		XCTAssertTrue(InputSearch("本").matches("本とフォルダ"))
+		XCTAssertTrue(InputSearch("b", device: .mouse).matchesKey("Button 4"))
+		XCTAssertTrue(InputSearch("b", device: .remote).matches("Previous Bookmark"))
+	}
+
 	func testVisibleBindingsKeepLocalConflictsAndOnlyEffectiveInheritedShortcuts() {
 		let rows = [key("z", 0, 0), key("z", 0, 1), key("x", 0, 1), key("\u{8}", 100, 0)]
 		let overrides = [key("x", 0, 27), key("x", 0, 99)]

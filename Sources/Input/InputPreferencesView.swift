@@ -111,7 +111,7 @@ import AppKit
 				: String(format: inputString("SharedWith"), InputCatalog.modeNames[mode == .actualSize ? 3 : 2])
 			legend.stringValue = inputString("ReverseLegend") + (selectedLayer == .base ? "" : "     ● " + scope)
 		}
-		reset.title = inputString(device == .keyboard ? "ResetKeyboard" : device == .mouse ? "ResetMouse" : "ResetRemote")
+		reset.title = inputString(device == .keyboard ? "ResetShortcuts" : "ResetAssignments")
 		needsLayout = true
 		layoutSubtreeIfNeeded()
 		rebuild()
@@ -163,7 +163,7 @@ import AppKit
 
 	private func rebuild() {
 		guard let profile = editor.profile else { return }
-		let query = InputSearch(search.stringValue)
+		let query = InputSearch(search.stringValue, device: device)
 		let headers = device == .keyboard ? ["Arrows", "Characters", "Other"].map(inputString) : []
 		list.clear(columns: headers)
 		if device == .remote {
@@ -344,7 +344,8 @@ import AppKit
 		guard let parent = window, parent.attachedSheet == nil else { return }
 		let alert = NSAlert()
 		let name = devices.label(forSegment: devices.selectedSegment) ?? ""
-		alert.messageText = String(format: inputString("ResetConfirm"), name)
+		alert.messageText = device == .keyboard ? inputString("ResetShortcutsConfirm")
+			: String(format: inputString("ResetConfirm"), name)
 		alert.informativeText = inputString("ResetScope")
 		alert.addButton(withTitle: inputString("Reset"))
 		alert.addButton(withTitle: inputString("Cancel")).keyEquivalent = "\u{1b}"

@@ -316,6 +316,7 @@
 	NSDictionary *remote = @{@"key":@"\010", @"modifier":@100, @"action":@53};
 	[self.settings setObject:@[remote] forKey:@"KeyArray"];
 	[self modal:^{
+		XCTAssertEqualObjects([[self control:@"reset"] title], NSLocalizedString(@"Input.ResetShortcuts", @""));
 		for (NSNumber *response in @[@(NSAlertSecondButtonReturn), @(NSAlertFirstButtonReturn)]) {
 			[self click:@"reset"];
 			[self waitFor:^BOOL{ return self.sheet.visible; }];
@@ -326,7 +327,10 @@
 		}
 		[self select:@"modes" segment:3];
 		[self control:@"binding.2.63234.0"];
+		[self select:@"devices" segment:1];
+		XCTAssertEqualObjects([[self control:@"reset"] title], NSLocalizedString(@"Input.ResetAssignments", @""));
 		[self select:@"devices" segment:2];
+		XCTAssertEqualObjects([[self control:@"reset"] title], NSLocalizedString(@"Input.ResetAssignments", @""));
 		[self open:@"binding.0.8.100"];
 		XCTAssertEqual([[self control:@"action"] selectedTag], 53);
 		[self end:@"cancel"];
@@ -455,6 +459,30 @@
 	[self.settings setObject:PreferenceController.defaultKeyArray forKey:@"KeyArray"];
 	[self.settings setObject:PreferenceController.defaultKeyArrayMode2 forKey:@"KeyArrayMode2"];
 	[self.settings setObject:PreferenceController.defaultKeyArrayMode3 forKey:@"KeyArrayMode3"];
+}
+
+- (void)testLetterSearchFiltersTheWholeListByKeyIncludingFixedShortcuts
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		[self filter:@"B"];
+		NSView *list = [[self control:@"binding.0.98.0"] superview];
+		[self control:@"binding.0.98.2"];
+		NSUInteger rows = 0;
+		for (NSView *view in list.subviews) {
+			if ([view.identifier hasPrefix:@"label."]) rows++;
+			XCTAssertFalse([view.identifier hasPrefix:@"fixed."]);
+		}
+		XCTAssertEqual(rows, 2U);
+		XCTAssertNil([self find:@"binding.0.9.0" in:self.pane]);
+		XCTAssertNil([self find:@"binding.0.25.1" in:self.pane]);
+		[self filter:@"Tab"];
+		[self control:@"binding.0.9.0"];
+		[self control:@"binding.0.25.1"];
+		[self filter:@"ｗ"];
+		[self control:@"fixed.⌘W"];
+		[self control:@"binding.0.119.0"];
+	} save:NO];
 }
 
 - (void)testActionOrderColumnsAndFixedOperations

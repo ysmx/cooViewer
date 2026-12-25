@@ -689,11 +689,11 @@
 "Input.Specific" = "この表示方法のみ";
 "Input.SharedWith" = "「%@」と共用";
 "Input.ReverseLegend" = "⇄ 読み方向で反転";
-"Input.ResetKeyboard" = "キーボードを初期設定に戻す…";
-"Input.ResetMouse" = "マウスを初期設定に戻す…";
-"Input.ResetRemote" = "Apple Remoteを初期設定に戻す…";
+"Input.ResetShortcuts" = "ショートカットを初期設定に戻す…";
+"Input.ResetAssignments" = "割り当てを初期設定に戻す…";
+"Input.ResetShortcutsConfirm" = "キーボードショートカットを初期設定に戻しますか？";
 "Input.ResetConfirm" = "%@の割り当てを初期設定に戻しますか？";
-"Input.ResetScope" = "すべての表示方法の割り当てが対象です。";
+"Input.ResetScope" = "すべての表示方法が対象です。";
 "Input.ActionLabel" = "動作";
 "Input.Amount" = "数値";
 "Input.Key" = "キー";

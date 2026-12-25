@@ -150,8 +150,11 @@ struct InputReference {
 
 struct InputSearch {
 	private let term: String
-	init(_ text: String) {
+	private let isLetterKey: Bool
+
+	init(_ text: String, device: InputDevice = .keyboard) {
 		let folded = Self.fold(text)
+		isLetterKey = device == .keyboard && folded.utf8.count == 1 && folded.first?.isLetter == true
 		term = folded == "+" ? folded : folded.replacingOccurrences(of: "+", with: "")
 			.replacingOccurrences(of: "cmd", with: "command")
 			.replacingOccurrences(of: "ctrl", with: "control")
@@ -164,9 +167,17 @@ struct InputSearch {
 
 	var isEmpty: Bool { term.isEmpty }
 
-	func matches(_ text: String) -> Bool { isEmpty || Self.fold(text).contains(term) }
+	func matches(_ text: String) -> Bool {
+		!isLetterKey && (isEmpty || Self.fold(text).contains(term))
+	}
 
 	func matchesKey(_ key: String) -> Bool {
+		// A single letter names the key, even with modifiers. It must not
+		// match a substring of a label, such as the B in Tab or Bookmarks.
+		if isLetterKey {
+			let baseKey = key.drop(while: { "⌃⌥⇧⌘".contains($0) })
+			return Self.fold(String(baseKey)) == term
+		}
 		if matches(key) { return true }
 		let aliases: [(String, String, String)] = [
 			("⌘", "command", "コマンド"), ("⌃", "control", "コントロール"), ("⌥", "option", "オプション"),

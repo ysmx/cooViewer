@@ -664,10 +664,10 @@
 "Input.Specific" = "This mode only";
 "Input.SharedWith" = "Shared with %@";
 "Input.ReverseLegend" = "⇄ Reverses with direction";
-"Input.ResetKeyboard" = "Reset Keyboard…";
-"Input.ResetMouse" = "Reset Mouse…";
-"Input.ResetRemote" = "Reset Apple Remote…";
-"Input.ResetConfirm" = "Reset %@ bindings?";
+"Input.ResetShortcuts" = "Reset Shortcuts…";
+"Input.ResetAssignments" = "Reset Assignments…";
+"Input.ResetShortcutsConfirm" = "Reset keyboard shortcuts?";
+"Input.ResetConfirm" = "Reset %@ assignments?";
 "Input.ResetScope" = "This affects all display modes.";
 "Input.ActionLabel" = "Action";
 "Input.Amount" = "Value";
