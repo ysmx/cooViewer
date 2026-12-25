@@ -232,13 +232,14 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		_forward = forward;
 		_books = [books copy];
 		// Insert the live book even when it has unsaved additions or deletions.
-		NSMutableArray *names = [NSMutableArray arrayWithObject:key];
+		NSMutableArray *names = [NSMutableArray array];
+		if (key) [names addObject:key];
 		for (NSString *name in books)
 			if (![name isEqual:key] && [COBookmarkMove hasCandidateInRecord:books[name]]) [names addObject:name];
 		COSortBookmarkBookNames(names);
 		_names = names;
-		_index = [names indexOfObject:key];
-		_remaining = names.count - 1;
+		_index = key ? [names indexOfObject:key] : NSNotFound;
+		_remaining = names.count - (key ? 1 : 0);
 	}
 	return self;
 }
@@ -247,7 +248,8 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 {
 	if (!_remaining) return nil;
 	_remaining--;
-	_index = (_index + (_forward ? 1 : _names.count - 1)) % _names.count;
+	if (_index == NSNotFound) _index = _forward ? 0 : _names.count - 1;
+	else _index = (_index + (_forward ? 1 : _names.count - 1)) % _names.count;
 	NSString *name = _names[_index];
 	if (key) *key = name;
 	return _books[name];

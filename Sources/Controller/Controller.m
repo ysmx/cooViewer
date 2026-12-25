@@ -1166,17 +1166,23 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 // other books' aliases (including offline volumes) belongs to the disk worker.
 - (BOOL)isCurrentBookmarkRecord:(NSDictionary *)record
 {
+	if (!readingSequence) return NO;
 	if (![COReadingSequence settings:record matchLoader:imageLoader defaultRecursive:readSubFolder]) return NO;
 	NSDictionary *identity = record[@"fileIdentity"];
 	if (identity && currentBookReference[@"fileIdentity"]) return [identity isEqual:currentBookReference[@"fileIdentity"]];
 	return COPathsEqualForHistoryLookup(record[@"temppath"], currentBookPath);
 }
 
+- (BOOL)canStartBookmarkWithoutWindow
+{
+	return !readingSequence && !imageLoader && !currentBookPath && (!openPageLoadPending || bookmarkMove) &&
+		!window.isVisible && !thumController.isVisible && !fullImagePanel.isVisible && !NSApp.keyWindow && !NSApp.modalWindow;
+}
+
 - (BOOL)canMoveToBookmark
 {
 	for (NSDictionary *mark in self.availableBookmarks)
 		if ([mark[@"page"] intValue] != self.nowPage) return YES;
-	if (!readingSequence) return NO;
 	for (NSDictionary *record in [defaults dictionaryForKey:@"BookSettings"].allValues)
 		if ([COBookmarkMove hasCandidateInRecord:record] && ![self isCurrentBookmarkRecord:record]) return YES;
 	return NO;
@@ -1187,7 +1193,7 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	NSString *key = nil;
 	NSDictionary *record = [bookmarkMove takeNextRecordWithKey:&key];
 	if (!record) {
-		int page = [[bookmarkMove firstBookmarkIn:self.availableBookmarks][@"page"] intValue];
+		int page = bookmarkMove.source ? [[bookmarkMove firstBookmarkIn:self.availableBookmarks][@"page"] intValue] : 0;
 		[self cancelPendingNavigation];
 		if (page && page != self.nowPage) [self co_jumpToBookmarkPage:page];
 		return;
@@ -1202,18 +1208,21 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 - (void)moveToBookmarkForward:(BOOL)forward
 {
 	if (bookmarkMove && bookmarkMove.forward == forward) return;
-	NSNumber *page = [self bookmarkPageForward:forward];
+	if (!readingSequence && ![self canStartBookmarkWithoutWindow]) return;
+	NSNumber *page = readingSequence ? [self bookmarkPageForward:forward] : nil;
 	if (page) {
 		[self co_jumpToBookmarkPage:page.intValue];
 		return;
 	}
-	if (!readingSequence || !currentBookName) return;
 	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	NSString *current = nil;
-	for (NSString *name in books) {
-		if ([self isCurrentBookmarkRecord:books[name]]) { current = name; break; }
+	if (readingSequence) {
+		if (!currentBookName) return;
+		for (NSString *name in books) {
+			if ([self isCurrentBookmarkRecord:books[name]]) { current = name; break; }
+		}
+		current = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:current baseName:currentBookName];
 	}
-	current = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:current baseName:currentBookName];
 	[self cancelSwitchback];
 	[self cancelPendingNavigation];
 	[readerLoad clearDeferredActions];
@@ -1283,8 +1292,9 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	[openingFromPosition release];
 	openingFromPosition = [[self positionAtIndex:self.co_firstImagePageIndex] retain];
 	[self endKeyRepeats];
-	// Changing books from the original-size panel must not make it resign and close.
-	if (![fullImagePanel isKeyWindow] && ![thumController isVisible]) [window makeKeyAndOrderFront:self];
+	// Resolve a saved bookmark before presenting a new window. Every candidate may be offline.
+	if (!(bookmarkMove && !bookmarkMove.source) && !fullImagePanel.isKeyWindow && !thumController.isVisible)
+		[window makeKeyAndOrderFront:self];
 	[progressIndicator startAnimation:self];
 	[progressIndicator displayIfNeeded];
 
@@ -1557,6 +1567,7 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	}
 	COOriginalFile *original = loadInfo[@"original"];
 	if (bookmarks) {
+		if (!bookmarks.source && ![self canStartBookmarkWithoutWindow]) { [self cancelPendingNavigation]; return; }
 		COImageLoader *loader = loadInfo[@"loader"];
 		NSDictionary *record = [defaults dictionaryForKey:@"BookSettings"][loadInfo[@"bookmarkKey"]];
 		if (loader && ![loader checkPassword]) { [self cancelPendingNavigation]; return; }
@@ -1759,8 +1770,8 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	
 	[composedImage release];
 	composedImage = nil;
-	
-	
+
+	if (bookmarks && !bookmarks.source) [window makeKeyAndOrderFront:self];
 	[self setBookmarkMenu];
 	
 	[thumController setImageLoader:imageLoader];
@@ -3336,6 +3347,11 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)menuWillOpen:(NSMenu *)menu
 {
+	if (menu == bookmarkMenuItem) {
+		[self updateShortcut:[menu itemWithTag:COViewerNextBookmark] action:COViewerNextBookmark];
+		[self updateShortcut:[menu itemWithTag:COViewerPreviousBookmark] action:COViewerPreviousBookmark];
+		return;
+	}
 	if (menu != NSApp.helpMenu) return;
 	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
 	NSWindow *host = [self shortcutHost];
@@ -3351,6 +3367,12 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)menuDidClose:(NSMenu *)menu
 {
+	// An equivalent left on a closed menu can still match after the delegate declines a key.
+	if (menu == bookmarkMenuItem) {
+		[menu itemWithTag:COViewerNextBookmark].keyEquivalent = @"";
+		[menu itemWithTag:COViewerPreviousBookmark].keyEquivalent = @"";
+		return;
+	}
 	if (menu != NSApp.helpMenu) return;
 	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
 	if (index >= 0) [menu itemAtIndex:index].keyEquivalent = @"";
@@ -3550,20 +3572,52 @@ static NSString *COShortBookTitle(NSString *name)
 	return thumController.isVisible && (!NSApp.keyWindow || thumController.thumbnailWindow == NSApp.keyWindow);
 }
 
+- (void)openFirstBookmark:(id)sender
+{
+	[self moveToBookmarkForward:YES];
+}
+
+- (void)openLastBookmark:(id)sender
+{
+	[self moveToBookmarkForward:NO];
+}
+
+// With no key window there is no keyDown: responder. AppKit asks the menu
+// delegate even before the menu has been opened and its shortcuts displayed.
+- (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
+{
+	if (menu != bookmarkMenuItem || ![self canStartBookmarkWithoutWindow] || event.window ||
+		event.type != NSEventTypeKeyDown || event.isARepeat || !event.charactersIgnoringModifiers.length) return NO;
+	unichar code = [ViewerActionResolver keyboardCode:[event.charactersIgnoringModifiers characterAtIndex:0]
+		surface:InputTriggerKindKeyboard];
+	ViewerActionResolution *match = [ViewerActionResolver resolveKeyActionWithCharacter:code
+		modifier:[ViewerActionResolver keyboardMask:event.modifierFlags code:code] bindings:keyArray ?: @[]
+		readFromLeft:(COReadingDefaults(defaults).readMode & 1)];
+	if (!match.executable || (match.action != COViewerNextBookmark && match.action != COViewerPreviousBookmark) ||
+		![self canMoveToBookmark]) return NO;
+	// The first keyDown belongs to the menu. Its repeats must not move the newly opened reader.
+	[self endKeyPress:event];
+	*target = self;
+	*action = match.action == COViewerNextBookmark ? @selector(openFirstBookmark:) : @selector(openLastBookmark:);
+	return YES;
+}
+
 - (void)updateShortcut:(NSMenuItem *)item action:(int)action
 {
 	// Even a disabled menu shortcut can consume a panel's keystroke.
 	BOOL grid = self.thumbnailMenuActive;
-	if (grid ? ![thumController canPerformGridAction:action] : (NSApp.keyWindow && !window.isKeyWindow)) {
+	BOOL start = !readingSequence && (action == COViewerNextBookmark || action == COViewerPreviousBookmark);
+	BOOL unavailable = grid ? ![thumController canPerformGridAction:action] : (NSApp.keyWindow && !window.isKeyWindow);
+	if (unavailable || (start && ![self canStartBookmarkWithoutWindow])) {
 		item.keyEquivalent = @"";
 		item.keyEquivalentModifierMask = 0;
 		return;
 	}
-	int layer = [ViewerActionResolver layerForKind:(grid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard) mode:fitScreenMode];
+	int layer = start ? 0 : [ViewerActionResolver layerForKind:(grid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard) mode:fitScreenMode];
 	NSArray *modeBindings = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
 	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
-														  readFromLeft:[self readFromLeft]];
+														  readFromLeft:start ? (COReadingDefaults(defaults).readMode & 1) : self.readFromLeft];
 	int modifier = [binding[@"modifier"] intValue];
 	NSEventModifierFlags flags = 0;
 	if (modifier & COKeyModifierShift) flags |= NSEventModifierFlagShift;
@@ -3642,6 +3696,8 @@ static NSString *COShortBookTitle(NSString *name)
 		}
 		if (anItem.tag == 35 || anItem.tag == 36) label = [self subfolderTitleForward:anItem.tag == 35 grid:grid];
 		if (label) anItem.title = label;
+		if (anItem.tag == COViewerNextBookmark || anItem.tag == COViewerPreviousBookmark)
+			return !grid && (readingSequence ? window.isKeyWindow : [self canStartBookmarkWithoutWindow]) && [self canMoveToBookmark];
 		if (grid) {
 			[self updateShortcut:anItem action:(int)anItem.tag];
 			if (![thumController canPerformGridAction:anItem.tag]) return NO;
@@ -3684,9 +3740,6 @@ static NSString *COShortBookTitle(NSString *name)
 				return window.isKeyWindow && [imageLoader hasMultipleFolders];
 			case COViewerNextFolder: case COViewerPreviousFolder: case COViewerFirstFolder: case COViewerLastFolder:
 				return window.isKeyWindow && currentBookPath && siblingOrder && [siblingOrder indexForAction:anItem.tag] != NSNotFound;
-			case 6:
-			case 7:
-				return window.isKeyWindow && [self canMoveToBookmark];
 			case 10:
 				if (imageLoader.showsEmptyPlaceholder) return NO;
 				anItem.title = [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");

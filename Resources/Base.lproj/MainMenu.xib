@@ -513,6 +513,9 @@
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                         </items>
+                        <connections>
+                            <outlet property="delegate" destination="484" id="bookmark-delegate"/>
+                        </connections>
                     </menu>
                 </menuItem>
                 <menuItem title="Window" id="19">

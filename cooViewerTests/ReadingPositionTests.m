@@ -149,6 +149,15 @@
 - (BOOL)isKeyWindow { return YES; }
 @end
 
+@interface BookmarkOpeningWindow : CustomWindow
+@property NSUInteger presentations;
+@end
+
+@implementation BookmarkOpeningWindow
+- (void)makeKeyAndOrderFront:(id)sender { self.presentations++; }
+- (BOOL)isVisible { return self.presentations > 0; }
+@end
+
 // Route a context-menu action to the sole cell without generating a mouse event.
 @interface ReadingThumbnailMatrix : ThumbnailMatrix
 @end
@@ -8216,6 +8225,163 @@
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqualObjects(self.viewer.readingSequence.root, path);
 	XCTAssertEqual(self.viewer.nowPage, page);
+}
+
+- (NSMenu *)bookmarkMenu
+{
+	self.viewer.opened = nil;
+	NSMenu *menu = [[(id)NSApp.delegate valueForKey:@"bookmarkMenuItem"] copy];
+	menu.delegate = self.viewer;
+	for (NSMenuItem *item in menu.itemArray) {
+		if (item.action == @selector(performViewerMenuAction:)) {
+			item.target = self.viewer;
+			item.keyEquivalent = @"";
+		}
+	}
+	[self.viewer setValue:menu forKey:@"bookmarkMenuItem"];
+	return menu;
+}
+
+- (void)testWindowlessBookmarkKeysStartAtEitherEndBeforeTheMenuHasOpened
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:3];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:3];
+	[self.viewer addBookmarkWithPage:1];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	NSWindow *host = [self makeShortcutWindow];
+	[host close];
+	[self.viewer setValue:@0 forKey:@"goToLastPageMode"];
+	NSMenu *menu = [self bookmarkMenu];
+	NSMenu *original = [(id)NSApp.delegate valueForKey:@"bookmarkMenuItem"];
+	NSMenuItem *parent = [original.supermenu itemAtIndex:[original.supermenu indexOfItemWithSubmenu:original]];
+	@try {
+		parent.submenu = menu;
+		XCTAssertFalse(host.visible);
+		XCTAssertNil(NSApp.keyWindow);
+		[NSApp sendEvent:[self navigationKey:'b' flags:0]];
+		[self waitForBookmarkInBook:self.book page:2];
+		XCTAssertTrue(host.visible);
+		[host keyDown:[self navigationKey:'b' flags:0 repeating:YES]];
+		XCTAssertEqual(self.viewer.nowPage, 2);
+		[self followBookmarkForward:YES book:self.book page:3];
+		[self followBookmarkForward:YES book:self.other page:1];
+		[host close];
+		XCTAssertFalse(host.visible);
+		[NSApp sendEvent:[self navigationKey:'B' flags:NSEventModifierFlagShift]];
+		[self waitForBookmarkInBook:self.other page:3];
+		XCTAssertTrue(host.visible);
+		[self followBookmarkForward:NO book:self.other page:1];
+		XCTAssertEqual(self.viewer.resumePrompts, 0);
+	} @finally {
+		[host close];
+		parent.submenu = original;
+		[self.viewer setValue:nil forKey:@"window"];
+		[self.viewer setValue:nil forKey:@"bookmarkMenuItem"];
+	}
+}
+
+- (void)testWindowlessBookmarkMenuOpensOnlyTheFirstAvailablePageAndNeverShowsAnEmptyWindow
+{
+	[self enableSiblingKeys];
+	NSMenu *menu = [self bookmarkMenu];
+	NSMenuItem *next = [menu itemWithTag:COViewerNextBookmark];
+	NSMenuItem *previous = [menu itemWithTag:COViewerPreviousBookmark];
+	XCTAssertFalse([self.viewer validateMenuItem:next]);
+	XCTAssertFalse([self.viewer validateMenuItem:previous]);
+	XCTAssertFalse([menu performKeyEquivalent:[self navigationKey:'b' flags:0]]);
+	NSMutableDictionary *books = [NSMutableDictionary dictionary];
+	for (NSString *path in @[self.book, self.other]) {
+		books[path.lastPathComponent] = @{@"alias":[self.viewer aliasDataFromPath:path], @"temppath":path,
+			@"bookmarks":@[@{@"name":@"saved", @"page":@2}]};
+	}
+	[self.preferences setObject:books forKey:@"BookSettings"];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:self.book error:nil]);
+	BookmarkOpeningWindow *window = [BookmarkOpeningWindow new];
+	[self.viewer setValue:window forKey:@"window"];
+	[menu update];
+	XCTAssertTrue(next.enabled);
+	XCTAssertTrue(previous.enabled);
+	XCTAssertFalse([menu itemWithTag:10].enabled);
+	[self.viewer menuWillOpen:menu];
+	XCTAssertEqualObjects(next.keyEquivalent, @"b");
+	XCTAssertEqual(next.keyEquivalentModifierMask, 0U);
+	XCTAssertEqualObjects(previous.keyEquivalent, @"b");
+	XCTAssertEqual(previous.keyEquivalentModifierMask, NSEventModifierFlagShift);
+	[self.viewer menuDidClose:menu];
+	[menu performActionForItemAtIndex:[menu indexOfItem:next]];
+	[self waitForBookmarkInBook:self.other page:2];
+	XCTAssertEqual(window.presentations, 1U);
+	XCTAssertEqual(menu.itemArray.lastObject.action, @selector(goBookmark:));
+	[self closeBook];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:self.other error:nil]);
+	window.presentations = 0;
+	[self.viewer setValue:window forKey:@"window"];
+	[menu update];
+	NSUInteger before = self.viewer.finishedLoads;
+	[menu performActionForItemAtIndex:[menu indexOfItem:previous]];
+	[self waitForBookmarkInBook:nil page:self.viewer.nowPage];
+	XCTAssertEqual(self.viewer.finishedLoads - before, 2U);
+	XCTAssertEqual(window.presentations, 0U);
+	XCTAssertNil(self.viewer.image1);
+	[self.viewer setValue:nil forKey:@"window"];
+	[self.viewer setValue:nil forKey:@"bookmarkMenuItem"];
+}
+
+- (void)testWindowlessBookmarkShortcutsUseCommonBindingsAndRespectOtherWindows
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:2];
+	[self closeBook];
+	NSArray *bindings = @[@{@"key":@"x", @"modifier":@0, @"action":@6}, @{@"key":@"y", @"modifier":@0, @"action":@6}];
+	[self.viewer setValue:bindings forKey:@"keyArray"];
+	[self.viewer setValue:@[@{@"key":@"x", @"modifier":@0, @"action":@7}] forKey:@"keyArrayMode2"];
+	[self.viewer setValue:@1 forKey:@"fitScreenMode"];
+	NSMenu *menu = [self bookmarkMenu];
+	NSMenuItem *next = [menu itemWithTag:COViewerNextBookmark];
+	XCTAssertTrue([self.viewer validateMenuItem:next]);
+	[self.viewer menuWillOpen:menu];
+	XCTAssertEqualObjects(next.keyEquivalent, @"x");
+	[self.viewer menuDidClose:menu];
+	XCTAssertEqualObjects(next.keyEquivalent, @"");
+	XCTAssertFalse([menu performKeyEquivalent:[self navigationKey:'b' flags:0]]);
+	XCTAssertFalse([menu performKeyEquivalent:[self navigationKey:'x' flags:0 repeating:YES]]);
+	NSPanel *panel = [NSPanel new];
+	NSModalSession session = [NSApp beginModalSessionForWindow:panel];
+	@try {
+		XCTAssertFalse([self.viewer validateMenuItem:next]);
+		[self.viewer menuWillOpen:menu];
+		XCTAssertEqualObjects(next.keyEquivalent, @"");
+		[self.viewer menuDidClose:menu];
+		XCTAssertFalse([menu performKeyEquivalent:[self navigationKey:'y' flags:0]]);
+		XCTAssertFalse(self.viewer.isOpeningBook);
+	} @finally {
+		[NSApp endModalSession:session];
+		[panel orderOut:nil];
+	}
+	XCTAssertTrue([menu performKeyEquivalent:[self navigationKey:'y' flags:0]]);
+	[self waitForBookmarkInBook:self.book page:2];
+	[self.viewer setValue:nil forKey:@"bookmarkMenuItem"];
+}
+
+- (void)testWindowlessBookmarkDoesNotReplaceANewerOpen
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:3];
+	[self closeBook];
+	NSDictionary *pending = [self holdCompletionForKey:'b'];
+	XCTAssertEqualObjects(pending[@"path"], self.book);
+	[self open:self.other];
+	self.viewer.opened = nil;
+	[self.viewer openPageLoadDidFinish:pending];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.other);
+	XCTAssertEqual(self.viewer.nowPage, 1);
 }
 
 - (void)testBookmarkKeysCycleThroughBooksInEditorOrderAndPagesInReadingOrder

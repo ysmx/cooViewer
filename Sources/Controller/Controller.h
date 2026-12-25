@@ -39,6 +39,8 @@
 enum {
 	COViewerForwardOnePage = 2,
 	COViewerBackOnePage = 3,
+	COViewerNextBookmark = 6,
+	COViewerPreviousBookmark = 7,
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
 	COViewerOpenSelectedItem = 57,

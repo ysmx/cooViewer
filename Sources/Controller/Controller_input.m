@@ -335,6 +335,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (void)endKeyPress:(NSEvent *)event
 {
+	if (!keyPresses) keyPresses = [NSMutableDictionary new];
 	keyPresses[COKeyIdentifier(event)] = NSNull.null;
 }
 
@@ -634,14 +635,12 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			[self co_performTopPage];
 			break;
 
-		case 6:
-			//nextbookmark
+		case COViewerNextBookmark:
 			[self collectReadyPages];
 			[self nextBookmark];
 			break;
 
-		case 7:
-			//prevbookmark
+		case COViewerPreviousBookmark:
 			[self collectReadyPages];
 			[self backBookmark];
 			break;
@@ -2052,12 +2051,6 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	BOOL hidden = !imageLoader.supportsSpreads || readMode >= 2 || self.thumbnailMenuActive;
 	forward.hidden = hidden;
 	[menu itemWithTag:COViewerBackOnePage].hidden = hidden;
-}
-
-// Leave key handling to the viewer so text fields and other panels keep their input.
-- (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
-{
-	return NO;
 }
 
 static NSArray<NSNumber *> *COSlideshowPresets(void)

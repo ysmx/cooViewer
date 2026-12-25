@@ -77,7 +77,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 @end
 
 // The editor includes registered books with an empty list. A traversal
-// visits each other book at most once, then returns to the live list.
+// visits each candidate once, starting at either end if no book is open.
 FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 
 @interface COBookmarkMove : NSObject

@@ -27,7 +27,9 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 ### Arrow keys and WASD
 
-By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle display modes. Use `B` and `⇧B` to cycle forward and backward through bookmarks across books and folders, and `⌥B` to add or remove a bookmark.
+By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle display modes.
+
+Use `B` and `⇧B` to cycle forward and backward through bookmarks across books and folders. With no windows open, press `B` to open the first bookmark or `⇧B` to open the last. Press `⌥B` to add or remove a bookmark.
 
 Folders show their immediate contents on a shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
 
