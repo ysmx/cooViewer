@@ -476,7 +476,7 @@
 	[self navigate:NSCarriageReturnCharacter flags:0 path:a count:2];
 	[self navigate:NSDownArrowFunctionKey flags:NSEventModifierFlagCommand path:[a stringByAppendingPathComponent:@"1.cbz"] count:3];
 	[self navigate:NSDownArrowFunctionKey flags:0 path:second count:3];
-	[self navigate:NSDeleteCharacter flags:0 path:a count:2];
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:a count:2];
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	[self navigate:NSDownArrowFunctionKey flags:0 path:b count:1];
 	[self navigate:NSDownArrowFunctionKey flags:NSEventModifierFlagOption path:c count:1];
@@ -615,7 +615,7 @@
 	XCTAssertEqual(self.viewer.nowPage, 3);
 }
 
-- (void)testNestedArchiveRestoresOuterPageWithBothParentKeys
+- (void)testNestedArchiveRestoresOuterPageWithCommandUpAndCustomDelete
 {
 	NSString *outer = [self.directory stringByAppendingPathComponent:@"outer.zip"];
 	NSTask *zip = [NSTask new];
@@ -627,7 +627,7 @@
 	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
 	[self open:outer];
-	for (NSNumber *key in @[@(NSDeleteCharacter), @(NSUpArrowFunctionKey)]) {
+	for (NSNumber *useCustomDelete in @[@NO, @YES]) {
 		[self.viewer goTo:1 array:nil];
 		[self loadBook:^{ [self.viewer keyAction:[self navigationKey:NSCarriageReturnCharacter flags:0]]; }];
 		NSString *inner = [self.viewer valueForKey:@"currentBookPath"];
@@ -642,7 +642,13 @@
 		XCTAssertEqualObjects(peek.parentPath, outer);
 		XCTAssertEqual(peek.selectedSlot, 1U);
 		XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], inner);
-		[self navigate:key.intValue flags:key.intValue == NSDeleteCharacter ? 0 : NSEventModifierFlagCommand path:outer count:3];
+		if (useCustomDelete.boolValue) {
+			NSDictionary *custom = @{@"key":@"\177", @"modifier":@0, @"action":@(COViewerParentFolder)};
+			[self.viewer setValue:[[PreferenceController defaultKeyArray] arrayByAddingObject:custom] forKey:@"keyArray"];
+			[self navigate:NSDeleteCharacter flags:0 path:outer count:3];
+		} else {
+			[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:outer count:3];
+		}
 		XCTAssertEqual(self.viewer.nowPage, 2);
 	}
 }
@@ -676,7 +682,7 @@
 		XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
 	}
 	[self.viewer setValue:nil forKey:@"openSameFolderMenuItem"];
-	[self loadBook:^{ [thumb action:[self navigationKey:NSDeleteCharacter flags:0]]; } expectedPages:2];
+	[self loadBook:^{ [thumb action:[self navigationKey:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand]]; } expectedPages:2];
 	XCTAssertTrue(thumb.isVisible);
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.directory);
 	[self loadBook:^{ [thumb action:[self navigationKey:NSDownArrowFunctionKey flags:NSEventModifierFlagCommand]]; }];
@@ -3750,7 +3756,7 @@
 	[self.viewer prevPage];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, first);
-	[self navigate:NSDeleteCharacter flags:0 path:self.directory count:6];
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:self.directory count:6];
 	XCTAssertTrue(self.viewer.isBookShelf);
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	[thumb.grid renewRows:2 columns:3];
@@ -3762,7 +3768,7 @@
 	[self loadBook:^{ [thumb imageSelected:thumb.grid]; } expectedPages:2];
 	XCTAssertEqual(thumb.visibleWindow.closeCount, 1U);
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, last);
-	[self navigate:NSDeleteCharacter flags:0 path:self.directory count:6];
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:self.directory count:6];
 	XCTAssertEqual(self.viewer.nowPage, 6);
 }
 
@@ -3815,7 +3821,7 @@
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"3.png");
 	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
-	[self navigate:NSDeleteCharacter flags:0 path:root count:4];
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:4];
 	[self closeBook];
 	[self loadBook:^{ [self.viewer openTheLastPage:nil]; } expectedPages:4];
 	XCTAssertTrue(self.viewer.isBookShelf);
@@ -5135,7 +5141,7 @@
 		XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
 		XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, photo);
 		XCTAssertEqual([self.viewer positionKeyForDisplayedImageAtIndex:0], 0);
-		[self navigate:NSDeleteCharacter flags:0 path:self.directory count:3];
+		[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:self.directory count:3];
 		XCTAssertEqual(self.viewer.nowPage, 1);
 		[self waitForShelf];
 		[self navigate:direction ? 'l' : 'j' flags:0 path:self.book count:3];

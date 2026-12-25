@@ -212,7 +212,7 @@
 	[settings removePersistentDomainForName:suite];
 }
 
-- (void)testHierarchyMigrationHonorsAllModesAndInstallsBothParentKeysOnlyOnce
+- (void)testHierarchyMigrationHonorsAllModesAndInstallsOnlyCommandUpForParent
 {
 	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
 		NSString *suite = NSUUID.UUID.UUIDString;
@@ -225,10 +225,52 @@
 		NSArray *common = [settings arrayForKey:@"KeyArray"];
 		NSUInteger start = [group isEqual:@"KeyArray"] ? 2 : 0;
 		XCTAssertEqualObjects([[settings arrayForKey:group] subarrayWithRange:NSMakeRange(0, 2)], custom);
-		XCTAssertEqualObjects([[common subarrayWithRange:NSMakeRange(start, common.count - start)] valueForKey:@"action"], (@[@57, @58, @58]));
+		XCTAssertEqualObjects([[common subarrayWithRange:NSMakeRange(start, common.count - start)] valueForKey:@"action"], (@[@57, @58]));
+		XCTAssertEqualObjects(common.lastObject[@"key"], @"\uF700");
+		XCTAssertEqualObjects(common.lastObject[@"modifier"], @16);
 		[settings setObject:@[] forKey:@"KeyArray"];
 		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
 		XCTAssertEqual([settings arrayForKey:@"KeyArray"].count, 0U);
+		[settings removePersistentDomainForName:suite];
+	}
+}
+
+- (void)testHierarchyUpgradeRetiresOnlyTheOldCommonDeleteShortcutOnce
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSDictionary *up = @{@"action":@58, @"keyname":@"command+up arrow", @"key":@"\uF700", @"modifier":@16};
+	NSDictionary *backspace = @{@"action":@58, @"keyname":@"delete", @"key":@"\177", @"modifier":@0};
+	NSDictionary *custom = @{@"action":@7, @"key":@"k", @"modifier":@0};
+	[settings setBool:YES forKey:@"DidInstallHierarchyKeyBindings"];
+	[settings setObject:@[up, backspace, custom] forKey:@"KeyArray"];
+	[settings setObject:@[up, backspace] forKey:@"KeyArrayMode2"];
+	[settings setObject:@[backspace] forKey:@"KeyArrayMode3"];
+	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], (@[up, custom]));
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], (@[up, backspace]));
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode3"], @[backspace]);
+	[settings setObject:@[up, backspace] forKey:@"KeyArray"];
+	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], (@[up, backspace]));
+	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testHierarchyUpgradePreservesCustomizedParentAndDeleteShortcuts
+{
+	NSDictionary *up = @{@"action":@58, @"keyname":@"command+up arrow", @"key":@"\uF700", @"modifier":@16};
+	NSDictionary *backspace = @{@"action":@58, @"keyname":@"delete", @"key":@"\177", @"modifier":@0};
+	NSDictionary *custom = @{@"action":@58, @"keyname":@"k", @"key":@"k", @"modifier":@0};
+	for (NSArray *bindings in @[@[backspace], @[custom, backspace], @[up, backspace, custom],
+			@[up, @{@"action":@7, @"key":@"k", @"modifier":@0}, backspace],
+			@[up, @{@"action":@7, @"keyname":@"delete", @"key":@"\177", @"modifier":@0}],
+			@[up, @{@"action":@58, @"keyname":@"shift+delete", @"key":@"\177", @"modifier":@1}]]) {
+		NSString *suite = NSUUID.UUID.UUIDString;
+		NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+		[settings setBool:YES forKey:@"DidInstallHierarchyKeyBindings"];
+		[settings setObject:bindings forKey:@"KeyArray"];
+		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+		XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], bindings);
 		[settings removePersistentDomainForName:suite];
 	}
 }

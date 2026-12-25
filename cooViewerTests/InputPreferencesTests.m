@@ -314,7 +314,8 @@
 - (void)testResetRequiresConfirmationAndRemainsPartOfTheParentDraft
 {
 	NSDictionary *remote = @{@"key":@"\010", @"modifier":@100, @"action":@53};
-	[self.settings setObject:@[remote] forKey:@"KeyArray"];
+	NSDictionary *backspace = @{@"key":@"\177", @"modifier":@0, @"action":@58};
+	[self.settings setObject:@[remote, backspace] forKey:@"KeyArray"];
 	[self modal:^{
 		XCTAssertEqualObjects([[self control:@"reset"] title], NSLocalizedString(@"Input.ResetShortcuts", @""));
 		for (NSNumber *response in @[@(NSAlertSecondButtonReturn), @(NSAlertFirstButtonReturn)]) {
@@ -324,7 +325,9 @@
 			[self.pane.window endSheet:self.sheet returnCode:response.integerValue];
 			[self waitFor:^BOOL{ return self.sheet == nil; }];
 			XCTAssertEqual([self find:@"binding.0.122.0" in:self.pane] != nil, response.integerValue == NSAlertFirstButtonReturn);
+			XCTAssertEqual([self find:@"binding.0.127.0" in:self.pane] != nil, response.integerValue == NSAlertSecondButtonReturn);
 		}
+		[self control:@"binding.0.63232.16"];
 		[self select:@"modes" segment:3];
 		[self control:@"binding.2.63234.0"];
 		[self select:@"devices" segment:1];
@@ -336,7 +339,7 @@
 		[self end:@"cancel"];
 	} save:NO];
 	XCTAssertEqual(self.settings.bindingWrites, 0U);
-	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], @[remote]);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], (@[remote, backspace]));
 }
 
 - (void)testMouseRecordingAndInvalidValuePreservesOriginal
@@ -541,7 +544,9 @@
 			NSView *list = [[self control:@"label.0"] superview];
 			NSUInteger count = 0;
 			for (NSView *view in list.subviews) if ([view.identifier hasPrefix:@"binding."]) count++;
-			XCTAssertEqual(count, mode == 0 ? 52 : 56, @"mode %d", mode);
+			XCTAssertEqual(count, mode == 0 ? 51 : 55, @"mode %d", mode);
+			[self control:@"binding.0.63232.16"];
+			XCTAssertNil([self find:@"binding.0.127.0" in:self.pane]);
 			[self control:mode >= 2 ? @"binding.2.63234.0" : @"binding.0.63234.0"];
 			[self control:[NSString stringWithFormat:@"binding.%d.32.0", MIN(mode, 2)]];
 			[self control:@"binding.0.122.0"];

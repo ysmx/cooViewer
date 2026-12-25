@@ -137,11 +137,11 @@
 - (void)testVerticalDefaultsAndBookNavigationRepeatSuppression
 {
 	NSDictionary *expected = @{@"down arrow":@8, @"up arrow":@9, @"shift+down arrow":@35, @"shift+up arrow":@36,
-		@"option+up arrow":@55, @"option+down arrow":@56, @"command+down arrow":@57, @"command+up arrow":@58, @"delete":@58};
+		@"option+up arrow":@55, @"option+down arrow":@56, @"command+down arrow":@57, @"command+up arrow":@58};
 	NSMutableDictionary *actual = [NSMutableDictionary dictionary];
 	for (NSDictionary *binding in self.groups.firstObject) {
 		NSString *name = binding[@"keyname"];
-		if ([name hasSuffix:@"up arrow"] || [name hasSuffix:@"down arrow"] || [name isEqual:@"delete"]) {
+		if ([name hasSuffix:@"up arrow"] || [name hasSuffix:@"down arrow"]) {
 			actual[name] = binding[@"action"];
 			XCTAssertFalse([binding[@"switchAction"] boolValue]);
 		}
@@ -153,6 +153,35 @@
 	}
 	XCTAssertEqualObjects(actual, expected);
 	XCTAssertEqual(self.viewer.actions.count, 0U);
+}
+
+- (void)testDeleteAndBackspaceAreUnassignedUntilExplicitlyBound
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[grid setPageKey:self.groups[0]];
+	grid.lastAction = -1;
+	for (NSString *key in @[@"\177", @"\b"]) [grid action:[self key:key flags:0]];
+	XCTAssertEqual(grid.lastAction, -1);
+	for (int fit = 0; fit < 4; fit++) {
+		[self.viewer.actions removeAllObjects];
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		for (NSString *key in @[@"\177", @"\b"]) [self.viewer keyAction:[self key:key flags:0]];
+		XCTAssertEqual(self.viewer.actions.count, 0U, @"fit=%d", fit);
+	}
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
+	NSMutableDictionary *binding = [[recorder keyboardFields:[self key:@"\177" flags:0]] mutableCopy];
+	binding[@"action"] = @(COViewerParentFolder);
+	NSArray *custom = [self.groups[0] arrayByAddingObject:binding];
+	[self.viewer setValue:custom forKey:@"keyArray"];
+	[grid setPageKey:custom];
+	for (NSString *key in @[@"\177", @"\b"]) {
+		[self.viewer keyAction:[self key:key flags:0]];
+		grid.lastAction = -1;
+		[grid action:[self key:key flags:0]];
+		XCTAssertEqual(grid.lastAction, COViewerParentFolder);
+	}
+	XCTAssertEqualObjects(self.viewer.actions, (@[@(COViewerParentFolder), @(COViewerParentFolder)]));
 }
 
 - (void)testHoldingFourthColumnKeysDoesNotToggleReaderControlsAfterOpeningAPage

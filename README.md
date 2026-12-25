@@ -33,7 +33,7 @@ In **Settings → Appearance → Layout**, choose the number of slots in the fol
 
 - `←` / `→` move between images, pages, or items, and `⌥←` / `⌥→` jump to the start or end, depending on the reading direction
 - `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
-- `⌘↓` or `Return` opens the center item on the shelf, and `⌘↑` or `⌫` goes back up one level
+- `⌘↓` or `Return` opens the center item on the shelf, and `⌘↑` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
 See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.

@@ -110,17 +110,16 @@ static const int DIALOG_CANCEL	= 129;
 		@{@"action": @(COViewerFirstFolder), @"keyname": @"option+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierOption)},
 		@{@"action": @(COViewerLastFolder), @"keyname": @"option+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierOption)},
 		@{@"action": @(COViewerOpenSelectedItem), @"keyname": @"command+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierCommand)},
-		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)},
-		@{@"action": @(COViewerParentFolder), @"keyname": @"delete", @"key": @"\177", @"modifier": @0}
+		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)}
 	];
 }
 
 + (void)installBindings:(NSArray *)bindings once:(NSString *)installed inDefaults:(NSUserDefaults *)settings
 {
 	if ([settings boolForKey:installed]) return;
-	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
-	// Compare against the original assignments so both parent shortcuts can be installed together.
-	NSArray *groups = @[[NSArray arrayWithArray:common], [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
+	NSArray *original = [settings arrayForKey:@"KeyArray"] ?: @[];
+	NSMutableArray *common = [NSMutableArray arrayWithArray:original];
+	NSArray *groups = @[original, [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
 	for (NSDictionary *candidate in bindings) {
 		BOOL used = NO;
 		for (NSArray *group in groups) {
@@ -149,7 +148,27 @@ static const int DIALOG_CANCEL	= 129;
 
 + (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
 {
-	[self installBindings:[self defaultHierarchyKeyBindings] once:@"DidInstallHierarchyKeyBindings" inDefaults:settings];
+	NSString *installed = @"DidInstallHierarchyKeyBindings";
+	NSString *migrated = @"DidRemoveDefaultParentDeleteBinding";
+	if ([settings boolForKey:migrated]) return;
+	if (![settings boolForKey:installed]) {
+		[self installBindings:[self defaultHierarchyKeyBindings] once:installed inDefaults:settings];
+	} else {
+		// The old installer appended these two entries together in the common table.
+		NSArray *common = [settings arrayForKey:@"KeyArray"];
+		NSIndexSet *parents = [common indexesOfObjectsPassingTest:^BOOL(NSDictionary *binding, NSUInteger index, BOOL *stop) {
+			return [binding[@"action"] integerValue] == COViewerParentFolder;
+		}];
+		NSDictionary *up = @{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)};
+		NSDictionary *backspace = @{@"action": @(COViewerParentFolder), @"keyname": @"delete", @"key": @"\177", @"modifier": @0};
+		if (parents.count == 2 && parents.lastIndex == parents.firstIndex + 1 &&
+			[common[parents.firstIndex] isEqual:up] && [common[parents.lastIndex] isEqual:backspace]) {
+			NSMutableArray *updated = [NSMutableArray arrayWithArray:common];
+			[updated removeObjectAtIndex:parents.lastIndex];
+			[settings setObject:updated forKey:@"KeyArray"];
+		}
+	}
+	[settings setBool:YES forKey:migrated];
 }
 
 + (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
