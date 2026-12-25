@@ -15,11 +15,9 @@ import Foundation
 		return back ? index - 1 : index + 1
 	}
 
-	/// The page number -isSmallImageOfSize:page: should check the paired image
-	/// against, mirroring the same forward/backward offset the real page
-	/// viewer uses for spread pairing.
+	/// Pairing overrides use one-based page numbers in both directions.
 	@objc static func smallCheckPage(index: Int32, back: Bool) -> Int32 {
-		return back ? index : index + 2
+		pairIndex(index: index, back: back) + 1
 	}
 
 	/// Whether `index` is already at the end of the book in the direction

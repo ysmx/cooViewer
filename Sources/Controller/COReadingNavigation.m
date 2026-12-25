@@ -4,6 +4,18 @@
 #import "COReadingSettings.h"
 #import "NSString_Compare.h"
 
+@implementation COViewerCommand
++ (instancetype)action:(int)action surface:(COInputSurface)surface waiting:(BOOL)waiting position:(COReadingPosition *)position
+{
+	COViewerCommand *command = [self new];
+	command->_action = action;
+	command->_surface = surface;
+	command->_state = waiting ? COCommandWaiting : COCommandReady;
+	command->_position = position;
+	return command;
+}
+@end
+
 COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode loop)
 {
 	COReadingStep stay = { .kind = COStay };

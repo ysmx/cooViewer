@@ -90,6 +90,67 @@ enum InputTrigger: Equatable {
 	}
 }
 
+struct ShortcutKey: Hashable {
+	let code: UInt16
+	let modifiers: Int32
+
+	init(_ code: UInt16, _ modifiers: Int32 = 0) {
+		self.code = code
+		self.modifiers = modifiers
+	}
+
+	init?(event: NSEvent) {
+		guard let first = event.charactersIgnoringModifiers?.utf16.first else { return nil }
+		let code = InputTrigger.eventCode(first, device: .keyboard, surface: .keyboard)
+		self.init(code, InputTrigger.keyboardMask(event.modifierFlags, code: code))
+	}
+
+	init?(_ trigger: InputTrigger) {
+		guard case .keyboard(let code, let flags) = trigger else { return nil }
+		self.init(code, flags)
+	}
+
+	private static func command(_ character: Unicode.Scalar, _ extra: Int32 = 0) -> ShortcutKey {
+		ShortcutKey(UInt16(character.value), 16 | extra)
+	}
+	static let modeKeys = "1234".unicodeScalars.map { command($0) }
+	static let menuKeys: [Int32: ShortcutKey] = [
+		41: command("5"), 40: command("6"), 48: command("o", 1), 46: command("w"), 50: command("m")
+	]
+	private static let applicationKeys = Set(modeKeys).union(menuKeys.values).union([
+		command("o"), command("q"), command(","), command("h"), command("h", 2), command("w", 2), command("f", 1)
+	])
+
+	// AppKit may report a shifted equivalent in either case. Compare the
+	// character and modifier mask, never the localized key-cap label.
+	func claimedByMenu(undo: Bool, redo: Bool) -> Bool {
+		guard modifiers & 16 != 0 else { return false }
+		let key = ShortcutKey((65...90).contains(code) ? code + 32 : code, modifiers)
+		if key == Self.command("z") { return undo }
+		if key == Self.command("z", 1) { return redo }
+		return Self.applicationKeys.contains(key)
+	}
+
+	var selectsGridNumber: Bool { modifiers == 0 && (48...57).contains(code) }
+
+	var handledByOriginalPanel: Bool {
+		[32, 0xF700, 0xF701, 0xF702, 0xF703, 0xF729, 0xF72B, 0xF72C, 0xF72D].contains(code)
+	}
+
+	// A reader-only scroll binding must not take a page turn or Close away
+	// from the separate window. Only the factory A/D pair serves both roles.
+	func keepsCommonActionInOriginalPanel(_ action: Int32, reverses: Bool) -> Bool {
+		guard !handledByOriginalPanel, [0, 1, 46].contains(action) else { return false }
+		if modifiers == 0 && reverses {
+			switch (Unicode.Scalar(code), action) {
+			case ("a", 0), ("d", 1): return false
+			default: break
+			}
+		}
+		return true
+	}
+}
+
 enum BindingResult<Entry> {
 	case noMatch
 	case matchedExecutable(Entry, Int32)
@@ -136,6 +197,8 @@ struct BindingLookup: Hashable {
 	func resolve<Entry>(_ entries: [Entry], readFromLeft: Bool, fixed: (BindingEntry) -> Entry,
 						fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
 		if let click = fixedClick { return .matchedExecutable(fixed(click), click.spec.code) }
+		if domain == .key, let character = UInt16(exactly: code),
+		   ShortcutKey(character, modifier).claimedByMenu(undo: false, redo: false) { return .noMatch }
 		guard let entry = entries.first(where: { matches(fields($0)) }) else { return .noMatch }
 		let binding = fields(entry)
 		let spec = ActionSpec(domain: domain, fields: binding)

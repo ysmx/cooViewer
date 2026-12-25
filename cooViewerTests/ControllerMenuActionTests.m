@@ -55,9 +55,15 @@
 
 @interface MenuViewerStub : Controller
 @property BOOL movedBack;
+@property BOOL navigationAvailable;
 @end
 @implementation MenuViewerStub
 - (void)prevPage { self.movedBack = YES; }
+- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid
+{
+	if (!self.navigationAvailable) return [super commandForAction:action grid:grid];
+	return [COViewerCommand action:action surface:COInputReader waiting:NO position:nil];
+}
 @end
 
 @interface ContextClickViewer : Controller
@@ -265,7 +271,7 @@
 {
 	NSMenu *root = NSApp.mainMenu;
 	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 3].submenu;
-	Controller *viewer = [Controller new];
+	MenuViewerStub *viewer = [MenuViewerStub new];
 	MenuWindowStub *window = [MenuWindowStub new];
 	[viewer setValue:window forKey:@"window"];
 	NSMutableArray *bindings = [NSMutableArray array];
@@ -280,9 +286,14 @@
 	for (NSUInteger i = 0; i < pairs.count; i++) {
 		for (NSUInteger j = 0; j < 2; j++) {
 			NSMenuItem *item = [[go itemWithTag:[pairs[i][j] integerValue]] copy];
-			[viewer validateMenuItem:item];
+			viewer.navigationAvailable = YES;
+			XCTAssertTrue([viewer validateMenuItem:item]);
 			XCTAssertEqualObjects(item.keyEquivalent, j ? @"\uF700" : @"\uF701");
 			XCTAssertEqual(item.keyEquivalentModifierMask, [flags[i] unsignedIntegerValue]);
+			viewer.navigationAvailable = NO;
+			XCTAssertFalse([viewer validateMenuItem:item]);
+			XCTAssertEqualObjects(item.keyEquivalent, @"");
+			XCTAssertEqual(item.keyEquivalentModifierMask, 0U);
 		}
 	}
 }

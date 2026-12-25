@@ -91,8 +91,11 @@ import AppKit
 	static func originalImageBindings(_ base: [BindingFields], actualSize: [BindingFields]) -> [BindingFields] {
 		var seen = Set<BindingLookup>()
 		let scroll = actualSize.filter { binding in
-			guard let lookup = keyboardLookup(binding) else { return false }
-			return seen.insert(lookup).inserted && (30...33).contains(ActionSpec(domain: .key, fields: binding).code)
+			guard let lookup = keyboardLookup(binding), seen.insert(lookup).inserted,
+				  (30...33).contains(ActionSpec(domain: .key, fields: binding).code) else { return false }
+			guard case .matchedExecutable(let common, let action) = lookup.resolve(base, readFromLeft: false) else { return true }
+			let key = ShortcutKey(UInt16(lookup.code), lookup.modifier)
+			return !key.keepsCommonActionInOriginalPanel(action, reverses: (common["switchAction"] as? NSNumber)?.boolValue == true)
 		}
 		return scroll + base
 	}
@@ -111,12 +114,15 @@ import AppKit
 	}
 
 	/// Mode bindings precede the base bindings. Only the first use of a key can win.
-	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> [String: Any]? {
+	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool,
+								  canUndo: Bool = false, canRedo: Bool = false, grid: Bool = false) -> [String: Any]? {
 		var seen = Set<BindingLookup>()
 		var fallback: [String: Any]?
 		for binding in bindings {
 			guard let lookup = keyboardLookup(binding), (binding["key"] as? String)?.utf16.count == 1,
-				  seen.insert(lookup).inserted,
+				  seen.insert(lookup).inserted else { continue }
+			let key = ShortcutKey(UInt16(lookup.code), lookup.modifier)
+			guard !key.claimedByMenu(undo: canUndo, redo: canRedo), !(grid && key.selectsGridNumber),
 				  ActionSpec(domain: .key, fields: binding).resolved(binding, readFromLeft: readFromLeft) == action else { continue }
 			switch (action, lookup.code, lookup.modifier) {
 			case (0...1, 32, _),

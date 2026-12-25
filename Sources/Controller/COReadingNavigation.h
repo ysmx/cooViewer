@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-@class COImageLoader, COImageSource, COReadingSequence, COThumbnailPage;
+@class COImageLoader, COImageSource, COReadingSequence, COReadingPosition, COThumbnailPage;
 
 // Persisted key bindings use these action numbers.
 typedef NS_ENUM(NSInteger, COSiblingAction) {
@@ -11,8 +11,23 @@ typedef NS_ENUM(NSInteger, COSiblingAction) {
 };
 
 typedef NS_ENUM(NSInteger, COInputSurface) {
-	COInputReader, COInputThumbnails, COInputOriginal
+	COInputReader, COInputThumbnails, COInputOriginal, COInputApplication
 };
+
+// A command is resolved against the current surface, independently of the key
+// or menu item that requested it. A missing command has no target. Waiting
+// commands are selectable and keep their intent while the data is prepared.
+typedef NS_ENUM(NSInteger, COCommandState) {
+	COCommandUnavailable, COCommandReady, COCommandWaiting
+};
+
+@interface COViewerCommand : NSObject
+@property (nonatomic, readonly) int action;
+@property (nonatomic, readonly) COInputSurface surface;
+@property (nonatomic, readonly) COCommandState state;
+@property (nonatomic, readonly) COReadingPosition *position;
++ (instancetype)action:(int)action surface:(COInputSurface)surface waiting:(BOOL)waiting position:(COReadingPosition *)position;
+@end
 
 // Stored as LoopCheck in the order of the preferences menu.
 typedef NS_ENUM(int, COLoopMode) {

@@ -718,6 +718,7 @@
 "Input.CommonScope" = "個別の割り当てがない表示方法でも使います。";
 "Input.ConflictMessage" = "%@ は「%@」で使用中です。";
 "Input.Fallback" = "共通では %@ は「%@」です。";
+"Input.OriginalFallback" = "実寸の別ウィンドウでは %@ は共通の「%@」のままです。";
 "Input.StillAvailable" = "共通の %@ も引き続き使えます。";
 "Input.Reserved" = "%@ は固定のショートカットです。";
 "Input.PercentRange" = "0〜100の整数を入力してください。";

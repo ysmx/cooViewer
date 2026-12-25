@@ -1,25 +1,6 @@
 import AppKit
 
-struct ShortcutKey: Hashable {
-	let code: UInt16
-	let modifiers: Int32
-
-	init(_ code: UInt16, _ modifiers: Int32 = 0) {
-		self.code = code
-		self.modifiers = modifiers
-	}
-
-	init?(event: NSEvent) {
-		guard let first = event.charactersIgnoringModifiers?.utf16.first else { return nil }
-		let code = InputTrigger.eventCode(first, device: .keyboard, surface: .keyboard)
-		self.init(code, InputTrigger.keyboardMask(event.modifierFlags, code: code))
-	}
-
-	init?(_ trigger: InputTrigger) {
-		guard case .keyboard(let code, let flags) = trigger else { return nil }
-		self.init(code, flags)
-	}
-
+extension ShortcutKey {
 	var label: String {
 		let fields: NSDictionary = ["key": String(decoding: [code], as: UTF16.self), "modifier": modifiers]
 		return fields.co_displayKeyName()
@@ -161,6 +142,7 @@ final class ShortcutCluster: NSView {
 	var preview = false
 	var gridActions = IndexSet()
 	var unavailable = IndexSet()
+	var aliases: [NSNumber: NSNumber] = [:]
 	var titles: [NSNumber: String] = [:]
 	var splitTitle: String?
 	var positions: [[String]] = []
@@ -221,22 +203,16 @@ struct ShortcutMap: Equatable {
 			if key.modifiers == 0 && positions.contains(key.label) { continue }
 			if c.opensSelection && [3, 13].contains(key.code) && [0, 8].contains(key.modifiers) { continue }
 			if c.grid {
-				if (48...57).contains(key.code) || !c.gridActions.contains(Int(match.action)) { continue }
+				if key.selectsGridNumber || !c.gridActions.contains(Int(match.action)) { continue }
 			} else if c.original {
-				if [32, 0xF700, 0xF701, 0xF702, 0xF703, 0xF729, 0xF72B, 0xF72C, 0xF72D].contains(key.code)
-					|| ![0, 1, 30, 31, 32, 33, 46].contains(match.action) { continue }
+				if key.handledByOriginalPanel || ![0, 1, 30, 31, 32, 33, 46].contains(match.action) { continue }
 			} else {
 				if c.enteringNumber && ((48...57).contains(key.code) || key.code == 127) { continue }
 				if c.unavailable.contains(Int(match.action)) { continue }
 			}
-			if key.modifiers & 16 != 0 {
-				let label = key.label
-				if InputReference.modes.contains(where: { $0.key == label }) || InputReference.menuKeys.values.contains(label)
-					|| ["⌘O", "⌘Q", "⌘H", "⌘,", "⇧⌘F"].contains(label)
-					|| (c.undoTitle != nil && label == "⌘Z") || (c.redoTitle != nil && label == "⇧⌘Z") { continue }
-			}
-			// In the thumbnail panel both Close and Toggle Thumbnails close the same panel.
-			result.append((key, c.grid && match.action == 46 ? ShortcutMatch(18) : match))
+			if key.claimedByMenu(undo: c.undoTitle != nil, redo: c.redoTitle != nil) { continue }
+			let action = c.aliases[NSNumber(value: match.action)]?.int32Value ?? match.action
+			result.append((key, action == match.action ? match : ShortcutMatch(action)))
 		}
 		if c.original {
 			for (i, code) in [UInt16(0xF700), 0xF701, 0xF702, 0xF703].enumerated() {

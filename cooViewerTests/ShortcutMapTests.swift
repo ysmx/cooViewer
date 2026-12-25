@@ -112,6 +112,7 @@ final class ShortcutMapTests: XCTestCase {
 		let c = ShortcutContext()
 		c.grid = true
 		c.gridActions = IndexSet([0, 1, 18, 46])
+		c.aliases = [46: 18]
 		let rows = map(c, bindings).sections.flatMap(\.rows)
 		XCTAssertEqual(rows.first { $0.action == 18 }?.keys, ["T", "H", "⌘W"])
 		XCTAssertFalse(rows.contains { $0.action == 46 })
@@ -133,6 +134,50 @@ final class ShortcutMapTests: XCTestCase {
 		XCTAssertTrue(rows.contains { $0.action == 27 && $0.keys == ["Space"] })
 		XCTAssertTrue(rows.contains { $0.action == 46 && $0.keys == ["⌘W"] })
 		XCTAssertFalse(rows.contains { $0.action == 18 || $0.action == 21 || $0.keys.contains("⌘1") })
+	}
+
+	func testOriginalWindowKeepsCustomPageAndCloseKeysWhileTheReaderUsesItsOverrides() {
+		var bindings = arrays
+		bindings["KeyArray"]! += [key("u", 1), key("i", 46)]
+		bindings["KeyArrayMode3"]! += ["z", "u", "i", "j"].map { key($0, 31, step: 27) }
+		let c = ShortcutContext()
+		c.mode = 2
+		func actions() -> [String: Int32] {
+			let active = ShortcutMap.bindings(bindings, context: c)
+			let matches = ShortcutMap.resolved(active, context: c)
+			return Dictionary(uniqueKeysWithValues: matches.map { ($0.0.label, $0.1.action) })
+		}
+		let reader = actions()
+		for key in ["Z", "U", "I", "J"] { XCTAssertEqual(reader[key], 31) }
+		c.original = true
+		let panel = actions()
+		XCTAssertEqual(panel["Z"], 0)
+		XCTAssertEqual(panel["U"], 1)
+		XCTAssertEqual(panel["I"], 46)
+		XCTAssertEqual(panel["J"], 31)
+		bindings["KeyArray"]!.insert(key("a", 1, reverse: true), at: 0)
+		XCTAssertEqual(actions()["A"], 1)
+		XCTAssertEqual(actions()["D"], 33)
+	}
+
+	func testMenuGuideAndCustomBindingsAgreeOnReservedKeysAndGridDigits() {
+		let c = ShortcutContext()
+		let bindings = [key("o", 4, 16), key("F", 4, 17), key("z", 4, 16), key("1", 4), key("1", 4, 2)]
+		func check(_ expected: [String], _ modifier: Int) {
+			let matches = ShortcutMap.resolved(bindings, context: c)
+			XCTAssertEqual(matches.map(\.0.label), expected)
+			let first = ViewerActionResolver.menuBinding(action: 4, bindings: bindings, readFromLeft: false,
+				canUndo: c.undoTitle != nil, grid: c.grid)
+			XCTAssertEqual(first?["modifier"] as? Int, modifier)
+			XCTAssertEqual(first?["key"] as? String, modifier == 16 ? "z" : "1")
+		}
+		check(["⌘Z", "1", "⌥1"], 16)
+		c.undoTitle = "Undo"
+		check(["1", "⌥1"], 0)
+		c.grid = true
+		c.gridActions = IndexSet([4])
+		check(["⌥1"], 2)
+		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 111, modifier: 16, bindings: bindings, readFromLeft: false))
 	}
 
 	func testOpenGuideFollowsTheActiveSurfaceAndFitsANarrowReader() throws {

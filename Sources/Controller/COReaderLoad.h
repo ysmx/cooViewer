@@ -15,11 +15,14 @@ typedef NS_ENUM(NSInteger, COReaderStep) {
 @property (nonatomic, readonly) COReadingSequence *sequence;
 @property (nonatomic, readonly) int index;
 @property (nonatomic, readonly) BOOL prefetch;
+@property (nonatomic, readonly) NSImage *pairingEnd;
 @property (nonatomic, readonly) NSArray<NSImage *> *pages;
 @property (nonatomic, readonly) NSImage *spread;
 @property (nonatomic, copy) NSImage *(^compose)(NSImage *, NSImage *);
 - (instancetype)initWithSequence:(COReadingSequence *)sequence index:(int)index
 							initial:(NSArray<NSImage *> *)initial count:(NSInteger)count prefetch:(BOOL)prefetch;
+// Fetch the missing neighbor without moving the cursor off the visible page.
+- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence endingWith:(NSImage *)last;
 // Continuations owned and used exclusively by the main thread.
 @property (nonatomic, weak) COReadingLocation *reservation;
 @property (nonatomic) BOOL backwardPair, scrollToEnd, pairOnArrival;

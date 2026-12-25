@@ -28,6 +28,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	COGridFill fillState;
 	COGridMove pendingMove;
 	int gridStart;
+	NSMutableArray<NSNumber *> *spreadStarts;
+	int gridsToSkip;
 	int cellCount;
 	BOOL hasDisplayedGrid;
 	BOOL bookNameNeedsUpdate;
@@ -93,7 +95,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)showThumbnail:(int)nowPage;
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
-					  fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int))canPair;
+					  fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
 - (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
 - (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;
@@ -111,7 +113,11 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)setPageKey:(NSArray*)array;
 - (void)refreshReadingSettings;
+- (void)didChangePairingInRange:(NSRange)pages;
 - (int)gridPage;
+- (COReadingPosition *)selectedOpenPosition;
+- (BOOL)canMoveBetweenSections;
+- (BOOL)awaitingGridRange;
 - (BOOL)canPerformGridAction:(NSInteger)action;
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)refreshPositionKeys;

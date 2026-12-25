@@ -13,6 +13,27 @@ final class InputBindingModelTests: XCTestCase {
 	private let menu = BindingLookup(domain: .key, code: 8, modifier: 100)
 	private let drag = BindingLookup(domain: .mouse, code: 0, modifier: 202)
 
+	func testApplicationMenuKeysCannotBeAddedOrReassignedAndLegacyValuesCanBeRepaired() throws {
+		let saved = ["KeyArray": [key("o", 16, 4), key("z", 16, 1), key("i", 16, 5)]]
+		var profile = InputProfile(saved)
+		let entries = profile.entries(.key, .base)
+		let legacy = try XCTUnwrap(entries.first)
+		let custom = try XCTUnwrap(entries.last)
+		XCTAssertNil(profile.resolve(legacy.lookup, kind: .keyboard, mode: .fitScreen).entry)
+		XCTAssertEqual(profile.resolve(entries[1].lookup, kind: .keyboard, mode: .fitScreen).entry?.spec.code, 1)
+		for binding in [key("o", 16, 5), key("O", 17, 5), key("h", 18, 5), key("F", 17, 5),
+						key("w", 16, 5), key("1", 16, 5), key("z", 16, 5), key("Z", 17, 5)] {
+			XCTAssertNil(profile.append(binding, domain: .key, layer: .base))
+			XCTAssertFalse(profile.edit(custom.id, changes: binding))
+			XCTAssertNil(profile.overrideBase(custom.id, in: .mode3, changes: binding))
+		}
+		XCTAssertFalse(profile.edit(legacy.id, changes: ["action": 5]))
+		XCTAssertFalse(profile.hasChanges)
+		XCTAssertEqual(profile.arrays as NSDictionary, saved as NSDictionary)
+		XCTAssertTrue(profile.edit(legacy.id, changes: ["key": "u"]))
+		XCTAssertTrue(profile.remove(entries[1].id))
+	}
+
 	func testFixedContextClicksWinInAllModesWithoutRewritingSavedBindings() throws {
 		let old = [mouse(0, 6, button: 1), mouse(4, 7), mouse(0, 59, button: 1)]
 		let arrays = ["MouseArray": old, "MouseArrayMode2": old, "MouseArrayMode3": old]

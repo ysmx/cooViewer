@@ -24,12 +24,20 @@ struct BindingEntry {
 	var switchAction: Bool { (fields["switchAction"] as? NSNumber)?.boolValue ?? false }
 	var group: BindingGroup { BindingGroup(action: spec.action, value: spec.parameter?.effective(fields["value"])) }
 
+	// Legacy shortcuts can be kept, removed or moved to a free key. Do not
+	// create a new override that stops working as soon as Undo becomes active.
+	func canAssign(replacing source: BindingEntry? = nil) -> Bool {
+		if lookup.fixedClick != nil { return false }
+		guard let key = ShortcutKey(trigger), key.claimedByMenu(undo: true, redo: true) else { return true }
+		return source?.layer == layer && source?.trigger == trigger && source?.spec.code == spec.code
+	}
+
 	func applying(_ changes: BindingFields) -> BindingEntry? {
 		var result = self
 		for (field, value) in changes {
 			result.fields[field] = value is NSNull ? nil : value
 		}
-		return result.lookup.fixedClick == nil ? result : nil
+		return result.canAssign(replacing: self) ? result : nil
 	}
 }
 
@@ -131,7 +139,7 @@ extension InputProfile {
 	mutating func append(_ fields: BindingFields, domain: BindingDomain, layer: BindingLayer) -> UUID? {
 		let key = domain.defaultsKey(layer)
 		let entry = BindingEntry(domain: domain, layer: layer, index: rows[key]?.count ?? 0, fields: fields)
-		guard entry.lookup.fixedClick == nil else { return nil }
+		guard entry.canAssign() else { return nil }
 		rows[key, default: []].append(entry)
 		return entry.id
 	}

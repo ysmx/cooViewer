@@ -153,26 +153,18 @@ struct InputReference {
 		self.aliases = aliases
 	}
 
-	static let modes = InputCatalog.modeNames.enumerated().map {
-		InputReference($0.element, "⌘\($0.offset + 1)", aliases: [inputString("DisplayMode")])
+	static let modes = zip(InputCatalog.modeNames, ShortcutKey.modeKeys).map {
+		InputReference($0.0, $0.1.label, aliases: [inputString("DisplayMode")])
 	}
 	static let parent = InputReference(inputString("ParentPreview"), inputString("HoldCommand"), .other,
 									   aliases: [inputString("HoldAlias"), "command"])
-	static let menuKeys: [Int32: String] = [41: "⌘5", 40: "⌘6", 48: "⇧⌘O", 46: "⌘W", 50: "⌘M"]
 
 	static func fixedShortcuts(for action: Int32, device: InputDevice) -> [String] {
 		switch device {
-		case .keyboard: return menuKeys[action].map { [$0] } ?? []
+		case .keyboard: return ShortcutKey.menuKeys[action].map { [$0.label] } ?? []
 		case .mouse: return BindingLookup.contextMenuClicks.filter { $0.spec.code == action }.map(InputCatalog.triggerName)
 		case .remote: return []
 		}
-	}
-
-	static func reserved(_ entry: BindingEntry) -> Bool {
-		if entry.device == .mouse { return entry.lookup.fixedClick != nil }
-		guard entry.device == .keyboard else { return false }
-		let key = InputCatalog.triggerName(entry)
-		return modes.contains { $0.key == key } || menuKeys.values.contains(key)
 	}
 }
 

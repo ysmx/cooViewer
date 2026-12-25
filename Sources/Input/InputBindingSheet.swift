@@ -200,7 +200,7 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		let hasTrigger = fields["modifier"] != nil
 		let valid = hasAction && target.spec.allowsNew(target.trigger, layer: layer)
 		let current = hasTrigger ? InputCatalog.triggerName(target) : inputString("Unassigned")
-		let reserved = InputReference.reserved(target) && source?.trigger != target.trigger
+		let reserved = !target.canAssign(replacing: source)
 		let fallback = layer == .base || !hasTrigger || reserved ? nil : target.winner(in: profile, at: .base)
 		let overriding = localID == nil && fallback != nil
 		let command = localID != nil ? "Edit" : overriding ? "Override" : "New"
@@ -245,7 +245,9 @@ final class InputBindingSheet: NSPanel, NSTextFieldDelegate {
 		else if !conflicts.isEmpty && !listening {
 			notes.append(String(format: inputString("ConflictMessage"), current, conflicts.map(catalog.title).joined(separator: ", ")))
 		} else if let fallback, !listening {
-			notes.append(String(format: inputString("Fallback"), current, catalog.title(fallback)))
+			let keepsCommon = layer == .mode3 && (30...33).contains(target.spec.code) &&
+				ShortcutKey(target.trigger)?.keepsCommonActionInOriginalPanel(fallback.spec.code, reverses: fallback.switchAction) == true
+			notes.append(String(format: inputString(keepsCommon ? "OriginalFallback" : "Fallback"), current, catalog.title(fallback)))
 		} else if let source, layer != source.layer && !listening {
 			notes.append(String(format: inputString("StillAvailable"), InputCatalog.triggerName(source)))
 		}

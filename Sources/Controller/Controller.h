@@ -41,6 +41,7 @@ enum {
 	COViewerBackOnePage = 3,
 	COViewerNextBookmark = 6,
 	COViewerPreviousBookmark = 7,
+	COViewerResume = 48,
 	COViewerRememberPosition = 53,
 	COViewerSwitchback = 54,
 	COViewerOpenSelectedItem = 57,
@@ -288,10 +289,12 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (void)lookahead;
 - (void)collectReadyPages;
 - (void)lookaheadAndCompose;
+- (void)pairWithPreviousPage;
+- (BOOL)bufferFormsPair;
 
 
 - (BOOL)isSmallImage:(NSImage *)image page:(int)page;
-- (BOOL)isSmallImageOfSize:(NSSize)originalSize page:(int)page;
+- (BOOL)canPairSize:(NSSize)size page:(int)page withPrevious:(BOOL)previous;
 - (NSImage *)returnComposeImage:(NSImage *)image1 and:(NSImage *)image2;
 - (void)composeImage;
 
@@ -418,6 +421,9 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (id)searchFromRecentItems:(NSString*)path index:(int*)index;
 - (id)searchFromLastPages:(NSString*)path index:(int*)index;
 
+- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid;
+- (BOOL)performNavigationCommand:(COViewerCommand *)command;
+
 /*
 - (id)searchFromRecentItems:(NSString*)path index:(int*)index more:(BOOL)b;
 - (id)searchFromLastPages:(NSString*)path index:(int*)index more:(BOOL)b;
@@ -425,6 +431,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 @end
 
 @interface Controller (Input) <NSMenuDelegate>
+- (void)recordPairingAtPage:(int)first paired:(BOOL)paired;
 - (unichar)positionKeyForShelfSlot:(COShelfSlot)slot;
 - (unichar)positionKeyForDisplayedImageAtIndex:(int)index;
 - (void)revealPosition:(COReadingPosition *)position;

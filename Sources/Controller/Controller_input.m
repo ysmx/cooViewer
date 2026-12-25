@@ -593,11 +593,14 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)performViewerAction:(int)action binding:(NSDictionary *)dic slideshow:(BOOL)slideshow
 {
+	COViewerCommand *command = [self commandForAction:action grid:nil];
+	if (command.state == COCommandUnavailable) return;
+	action = command.action;
+	if (COIsBookNavigation(action)) {
+		[self performNavigationCommand:command];
+		return;
+	}
 	switch (action) {
-		case COViewerFirstFolder: [self firstFolder]; break;
-		case COViewerLastFolder: [self lastFolder]; break;
-		case COViewerOpenSelectedItem: [self openSelectedItem]; break;
-		case COViewerParentFolder: [self openParentFolder]; break;
 		case COViewerRememberPosition:
 			[self rememberCurrentPosition];
 			break;
@@ -645,18 +648,6 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			[self backBookmark];
 			break;
 
-		case COViewerNextFolder:
-			//nextfolder
-			[self collectReadyPages];
-			[self nextFolder];
-			break;
-
-		case COViewerPreviousFolder:
-			//prevfolder
-			[self collectReadyPages];
-			[self backFolder];
-			break;
-
 		case 10:
 			//add/removebookmark
 			if ([self removeBookmark]) {
@@ -685,14 +676,8 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			[self co_performBackskip:[[dic objectForKey:@"value"] intValue]];
 			break;
 
-		case 15:
-			//origRight
-			[self co_performOrigRight];
-			break;
-
-		case 16:
-			//origLeft
-			[self co_performOrigLeft];
+		case 15: case 16:
+			[self showOriginal:command.position onRight:action == 15];
 			break;
 
 		case 17:
@@ -726,13 +711,8 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 				if (page > 0) [self goTo:page - 1 array:nil];
 			}
 			break;
-		case 22:
-			//show in finder R
-			[self co_performShowInFinderRight];
-			break;
-		case 23:
-			//showInFinderL
-			[self co_performShowInFinderLeft];
+		case 22: case 23:
+			[self revealPosition:command.position];
 			break;
 		case 24:
 			//PageUp
@@ -818,13 +798,8 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			//reduceViewMode
 			[self co_performFitScreenTransition:ViewerFitScreenDirectionReduce];
 			break;
-		case 43:
-			//trashRight
-			[self trashRight];
-			break;
-		case 44:
-			//trashLeft
-			[self trashLeft];
+		case 43: case 44:
+			[self trashPosition:command.position];
 			break;
 		case 45:
 			//changeSortMode
@@ -839,9 +814,8 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			//randam
 			[self setSortMode:1 page:0];
 			break;
-		case 48:
-			//openTheLastPage
-			[Controller co_performMenuAction:@selector(openTheLastPage:) inMenu:NSApp.mainMenu];
+		case COViewerResume:
+			[self openTheLastPage:self];
 			break;
 		case 49:
 			//switchFullScreen
@@ -1732,9 +1706,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	nowPage = (int)range.location;
 	[self clearComposedImage];
 	[self lookahead];
-	if (range.length == 2 && [imageMutableArray count] >= 2 &&
-		(![self isSmallImage:[imageMutableArray objectAtIndex:0] page:nowPage+1] ||
-		 ![self isSmallImage:[imageMutableArray objectAtIndex:1] page:nowPage+2])) {
+	if (range.length == 2 && [imageMutableArray count] >= 2 && !self.bufferFormsPair) {
 		[imageMutableArray removeObjectAtIndex:0];
 		nowPage++;
 		[self lookahead];
@@ -1867,8 +1839,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)selectSibling:(COSiblingAction)action
 {
-	[self requestSibling:action start:COSiblingFirstPage surface:thumController.isVisible ? COInputThumbnails : COInputReader
-		crossing:NO scrollToEnd:NO];
+	[self performNavigationCommand:[self commandForAction:(int)action grid:thumController.isVisible ? thumController : nil]];
 }
 
 - (void)firstFolder { [self selectSibling:COViewerFirstFolder]; }
@@ -1999,12 +1970,17 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		[readingSession.remembered updatePairings:marksArray inSequence:readingSequence];
 		[readingSession.returnLocation updatePairings:marksArray inSequence:readingSequence];
 	} else if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
+	[thumController didChangePairingInRange:NSMakeRange(first - 1, paired ? 2 : 1)];
 }
 
 - (IBAction)switchSingle:(id)sender
 {
 	if (!imageLoader.supportsSpreads) return;
 	[self cancelSwitchback];
+	if (readerLoad.pairingEnd) {
+		[self cancelInFlightLoad];
+		return;
+	}
 	[self collectReadyPages];
 	if (readerLoad && !readerLoad.prefetch) {
 		readerLoad.pairOnArrival = !readerLoad.pairOnArrival;
@@ -2017,12 +1993,12 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		secondImage = nil;
 		[imageView setImage:firstImage];
 		nowPage--;
+		// The last page is no longer part of the visible range.
+		[readingAnchor release];
+		readingAnchor = nil;
 		[self recordPairingAtPage:nowPage paired:NO];
 	} else if (nowPage == [self pageCount]) {
-		// The last page can only pair with its predecessor.
-		if (nowPage < 2) return;
-		BOOL pair = ![self isSmallImage:firstImage page:nowPage];
-		[self recordPairingAtPage:pair ? nowPage - 1 : nowPage paired:pair];
+		[self pairWithPreviousPage];
 		return;
 	} else {
 		if (!imageMutableArray.count) {
@@ -2030,6 +2006,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 			readerLoad.pairOnArrival = !readerLoad.pairOnArrival;
 			return;
 		}
+		if (firstImage == [NSImage imageNamed:@"broken"] || imageMutableArray.firstObject == [NSImage imageNamed:@"broken"]) return;
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
 		[imageMutableArray removeObjectAtIndex:0];
 		// The composed-image cache is keyed by the last page of the spread.
@@ -2048,7 +2025,8 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 {
 	NSMenuItem *forward = [menu itemWithTag:COViewerForwardOnePage];
 	if (forward.action != @selector(performViewerMenuAction:)) return;
-	BOOL hidden = !imageLoader.supportsSpreads || readMode >= 2 || self.thumbnailMenuActive;
+	COViewerCommand *command = [self commandForAction:COViewerForwardOnePage grid:self.thumbnailMenuActive ? thumController : nil];
+	BOOL hidden = command.state == COCommandUnavailable || command.action != COViewerForwardOnePage;
 	forward.hidden = hidden;
 	[menu itemWithTag:COViewerBackOnePage].hidden = hidden;
 }
@@ -2208,7 +2186,7 @@ static NSString *COIntervalTitle(double seconds)
 	int count = [self pageCount];
 	if (page < 1 || page > count || count < 2) return;
 	int first = page == count ? page - 1 : page;
-	if (!secondImage && first == nowPage) {
+	if (!secondImage && page == nowPage) {
 		[self switchSingle:nil];
 	} else {
 		[self collectReadyPages];

@@ -693,6 +693,7 @@
 "Input.CommonScope" = "Also used in other display modes unless overridden.";
 "Input.ConflictMessage" = "%@ is already assigned to “%@”.";
 "Input.Fallback" = "The common binding for %@ is “%@”.";
+"Input.OriginalFallback" = "In the separate Actual Size window, %@ keeps its common action “%@”.";
 "Input.StillAvailable" = "The common binding for %@ stays active.";
 "Input.Reserved" = "%@ is a fixed shortcut.";
 "Input.PercentRange" = "Enter an integer between 0 and 100.";

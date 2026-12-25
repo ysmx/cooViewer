@@ -258,6 +258,13 @@
 	[panel keyDown:[self key:@"a" flags:0]];
 	XCTAssertEqualObjects(self.viewer.actions.lastObject, @0);
 	XCTAssertEqual(self.viewer.actions.count, 3U);
+	// A mode-only scroll override cannot take a common page key away from the separate window.
+	[self.viewer setValue:@[@{@"key":@"z", @"modifier":@0, @"action":@31, @"value":@27}] forKey:@"keyArrayMode3"];
+	[self.viewer applyInputBindings];
+	view.delta = NSZeroPoint;
+	[panel keyDown:[self key:@"z" flags:0]];
+	XCTAssertTrue(NSEqualPoints(view.delta, NSZeroPoint));
+	XCTAssertEqual(self.viewer.actions.count, 4U);
 }
 
 - (void)testDeleteAndBackspaceAreUnassignedUntilExplicitlyBound

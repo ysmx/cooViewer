@@ -364,6 +364,26 @@
 	XCTAssertEqual(self.settings.bindingWrites, 0U);
 }
 
+- (void)testKeyboardEditorRejectsFixedApplicationMenuShortcuts
+{
+	[self modal:^{
+		[self open:@"add.0"];
+		for (NSString *key in @[@"o", @"q", @",", @"h", @"F", @"z", @"Z"]) {
+			NSEventModifierFlags flags = NSEventModifierFlagCommand;
+			if ([key isEqual:@"F"] || [key isEqual:@"Z"]) flags |= NSEventModifierFlagShift;
+			[self click:@"trigger"];
+			XCTAssertTrue([self.sheet consume:[self key:key flags:flags window:self.sheet]]);
+			XCTAssertFalse([[self control:@"apply"] isEnabled], @"%@", key);
+			XCTAssertFalse([[self control:@"note"] isHidden]);
+		}
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"i" flags:NSEventModifierFlagCommand window:self.sheet]]);
+		XCTAssertTrue([[self control:@"apply"] isEnabled]);
+		[self end:@"cancel"];
+	} save:YES];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
 - (void)testMultipleSpecialKeysInOneColumnRetainIndependentSettings
 {
 	NSArray *inputs = @[@"\t", @"\r", @" ", @"\b"];
@@ -839,7 +859,11 @@
 		XCTAssertTrue([self.sheet.title containsString:NSLocalizedString(@"Input.Divided", @"")]);
 		XCTAssertTrue([[[self control:@"note"] stringValue] containsString:NSLocalizedString(@"Input.KeyScope", @"")]);
 		XCTAssertTrue([[self control:@"remove"] isHidden]);
+		[self chooseAction:31];
+		NSString *prefix = [NSLocalizedString(@"Input.OriginalFallback", @"") componentsSeparatedByString:@"%@"].firstObject;
+		XCTAssertTrue([[[self control:@"note"] stringValue] hasPrefix:prefix]);
 		[self chooseAction:54];
+		XCTAssertFalse([[[self control:@"note"] stringValue] hasPrefix:prefix]);
 		[self end:@"apply"];
 		[self select:@"modes" segment:2];
 		[self open:@"binding.2.122.0"];
