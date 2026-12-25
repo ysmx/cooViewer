@@ -3,14 +3,15 @@ import Foundation
 typealias BindingArrays = [String: [BindingFields]]
 
 struct BindingEntry {
-	let id = UUID()
+	let id: UUID
 	let domain: BindingDomain
 	let layer: BindingLayer
 	let originalIndex: Int
 	let original: BindingFields
 	var fields: BindingFields
 
-	init(domain: BindingDomain, layer: BindingLayer, index: Int, fields: BindingFields) {
+	init(domain: BindingDomain, layer: BindingLayer, index: Int, fields: BindingFields, id: UUID = UUID()) {
+		self.id = id
 		self.domain = domain
 		self.layer = layer
 		originalIndex = index

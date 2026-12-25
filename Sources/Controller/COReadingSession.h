@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import "COReadingSettings.h"
 
-@class COReadingSequence, COImageLoader;
+@class COReadingSequence, COReadingPosition, COImageLoader;
 
 // A book's saved page numbers refer to its regular order. The reader and
 // thumbnail grid use a temporary permutation of exactly those pages.
@@ -11,7 +11,7 @@
 					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings;
 - (int)savedIndexForDisplayIndex:(int)index;
 - (int)displayIndexForSavedIndex:(int)index;
-- (void)useSavedOrderDescending:(BOOL)descending;
+- (BOOL)useSavedOrderDescending:(BOOL)descending;
 - (NSArray *)bookmarksForSaving:(NSArray *)bookmarks;
 - (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks;
 @end
@@ -51,15 +51,18 @@
 // Folders can commit immediately. Images require a successful original read.
 - (void)prepareInSequence:(COReadingSequence *)sequence atIndex:(int)index;
 @property (nonatomic, readonly) COReadingSequence *sequence;
-@property (nonatomic, readonly) int preparedIndex;
-@property (nonatomic, readonly) NSArray<NSImage *> *pages;
+@property (atomic, readonly) int preparedIndex;
+@property (atomic, copy, readonly) NSArray<NSImage *> *pages;
 @end
 
 // Main-thread state for one viewer. Ranges are relative to the live order;
 // saved locations carry their own identity across changes of order.
 @interface COReadingSession : NSObject
 @property (nonatomic, strong) COBookShuffle *bookShuffle;
-@property (nonatomic) NSRange displayedRange, targetRange;
+@property (nonatomic) NSRange targetRange;
+@property (nonatomic, readonly) NSRange displayedRange;
+- (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence;
+- (COReadingPosition *)resumePositionInSequence:(COReadingSequence *)sequence;
 @property (nonatomic, readonly) NSRange currentRange;
 @property (nonatomic, readonly) COReadingLocation *remembered, *returnLocation;
 @property (nonatomic, readonly) COSwitchbackMove *pending;

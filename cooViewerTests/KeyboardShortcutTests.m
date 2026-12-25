@@ -451,19 +451,22 @@
 	[viewer setValue:[loader itemAtIndex:1] forKey:@"secondImage"];
 	[viewer setValue:@3 forKey:@"loopCheck"];
 	[viewer setNextPageIndex:2];
+	NSString *format = NSLocalizedString(@"Actual Size — %@", @"");
+	NSString *first = [NSString localizedStringWithFormat:format, @"1.pdf"];
+	NSString *second = [NSString localizedStringWithFormat:format, @"2.pdf"];
 	[viewer displayOriginalPageAtIndex:1];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	XCTAssertNotNil(view.image);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 	[viewer nextOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	[viewer prevOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	XCTAssertEqualObjects(panel.title, first);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 	[viewer prevOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	XCTAssertEqualObjects(panel.title, first);
 	[viewer nextOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 }
 
@@ -511,8 +514,13 @@
 	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
 	[self.viewer setValue:loader forKey:@"imageLoader"];
 	[self.viewer setValue:loader.pathArray forKey:@"completeMutableArray"];
-	[self.viewer setValue:[NSImage new] forKey:@"firstImage"];
-	[self.viewer setValue:[NSImage new] forKey:@"secondImage"];
+	[self.viewer renewReadingSequence];
+	NSImage *first = [loader itemAtIndex:1 allowPlaceholder:NO];
+	NSImage *second = [loader itemAtIndex:2 allowPlaceholder:NO];
+	XCTAssertNotNil(first);
+	XCTAssertNotNil(second);
+	[self.viewer setValue:first forKey:@"firstImage"];
+	[self.viewer setValue:second forKey:@"secondImage"];
 	[self.viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];
 	[self.viewer setNextPageIndex:3];
 	[self.viewer switchSingle:nil];
@@ -520,6 +528,8 @@
 	[self.viewer switchSingle:nil];
 	XCTAssertTrue(self.viewer.hasSecondImage);
 	XCTAssertTrue(NSEqualRanges(self.viewer.composedRange, NSMakeRange(1, 2)));
+	XCTAssertEqual(self.viewer.image1, first);
+	XCTAssertEqual(self.viewer.image2, second);
 	XCTAssertEqual(self.viewer.nowPage, 2);
 }
 

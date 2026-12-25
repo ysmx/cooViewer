@@ -1,171 +1,90 @@
-//
-//  XADWrapper.m
-//  cooViewer
-//
-//  Created by coo on 08/01/20.
-//  Copyright 2008 coo. All rights reserved.
-//
-
 #import "XADWrapper.h"
 #import "XADItem.h"
 #import <errno.h>
 
+@implementation XADWrapper {
+	XADArchive *_archive;
+	NSDictionary<NSString *, XADItem *> *_firstEntryByPath;
+	XADItem *_passwordEntry;
+}
 
-@implementation XADWrapper
-
-static BOOL COXADCanOpenArchivePath(NSString *path)
+- (instancetype)initWithPath:(NSString *)path
 {
-	if (![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
-		NSLog(@"cooViewer XADWrapper open failed: path=%@ not readable", path);
-		return NO;
-	}
-	FILE *file = fopen([path fileSystemRepresentation], "rb");
+	return [self initWithPath:path error:NULL];
+}
+
+- (instancetype)initWithPath:(NSString *)path error:(NSError **)error
+{
+	if (!(self = [super init])) return nil;
+	FILE *file = fopen(path.fileSystemRepresentation, "rb");
 	if (!file) {
-		NSLog(@"cooViewer XADWrapper open failed: path=%@ errno=%d", path, errno);
-		return NO;
+		if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSFilePathErrorKey:path}];
+		[self release];
+		return nil;
 	}
 	fclose(file);
-	return YES;
+
+	XADError status = XADNoError;
+	@try {
+		_archive = [[XADArchive alloc] initWithFile:path error:&status];
+		// XAD can return a partial archive as well as an error.
+		if (_archive && status == XADNoError && !_archive.isCorrupted && _archive.numberOfEntries >= 0) {
+			_crypted = _archive.isEncrypted;
+			NSMutableArray *entries = [NSMutableArray array];
+			NSMutableDictionary *firstByPath = [NSMutableDictionary dictionary];
+			for (int i = 0; i < _archive.numberOfEntries; i++) {
+				if ([_archive entryIsDirectory:i] || [_archive entryIsLink:i]) continue;
+				XADItem *entry = [[[XADItem alloc] initWithArchive:_archive index:i] autorelease];
+				if (!entry.path.length) {
+					status = XADEncodingError;
+					break;
+				}
+				[entries addObject:entry];
+				// Preserve every occurrence in archive order. A lookup by name has
+				// always preferred the first non-empty entry with that exact name.
+				if (!entry.empty && !firstByPath[entry.path]) firstByPath[entry.path] = entry;
+				if (entry.encrypted && !entry.empty && !_passwordEntry) _passwordEntry = entry;
+			}
+			if (status == XADNoError) {
+				_contents = [entries copy];
+				_firstEntryByPath = [firstByPath copy];
+				return self;
+			}
+		}
+	} @catch (NSException *exception) {
+		status = [XADException parseException:exception];
+	}
+	if (error) {
+		NSError *cause = [NSError errorWithDomain:@"XADMaster" code:status ?: XADIllegalDataError userInfo:nil];
+		*error = [NSError errorWithDomain:NSCocoaErrorDomain
+			code:status == XADPasswordError ? NSFileReadNoPermissionError : NSFileReadCorruptFileError
+			userInfo:@{NSFilePathErrorKey:path, NSUnderlyingErrorKey:cause}];
+	}
+	[self release];
+	return nil;
 }
 
--(id)initWithPath:(NSString*)path{
-    self = [super init];
-    if (self) {
-        NSTimeInterval archiveStartTime = [NSDate timeIntervalSinceReferenceDate];
-        NSLog(@"cooViewer XADWrapper open begin: path=%@", path);
-        if (!COXADCanOpenArchivePath(path)) {
-            [self release];
-            return nil;
-        }
-        XADError error = XADNoError;
-        archive = [[XADArchive alloc] initWithFile:path error:&error];
-        if (!archive) {
-            NSLog(@"cooViewer XADWrapper open failed: path=%@ error=%d",
-                  path,
-                  error);
-            [self release];
-            return nil;
-        }
-        contentArray = [[NSMutableArray array] retain];
-        contentIndexArray = [[NSMutableArray array] retain];
-        filePath=[path retain];
-        
-        password=nil;
-        
-        int i;
-        for (i=0; i<[archive numberOfEntries]; i++) {
-            [contentIndexArray addObject:[archive nameOfEntry:i]];
-            if (![archive entryIsDirectory:i] && [archive sizeOfEntry:i] != 0) {
-                XADItem *item = [[XADItem alloc] initWithArchive:archive index:i];
-                [contentArray addObject:item];
-                [item release];
-            } else {
-                //NSLog(@"isdir %@",[archive nameOfEntry:i]);
-            }
-        }
-        NSTimeInterval elapsed = [NSDate timeIntervalSinceReferenceDate] - archiveStartTime;
-        if (elapsed >= 1.0) {
-            NSLog(@"cooViewer XADWrapper open slow: path=%@ elapsed=%.3f entries=%d contents=%lu",
-                  path,
-                  elapsed,
-                  [archive numberOfEntries],
-                  (unsigned long)[contentArray count]);
-        }
-    }
-    return self;
-}
 - (void)dealloc
 {
-	[password release];
-	if(archive)[archive release];
-	if(filePath)[filePath release];
-	if(contentArray)[contentArray release];
-	if(contentIndexArray)[contentIndexArray release];
-	
+	[_firstEntryByPath release];
+	[_contents release];
+	[_archive release];
 	[super dealloc];
 }
 
-
-
-	//access
--(int)itemCount
+- (NSData *)itemForPath:(NSString *)path
 {
-	return [archive numberOfEntries];
+	return path ? [_firstEntryByPath[path] data] : nil;
 }
 
--(int)xadIndexOfName:(NSString *)name
+- (void)setPassword:(NSString *)password
 {
-	return (int)[contentIndexArray indexOfObject:name];
+	@synchronized (_archive) { [_archive setPassword:password]; }
 }
 
-
--(id)itemForPath:(NSString *)path
+- (BOOL)checkPassword
 {
-	// Lookahead and thumbnail requests seek the same archive handle.
-	@synchronized (archive) {
-		return [archive contentsOfEntry:[self xadIndexOfName:path]];
-	}
+	return !_crypted || _passwordEntry.data.length > 0;
 }
 
--(id)itemAtIndex:(int)index
-{
-	//使ってない
-	//return [archive contentsOfEntry:index];
-	return [self itemForPath:[[contentArray objectAtIndex:index] path]];
-}
-
--(id)itemArray
-{
-	return contentArray;
-}
--(id)contents
-{
-	return contentArray;
-}
-
-	//ファイルパス
--(NSString *)filePath
-{
-	return filePath;
-}
-
--(BOOL)crypted
-{
-	if ([archive isEncrypted]) {
-		return YES;
-	}
-	return NO;
-}
-
--(NSString *)password
-{
-	return password;
-}
-
--(void)setPassword:(NSString *)inStr
-{
-	if(password)[password release];
-	password=nil;
-	if(inStr){
-		password=[inStr retain];
-		[archive setPassword:password];
-	}
-}
-
--(XADArchive*)archive
-{
-	return archive;
-}
-
--(NSStringEncoding)encoding
-{
-	return [archive nameEncoding];
-}
-
--(BOOL)uncompress:(int)index as:(NSString*)fileName
-{
-	@synchronized (archive) {
-		return [archive _extractEntry:[self xadIndexOfName:[[contentArray objectAtIndex:index] path]] as:fileName deferDirectories:NO dataFork:YES resourceFork:YES];
-	}
-}
 @end

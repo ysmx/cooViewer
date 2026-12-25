@@ -842,7 +842,7 @@
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1867">
                                             <rect key="frame" x="17" y="5" width="300" height="14"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="When scrolling back to the previous item:" id="4285">
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="When scrolling back to the previous item" id="4285">
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -851,13 +851,13 @@
                                         <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1868">
                                             <rect key="frame" x="320" y="1" width="165" height="22"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <popUpButtonCell key="cell" type="push" title="Start from PageTop" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1871" id="4286">
+                                            <popUpButtonCell key="cell" type="push" title="Top" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="1871" id="4286">
                                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <menu key="menu" title="OtherViews" id="1869">
                                                     <items>
-                                                        <menuItem title="At the top" state="on" id="1871"/>
-                                                        <menuItem title="At the bottom" id="1870"/>
+                                                        <menuItem title="Top" state="on" id="1871"/>
+                                                        <menuItem title="Bottom" id="1870"/>
                                                     </items>
                                                 </menu>
                                             </popUpButtonCell>
@@ -1158,7 +1158,7 @@
                                                     <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2870">
                                                         <rect key="frame" x="7" y="7" width="148" height="28"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <buttonCell key="cell" type="push" title="Set position and bar size..." bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4401">
+                                                        <buttonCell key="cell" type="push" title="Position and Bar Size…" bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" inset="2" id="4401">
                                                             <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                             <font key="font" metaFont="smallSystem"/>
                                                         </buttonCell>
@@ -1423,7 +1423,7 @@
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="4255">
                                             <rect key="frame" x="17" y="124" width="553" height="51"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Change current folder when the currently open book was moved:" id="4313">
+                                            <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Change the current folder when the open book moves" id="4313">
                                                 <font key="font" metaFont="system"/>
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -1432,7 +1432,7 @@
                                         <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="3292">
                                             <rect key="frame" x="14" y="187" width="174" height="32"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <buttonCell key="cell" type="push" title="Disposing of settings" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="4312">
+                                            <buttonCell key="cell" type="push" title="Clean Up Settings…" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="4312">
                                                 <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>
@@ -1458,7 +1458,7 @@
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="thn-mI-Kac">
                                             <rect key="frame" x="29" y="361" width="535" height="14"/>
                                             <autoresizingMask key="autoresizingMask"/>
-                                            <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="&quot;Old&quot; does not work properly on retina display" id="Uaz-oE-D3D">
+                                            <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="“Old” does not work correctly on Retina displays." id="Uaz-oE-D3D">
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -1467,7 +1467,7 @@
                                         <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="jzl-Id-7yd">
                                             <rect key="frame" x="29" y="407" width="535" height="14"/>
                                             <autoresizingMask key="autoresizingMask"/>
-                                            <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="Images are drawn by GPU, so they run faster, but it may be blurry" id="d2l-3m-4H7">
+                                            <textFieldCell key="cell" enabled="NO" sendsActionOnEndEditing="YES" title="GPU rendering is faster but may blur images." id="d2l-3m-4H7">
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <color key="textColor" red="0.49456518999999999" green="0.49456518999999999" blue="0.49456518999999999" alpha="1" colorSpace="calibratedRGB"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -1646,7 +1646,7 @@ Gw
                 <menuItem isSeparatorItem="YES" id="dBk-nm-sep">
                     <modifierMask key="keyEquivalentModifierMask"/>
                 </menuItem>
-                <menuItem title="Unregister..." tag="1" id="dBk-nm-itm">
+                <menuItem title="Unregister…" tag="1" id="dBk-nm-itm">
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <connections>
                         <action selector="deleteBookRow:" target="617" id="dBk-nm-act"/>
@@ -2285,7 +2285,7 @@ Gw
         </customObject>
         <menu title="Menu" id="2256" userLabel="ThumbnailMenu">
             <items>
-                <menuItem title="Add Bookmark" id="2257">
+                <menuItem title="Add Bookmark" tag="1" id="2257">
                     <connections>
                         <action selector="contextAction:" target="1113" id="2265"/>
                     </connections>
@@ -2298,7 +2298,7 @@ Gw
                 <menuItem isSeparatorItem="YES" id="2259">
                     <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                 </menuItem>
-                <menuItem title="Show in Finder" id="2260">
+                <menuItem title="Show in Finder" tag="2" id="2260">
                     <connections>
                         <action selector="contextAction:" target="1113" id="2267"/>
                     </connections>
@@ -2712,7 +2712,7 @@ Gw
                     <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="3305">
                         <rect key="frame" x="17" y="84" width="230" height="17"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Disposing of settings..." id="4364">
+                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Cleaning up settings…" id="4364">
                             <font key="font" metaFont="system"/>
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>

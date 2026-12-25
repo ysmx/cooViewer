@@ -3,6 +3,8 @@
 #import <sqlite3.h>
 #import <unistd.h>
 #import <stdlib.h>
+#import <sys/stat.h>
+#include <errno.h>
 
 static NSString *const COStorePreviews = @"StorePreviewsOnDisk";
 static NSString *const COPreviewLimit = @"PreviewCacheByteLimit";
@@ -74,6 +76,20 @@ static NSData *COStorageKey(NSArray *components)
 	if (_db) sqlite3_close(_db);
 }
 
+- (void)invalidate
+{
+	@synchronized (self) {
+		_generation = nil;
+		_enabled = NO;
+	}
+	// Only the storage queue uses the connection. Do not wait for the
+	// encoder, which may still be rendering a large, now unneeded image.
+	dispatch_sync(_storage, ^{
+		if (self->_db) sqlite3_close(self->_db);
+		self->_db = NULL;
+	});
+}
+
 - (BOOL)isEnabled
 {
 	@synchronized (self) { return _enabled; }
@@ -82,7 +98,7 @@ static NSData *COStorageKey(NSArray *components)
 - (void)setEnabled:(BOOL)enabled
 {
 	@synchronized (self) {
-		if (_enabled == enabled) return;
+		if (!_generation || _enabled == enabled) return;
 		_enabled = enabled;
 		_generation = [NSObject new];
 		[_defaults setBool:enabled forKey:COStorePreviews];
@@ -100,7 +116,7 @@ static NSData *COStorageKey(NSArray *components)
 	if (limit < COPreviewMegabyte || limit > INT64_MAX) return;
 	BOOL trim;
 	@synchronized (self) {
-		if (_limit == limit) return;
+		if (!_generation || _limit == limit) return;
 		trim = _enabled && limit < _limit;
 		_limit = limit;
 		[_defaults setInteger:limit forKey:COPreviewLimit];
@@ -137,11 +153,18 @@ static NSData *COStorageKey(NSArray *components)
 // there is actually a preview worth writing.
 - (BOOL)openForWriting:(BOOL)writing
 {
+	_corrupt = NO;
+	@synchronized (self) { if (!_generation) return NO; }
 	if (_db) return YES;
 	NSURL *url = self.databaseURL;
 	if (!url.isFileURL) return NO;
 	NSFileManager *files = NSFileManager.defaultManager;
-	if (!writing && ![files fileExistsAtPath:url.path]) return NO;
+	struct stat entry;
+	if (lstat(url.fileSystemRepresentation, &entry) == 0) {
+		if (!S_ISREG(entry.st_mode)) return NO;
+	} else if (!writing || errno != ENOENT) {
+		return NO;
+	}
 	if (writing && ![files createDirectoryAtURL:_directory withIntermediateDirectories:YES
 		attributes:@{NSFilePosixPermissions:@0700} error:nil]) return NO;
 	int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | (writing ? SQLITE_OPEN_CREATE : 0);
@@ -343,20 +366,32 @@ static NSData *COStorageKey(NSArray *components)
 - (void)clearWithCompletion:(void (^)(BOOL))completion
 {
 	@synchronized (self) {
+		if (!_generation) {
+			dispatch_async(dispatch_get_main_queue(), ^{ completion(NO); });
+			return;
+		}
 		_generation = [NSObject new];
 		_clearing++;
 	}
 	dispatch_async(_storage, ^{
 		// FULL auto-vacuum reclaims the payload pages on commit. Keep the
 		// connection usable by other windows and other running instances.
+		NSURL *url = self.databaseURL;
+		struct stat before, current;
+		BOOL regular = url.isFileURL && lstat(url.fileSystemRepresentation, &before) == 0 && S_ISREG(before.st_mode);
 		BOOL success;
 		if ([self openForWriting:NO]) {
 			success = sqlite3_exec(self->_db, "DELETE FROM preview", NULL, NULL, NULL) == SQLITE_OK;
 		} else {
-			NSFileManager *files = NSFileManager.defaultManager;
-			NSURL *url = self.databaseURL;
-			// Never recursively delete an unexpected directory at this path.
-			success = ![files fileExistsAtPath:url.path] || (self->_corrupt && unlink(url.fileSystemRepresentation) == 0);
+			// A failed open proves corruption only for that specific file.
+			// Never remove a link, replacement or inaccessible store.
+			if (!url.isFileURL) success = NO;
+			else if (lstat(url.fileSystemRepresentation, &current) != 0) success = errno == ENOENT;
+			else success = self->_corrupt && regular && S_ISREG(current.st_mode) &&
+				before.st_dev == current.st_dev && before.st_ino == current.st_ino &&
+				before.st_ctimespec.tv_sec == current.st_ctimespec.tv_sec &&
+				before.st_ctimespec.tv_nsec == current.st_ctimespec.tv_nsec &&
+				unlink(url.fileSystemRepresentation) == 0;
 		}
 		@synchronized (self) { self->_clearing--; }
 		dispatch_async(dispatch_get_main_queue(), ^{ completion(success); });

@@ -1,44 +1,15 @@
-//
-//  XADWrapper.h
-//  cooViewer
-//
-//  Created by coo on 08/01/20.
-//  Copyright 2008 coo. All rights reserved.
-//
+#import <Foundation/Foundation.h>
 
-#import <Cocoa/Cocoa.h>
-#import <XADMaster/XADArchive.h>
+@class XADItem;
 
+@interface XADWrapper : NSObject
 
-@interface XADWrapper : NSObject {
-	XADArchive *archive;
-	NSString*	filePath;
-	NSMutableArray*	contentArray;
-	NSMutableArray*	contentIndexArray;
-	
-	NSString *password;
-}
+- (instancetype)initWithPath:(NSString *)path;
+- (instancetype)initWithPath:(NSString *)path error:(NSError **)error;
+@property (nonatomic, readonly) NSArray<XADItem *> *contents;
+@property (nonatomic, readonly) BOOL crypted;
+- (void)setPassword:(NSString *)password;
+- (BOOL)checkPassword;
+- (NSData *)itemForPath:(NSString *)path;
 
--(id)initWithPath:(NSString*)path;
-
-	
-	//access
--(int)itemCount;
--(id)itemForPath:(NSString *)path;
--(id)itemAtIndex:(int)index;
-
--(id)itemArray;
--(id)contents;
-
-	//ファイルパス
--(NSString *)filePath;
--(BOOL)crypted;
-
--(NSString *)password;
--(void)setPassword:(NSString *)inStr;
-
--(NSStringEncoding)encoding;
-
--(BOOL)uncompress:(int)index as:(NSString*)fileName;
--(XADArchive*)archive;
 @end

@@ -168,11 +168,6 @@
                 widthValue = [image size].width;
                 heightValue = [image size].height;
                 
-                /*
-                float x = [image size].width/fTempRect.size.width;
-                iPoint.x = (int)((drawPoint.x - fTempRect.origin.x)*x);
-                iPoint.y = (int)((drawPoint.y - fTempRect.origin.y)*x);
-                */
                 float x = [image size].width/fTempRect.size.width;
                 iPoint.x = (int)((drawPoint.x - fTempRect.origin.x)*lensRate*x);
                 iPoint.y = (int)((drawPoint.y - fTempRect.origin.y)*lensRate*x);
@@ -185,7 +180,6 @@
                     }
                     NSInteger sWidthValue = [sImage size].width;
                     NSInteger sHeightValue = [sImage size].height;
-                    float sx = [sImage size].width/sTempRect.size.width;
                     NSPoint sPoint;
                     sPoint.x = (int)((drawPoint.x - sTempRect.origin.x)*lensRate*x);
                     sPoint.y = (int)((drawPoint.y - sTempRect.origin.y)*lensRate*x);
@@ -202,11 +196,6 @@
                 widthValue = [image size].width;
                 heightValue = [image size].height;
                 
-                /*
-                float x = [image size].width/sTempRect.size.width;
-                iPoint.x = (int)((drawPoint.x - sTempRect.origin.x)*x);
-                iPoint.y = (int)((drawPoint.y - sTempRect.origin.y)*x);
-                */
                 float x = [image size].width/sTempRect.size.width;
                 iPoint.x = (int)((drawPoint.x - sTempRect.origin.x)*lensRate*x);
                 iPoint.y = (int)((drawPoint.y - sTempRect.origin.y)*lensRate*x);
@@ -219,7 +208,6 @@
                     }
                     NSInteger sWidthValue = [sImage size].width;
                     NSInteger sHeightValue = [sImage size].height;
-                    float sx = [sImage size].width/fTempRect.size.width;
                     NSPoint sPoint;
                     sPoint.x = (int)((drawPoint.x - fTempRect.origin.x)*lensRate*x);
                     sPoint.y = (int)((drawPoint.y - fTempRect.origin.y)*lensRate*x);

@@ -17,7 +17,7 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
 @property NSScrollView *sidebar;
 @property COThumbnailListView *pageList;
 @property NSMutableDictionary<NSNumber *, NSNumber *> *thumbnailStates;
-@property NSURL *previewURL;
+@property COComicArchive *thumbnailReader;
 @property BOOL previewReady;
 @property BOOL thumbnailsVisible;
 @property COComicArchive *comic;
@@ -92,24 +92,24 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
     if (!visible.count) return;
     NSUInteger generation = self.generation;
     NSArray<NSNumber *> *pages = self.pageIndexes;
-    NSURL *url = self.previewURL;
+    COComicArchive *reader = self.thumbnailReader;
     dispatch_async(self.thumbnailQueue, ^{
         @autoreleasepool {
             if (self.generation != generation) return;
-            BOOL started = self.thumbnailsVisible;
-            COComicArchive *reader = started ? [[COComicArchive alloc] initWithURL:url error:NULL] : nil;
             for (NSNumber *number in visible) {
                 @autoreleasepool {
                     NSUInteger index = number.unsignedIntegerValue;
                     NSImage *thumbnail = nil;
-                    BOOL cancelled = !started || self.generation != generation || !self.thumbnailsVisible;
+                    NSError *error = nil;
+                    BOOL cancelled = self.generation != generation || !self.thumbnailsVisible;
                     if (!cancelled)
-                        thumbnail = [reader imageAtPage:pages[index].unsignedIntegerValue maxPixelSize:160 error:NULL];
+                        thumbnail = [reader imageAtPage:pages[index].unsignedIntegerValue maxPixelSize:160 error:&error];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (self.generation != generation) return;
-                        if (cancelled) {
+                        if (cancelled || (error && [COComicArchive canRetryError:error])) {
                             [self.thumbnailStates removeObjectForKey:number];
-                            [self loadVisibleThumbnails];
+                            // Retry a failed read only on a new visibility or selection request.
+                            if (cancelled) [self loadVisibleThumbnails];
                             return;
                         }
                         self.thumbnailStates[number] = @(thumbnail ? COThumbnailReady : COThumbnailFailed);
@@ -120,15 +120,22 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
         }
     });
 }
-- (void)pageClicked:(NSButton *)sender { [self selectPageAtIndex:(NSUInteger)sender.tag]; }
+- (void)pageClicked:(NSButton *)sender {
+    // A toggle button changes state before its action. Commit only when the page is ready.
+    sender.state = (NSUInteger)sender.tag == self.selectedPage ? NSControlStateValueOn : NSControlStateValueOff;
+    [self selectPageAtIndex:(NSUInteger)sender.tag];
+}
 - (void)updateSelection:(NSUInteger)index image:(NSImage *)image {
     self.selectedPage = index;
     self.imageView.image = image;
+    self.pageButtons[index].toolTip = nil;
+    self.imageView.accessibilityLabel = self.pageButtons[index].accessibilityLabel;
     for (NSUInteger i=0;i<self.pageButtons.count;i++) self.pageButtons[i].state = i==index ? NSControlStateValueOn : NSControlStateValueOff;
 }
 - (void)selectPageAtIndex:(NSUInteger)index {
     if (index >= self.pageIndexes.count) return;
     NSUInteger selection = ++self.selectionGeneration;
+    if (self.thumbnailStates[@(index)].unsignedIntegerValue == COThumbnailIdle) [self loadVisibleThumbnails];
     NSNumber *page = self.pageIndexes[index];
     NSImage *cached = [self.imageCache objectForKey:page];
     if (cached) { [self updateSelection:index image:cached]; return; }
@@ -141,16 +148,16 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
             if (generation != self.generation || selection != self.selectionGeneration) return;
             NSImage *image = [comic imageAtPage:page.unsignedIntegerValue maxPixelSize:1600 error:&error];
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (generation != self.generation) return;
+                if (generation != self.generation || selection != self.selectionGeneration) return;
                 if (image) {
                     self.fullImageDecodeCount++;
                     [self.imageCache setObject:image forKey:page cost:(NSUInteger)(image.size.width*image.size.height*4)];
-                    if (selection == self.selectionGeneration) [self updateSelection:index image:image];
+                    [self updateSelection:index image:image];
                 } else {
-                    self.pageButtons[index].enabled = NO;
+                    self.pageButtons[index].enabled = [COComicArchive canRetryError:error];
                     self.pageButtons[index].toolTip = error.localizedDescription;
                 }
-                os_log(OS_LOG_DEFAULT,"cooViewer lazy page selected=%lu fullDecoded=%lu displayMs=%.3f",(unsigned long)index+1,(unsigned long)self.fullImageDecodeCount,(NSProcessInfo.processInfo.systemUptime-requested)*1000);
+                os_log(OS_LOG_DEFAULT,"cooViewer lazy page requested=%lu fullDecoded=%lu displayMs=%.3f",(unsigned long)page.unsignedIntegerValue+1,(unsigned long)self.fullImageDecodeCount,(NSProcessInfo.processInfo.systemUptime-requested)*1000);
             });
         }
     });
@@ -161,9 +168,10 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
     ++self.selectionGeneration;
     [self.imageCache removeAllObjects];
     self.previewReady = NO;
-    self.previewURL = url;
+    self.thumbnailReader = nil;
     self.thumbnailStates = [NSMutableDictionary dictionary];
     self.imageView.image = nil;
+    self.imageView.accessibilityLabel = nil;
     self.comic = nil;
     self.pageIndexes = @[];
     self.fullImageDecodeCount = 0;
@@ -173,18 +181,22 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
         @autoreleasepool {
             NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
             NSError *error = nil;
-            COComicArchive *comic = [[COComicArchive alloc] initWithURL:url error:&error];
+            BOOL (^cancelled)(void) = ^BOOL { return generation != self.generation; };
+            COComicArchive *comic = cancelled() ? nil : [[COComicArchive alloc] initWithURL:url error:&error];
             NSUInteger first = 0;
-            NSImage *image = [comic firstReadableImageWithMaxPixelSize:1600 page:&first error:&error];
+            NSImage *image = [comic firstReadableImageWithMaxPixelSize:1600 page:&first cancelled:cancelled error:&error];
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (generation != self.generation) { handler([NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]); return; }
+                if (cancelled()) { handler([NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]); return; }
                 if (!image) { handler(error); return; }
                 self.comic = comic;
+                self.thumbnailReader = [comic newPageReader];
                 NSMutableArray<NSNumber *> *pages = [NSMutableArray array];
                 for (NSUInteger p=first;p<MIN(comic.pageNames.count,first+25);p++) [pages addObject:@(p)];
                 self.pageIndexes = pages;
                 self.fullImageDecodeCount = 1;
                 [self.imageCache setObject:image forKey:@(first) cost:(NSUInteger)(image.size.width*image.size.height*4)];
+                NSString *pageFormat = NSLocalizedStringFromTableInBundle(@"PageNumber", @"QuickLook",
+                    [NSBundle bundleForClass:COComicArchive.class], @"Accessible page number in the original archive");
                 for (NSUInteger i=0;i<pages.count;i++) {
                     NSButton *button = [NSButton buttonWithTitle:@"" target:self action:@selector(pageClicked:)];
                     [button setButtonType:NSButtonTypeToggle];
@@ -194,7 +206,7 @@ typedef NS_ENUM(NSUInteger, COThumbnailState) {
                     button.imagePosition = NSImageOnly;
                     button.imageScaling = NSImageScaleProportionallyDown;
                     button.tag = (NSInteger)i;
-                    [button setAccessibilityLabel:[NSString stringWithFormat:@"ページ%lu",(unsigned long)i+1]];
+                    button.accessibilityLabel = [NSString stringWithFormat:pageFormat, (unsigned long)pages[i].unsignedIntegerValue + 1];
                     if (i==0) { button.image = image; self.thumbnailStates[@0] = @(COThumbnailReady); }
                     [self.pageList addSubview:button];
                     [self.pageButtons addObject:button];

@@ -65,7 +65,7 @@ struct InputCatalog {
 	static let remoteCodes: [Int32] = [2, 4, 64, 32, 8, 16]
 	static let remoteNames = ["Volume up", "Volume down", "Left", "Right", "Menu", "Play"]
 
-	init(menu: NSMenu, domain: BindingDomain) {
+	@MainActor init(menu: NSMenu, domain: BindingDomain) {
 		self.domain = domain
 		var names: [Int32: String] = [:]
 		for item in menu.items.dropFirst().flatMap({ $0.submenu?.items ?? [$0] }) where !item.isSeparatorItem && item.tag >= 0 {
@@ -91,7 +91,7 @@ struct InputCatalog {
 
 	func title(_ entry: BindingEntry) -> String { displayName(entry.spec.code, value: entry.group.value) }
 
-	func populate(_ picker: NSPopUpButton, layer: BindingLayer) {
+	@MainActor func populate(_ picker: NSPopUpButton, layer: BindingLayer) {
 		picker.autoenablesItems = false
 		picker.addItem(withTitle: inputString("Action"))
 		picker.lastItem?.tag = -1

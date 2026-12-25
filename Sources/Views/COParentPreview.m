@@ -62,6 +62,12 @@
 	return YES;
 }
 
+- (NSString *)parentAccessibilityLabel
+{
+	NSString *format = _archive ? NSLocalizedString(@"AX.ParentBook", @"") : NSLocalizedString(@"AX.ParentFolder", @"");
+	return [NSString stringWithFormat:format, _parentPath.lastPathComponent];
+}
+
 - (COParentItem *)itemAtSlot:(NSUInteger)slot operation:(NSOperation *)operation
 {
 	NSString *path = _paths[slot];
@@ -91,38 +97,98 @@
 @property (nonatomic) NSMutableDictionary<NSNumber *, COParentItem *> *items;
 @end
 
-@implementation COParentPreviewView
+typedef struct {
+	CGFloat font, header, column, row, label;
+	NSUInteger columns, rows;
+} COParentLayout;
+
+@implementation COParentPreviewView {
+	NSMutableDictionary<NSNumber *, NSAccessibilityElement *> *_elements;
+}
 
 - (NSView *)hitTest:(NSPoint)point { return nil; }
+
+- (COParentLayout)previewLayout
+{
+	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
+	COParentLayout layout = {0};
+	layout.font = MIN(17, MAX(11, floor(width / 76)));
+	layout.header = MIN(height * 0.16, 4 * layout.font);
+	layout.columns = MIN(_listing.paths.count, 3);
+	layout.rows = _listing.paths.count > 3 ? 2 : 1;
+	layout.column = width * 0.92 / 3;
+	layout.row = MIN((height - layout.header) * 0.94 / layout.rows, layout.column * 1.22);
+	layout.label = COCoverLabelSpace(layout.column, YES);
+	return layout;
+}
+
+- (NSRect)artworkAtSlot:(NSUInteger)slot layout:(COParentLayout)layout
+{
+	if (!layout.columns || layout.row <= layout.label + 4) return NSZeroRect;
+	COParentItem *item = _items[@(slot)];
+	NSSize size = item.folder ? item.folder.size : item.image.size;
+	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
+	CGFloat dx = slot % layout.columns - (layout.columns - 1) / 2.0;
+	CGFloat x = NSWidth(self.bounds) / 2 + (_listing.readFromLeft ? dx : -dx) * layout.column;
+	CGFloat y = (NSHeight(self.bounds) - layout.header) / 2 + ((layout.rows - 1) / 2.0 - slot / layout.columns) * layout.row;
+	CGFloat scale = MIN(layout.column * 0.88 / size.width, (layout.row * 0.94 - layout.label) / size.height);
+	if (scale <= 0) return NSZeroRect;
+	CGFloat w = floor(size.width * scale), h = floor(size.height * scale);
+	return NSMakeRect(round(x - w / 2), round(y + (layout.label - h) / 2), w, h);
+}
+
+- (BOOL)isAccessibilityElement { return self.superview && !self.hidden; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
+- (NSString *)accessibilityLabel { return self.isAccessibilityElement ? _listing.parentAccessibilityLabel : nil; }
+
+- (NSArray *)accessibilityChildren
+{
+	if (!self.isAccessibilityElement) return @[];
+	if (!_elements) _elements = [NSMutableDictionary dictionary];
+	NSMutableArray *children = [NSMutableArray array];
+	COParentLayout layout = self.previewLayout;
+	for (NSUInteger i = 0; i < _listing.paths.count; ++i) {
+		NSRect art = [self artworkAtSlot:i layout:layout];
+		if (NSIsEmptyRect(art)) continue;
+		NSAccessibilityElement *element = _elements[@(i)];
+		if (!element) {
+			COParentItem *item = _items[@(i)];
+			NSString *name = item.title ?: _listing.paths[i].lastPathComponent;
+			NSString *label = COCoverAccessibilityLabel(name, item.folder != nil, item.title != nil);
+			element = [NSAccessibilityElement accessibilityElementWithRole:NSAccessibilityImageRole
+				frame:NSZeroRect label:label parent:self];
+			element.accessibilitySelected = i == _listing.selectedSlot;
+			_elements[@(i)] = element;
+		}
+		element.accessibilityFrameInParentSpace = art;
+		[children addObject:element];
+	}
+	return children;
+}
+
+- (NSArray *)accessibilitySelectedChildren
+{
+	for (NSAccessibilityElement *child in self.accessibilityChildren)
+		if (child.isAccessibilitySelected) return @[child];
+	return @[];
+}
+
+- (id)accessibilityValue { return [self.accessibilitySelectedChildren.firstObject accessibilityLabel]; }
 
 - (void)drawRect:(NSRect)dirtyRect
 {
 	[[NSColor colorWithWhite:0.055 alpha:1] setFill];
 	NSRectFill(self.bounds);
 	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
-	CGFloat font = MIN(17, MAX(11, floor(width / 76)));
-	CGFloat header = MIN(height * 0.16, 4 * font);
+	COParentLayout layout = self.previewLayout;
 	CODrawCaption(_listing.parentPath.lastPathComponent, nil, 0,
-		NSMakeRect(width * 0.05, height - header, width * 0.9, header), font,
+		NSMakeRect(width * 0.05, height - layout.header, width * 0.9, layout.header), layout.font,
 		[NSColor colorWithWhite:0.78 alpha:1], NO);
 
-	NSUInteger count = _listing.paths.count, columns = MIN(count, 3), rows = count > 3 ? 2 : 1;
-	if (!count) return;
-	CGFloat column = width * 0.92 / 3;
-	CGFloat row = MIN((height - header) * 0.94 / rows, column * 1.22);
-	CGFloat label = COCoverLabelSpace(column, YES);
-	if (row <= label + 4) return;
-	for (NSUInteger i = 0; i < count; i++) {
+	for (NSUInteger i = 0; i < _listing.paths.count; i++) {
 		COParentItem *item = _items[@(i)];
-		NSSize size = item.folder ? item.folder.size : item.image.size;
-		if (size.width <= 0 || size.height <= 0) continue;
-		CGFloat dx = i % columns - (columns - 1) / 2.0;
-		CGFloat x = width / 2 + (_listing.readFromLeft ? dx : -dx) * column;
-		CGFloat y = (height - header) / 2 + ((rows - 1) / 2.0 - i / columns) * row;
-		CGFloat scale = MIN(column * 0.88 / size.width, (row * 0.94 - label) / size.height);
-		if (scale <= 0) continue;
-		CGFloat w = floor(size.width * scale), h = floor(size.height * scale);
-		NSRect art = NSMakeRect(round(x - w / 2), round(y + (label - h) / 2), w, h);
+		NSRect art = [self artworkAtSlot:i layout:layout];
+		if (NSIsEmptyRect(art)) continue;
 		BOOL selected = i == _listing.selectedSlot;
 		CGContextRef context = NSGraphicsContext.currentContext.CGContext;
 		CGContextSaveGState(context);
@@ -132,7 +198,7 @@
 			CGImageRef mosaic = [item.folder shelfImageAtSize:art.size scale:MAX(1, self.window.backingScaleFactor)
 				fallback:item.image readFromLeft:_listing.readFromLeft interpolation:NSImageInterpolationDefault];
 			COShelfArtwork artwork = { .bitmap = mosaic, .folder = item.folder != nil, .itemCount = item.itemCount };
-			CODrawShelfCover(item.image, artwork, item.pageCount, art, item.title, column * 0.94,
+			CODrawShelfCover(item.image, artwork, item.pageCount, art, item.title, layout.column * 0.94,
 				0, NSColor.whiteColor, selected);
 		} else {
 			[item.image drawInRect:art];
@@ -195,8 +261,12 @@
 	_delay = nil;
 	[_request cancel];
 	_request = nil;
-	[_view removeFromSuperview];
-	_view = nil;
+	if (_view) {
+		NSView *host = _view.superview;
+		[_view removeFromSuperview];
+		_view = nil;
+		if (host) NSAccessibilityPostNotification(host, NSAccessibilityLayoutChangedNotification);
+	}
 	_source = nil;
 }
 
@@ -259,6 +329,7 @@
 	}
 	_view.items[@(slot)] = item;
 	_view.needsDisplay = YES;
+	NSAccessibilityPostNotification(slot == listing.selectedSlot ? host : _view, NSAccessibilityLayoutChangedNotification);
 }
 
 @end

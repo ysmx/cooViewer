@@ -48,15 +48,108 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	}
 }
 
+// A menu or an accessibility client may outlive the grid, or the same cell
+// may be filled again. Do not retain the sequence or fall back to the cursor.
+@interface COThumbnailReference : NSObject
+- (instancetype)initWithCell:(COThumbnailCell *)cell;
+@property (nonatomic, readonly) COThumbnailCell *currentCell;
+@property (nonatomic, readonly) int bookmarkPage;
+@end
+
+@implementation COThumbnailReference {
+	__weak COThumbnailCell *_cell;
+	__weak COReadingPosition *_first, *_second;
+	BOOL _paired;
+}
+
+- (instancetype)initWithCell:(COThumbnailCell *)cell
+{
+	if ((self = [super init])) {
+		_cell = cell;
+		_first = cell.position;
+		_second = cell.pairedPosition;
+		_paired = cell.paired;
+		_bookmarkPage = cell.bookmarkPage;
+	}
+	return self;
+}
+
+- (COThumbnailCell *)currentCell
+{
+	COThumbnailCell *cell = _cell;
+	if (!cell.position || cell.position != _first || cell.paired != _paired) return nil;
+	if (_paired && (!cell.pairedPosition || cell.pairedPosition != _second)) return nil;
+	return cell;
+}
+@end
+
+@interface COThumbnailButton : NSAccessibilityElement <NSAccessibilityButton>
+@property (nonatomic, retain) COThumbnailReference *reference;
+@property (nonatomic, weak) ThumbnailMatrix *matrix;
+@end
+
+@implementation COThumbnailButton
+- (void)dealloc
+{
+	[_reference release];
+	[super dealloc];
+}
+
+- (id)accessibilityParent { return _matrix; }
+- (NSRect)accessibilityFrame
+{
+	ThumbnailMatrix *matrix = _matrix;
+	NSInteger row, col;
+	COThumbnailCell *cell = _reference.currentCell;
+	if (!cell || ![matrix getRow:&row column:&col ofCell:cell]) return NSZeroRect;
+	return NSAccessibilityFrameInView(matrix, [matrix cellFrameAtRow:row column:col]);
+}
+- (NSString *)accessibilityLabel { return _reference.currentCell.accessibilityLabel; }
+- (NSString *)accessibilityHelp { return _reference.currentCell.accessibilityHelp; }
+- (BOOL)isAccessibilitySelected { return _reference.currentCell.current; }
+- (BOOL)isAccessibilityEnabled { return _reference.currentCell.isAccessibilityEnabled; }
+- (BOOL)accessibilityPerformPress { return [_reference.currentCell accessibilityPerformPress]; }
+@end
+
+@interface COThumbnailCell ()
+@property (nonatomic, retain) COThumbnailButton *readingButton;
+@end
+
 @implementation COThumbnailCell
 
 - (void)dealloc
 {
+	[_readingButton release];
 	[_position release];
 	[_pairedPosition release];
 	[_folderPreview release];
 	[_pairedImage release];
 	[super dealloc];
+}
+
+- (NSString *)accessibilityHelp { return COPositionKeyHelp(self.positionKey); }
+- (BOOL)isAccessibilitySelected { return self.current; }
+- (BOOL)isAccessibilityEnabled
+{
+	id<COThumbnailCellActions> target = self.target;
+	return self.enabled && [target canSelectCell:self];
+}
+
+- (BOOL)accessibilityPerformPress
+{
+	id<COThumbnailCellActions> target = self.target;
+	return self.enabled && [target openCell:self];
+}
+
+- (COThumbnailButton *)buttonInMatrix:(ThumbnailMatrix *)matrix
+{
+	if (_readingButton.reference.currentCell != self) {
+		self.readingButton = [[[COThumbnailButton alloc] init] autorelease];
+		_readingButton.reference = [[[COThumbnailReference alloc] initWithCell:self] autorelease];
+		_readingButton.accessibilityRole = NSAccessibilityButtonRole;
+		_readingButton.matrix = matrix;
+	}
+	return _readingButton;
 }
 
 - (BOOL)hasPage
@@ -163,34 +256,63 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 
 @implementation ThumbnailMatrix
 
-- (void)awakeFromNib
+- (void)dealloc
 {
-	lastPoint =  NSZeroPoint;
-	mouseDownPoint =  NSZeroPoint;
-	lastRect =  NSZeroRect;
-	bmarray = [[NSMutableArray alloc] init];
-	attrString = nil;
+	[bmarray release];
+	[attrString release];
+	[_pressedPosition release];
+	[super dealloc];
+}
+
+// NSMatrix normally vends positional proxies, including empty cells. Bind
+// each button to the two actual pages instead, regardless of the key cell.
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
+- (NSString *)accessibilityLabel { return NSLocalizedString(@"Thumbnails", @""); }
+
+- (NSArray *)accessibilityChildren
+{
+	NSMutableArray *children = [NSMutableArray array];
+	for (NSInteger row = 0; row < self.numberOfRows; ++row) {
+		for (NSInteger col = 0; col < self.numberOfColumns; ++col) {
+			COThumbnailCell *cell = [self cellAtRow:row column:col];
+			if (![cell isKindOfClass:COThumbnailCell.class] || !cell.position || !cell.hasPage) continue;
+			[children addObject:[cell buttonInMatrix:self]];
+		}
+	}
+	return children;
+}
+
+- (NSArray *)accessibilityVisibleChildren { return self.accessibilityChildren; }
+- (NSArray *)accessibilityChildrenInNavigationOrder { return self.accessibilityChildren; }
+
+- (NSArray *)accessibilitySelectedChildren
+{
+	for (COThumbnailButton *button in self.accessibilityChildren)
+		if (button.isAccessibilitySelected) return @[button];
+	return @[];
+}
+
+- (id)accessibilityHitTest:(NSPoint)point
+{
+	for (COThumbnailButton *button in self.accessibilityChildren)
+		if (NSPointInRect(point, button.accessibilityFrame)) return button;
+	return self;
 }
 
 - (void)setBookmarkIconAtRow:(int)row column:(int)column left:(BOOL)b
 {
-	[bmarray addObject:[NSDictionary dictionaryWithObjectsAndKeys:
-		NSStringFromRect([self cellFrameAtRow:row column:column]),@"frame",
-		[NSNumber numberWithInt:row],@"row",
-		[NSNumber numberWithInt:column],@"column",
-		[NSNumber numberWithBool:b],@"left",
-		nil]];
+	if (!bmarray) bmarray = [NSMutableArray new];
+	[bmarray addObject:@{@"frame":NSStringFromRect([self cellFrameAtRow:row column:column]),
+		@"row":@(row), @"column":@(column), @"left":@(b)}];
 }
+
 - (void)removeBookmarkIconAtRow:(int)row column:(int)column
 {
-	id object;
-	int index;
-	for (index = 0; index<[bmarray count]; index++) {
-		object = [bmarray objectAtIndex:index];
-		if ([[object objectForKey:@"row"] intValue] == row && [[object objectForKey:@"column"] intValue] == column) {
-			[bmarray removeObject:object];
-		}
-	}
+	NSIndexSet *indexes = [bmarray indexesOfObjectsPassingTest:^BOOL(NSDictionary *icon, NSUInteger index, BOOL *stop) {
+		return [icon[@"row"] intValue] == row && [icon[@"column"] intValue] == column;
+	}];
+	[bmarray removeObjectsAtIndexes:indexes];
 }
 
 - (void)resetGridOverlays
@@ -297,6 +419,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 			[attr setObject:[NSFont userFontOfSize:15] forKey:NSFontAttributeName];
 			[attr setObject:style forKey:NSParagraphStyleAttributeName];
 			
+			[attrString release];
 			if ([lastCell representedObject]) {
 				attrString = [[NSAttributedString alloc] initWithString:[lastCell representedObject] attributes:attr];
 			} else {
@@ -322,53 +445,56 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	id lastCell;
 	NSInteger row,col;
 	NSPoint point = [self convertPoint:[theEvent locationInWindow] fromView:nil];
-	mouseDownPoint = point;
 	if ([self getRow:&row column:&col forPoint:point]) {
 		lastCell = [self cellAtRow:row column:col];
 		NSRect imageRect =[lastCell imageRectForBounds:[self cellFrameAtRow:row column:col]];
 		if (NSPointInRect([self convertPoint:[theEvent locationInWindow] fromView:nil],imageRect)){
-			_pressedPosition = [[(COThumbnailCell *)lastCell position] retain];
-			if (!_pressedPosition) return;
+			COReadingPosition *pressed = [(COThumbnailCell *)lastCell position];
+			if (!pressed) return;
+			COReadingPosition *previous = _pressedPosition;
+			_pressedPosition = [pressed retain];
 			[super mouseDown:theEvent];
 			[_pressedPosition release];
-			_pressedPosition = nil;
+			_pressedPosition = previous;
 		}
 	}
 }
 
 - (NSMenu *)menu
 {
-	id lastCell;
-	NSInteger row,col;
-	NSEvent *theEvent = [NSApp currentEvent];
-	NSPoint point = [self convertPoint:[theEvent locationInWindow] fromView:nil];
-	if ([self getRow:&row column:&col forPoint:point]) {
-		lastCell = [self cellAtRow:row column:col];
-		
-		id menu = [super menu];
-		id menuItem = [menu itemWithTitle:NSLocalizedString(@"Remove Bookmark",@"")];
-		if (menuItem) {
-			[menuItem setTitle:NSLocalizedString(@"Add Bookmark",@"")];
-		} else {
-			menuItem = [menu itemWithTitle:NSLocalizedString(@"Add Bookmark",@"")];
+	NSInteger row, column;
+	NSPoint point = [self convertPoint:NSApp.currentEvent.locationInWindow fromView:nil];
+	if (![self getRow:&row column:&column forPoint:point]) return nil;
+	COThumbnailCell *cell = [self cellAtRow:row column:column];
+	if (![cell isKindOfClass:COThumbnailCell.class] || !cell.position ||
+		!NSPointInRect(point, [cell imageRectForBounds:[self cellFrameAtRow:row column:column]])) return nil;
+
+	NSMenu *menu = [[[super menu] copy] autorelease];
+	COThumbnailReference *reference = [[[COThumbnailReference alloc] initWithCell:cell] autorelease];
+	for (NSMenuItem *item in menu.itemArray) {
+		if (item.isSeparatorItem) continue;
+		if (item.tag == COThumbnailAddBookmark) {
+			if (cell.bookmarkPage) item.tag = COThumbnailRemoveBookmark;
+			item.title = cell.bookmarkPage ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
 		}
-		id object;
-		int index;
-		for (index=0; index<[bmarray count]; index++) {
-			object = [bmarray objectAtIndex:index];
-			if (NSEqualRects(NSRectFromString([object objectForKey:@"frame"]),[self cellFrameAtRow:row column:col])) {
-				[menuItem setTitle:NSLocalizedString(@"Remove Bookmark",@"")];
-				break;
-			}
-		}
-		
-		NSRect imageRect =[lastCell imageRectForBounds:[self cellFrameAtRow:row column:col]];
-		if (NSPointInRect([self convertPoint:[theEvent locationInWindow] fromView:nil],imageRect)){
-			COReadingPosition *position = [(COThumbnailCell *)lastCell position];
-			if (!position) return nil;
-			for (NSMenuItem *item in [menu itemArray]) item.representedObject = position;
-			return menu;
-		}	
+		item.representedObject = reference;
+	}
+	return menu;
+}
+
+- (COThumbnailCell *)cellForContextItem:(NSMenuItem *)item
+{
+	id target = item.representedObject;
+	if ([target isKindOfClass:COThumbnailReference.class]) {
+		COThumbnailReference *reference = target;
+		COThumbnailCell *cell = reference.currentCell;
+		if ((item.tag == COThumbnailAddBookmark || item.tag == COThumbnailRemoveBookmark) &&
+			reference.bookmarkPage != cell.bookmarkPage) return nil;
+		return cell;
+	}
+	if ([target isKindOfClass:COReadingPosition.class]) {
+		for (COThumbnailCell *cell in self.cells)
+			if (cell.position == target) return cell;
 	}
 	return nil;
 }

@@ -13,6 +13,7 @@
 #import <CoreServices/CoreServices.h>
 #import "COImageLoader.h"
 #import "XADWrapper.h"
+#import "XADItem.h"
 
 @interface COImageLoaderTests : XCTestCase
 @property (nonatomic, copy) NSString *tempDirectoryPath;
@@ -54,6 +55,41 @@
 }
 
 #pragma mark - Directory mode
+
+- (void)testUnreadableFolderCannotBecomeAnEmptyShelfOrPhotoSequence
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *manager = NSFileManager.defaultManager;
+	XCTAssertTrue([manager setAttributes:@{NSFilePosixPermissions:@0000} ofItemAtPath:directory error:nil]);
+	@try {
+		XCTSkipIf([manager contentsOfDirectoryAtPath:directory error:nil] != nil, @"Account bypasses directory permissions");
+		for (COImageLoader *loader in @[
+			[[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil],
+			[[COImageLoader alloc] initForPhotosInDirectory:directory readSubFolder:YES controller:nil]
+		]) {
+			XCTAssertEqual(loader.loadState, COImageLoadFailed);
+			XCTAssertNotNil(loader.loadError);
+			XCTAssertFalse(loader.showsEmptyPlaceholder);
+			XCTAssertEqual(loader.itemCount, 0);
+			XCTAssertNil([loader itemAtIndex:0]);
+		}
+	} @finally {
+		XCTAssertTrue([manager setAttributes:@{NSFilePosixPermissions:@0700} ofItemAtPath:directory error:nil]);
+	}
+}
+
+- (void)testCancelledParentPreviewHasNoDisplaySlots
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSOperation *operation = [NSBlockOperation new];
+	[operation cancel];
+	COImageLoader *loader = [[COImageLoader alloc] initForParentPreview:directory operation:operation];
+	XCTAssertEqual(loader.loadState, COImageLoadCancelled);
+	XCTAssertEqual(loader.loadError.code, NSUserCancelledError);
+	XCTAssertFalse(loader.showsEmptyPlaceholder);
+	XCTAssertEqual(loader.itemCount, 0);
+	XCTAssertNil([loader itemAtIndex:0]);
+}
 
 - (void)testChildCoversSkipHiddenPackagesCyclesAndBrokenFirstImage
 {
@@ -132,6 +168,9 @@
 	XCTAssertNotNil([loader itemAtIndex:0]);
 	XCTAssertNil([loader itemAtIndex:0 allowPlaceholder:NO]);
 	COImageLoader *empty = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
+	XCTAssertEqual(empty.loadState, COImageLoadEmpty);
+	XCTAssertEqual(empty.realItemCount, 0);
+	XCTAssertNil(empty.loadError);
 	XCTAssertTrue(empty.showsEmptyPlaceholder);
 	XCTAssertNotNil([empty itemAtIndex:0]);
 	XCTAssertNil([empty itemAtIndex:0 allowPlaceholder:NO]);
@@ -215,12 +254,63 @@
 
 #pragma mark - Archive mode
 
+- (NSString *)archiveInDirectory:(NSString *)directory paths:(NSArray<NSString *> *)paths
+{
+	NSString *path = [directory stringByAppendingPathComponent:@"outer.cbz"];
+	NSTask *task = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/zip"]
+		arguments:[@[@"-0qj", path] arrayByAddingObjectsFromArray:paths] error:nil terminationHandler:nil];
+	XCTAssertNotNil(task);
+	[task waitUntilExit];
+	XCTAssertEqual(task.terminationStatus, 0);
+	return path;
+}
+
+- (void)testCorruptNestedBookRejectsThePartialArchive
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSString *child = [directory stringByAppendingPathComponent:@"broken.cbz"];
+	XCTAssertTrue([@"broken" writeToFile:child atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	NSString *outer = [self archiveInDirectory:directory paths:@[[directory stringByAppendingPathComponent:@"01.png"], child]];
+	for (NSString *path in @[child, outer]) {
+		COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		XCTAssertEqual(loader.loadState, COImageLoadFailed);
+		XCTAssertNotNil(loader.loadError);
+		XCTAssertFalse(loader.showsEmptyPlaceholder);
+		XCTAssertEqual(loader.itemCount, 0);
+		XCTAssertNil([loader itemAtIndex:0]);
+	}
+}
+
+- (void)testArchiveIndexPreservesDuplicatesAndPrefersTheFirstNonemptyOccurrence
+{
+	NSString *directory = [self makeTempDirectoryWithSampleImages];
+	NSString *archive = [directory stringByAppendingPathComponent:@"duplicate.cbz"];
+	XCTAssertTrue([NSData.data writeToFile:[directory stringByAppendingPathComponent:@"00.png"] atomically:YES]);
+	NSTask *zip = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/bin/tar"]
+		arguments:@[@"--format=zip", @"-cf", archive, @"-s", @",^0[012].png$,same.png,", @"-C", directory,
+			@"00.png", @"01.png", @"02.png"] error:nil terminationHandler:nil];
+	[zip waitUntilExit];
+	XCTAssertNotNil(zip);
+	XCTAssertEqual(zip.terminationStatus, 0);
+	XADWrapper *reader = [[XADWrapper alloc] initWithPath:archive];
+	XCTAssertEqual(reader.contents.count, 3U);
+	NSData *first = [NSData dataWithContentsOfFile:[directory stringByAppendingPathComponent:@"01.png"]];
+	NSData *last = [NSData dataWithContentsOfFile:[directory stringByAppendingPathComponent:@"02.png"]];
+	XCTAssertNotEqualObjects(first, last);
+	XCTAssertTrue(reader.contents.firstObject.empty);
+	XCTAssertEqualObjects(reader.contents.lastObject.data, last);
+	XCTAssertEqualObjects([reader itemForPath:@"same.png"], first);
+	XCTAssertNil([reader itemForPath:@"01.png"]);
+}
+
 - (void)testArchiveModeListsAllThreeImages
 {
 	NSString *archivePath = [self fixturePathForResource:@"sample" ofType:@"zip"];
 	COImageLoader *loader = [[COImageLoader alloc] initWithPath:archivePath readSubFolder:NO controller:nil];
 
 	XCTAssertEqual([loader mode], COImageLoaderModeArchive, @"archive extension was not recognized - see #38's note on CFBundleDocumentTypes/mainBundle in Logic Test Bundles");
+	XCTAssertEqual(loader.loadState, COImageLoadReady);
+	XCTAssertEqual(loader.realItemCount, 3);
 	XCTAssertEqual([loader itemCount], 3);
 	XCTAssertFalse([loader crypted]);
 }
@@ -272,6 +362,38 @@
 
 #pragma mark - PDF mode
 
+- (void)testDamagedPDFHasNoDisplaySlots
+{
+	NSString *path = [[self makeTempDirectoryWithSampleImages] stringByAppendingPathComponent:@"damaged.pdf"];
+	for (NSData *data in @[NSData.data, [@"%PDF-1.6\ntruncated" dataUsingEncoding:NSUTF8StringEncoding]]) {
+		XCTAssertTrue([data writeToFile:path atomically:YES]);
+		COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		XCTAssertEqual(loader.loadState, COImageLoadFailed);
+		XCTAssertNotNil(loader.loadError);
+		XCTAssertFalse(loader.showsEmptyPlaceholder);
+		XCTAssertEqual(loader.itemCount, 0);
+		XCTAssertNil([loader itemAtIndex:0]);
+	}
+}
+
+- (void)testBackgroundPageMeasurementDoesNotMoveTheDisplayedPDFPage
+{
+	NSString *path = [self fixturePathForResource:@"sample" ofType:@"pdf"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	NSImage *reading = [loader itemAtIndex:2 allowPlaceholder:NO];
+	NSPDFImageRep *visible = (NSPDFImageRep *)reading.representations.firstObject;
+	XCTAssertEqual(visible.currentPage, 2);
+	XCTestExpectation *done = [self expectationWithDescription:@"measuring a neighboring page for a spread"];
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+		NSImage *neighbor = [loader.requests sourceForItem:loader.pathArray[1] priority:COReadSelected owner:nil].image;
+		XCTAssertGreaterThan(neighbor.size.width, 0);
+		XCTAssertNotEqual(visible, neighbor.representations.firstObject);
+		[done fulfill];
+	});
+	[self waitForExpectationsWithTimeout:5 handler:nil];
+	XCTAssertEqual(visible.currentPage, 2);
+}
+
 - (void)testPDFModeListsOnePagePerPage
 {
 	NSString *pdfPath = [self fixturePathForResource:@"sample" ofType:@"pdf"];
@@ -309,7 +431,7 @@
 // test-run time, so it's synthesized here rather than checked in as a static
 // fixture - the loader reads RawQuery/SearchCriteria.FXScopeArrayOfPaths
 // straight out of the plist and hands them to MDQueryCreate/
-// MDQuerySetSearchScope (see -[COImageLoader content:]'s savedSearch branch).
+// MDQuerySetSearchScope (see -[COImageLoader collectSavedSearch]).
 - (NSString *)makeSavedSearchFileScopedToDirectory:(NSString *)directory
 {
 	NSDictionary *doc = @{
@@ -324,13 +446,45 @@
 	return path;
 }
 
-// Search the checked-in images. Temporary copies may never enter the Spotlight index.
+- (void)testMalformedSavedSearchFailsWithoutQueryingAnUnintendedScope
+{
+	NSString *path = [self makeSavedSearchFileScopedToDirectory:NSTemporaryDirectory()];
+	NSDictionary *valid = [NSDictionary dictionaryWithContentsOfURL:[NSURL fileURLWithPath:path] error:nil];
+	for (NSDictionary *invalid in @[
+		@{@"RawQuery":@""}, @{@"RawQuery":@"(("}, @{@"RawQuery":@1},
+		@{@"SearchCriteria":@[]}, @{@"SearchCriteria":@{@"FXScopeArrayOfPaths":@[]}},
+		@{@"SearchCriteria":@{@"FXScopeArrayOfPaths":@[@1]}},
+		@{@"SearchCriteria":@{@"FXScopeArrayOfPaths":@[@"relative"]}}
+	]) {
+		NSMutableDictionary *doc = [valid mutableCopy];
+		[doc addEntriesFromDictionary:invalid];
+		XCTAssertTrue([doc writeToFile:path atomically:YES]);
+		COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		XCTAssertEqual(loader.loadState, COImageLoadFailed, @"%@", invalid);
+		XCTAssertEqual(loader.loadError.code, NSFileReadCorruptFileError);
+		XCTAssertEqual(loader.itemCount, 0);
+		XCTAssertFalse(loader.showsEmptyPlaceholder);
+	}
+}
+
+// Cloud checkouts and temporary directories may be excluded from Spotlight.
+// An indexed copy must contain the same three fixtures as the checkout.
 - (void)testSavedSearchModeFindsScopedResults
 {
 	NSString *directory = [[@(__FILE__) stringByDeletingLastPathComponent]
 						   stringByAppendingPathComponent:@"Fixtures/Directory"];
 	if (![[NSFileManager defaultManager] fileExistsAtPath:directory]) {
 		directory = [[self fixturePathForResource:@"01" ofType:@"png"] stringByDeletingLastPathComponent];
+	}
+	NSString *indexed = NSProcessInfo.processInfo.environment[@"COOVIEWER_SPOTLIGHT_FIXTURES"];
+	if (indexed.length) {
+		XCTAssertTrue(indexed.isAbsolutePath);
+		for (NSString *name in @[@"01.png", @"02.png", @"03.png"]) {
+			NSData *expected = [NSData dataWithContentsOfFile:[directory stringByAppendingPathComponent:name]];
+			XCTAssertNotNil(expected);
+			XCTAssertEqualObjects([NSData dataWithContentsOfFile:[indexed stringByAppendingPathComponent:name]], expected);
+		}
+		directory = indexed;
 	}
 
 	// Check the index independently so a loader regression cannot cause a skip.

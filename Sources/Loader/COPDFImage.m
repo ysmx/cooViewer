@@ -1,100 +1,67 @@
-
-
 #import "COPDFImage.h"
 
+@implementation COPDFImage {
+	COPDFImageRep *_pdfRep;
+}
 
-@implementation COPDFImage
-
--(id)initWithPDFRep:(COPDFImageRep*)rep page:(int)p
+- (instancetype)initWithPDFRep:(COPDFImageRep *)rep page:(int)page
 {
-	self = [super init];
-    if (self) {
-		pdfRep = [rep retain];
-		page = p;
-		linkList = nil;
-		
-		image = [[NSImage alloc] initWithSize:[pdfRep size]];
-		[image addRepresentation:pdfRep];
-		[self setLinkList:[rep linkListAtPage:p]];
+	COPDFImageRep *representation = [rep representationForPage:page];
+	if (!representation) {
+		[self release];
+		return nil;
+	}
+	if ((self = [super initWithSize:representation.size])) {
+		_pdfRep = [representation retain];
+		[self addRepresentation:representation];
 	}
 	return self;
 }
 
 - (void)dealloc
 {
-	if (linkList) {
-		[linkList release];
-	}
-	[image release];
-	[pdfRep release];
+	[_pdfRep release];
 	[super dealloc];
 }
 
 - (COPDFImage *)previewImage
 {
-	COPDFImageRep *rep = [[[COPDFImageRep alloc] initWithData:pdfRep.documentData] autorelease];
-	return rep ? [[[COPDFImage alloc] initWithPDFRep:rep page:page] autorelease] : nil;
+	return [[[COPDFImage alloc] initWithPDFRep:_pdfRep page:(int)_pdfRep.currentPage] autorelease];
 }
 
-- (NSArray *)representations
+- (NSArray *)linkList
 {
-	[pdfRep setCurrentPage:page];
-	return [NSArray arrayWithObject:pdfRep];
+	return [_pdfRep linkListAtPage:_pdfRep.currentPage];
 }
 
-- (void)setSize:(NSSize)aSize
+- (void)setSize:(NSSize)size
 {
-	return;
+	// The logical page size is defined by the PDF.
 }
 
 - (NSSize)size
 {
-	[pdfRep setCurrentPage:page];
-	return [pdfRep size];
+	return _pdfRep.size;
 }
 
-// NSImageView's default drawing (used by FullImageView for "View at Original
-// Size") calls this single-rect convenience method rather than the legacy
-// 4-arg one below, so without this override PDF pages render blank there -
-// CustomImageView's own -drawRect: calls the 4-arg version directly and was
-// never affected. Forward with an empty srcRect, matching how the 4-arg
-// version's own NSIsEmptyRect(srcRect) branch already draws a full page.
 - (void)drawInRect:(NSRect)dstRect
 {
 	[self drawInRect:dstRect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0];
 }
 
-- (void)drawInRect:(NSRect)dstRect fromRect:(NSRect)srcRect operation:(NSCompositingOperation)op fraction:(CGFloat)delta
+- (void)drawInRect:(NSRect)dstRect fromRect:(NSRect)srcRect operation:(NSCompositingOperation)op fraction:(CGFloat)alpha
 {
-	[pdfRep setCurrentPage:page];
-	//[pdfRep drawInRect:dstRect];
-	if (NSEqualSizes([pdfRep size],srcRect.size) || NSIsEmptyRect(srcRect)) {
-		[pdfRep drawInRect:dstRect];
+	if (NSIsEmptyRect(srcRect) || NSEqualRects(srcRect, (NSRect){NSZeroPoint, self.size})) {
+		[_pdfRep drawInRect:dstRect];
 	} else {
-		float rate = dstRect.size.width/srcRect.size.width;
-		[image setSize:NSMakeSize((int)([pdfRep size].width*rate),(int)([pdfRep size].height*rate))];
-		NSRect fromRect = NSMakeRect((int)(srcRect.origin.x*rate),(int)(srcRect.origin.y*rate),(int)srcRect.size.width*rate,(int)srcRect.size.height*rate);
-		[image drawInRect:dstRect fromRect:fromRect operation:op fraction:delta];
+		[_pdfRep drawInRect:dstRect fromRect:srcRect operation:op fraction:alpha respectFlipped:NO hints:nil];
 	}
 }
 
-- (void)drawAtPoint:(NSPoint)point fromRect:(NSRect)srcRect operation:(NSCompositingOperation)op fraction:(CGFloat)delta
+- (void)drawAtPoint:(NSPoint)point fromRect:(NSRect)srcRect operation:(NSCompositingOperation)op fraction:(CGFloat)alpha
 {
-	[pdfRep setCurrentPage:page];
-    [image setSize:[pdfRep size]];
-	[image drawAtPoint:point fromRect:srcRect operation:op fraction:delta];
+	NSSize size = NSIsEmptyRect(srcRect) ? self.size : srcRect.size;
+	[self drawInRect:(NSRect){point, size} fromRect:srcRect operation:op fraction:alpha];
 }
-
-
--(void)setLinkList:(NSArray*)array
-{
-	linkList = [array retain];
-}
-
--(NSArray*)linkList
-{
-	return linkList;
-}
-
 
 @end

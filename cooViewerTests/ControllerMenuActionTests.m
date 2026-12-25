@@ -572,17 +572,21 @@
 	XCTAssertFalse([viewer isCurrentOpenPageLoadSequence:@2]);
 }
 
-- (void)testStoppingSlideshowReleasesBothTimersAndIsIdempotent
+- (void)testSlideshowReschedulingReusesTheActivityAndStoppingReleasesItOnce
 {
-	Controller *viewer = [[Controller alloc] init];
-	NSTimer *advance = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *t) {}];
-	NSTimer *activity = [NSTimer scheduledTimerWithTimeInterval:25 repeats:YES block:^(NSTimer *t) {}];
-	[viewer setValue:advance forKey:@"timer"];
-	[viewer setValue:activity forKey:@"dontSleepTimer"];
+	Controller *viewer = [Controller new];
+	[viewer scheduleSlideshowTimer];
+	NSTimer *first = [viewer valueForKey:@"timer"];
+	id activity = [viewer valueForKey:@"slideshowActivity"];
+	XCTAssertNotNil(activity);
+	[viewer scheduleSlideshowTimer];
+	XCTAssertFalse(first.valid);
+	XCTAssertEqual([viewer valueForKey:@"slideshowActivity"], activity);
+	NSTimer *advance = [viewer valueForKey:@"timer"];
 	XCTAssertTrue([viewer isSlideshowRunning]);
 	XCTAssertTrue([viewer stopSlideshow]);
 	XCTAssertFalse(advance.valid);
-	XCTAssertFalse(activity.valid);
+	XCTAssertNil([viewer valueForKey:@"slideshowActivity"]);
 	XCTAssertFalse([viewer isSlideshowRunning]);
 	XCTAssertFalse([viewer stopSlideshow]);
 }

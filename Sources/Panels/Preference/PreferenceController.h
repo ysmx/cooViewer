@@ -58,9 +58,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 	IBOutlet NSBox *readingBox;
 
 
-	IBOutlet NSButton *changeOpenWithCheck;
-	IBOutlet NSButton *changeCreatorCheck;
-
 	IBOutlet NSButton *hideMenubarCheck;
 	IBOutlet NSButton *showThumbnailCheck;
 

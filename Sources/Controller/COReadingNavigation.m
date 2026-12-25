@@ -267,14 +267,9 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	return _books[name];
 }
 
-- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)available
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
 {
-	NSDictionary *best = nil;
-	for (NSDictionary *mark in available) {
-		int page = [mark[@"page"] intValue], selected = [best[@"page"] intValue];
-		if (!best || (_forward ? page < selected : page > selected)) best = mark;
-	}
-	return best;
+	return [COReadingSequence bookmarkIn:marks items:items afterPage:nil forward:_forward];
 }
 @end
 

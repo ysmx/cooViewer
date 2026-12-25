@@ -188,10 +188,9 @@
 		cover.source = source;
 		if ([loader.listedFolders containsObject:item]) {
 			// One extra candidate detects a new tile in a previously short row.
-			NSUInteger limit = MIN(6, saved.tiles.count + 1);
-			NSArray *paths = [loader previewCandidatesAtPath:item limit:limit operation:nil countItems:YES];
-			if (![source.coverPath isEqual:paths.firstObject] ||
-				![source.coverVersion isEqual:COFileVersion(source.coverPath)]) continue;
+			NSArray *paths = [loader validatedPreviewPathsAtPath:item versions:source.coverVersions
+				limit:MIN(6, saved.tiles.count + 1) operation:nil countItems:YES];
+			if (![source.coverPath isEqual:paths.firstObject]) continue;
 			// A rewrite inside a folder may leave the folder's own timestamps intact.
 			NSUInteger valid = 0;
 			for (COImageSource *tile in saved.tiles) {

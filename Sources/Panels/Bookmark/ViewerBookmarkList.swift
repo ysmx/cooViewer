@@ -87,16 +87,9 @@ import Foundation
 		return bookmarks.enumerated().filter { !indexSet.contains($0.offset) }.map { $0.element }
 	}
 
-	/// Moves the entries at `indices` (given in ascending order, matching how
-	/// -tableView:writeRowsWithIndexes:toPasteboard: enumerates a drag
-	/// selection) to just before `row`, preserving their relative order and
-	/// leaving every other entry's relative order untouched. `row` counts
-	/// positions in the original array. Equivalent to
-	/// -co_reorderArray:...'s splice-by-value, but by index -- immune to
-	/// that approach silently moving the wrong entry when two bookmarks
-	/// happen to have the same name/page. Indices outside the array's
-	/// bounds are ignored. The result's selectedRange is where the moved
-	/// entries landed, for the caller to reselect after reloading.
+	/// Moves the selected rows, in ascending order, to just before an
+	/// original row. Indexes distinguish bookmarks with identical names
+	/// and pages. The new range can be selected directly after reloading.
 	@objc(bookmarksByMovingBookmarks:atIndices:toRow:)
 	static func moving(bookmarks: [NSDictionary], atIndices indices: [Int32], toRow row: Int32) -> ViewerBookmarkMoveResult {
 		let validIndices = indices.map { Int($0) }.filter { bookmarks.indices.contains($0) }

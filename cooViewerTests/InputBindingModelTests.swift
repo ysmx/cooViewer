@@ -53,6 +53,19 @@ final class InputBindingModelTests: XCTestCase {
 		XCTAssertEqual(editor.profile?.arrays as NSDictionary?, arrays as NSDictionary)
 	}
 
+	func testFixedClicksKeepTheirIdentityAcrossConcurrentLookupsAndLocalEdits() {
+		let ids = BindingLookup.contextMenuClicks.map(\.id)
+		XCTAssertEqual(Set(ids).count, 2)
+		DispatchQueue.concurrentPerform(iterations: 32) { iteration in
+			let index = iteration % 2
+			var entry = BindingLookup.contextMenuClicks[index]
+			let lookup = entry.lookup
+			entry.fields["action"] = 7
+			XCTAssertEqual(lookup.fixedClick?.id, ids[index])
+			XCTAssertEqual(lookup.fixedClick?.spec.code, 59)
+		}
+	}
+
 	func testCannotRecordOrReplaceFixedClicksButCanAddOtherContextMenuTriggers() throws {
 		let editor = InputBindingEditor()
 		editor.begin(["MouseArray": [mouse(0, 43, button: 2)]])

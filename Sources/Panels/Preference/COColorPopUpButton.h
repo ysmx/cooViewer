@@ -1,10 +1,5 @@
 #import <Cocoa/Cocoa.h>
 
-
-@interface COColorPopUpButton : NSPopUpButton {
-	NSColor *currentColor;
-}
-
-- (void)setCurrentColor:(NSColor*)aColor;
-- (NSColor*)currentColor;
+@interface COColorPopUpButton : NSPopUpButton
+@property (nonatomic, retain) NSColor *currentColor;
 @end

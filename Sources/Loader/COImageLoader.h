@@ -3,6 +3,8 @@
 #import "COPDFImage.h"
 #import "COPDFImageRep.h"
 
+@class XADWrapper;
+
 // Value 1 ("hetimazip") is reserved/disabled; nothing in this class ever sets it.
 typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	COImageLoaderModeError = -1,
@@ -12,50 +14,49 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 	COImageLoaderModePDF = 4,
 };
 
+typedef NS_ENUM(NSInteger, COImageLoadState) {
+	COImageLoadFailed,
+	COImageLoadCancelled,
+	COImageLoadEmpty,
+	COImageLoadReady,
+};
+
 @interface COImageLoader : NSObject {
 	BOOL inTempDir;
-	BOOL rightPassward;
-	
-	NSMutableArray *thumbnailArray;
+	BOOL passwordVerified;
 	
 	id controller;
 	
 	NSString *tempDir;
-	NSMutableArray *inArchiveArray;
+	NSDictionary<NSString *, COImageLoader *> *nestedBooks;
 	
 	NSString *filePath;
 	NSString *displayPath;
 	NSMutableArray *contentPathArray;
-	NSMutableArray *rawContentPathArray;
-	NSMutableDictionary *contentPathDic;
+	NSMutableArray *emptyDisplayPaths;
 	NSMutableDictionary<NSString *, NSNumber *> *coverPageCounts;
 	NSMutableDictionary<NSString *, NSNumber *> *folderItemCounts;
 	NSMutableSet<NSString *> *privateCovers;
 	BOOL protectedContents;
 	
-	//NSStringEncoding	nameEncoding;
 	NSString *password;
-	id archiveContainer;
+	XADWrapper *archiveContainer;
 	NSArray *filterArray;
 	
 	BOOL readSubFolder;
 	NSOperation *previewOperation;
 	COImageLoaderMode mode;
-	
-	
-	COPDFImageRep	*pdfRep;
-
+	COPDFImageRep *pdfRep;
 }
 +(NSArray *)fileTypes;
 +(NSArray *)archiveTypes;
++ (NSArray<NSString *> *)imageFileExtensions;
 + (BOOL)isPhotoPath:(NSString *)path;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
 - (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
-//- (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo;
-//- (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo;
 
 - (NSString*)filePath;
 - (NSString*)displayPath;
@@ -68,7 +69,11 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;
-// Empty books have a displayable placeholder, but no page to bookmark.
+// Only a successful, empty listing has a display slot without a real item.
+// Failed and cancelled loads have neither display slots nor real items.
+@property (nonatomic, readonly) NSError *loadError;
+@property (nonatomic, readonly) COImageLoadState loadState;
+@property (nonatomic, readonly) int realItemCount;
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
 // A shelf always keeps each visible child folder in its own slot.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
@@ -84,13 +89,14 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 - (NSNumber *)folderItemCountForItem:(NSString *)item;
 - (int)coverPageCountForItem:(NSString *)item;
 - (void)setCoverPageCount:(int)count forItem:(NSString *)item;
-- (NSString *)firstPreviewCandidateAtPath:(NSString *)path operation:(NSOperation *)operation;
-- (NSArray<NSString *> *)previewCandidatesAtPath:(NSString *)path limit:(NSUInteger)limit operation:(NSOperation *)operation countItems:(BOOL)countItems;
+// Returns the accepted cover first, then one candidate per remaining slot.
+- (NSArray<NSString *> *)validatedPreviewPathsAtPath:(NSString *)path versions:(NSArray<NSArray *> *)versions
+							limit:(NSUInteger)limit operation:(NSOperation *)operation countItems:(BOOL)countItems;
 - (BOOL)allowsPersistentPreviewForItem:(NSString *)item;
 @property (nonatomic, readonly) NSArray *documentVersion;
 @property (nonatomic, readonly) COImageRequests *requests;
 // Worker entry point for the disk queue. The order may change during the read.
-- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath;
+- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath emptyBook:(BOOL *)emptyBook;
 - (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress;
 // Each tile retains its reduced pixels and the identity of the file they came from.
@@ -132,8 +138,4 @@ typedef NS_ENUM(NSInteger, COImageLoaderMode) {
 
 - (BOOL)isInTempDir;
 - (void)setInTempDir:(BOOL)b;
-/*
-- (NSStringEncoding)nameEncoding;
-- (void)setNameEncoding:(NSStringEncoding)enc;
-*/
 @end

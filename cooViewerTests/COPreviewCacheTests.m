@@ -26,10 +26,10 @@
 @end
 
 @implementation COCountingPreviewLoader
-- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath
+- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath emptyBook:(BOOL *)emptyBook
 {
 	self.reads++;
-	return [super originalForItem:item coverPath:coverPath];
+	return [super originalForItem:item coverPath:coverPath emptyBook:emptyBook];
 }
 @end
 
@@ -41,6 +41,13 @@
 @end
 
 @implementation COPreviewCacheTests
+
+- (void)setCache:(COPreviewCache *)cache
+{
+	if (cache == _cache) return;
+	[_cache invalidate];
+	_cache = cache;
+}
 
 - (void)setUp
 {
@@ -563,6 +570,52 @@
 	XCTAssertEqual(self.size, 0);
 	XCTAssertNotNil([loader thumbnailForItem:path pixels:NSMakeSize(32, 32) originalSize:NULL coverPath:NULL]);
 	XCTAssertGreaterThan(self.size, 0);
+}
+
+- (void)testDiscardedStoreCannotReopenOrRemoveItsReplacement
+{
+	COPreviewCache *old = self.cache;
+	NSObject *before = old.generation;
+	[old storeForKey:@[@"kept"] generation:before cost:1 produce:^NSDictionary *{ return @{@"a": @1}; }];
+	XCTAssertGreaterThan(self.size, 0);
+	XCTestExpectation *started = [self expectationWithDescription:@"late encoder"];
+	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
+	[old storeForKey:@[@"late"] generation:before cost:1 produce:^NSDictionary *{
+		[started fulfill];
+		XCTAssertEqual(dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0);
+		return @{@"a": @2};
+	}];
+	[self waitForExpectations:@[started] timeout:3];
+	[old invalidate];
+	dispatch_semaphore_signal(resume);
+	XCTAssertNil(old.generation);
+	old.enabled = YES;
+	XCTAssertNil(old.generation);
+	XCTAssertLessThan(self.size, 0);
+	self.cache = [self newCache];
+	XCTAssertTrue(self.cache.isEnabled);
+	XCTestExpectation *rejected = [self expectationWithDescription:@"discarded clear"];
+	[old clearWithCompletion:^(BOOL success) { XCTAssertFalse(success); [rejected fulfill]; }];
+	[self waitForExpectations:@[rejected] timeout:3];
+	XCTAssertNotNil([self.cache recordForKey:@[@"kept"] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@"late"] generation:self.cache.generation]);
+}
+
+- (void)testClearCannotUnlinkASubstitutedSymlinkAfterAnEarlierCorruptRead
+{
+	NSURL *file = [self.root URLByAppendingPathComponent:@"Previews-v1.sqlite"];
+	NSURL *other = [self.root URLByAppendingPathComponent:@"other-file"];
+	NSFileManager *files = NSFileManager.defaultManager;
+	XCTAssertTrue([files createDirectoryAtURL:self.root withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([@"invalid database" writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	XCTAssertLessThan(self.size, 0);
+	XCTAssertTrue([files moveItemAtURL:file toURL:other error:nil]);
+	XCTAssertTrue([files createSymbolicLinkAtURL:file withDestinationURL:other error:nil]);
+	XCTestExpectation *rejected = [self expectationWithDescription:@"preserve link"];
+	[self.cache clearWithCompletion:^(BOOL success) { XCTAssertFalse(success); [rejected fulfill]; }];
+	[self waitForExpectations:@[rejected] timeout:3];
+	XCTAssertNotNil([files destinationOfSymbolicLinkAtPath:file.path error:nil]);
+	XCTAssertEqualObjects([NSString stringWithContentsOfURL:other encoding:NSUTF8StringEncoding error:nil], @"invalid database");
 }
 
 - (void)testLimitKeepsTheRecentlyUsedEntries

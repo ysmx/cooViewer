@@ -10,9 +10,12 @@
 #import "PreferenceController.h"
 #import "COPositionKeyboard.h"
 #import <Carbon/Carbon.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 
 @interface Controller (SortPrivate)
 - (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks;
+- (BOOL)commitBookmarkList:(NSArray *)displayed;
+- (void)useSavedBookOrderDescending:(BOOL)descending;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
 - (void)trashPosition:(COReadingPosition *)position;
 - (void)showOriginal:(COReadingPosition *)position onRight:(BOOL)right;
@@ -235,6 +238,8 @@
 {
 	[composedImage release];
 	composedImage = nil;
+	[composedImageKey release];
+	composedImageKey = nil;
 }
 
 - (void)setInfoString:(NSString *)string
@@ -370,8 +375,11 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	if (!pressedDown) {
 		return;
 	}
-	UpdateSystemActivity( OverallAct );
-	//UpdateSystemActivity(UsrActivity);
+	// This assertion expires with the system display timer. Reuse its ID
+	// across consecutive presses as required by IOPM.
+	static IOPMAssertionID activity = kIOPMNullAssertionID;
+	if (IOPMAssertionDeclareUserActivity(CFSTR("cooViewer remote input"), kIOPMUserActiveLocal, &activity) != kIOReturnSuccess)
+		activity = kIOPMNullAssertionID;
 	
     unichar character = buttonIdentifier;
 	switch(buttonIdentifier) {
@@ -414,11 +422,11 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	[self timeredRemoteButtonEvent:characters repeating:NO];
 }
 
-- (void)repeatRemoteButton:(NSTimer *)timer
+- (void)repeatRemoteButton:(NSTimer *)repeatTimer
 {
-	if (timer != remoteRepeatTimer) return;
+	if (repeatTimer != remoteRepeatTimer) return;
 	if (![self shouldReceiveRemoteInput]) { [self cancelRemoteInput]; return; }
-	unichar key = [timer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
+	unichar key = [repeatTimer.userInfo unsignedIntValue] >> EVENT_TO_HOLD_EVENT_OFFSET;
 	[self timeredRemoteButtonEvent:[NSString stringWithCharacters:&key length:1] repeating:YES];
 }
 
@@ -1484,7 +1492,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	[originalCoverLoad cancel];
 	[originalCoverLoad release];
 	originalCoverLoad = nil;
-	if (readerLoad && !readerLoad.prefetch && (index == readerLoad.index || index == readerLoad.index + 1)) {
+	if (readerLoad && !readerLoad.prefetch && NSLocationInRange(index, readingSession.targetRange)) {
 		readerLoad.showOriginal = YES;
 		readerLoad.originalAtEnd = index != readerLoad.index;
 		originalPageIndex = index;
@@ -1501,7 +1509,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	// PDF pages are rasterized for this view. Track the page, not the resulting bitmap.
 	originalPageIndex = index;
 	[fullImageView setImage:[self co_imageForFullSizeDisplay:source]];
-	[fullImagePanel setTitle:[NSString stringWithFormat:@"original %@", [completeMutableArray[index] lastPathComponent]]];
+	[fullImagePanel setTitle:[NSString localizedStringWithFormat:NSLocalizedString(@"Actual Size — %@", @""), [completeMutableArray[index] lastPathComponent]]];
 	if ([fullImagePanel isVisible]) [fullImagePanel setSelfMaxSize];
 	[fullImageView scrollToTop];
 	if ([source isKindOfClass:COStoredCover.class]) {
@@ -1632,7 +1640,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	if (mode == 1 && sortMode != 1) preShuffleSortMode = sortMode;
 	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
 	// A date sort can produce a new order even when the same menu item was chosen.
-	[readingSession.bookShuffle useSavedOrderDescending:descending];
+	[self useSavedBookOrderDescending:descending];
 	sortMode = mode;
 	sortDescending = descending;
 	NSString *title = imageLoader.supportsSpreads ? NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
@@ -1816,13 +1824,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (NSNumber *)bookmarkPageForward:(BOOL)forward
 {
-	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:bookmarkArray.count];
-	for (NSDictionary *bookmark in [self availableBookmarks]) {
-		[pages addObject:@([bookmark[@"page"] intValue])];
-	}
-	int current = [self nowPage];
-	return forward ? [ViewerBookmarkSearch nextBookmarkPageWithBookmarkPages:pages currentEffectivePage:current]
-		: [ViewerBookmarkSearch previousBookmarkPageWithBookmarkPages:pages currentEffectivePage:current];
+	NSDictionary *next = [COReadingSequence bookmarkIn:bookmarkArray items:completeMutableArray
+		afterPage:@(self.nowPage) forward:forward];
+	return next ? @([next[@"page"] intValue]) : nil;
 }
 
 - (void)nextBookmark
@@ -1884,6 +1888,9 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 	if (self.isBookShelf || target < self.co_firstImagePageIndex || target > self.co_secondImagePageIndex) {
 		if (forward || self.isBookShelf) [self goTo:target array:nil];
 		else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:target spread:self.readsSpreads half:NO]];
+	} else if (readerLoad && !readerLoad.prefetch) {
+		// Returning to a visible original still supersedes the pending move.
+		[self cancelInFlightLoad];
 	}
 	[self displayOriginalPageAtIndex:target];
 }
@@ -2006,7 +2013,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 			readerLoad.pairOnArrival = !readerLoad.pairOnArrival;
 			return;
 		}
-		if (firstImage == [NSImage imageNamed:@"broken"] || imageMutableArray.firstObject == [NSImage imageNamed:@"broken"]) return;
+		if (![readingSequence canPairImage:firstImage withImage:imageMutableArray.firstObject]) return;
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
 		[imageMutableArray removeObjectAtIndex:0];
 		// The composed-image cache is keyed by the last page of the spread.
@@ -2015,7 +2022,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		[self composeImage];
 	}
 	preservedCoverPage = 0;
-	readingSession.displayedRange = NSMakeRange(self.co_firstImagePageIndex, secondImage ? 2 : 1);
+	[readingSession showRange:NSMakeRange(self.co_firstImagePageIndex, secondImage ? 2 : 1) inSequence:readingSequence];
 	[self scheduleLookaheadComposing:self.readsSpreads];
 	[self setPageTextField];
 }
@@ -2081,6 +2088,10 @@ static NSString *COIntervalTitle(double seconds)
 
 - (void)scheduleSlideshowTimer
 {
+	if (!slideshowActivity) {
+		slideshowActivity = [[NSProcessInfo.processInfo beginActivityWithOptions:NSActivityIdleDisplaySleepDisabled
+			reason:NSLocalizedString(@"Slideshow", @"")] retain];
+	}
 	[timer invalidate];
 	timer = [NSTimer scheduledTimerWithTimeInterval:self.slideshowInterval target:self
 										  selector:@selector(doSlideshow) userInfo:nil repeats:YES];
@@ -2124,8 +2135,11 @@ static NSString *COIntervalTitle(double seconds)
 	if (!timer) return NO;
 	[timer invalidate];
 	timer = nil;
-	[dontSleepTimer invalidate];
-	dontSleepTimer = nil;
+	if (slideshowActivity) {
+		[NSProcessInfo.processInfo endActivity:slideshowActivity];
+		[slideshowActivity release];
+		slideshowActivity = nil;
+	}
 	[imageView setSlideshow:NO];
 	if ([window respondsToSelector:@selector(refreshCursorAutoHide)]) {
 		[(CustomWindow *)window refreshCursorAutoHide];
@@ -2139,13 +2153,6 @@ static NSString *COIntervalTitle(double seconds)
 		[NSCursor setHiddenUntilMouseMoves:YES];
 		if (![self stopSlideshow]) {
 			[self scheduleSlideshowTimer];
-			if (dontSleepTimer == nil) {
-				dontSleepTimer = [NSTimer scheduledTimerWithTimeInterval:25.0
-																  target:self
-																selector:@selector(dontSleep)
-																userInfo:NULL
-																 repeats:YES];
-			}
 			[imageView setSlideshow:YES];
 		}
 		if ([window respondsToSelector:@selector(refreshCursorAutoHide)]) {
@@ -2161,12 +2168,6 @@ static NSString *COIntervalTitle(double seconds)
 	[self collectReadyPages];
 	useComposedImage = YES;
 	[self imageDisplay];
-}
-
--(void)dontSleep
-{
-	UpdateSystemActivity( OverallAct );
-	//UpdateSystemActivity( UsrActivity );
 }
 
 - (void)switchSingleWithPage:(int)page
@@ -2197,18 +2198,19 @@ static NSString *COIntervalTitle(double seconds)
 // A deletion can remove several named entries at one position. Keep just
 // those entries and their list indexes, never an entire book or a snapshot
 // of unrelated marks. Sorting changes page numbers, not the item identity.
-- (void)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item action:(NSString *)name
+- (BOOL)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item action:(NSString *)name
 {
 	NSUndoManager *manager = self.bookmarkUndoManager;
 	BOOL replay = manager.isUndoing || manager.isRedoing;
 	NSArray *inverse = nil;
+	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarkArray];
 	if (marks) {
-		if (indexes.lastIndex >= bookmarkArray.count + marks.count) return;
+		if (indexes.lastIndex >= bookmarkArray.count + marks.count) return NO;
 		if (replay && imageLoader.mode == COImageLoaderModeDirectory) {
 			marks = [self mappedShelfBookmarks:marks];
 		} else if (replay && item) {
 			NSUInteger page = [completeMutableArray indexOfObject:item];
-			if (page == NSNotFound) return;
+			if (page == NSNotFound) return NO;
 			NSMutableArray *mapped = [NSMutableArray arrayWithCapacity:marks.count];
 			for (NSDictionary *mark in marks) {
 				NSMutableDictionary *copy = [NSMutableDictionary dictionaryWithDictionary:mark];
@@ -2218,12 +2220,13 @@ static NSString *COIntervalTitle(double seconds)
 			}
 			marks = mapped;
 		}
-		[bookmarkArray insertObjects:marks atIndexes:indexes];
+		[updated insertObjects:marks atIndexes:indexes];
 	} else {
-		if (indexes.lastIndex >= bookmarkArray.count) return;
+		if (indexes.lastIndex >= bookmarkArray.count) return NO;
 		inverse = [bookmarkArray objectsAtIndexes:indexes];
-		[bookmarkArray removeObjectsAtIndexes:indexes];
+		[updated removeObjectsAtIndexes:indexes];
 	}
+	if (![self commitBookmarkList:updated.count ? updated : nil]) return NO;
 	BOOL begin = manager.groupingLevel == 0;
 	if (begin) [manager beginUndoGrouping];
 	[manager registerUndoWithTarget:self handler:^(Controller *target) {
@@ -2233,6 +2236,7 @@ static NSString *COIntervalTitle(double seconds)
 	if (begin) [manager endUndoGrouping];
 	[self setBookmarkMenu];
 	if (replay && thumController.isVisible) [thumController refreshBookmarkIndicators];
+	return YES;
 }
 
 - (BOOL)removeBookmarkWithPage:(int)page
@@ -2243,8 +2247,7 @@ static NSString *COIntervalTitle(double seconds)
 	}];
 	if (!matches.count) return NO;
 	NSString *item = page > 0 && page <= completeMutableArray.count ? completeMutableArray[page - 1] : nil;
-	[self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"")];
-	return YES;
+	return [self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"")];
 }
 
 - (void)addBookmarkWithPage:(int)page
@@ -2268,11 +2271,6 @@ static NSString *COIntervalTitle(double seconds)
 	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:bookmarkArray.count] inserting:@[bookmarkDic]
 		item:completeMutableArray[page - 1] action:NSLocalizedString(@"Bookmark Addition", @"")];
 }
-- (void)trashPosition:(COReadingPosition *)position
-{
-	if ([position belongsTo:readingSequence] && position.originalPath.length) [self trashFile:position.originalPath];
-}
-
 - (void)trashLeft
 {
 	[self trashPosition:[imageView positionForSlot:COShelfLeft]];
@@ -2283,23 +2281,44 @@ static NSString *COIntervalTitle(double seconds)
 	[self trashPosition:[imageView positionForSlot:COShelfRight]];
 }
 
-- (void)trashFile:(NSString *)path
+- (void)reportChangedOriginal
 {
-	COOriginalFile *file = [[[COOriginalFile alloc] initWithPath:path] autorelease];
-	if (!file) { NSBeep(); return; }
-	int result = (int)NSRunAlertPanel(NSLocalizedString(@"Move to Trash",@""),
-								 NSLocalizedString(@"Do you really want to move %@ to the trash?",@""),
-								 NSLocalizedString(@"OK",@""), 
-								 NSLocalizedString(@"Cancel",@""), 
-								 nil,
-                                 [path lastPathComponent]);
-	
-	if (result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn) {
-		if (!file.isUnchanged) { NSBeep(); return; }
+	if (!window || window.attachedSheet) { NSBeep(); return; }
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"The original file could not be verified.", @"");
+	alert.informativeText = NSLocalizedString(@"Reopen the item and check its contents before moving it to the Trash.", @"");
+	[alert beginSheetModalForWindow:window completionHandler:nil];
+}
+
+- (void)confirmTrashOfFile:(COOriginalFile *)file completion:(void (^)(BOOL))completion
+{
+	if (!window || window.attachedSheet) return;
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Move to Trash", @"");
+	alert.informativeText = [NSString localizedStringWithFormat:
+		NSLocalizedString(@"Do you really want to move %@ to the trash?", @""), file.path.lastPathComponent];
+	[alert addButtonWithTitle:NSLocalizedString(@"Move to Trash", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")].keyEquivalent = @"\e";
+	[alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
+		completion(result == NSAlertFirstButtonReturn);
+	}];
+}
+
+- (BOOL)moveOriginalToTrash:(COOriginalFile *)file error:(NSError **)error
+{
+	return [NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:file.path] resultingItemURL:NULL error:error];
+}
+
+- (void)trashPosition:(COReadingPosition *)position
+{
+	if (![position belongsTo:readingSequence]) return;
+	COOriginalFile *file = position.originalForFileAction;
+	if (!file) { [self reportChangedOriginal]; return; }
+	[self confirmTrashOfFile:file completion:^(BOOL confirmed) {
+		if (!confirmed || ![position belongsTo:readingSequence]) return;
+		if (!file.isUnchanged) { [self reportChangedOriginal]; return; }
 		NSError *error = nil;
-		if (![NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:file.path] resultingItemURL:NULL error:&error]) {
-			[NSApp presentError:error];
-		}
-	}
+		if (![self moveOriginalToTrash:file error:&error] && error) [NSApp presentError:error];
+	}];
 }
 @end

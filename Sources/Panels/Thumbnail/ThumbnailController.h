@@ -17,7 +17,7 @@
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
 typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackward };
 
-@interface ThumbnailController : NSObject
+@interface ThumbnailController : NSObject <NSMenuItemValidation, COThumbnailCellActions>
 {
 	BOOL bookmarkMode;
 	int nowBookmarkPage;
@@ -79,6 +79,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 
+@property (nonatomic, readonly) BOOL bookmarksOnly;
 -(void)showBookmarkThumbnail;
 - (void)setBookmarkImageCellsAroundPage:(int)page;
 -(void)setBookmarkImageCellWithInfo:(id)infoDic;
@@ -95,7 +96,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)showThumbnail:(int)nowPage;
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
-					  fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
+					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
 - (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
 - (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;

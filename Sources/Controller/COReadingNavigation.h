@@ -102,7 +102,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 + (BOOL)hasCandidateInRecord:(NSDictionary *)record;
 - (instancetype)initFrom:(COReadingSequence *)source books:(NSDictionary *)books currentKey:(NSString *)key forward:(BOOL)forward;
 - (NSDictionary *)takeNextRecordWithKey:(NSString **)key;
-- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)available;
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items;
 @end
 
 // The incoming book owns its ordering and prepared pixels until the viewer
@@ -114,11 +114,10 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 @property (nonatomic, readonly) int unshuffledSortMode, readMode;
 @property (nonatomic, readonly) BOOL descending, folderShuffled;
 @property (nonatomic) int anchor;
-@property (nonatomic, copy) NSArray<NSDictionary *> *bookmarks;
 @property (nonatomic, copy) NSArray<NSString *> *orderedBookPages;
-@property (nonatomic, strong) COImageSource *cover;
+@property (atomic, strong) COImageSource *cover;
 @property (nonatomic, copy) NSArray *pages;
-@property (nonatomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
+@property (atomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
 				folderShuffle:(NSArray<NSString *> *)names;
 @end

@@ -16,8 +16,6 @@ static const CGFloat kFilterPanelDefaultContentWidth = 340.0;
 static const CGFloat kFilterItemSpacing = 12.0;
 static const CGFloat kFilterPanelOuterPadding = 8.0;
 static const CGFloat kFilterTopBarHeight = 56.0;
-static const CGFloat kFilterTopBarInnerPadding = 10.0;
-static const CGFloat kFilterPanelChromeHeight = 78.0;
 static const CGFloat kFilterCardHorizontalPadding = 14.0;
 static const CGFloat kFilterCardVerticalPadding = 12.0;
 static const CGFloat kFilterCardHeaderHeight = 30.0;
@@ -92,6 +90,7 @@ static void *kFilterObserverContext = &kFilterObserverContext;
 }
 @end
 
+#if DEBUG
 static NSArray *COVDebugFilterNamesFromPresetString(NSString *preset)
 {
     if ([preset length] == 0) {
@@ -112,6 +111,7 @@ static NSArray *COVDebugFilterNamesFromPresetString(NSString *preset)
     }
     return filters;
 }
+#endif
 
 static NSDictionary *COVFilterLibraryEntry(NSString *filterName, NSString *displayName, NSString *categoryTitle)
 {
@@ -731,7 +731,14 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
     filterDic = [[NSMutableDictionary alloc] init];
     selectedFilterUIViews = [[NSMutableDictionary alloc] init];
     collapsedFilterKeys = [[NSMutableSet alloc] init];
-    [CIPlugIn loadAllPlugIns];
+    if (@available(macOS 10.15, *)) {
+        [CIPlugIn loadNonExecutablePlugIns];
+    }
+#if __MAC_OS_X_VERSION_MIN_REQUIRED < 101500
+    else {
+        [CIPlugIn loadAllPlugIns];
+    }
+#endif
     [self rebuildFilterLibraryEntries];
     [self configureToolbarViews];
     [self buildFilterPickerIfNeeded];
@@ -1006,9 +1013,7 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
     [self sendNotification];
     [self setUserDefaults];
 }
-@end
 
-@implementation FilterPanelController(private)
 - (void)ensureFilterPanelMinimumSize
 {
     NSSize currentContentSize = [[filterPanel contentView] frame].size;

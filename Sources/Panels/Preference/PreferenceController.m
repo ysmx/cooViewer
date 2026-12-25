@@ -1,9 +1,11 @@
 #import "PreferenceController.h"
+#import "COAppearanceStore.h"
 #import "COPreviewCache.h"
 #import "COColorPopUpButton.h"
 #import "Controller.h"
 #import "AccessorySettingView.h"
 #import "cooViewer-Swift.h"
+#import "COBookRecords.h"
 
 // The settings surface can hold focus without adding a stop to Tab / Shift-Tab.
 @interface COSettingsContentView : NSView
@@ -27,28 +29,7 @@
 }
 @end
 
-@interface COSettingsCleanup : NSObject
-@property (copy) NSDictionary *books;
-@property (retain) NSEnumerator *keys;
-@property (copy) NSArray *pages;
-@property (retain) NSMutableDictionary *keptBooks;
-@property (retain) NSMutableArray *keptPages;
-@property NSUInteger processed;
-@end
-
-@implementation COSettingsCleanup
-- (void)dealloc
-{
-	[_books release];
-	[_keys release];
-	[_pages release];
-	[_keptBooks release];
-	[_keptPages release];
-	[super dealloc];
-}
-@end
-
-@interface PreferenceController () <NSTabViewDelegate>
+@interface PreferenceController () <NSTabViewDelegate, NSFontChanging, NSWindowDelegate>
 {
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
@@ -71,14 +52,13 @@
 - (void)co_sizeLabelToFit:(NSTextField *)label;
 - (void)co_centerView:(NSView *)view onReferenceView:(NSView *)referenceView;
 - (void)co_placeView:(NSView *)view afterView:(NSView *)previousView spacing:(CGFloat)spacing;
-	- (void)co_installSecondaryDisplayControlsIfNeeded;
+- (void)co_installSecondaryDisplayControlsIfNeeded;
+- (void)beginSettingsCleanup;
+- (void)scheduleSettingsCleanup:(COSettingsCleanup *)job;
 @end
 
 @implementation PreferenceController
 @synthesize keyActions;
-
-static const int DIALOG_OK		= 128;
-static const int DIALOG_CANCEL	= 129;
 
 + (NSDictionary *)defaultFullscreenKeyBinding
 {
@@ -965,7 +945,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[self co_centerView:previewLimitField onReferenceView:storePreviewsCheck];
 	[pane addSubview:previewLimitField];
 
-	NSTextField *unit = [NSTextField labelWithString:@"MB"];
+	NSTextField *unit = [NSTextField labelWithString:NSLocalizedString(@"MB", @"Preview storage unit")];
 	[unit sizeToFit];
 	[self co_placeView:unit afterView:previewLimitField spacing:4];
 	[self co_centerView:unit onReferenceView:storePreviewsCheck];
@@ -1078,13 +1058,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_loadViewSettings
 {
-	NSColor *viewBackGround;
-	if ([defaults objectForKey:@"ViewBackGroundColor"]) {
-		viewBackGround = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"ViewBackGroundColor"]];
-	} else {
-		viewBackGround = [NSColor blackColor];
-	}
-	[viewBackGroundColor setCurrentColor:viewBackGround];
+	viewBackGroundColor.currentColor = COStoredColor(defaults, @"ViewBackGroundColor", NSColor.blackColor);
 	if ([defaults objectForKey:@"SyncSecondaryDisplayBackground"] != nil) {
 		[secondaryDisplayBackgroundSyncCheck setState:[defaults boolForKey:@"SyncSecondaryDisplayBackground"] ? NSControlStateValueOn : NSControlStateValueOff];
 	} else {
@@ -1094,7 +1068,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_saveViewSettings
 {
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[viewBackGroundColor currentColor]] forKey:@"ViewBackGroundColor"];
+	COStoreAppearance(defaults, @"ViewBackGroundColor", viewBackGroundColor.currentColor);
 	[defaults setBool:([secondaryDisplayBackgroundSyncCheck state] == NSControlStateValueOn) forKey:@"SyncSecondaryDisplayBackground"];
 }
 
@@ -1185,160 +1159,58 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (void)co_loadPageNumberSettings
 {
-	if ([defaults boolForKey:@"ShowNumber"]) {
-		[showPageNumCheck setState:NSControlStateValueOn];
-	} else {
-		[showPageNumCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults boolForKey:@"PageNumAutoHide"]) {
-		[pageNumAutoHideCheck setState:NSControlStateValueOn];
-	} else {
-		[pageNumAutoHideCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults objectForKey:@"TextFont"]) {
-		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]] forTextField:fontTextField];
-	} else {
-		[self co_setPreviewFont:[ViewerAccessoryGeometry defaultPageNumberFont] forTextField:fontTextField];
-	}
-
-	NSColor *textColor;
-	if ([defaults objectForKey:@"TextColor"]) {
-		textColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextColor"]];
-	} else {
-		textColor = [NSColor whiteColor];
-	}
-	[pageColor setCurrentColor:textColor];
-	[fontTextField setTextColor:textColor];
-	NSColor *textBGColor;
-	if ([defaults objectForKey:@"TextBGColor"]) {
-		textBGColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBGColor"]];
-	} else {
-		textBGColor = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBGColor setCurrentColor:textBGColor];
-	[fontTextField setBackgroundColor:textBGColor];
-	NSColor *textBorderColor;
-	if ([defaults objectForKey:@"TextBorderColor"]) {
-		textBorderColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBorderColor"]];
-	} else {
-		textBorderColor = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBorderColor setCurrentColor:textBorderColor];
+	showPageNumCheck.state = [defaults boolForKey:@"ShowNumber"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageNumAutoHideCheck.state = [defaults boolForKey:@"PageNumAutoHide"] ? NSControlStateValueOn : NSControlStateValueOff;
+	NSColor *backdrop = [NSColor.blackColor colorWithAlphaComponent:0.8];
+	[self co_setPreviewFont:COStoredFont(defaults, @"TextFont", [ViewerAccessoryGeometry defaultPageNumberFont])
+			   forTextField:fontTextField];
+	pageColor.currentColor = COStoredColor(defaults, @"TextColor", NSColor.whiteColor);
+	pageBGColor.currentColor = COStoredColor(defaults, @"TextBGColor", backdrop);
+	pageBorderColor.currentColor = COStoredColor(defaults, @"TextBorderColor", backdrop);
+	fontTextField.textColor = pageColor.currentColor;
+	fontTextField.backgroundColor = pageBGColor.currentColor;
 }
 
 - (void)co_savePageNumberSettings
 {
-	int accessoryPlacement = [accessorySettingView pageNumPosition];
-	NSDictionary *zeroAccessoryMargin = [NSDictionary dictionaryWithObjectsAndKeys:
-										[NSNumber numberWithInt:0],@"x",
-										[NSNumber numberWithInt:0],@"y",nil];
-	[defaults setInteger:accessoryPlacement forKey:@"PageNumPosition"];
-	[defaults setObject:zeroAccessoryMargin forKey:@"Margin_Page"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[fontTextField font]] forKey:@"TextFont"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageColor currentColor]] forKey:@"TextColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBGColor currentColor]] forKey:@"TextBGColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBorderColor currentColor]] forKey:@"TextBorderColor"];
-	if ([showPageNumCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ShowNumber"];
-	} else {
-		[defaults setBool:NO forKey:@"ShowNumber"];
-	}
-
-	if ([pageNumAutoHideCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageNumAutoHide"];
-	} else {
-		[defaults setBool:NO forKey:@"PageNumAutoHide"];
-	}
+	[defaults setInteger:[accessorySettingView pageNumPosition] forKey:@"PageNumPosition"];
+	[defaults setObject:@{@"x": @0, @"y": @0} forKey:@"Margin_Page"];
+	COStoreAppearance(defaults, @"TextFont", fontTextField.font);
+	COStoreAppearance(defaults, @"TextColor", pageColor.currentColor);
+	COStoreAppearance(defaults, @"TextBGColor", pageBGColor.currentColor);
+	COStoreAppearance(defaults, @"TextBorderColor", pageBorderColor.currentColor);
+	[defaults setBool:showPageNumCheck.state == NSControlStateValueOn forKey:@"ShowNumber"];
+	[defaults setBool:pageNumAutoHideCheck.state == NSControlStateValueOn forKey:@"PageNumAutoHide"];
 }
 
 - (void)co_loadPageBarSettings
 {
-	if ([defaults boolForKey:@"ShowPageBar"]) {
-		[showPageBarCheck setState:NSControlStateValueOn];
-	} else {
-		[showPageBarCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults boolForKey:@"PageBarAutoHide"]) {
-		[pageBarAutoHideCheck setState:NSControlStateValueOn];
-	} else {
-		[pageBarAutoHideCheck setState:NSControlStateValueOff];
-	}
-	if ([defaults boolForKey:@"PageBarShowThumbnail"]) {
-		[pageBarShowThumbCheck setState:NSControlStateValueOn];
-	} else {
-		[pageBarShowThumbCheck setState:NSControlStateValueOff];
-	}
-
-	NSColor *pageBarBG;
-	if ([defaults objectForKey:@"PageBarBGColor"]) {
-		pageBarBG = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]];
-	} else {
-		pageBarBG = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBarBGColor setCurrentColor:pageBarBG];
-	[pageBarFontTextField setBackgroundColor:pageBarBG];
-	NSColor *pageBarBorder;
-	if ([defaults objectForKey:@"PageBarBorderColor"]) {
-		pageBarBorder = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBorderColor"]];
-	} else {
-		pageBarBorder = [NSColor whiteColor];
-	}
-	[pageBarBorderColor setCurrentColor:pageBarBorder];
-	NSColor *pageBarReaded;
-	if ([defaults objectForKey:@"PageBarReadedColor"]) {
-		pageBarReaded = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarReadedColor"]];
-	} else {
-		pageBarReaded = [[NSColor whiteColor] colorWithAlphaComponent:0.5];
-	}
-	[pageBarReadedColor setCurrentColor:pageBarReaded];
-	NSColor *pageBarFont;
-	if ([defaults objectForKey:@"PageBarFontColor"]) {
-		pageBarFont = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarFontColor"]];
-	} else {
-		pageBarFont = [NSColor whiteColor];
-	}
-	[pageBarFontColor setCurrentColor:pageBarFont];
-	[pageBarFontTextField setTextColor:pageBarFont];
-	if ([defaults objectForKey:@"PageBarTextFont"]) {
-		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarTextFont"]] forTextField:pageBarFontTextField];
-	} else {
-		[self co_setPreviewFont:[NSFont userFontOfSize:14] forTextField:pageBarFontTextField];
-	}
+	showPageBarCheck.state = [defaults boolForKey:@"ShowPageBar"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageBarAutoHideCheck.state = [defaults boolForKey:@"PageBarAutoHide"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageBarShowThumbCheck.state = [defaults boolForKey:@"PageBarShowThumbnail"] ? NSControlStateValueOn : NSControlStateValueOff;
+	[self co_setPreviewFont:COStoredFont(defaults, @"PageBarTextFont", [NSFont userFontOfSize:14])
+			   forTextField:pageBarFontTextField];
+	pageBarBGColor.currentColor = COStoredColor(defaults, @"PageBarBGColor", [NSColor.blackColor colorWithAlphaComponent:0.8]);
+	pageBarBorderColor.currentColor = COStoredColor(defaults, @"PageBarBorderColor", NSColor.whiteColor);
+	pageBarReadedColor.currentColor = COStoredColor(defaults, @"PageBarReadedColor", [NSColor.whiteColor colorWithAlphaComponent:0.5]);
+	pageBarFontColor.currentColor = COStoredColor(defaults, @"PageBarFontColor", NSColor.whiteColor);
+	pageBarFontTextField.textColor = pageBarFontColor.currentColor;
+	pageBarFontTextField.backgroundColor = pageBarBGColor.currentColor;
 }
 
 - (void)co_savePageBarSettings
 {
-	int accessoryPlacement = [accessorySettingView pageNumPosition];
-	NSDictionary *zeroAccessoryMargin = [NSDictionary dictionaryWithObjectsAndKeys:
-										[NSNumber numberWithInt:0],@"x",
-										[NSNumber numberWithInt:0],@"y",nil];
-	[defaults setInteger:accessoryPlacement forKey:@"PageBarPosition"];
-	[defaults setObject:zeroAccessoryMargin forKey:@"Margin_PageBar"];
+	[defaults setInteger:[accessorySettingView pageNumPosition] forKey:@"PageBarPosition"];
+	[defaults setObject:@{@"x": @0, @"y": @0} forKey:@"Margin_PageBar"];
 	[defaults setObject:[accessorySettingView pageBarSize] forKey:@"PageBarSize"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarBGColor currentColor]] forKey:@"PageBarBGColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarBorderColor currentColor]] forKey:@"PageBarBorderColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarReadedColor currentColor]] forKey:@"PageBarReadedColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarFontColor currentColor]] forKey:@"PageBarFontColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarFontTextField font]] forKey:@"PageBarTextFont"];
-	if ([showPageBarCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ShowPageBar"];
-	} else {
-		[defaults setBool:NO forKey:@"ShowPageBar"];
-	}
-
-	if ([pageBarAutoHideCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageBarAutoHide"];
-	} else {
-		[defaults setBool:NO forKey:@"PageBarAutoHide"];
-	}
-	if ([pageBarShowThumbCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageBarShowThumbnail"];
-	} else {
-		[defaults setBool:NO forKey:@"PageBarShowThumbnail"];
-	}
+	COStoreAppearance(defaults, @"PageBarBGColor", pageBarBGColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarBorderColor", pageBarBorderColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarReadedColor", pageBarReadedColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarFontColor", pageBarFontColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarTextFont", pageBarFontTextField.font);
+	[defaults setBool:showPageBarCheck.state == NSControlStateValueOn forKey:@"ShowPageBar"];
+	[defaults setBool:pageBarAutoHideCheck.state == NSControlStateValueOn forKey:@"PageBarAutoHide"];
+	[defaults setBool:pageBarShowThumbCheck.state == NSControlStateValueOn forKey:@"PageBarShowThumbnail"];
 }
 
 - (void)dealloc
@@ -1394,7 +1266,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	int loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 
 	int maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
-	//int skipPage = [defaults integerForKey:@"SkipPage"];
 	int singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
 	BOOL readSubFolder = [defaults boolForKey:@"ReadSubFolder"];
 	float wheelSensitivity = [defaults floatForKey:@"WheelSensitivity"];
@@ -1406,17 +1277,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 	[prevPageActionPopUpButton selectItemAtIndex:prevPageAction];
 	[canScrollActionPopUpButton selectItemAtIndex:canScrollAction];
-
-	if ([defaults boolForKey:@"ChangeOpenWith"]) {
-		[changeOpenWithCheck setState:NSControlStateValueOn];
-	} else {
-		[changeOpenWithCheck setState:NSControlStateValueOff];
-	}
-	if ([defaults boolForKey:@"ChangeCreator"]) {
-		[changeCreatorCheck setState:NSControlStateValueOn];
-	} else {
-		[changeCreatorCheck setState:NSControlStateValueOff];
-	}
 
 	[hideMenubarCheck setState:[defaults boolForKey:@"DontHideMenuBar"] ? NSControlStateValueOff : NSControlStateValueOn];
 	if ([defaults boolForKey:@"ShowThumbnailWhenOpen"]) {
@@ -1445,8 +1305,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	} else {
 		[fitOriginalCheck setState:NSControlStateValueOff];
 	}
-
-	//[skipPageTextField setStringValue:[NSString stringWithFormat:@"%d", skipPage]];
 
 	if (wheelSensitivity == 0.0) {
 		[wheelSlider setFloatValue:0.0];
@@ -1606,9 +1464,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 	[defaults setFloat:wheelSensitivity forKey:@"WheelSensitivity"];
 
-	//skipPage = [[skipPageTextField stringValue] intValue];
-	//[defaults setInteger:skipPage forKey:@"SkipPage"];
-
 	[self co_saveLayoutSettings];
 
 	[defaults setDouble:COSlideshowDelay(slideshowTextField.doubleValue) forKey:@"SlideshowDelay"];
@@ -1617,17 +1472,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	int canScrollAction = (int)[canScrollActionPopUpButton indexOfSelectedItem];
 	[defaults setInteger:prevPageAction forKey:@"PrevPageMode"];
 	[defaults setInteger:canScrollAction forKey:@"CanScrollMode"];
-
-	if ([changeOpenWithCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ChangeOpenWith"];
-	} else {
-		[defaults setBool:NO forKey:@"ChangeOpenWith"];
-	}
-	if ([changeCreatorCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ChangeCreator"];
-	} else {
-		[defaults setBool:NO forKey:@"ChangeCreator"];
-	}
 
 	[defaults setBool:([hideMenubarCheck state] != NSControlStateValueOn) forKey:@"DontHideMenuBar"];
 	if ([showThumbnailCheck state]==NSControlStateValueOn) {
@@ -1659,69 +1503,36 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadInputSettings];
 	[self co_loadGeneralSettings];
 	[self co_loadReadingSettings];
-
-	/*history*/
 	[self co_loadHistorySettings];
-
-	/*pageBar*/
 	[self co_loadPageBarSettings];
-
 	[self co_loadLoupeSettings];
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
-
-	/*pagenumber*/
 	[self co_loadPageNumberSettings];
 
-	if ([window isVisible]) {
-		[preferences setLevel:NSModalPanelWindowLevel];
-	}
+	if (window.visible) preferences.level = NSModalPanelWindowLevel;
 	[preferences makeFirstResponder:preferences.contentView];
-	int result;
-	result = (int)[[NSApplication sharedApplication] runModalForWindow:preferences];
+	NSModalResponse result = [NSApp runModalForWindow:preferences];
 	[inputView finish];
-	if (result != DIALOG_OK) [inputEditor cancel];
 	[preferences orderOut:self];
-	
-	if (result == DIALOG_CANCEL) return;
-	if (result == DIALOG_OK) {
-		[self co_saveGeneralSettings];
-
-		if (inputEditor.hasChanges) [inputEditor commitTo:defaults];
+	if (result != NSModalResponseOK) {
 		[inputEditor cancel];
-
-		/*
-		[accessorySettingView pageBarPosition];
-		[accessorySettingView pageBarMargin];
-		[accessorySettingView pageBarSize];
-		[accessorySettingView pageStringPosition];
-		[accessorySettingView pageMargin];
-		*/
-
-		/*pageNum*/
-		[self co_savePageNumberSettings];
-		/*pageBar*/
-		[self co_savePageBarSettings];
-
-		[self co_saveLoupeSettings];
-		[self co_saveCacheSettings];
-		[self co_saveViewSettings];
-
-		[self co_saveReadingSettings];
-
-		[self co_saveHistorySettings];
-
-		[defaults synchronize];
-
-		if ([window isVisible]) {
-			[[NSApp keyWindow] makeKeyAndOrderFront:self];
-		}
-		[controller setPreferences];
+		if (result == NSModalResponseAbort) [NSApp.keyWindow makeKeyAndOrderFront:self];
 		return;
-	} else if (result == NSRunAbortedResponse) {
-		[[NSApp keyWindow] makeKeyAndOrderFront:self];
-		return;
-    }
+	}
+
+	[self co_saveGeneralSettings];
+	if (inputEditor.hasChanges) [inputEditor commitTo:defaults];
+	[inputEditor cancel];
+	[self co_savePageNumberSettings];
+	[self co_savePageBarSettings];
+	[self co_saveLoupeSettings];
+	[self co_saveCacheSettings];
+	[self co_saveViewSettings];
+	[self co_saveReadingSettings];
+	[self co_saveHistorySettings];
+	if (window.visible) [NSApp.keyWindow makeKeyAndOrderFront:self];
+	[controller setPreferences];
 }
 
 - (IBAction)sheetOk:(id)sender
@@ -1736,13 +1547,13 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		[previewLimitField selectText:nil];
 		return;
 	}
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_OK];
+	[NSApp stopModalWithCode:NSModalResponseOK];
 }
 
 - (IBAction)sheetCancel:(id)sender
 {
 	if (preferences.attachedSheet) return;
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_CANCEL];
+	[NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
 - (IBAction)setValueToSlider:(id)sender
@@ -1766,39 +1577,38 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (IBAction)disposeSettings:(id)sender
 {
-    NSBeginAlertSheet(NSLocalizedString(@"Disposing of settings",@""),
-					  NSLocalizedString(@"OK",@""), 
-					  NSLocalizedString(@"Cancel",@""), 
-					  nil, 
-					  preferences, 
-					  self, 
-					  @selector(sureDisposeSettingAlertSheetDidEnd:returnCode:contextInfo:), 
-					  nil, 
-					  nil, 
-					  NSLocalizedString(@"Are you sure you want to delete the setting which file is not found?",@""));
+	if (preferences.attachedSheet || self.cleanup) return;
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Disposing of settings", @"");
+	alert.informativeText = NSLocalizedString(@"Remove settings, bookmarks, and reading positions for deleted books?", @"");
+	[alert addButtonWithTitle:NSLocalizedString(@"Remove", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
+	[alert beginSheetModalForWindow:preferences completionHandler:^(NSModalResponse response) {
+		if (response == NSAlertFirstButtonReturn) [self beginSettingsCleanup];
+	}];
 }
-- (void)sureDisposeSettingAlertSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
+
+- (void)beginSettingsCleanup
 {
-    [sheet orderOut:self];
-	
-	if(returnCode == NSAlertDefaultReturn) {
-		[[NSApplication sharedApplication] beginSheet:disposeSettingPanel 
-									   modalForWindow:preferences 
-										modalDelegate:self 
-									   didEndSelector:@selector(disposeSettingSheetDidEnd:returnCode:contextInfo:) 
-										  contextInfo:nil];
-		
-		COSettingsCleanup *job = [[[COSettingsCleanup alloc] init] autorelease];
-		job.books = [defaults dictionaryForKey:@"BookSettings"];
-		job.keys = job.books.keyEnumerator;
-		job.pages = [defaults arrayForKey:@"LastPages"];
-		job.keptBooks = [NSMutableDictionary dictionary];
-		job.keptPages = [NSMutableArray array];
-		self.cleanup = job;
-		[disposeSettingProgress setMaxValue:job.books.count + job.pages.count];
-		[disposeSettingProgress setDoubleValue:0];
-		[self scheduleSettingsCleanup:job];
-	}
+	COBookRecords *records = [[[COBookRecords alloc] initWithDefaults:defaults] autorelease];
+	COSettingsCleanup *job = [records settingsCleanup];
+	self.cleanup = job;
+	disposeSettingProgress.maxValue = job.count;
+	disposeSettingProgress.doubleValue = 0;
+	[preferences beginSheet:disposeSettingPanel completionHandler:^(NSModalResponse response) {
+		[disposeSettingPanel orderOut:self];
+		if (self.cleanup == job) self.cleanup = nil;
+		NSAlert *result = [[[NSAlert alloc] init] autorelease];
+		if (response == NSModalResponseOK) {
+			result.messageText = NSLocalizedString(@"Disposing of settings was completed", @"");
+			result.informativeText = [NSString localizedStringWithFormat:
+				NSLocalizedString(@"Records removed: %lu. Deferred: %lu.", @""), (unsigned long)job.removed, (unsigned long)job.deferred];
+		} else {
+			result.messageText = NSLocalizedString(@"Disposing of settings was canceled", @"");
+		}
+		[result beginSheetModalForWindow:preferences completionHandler:nil];
+	}];
+	[self scheduleSettingsCleanup:job];
 }
 
 - (void)scheduleSettingsCleanup:(COSettingsCleanup *)job
@@ -1811,61 +1621,26 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (void)disposeSettingMethod:(COSettingsCleanup *)job
 {
 	if (job != self.cleanup) return;
-	NSUInteger total = job.books.count + job.pages.count;
-	if (job.processed < total) {
-		id key = [job.keys nextObject];
-		NSDictionary *entry = key ? job.books[key] : job.pages[job.processed - job.books.count];
-		NSString *path = [controller pathForBookEntry:entry];
-		if (path && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
-			if (key) job.keptBooks[key] = entry;
-			else [job.keptPages addObject:entry];
-		}
-		job.processed++;
-		[disposeSettingProgress setDoubleValue:job.processed];
-		if (job != self.cleanup) return;
+	BOOL finished = [job advanceWithResolver:^NSString *(NSDictionary *entry) {
+		return [controller pathForBookEntry:entry];
+	}];
+	if (job != self.cleanup) return;
+	disposeSettingProgress.doubleValue = job.processed;
+	if (!finished) {
 		[self scheduleSettingsCleanup:job];
 		return;
 	}
 	self.cleanup = nil;
-	[defaults setObject:job.keptBooks forKey:@"BookSettings"];
-	[defaults setObject:job.keptPages forKey:@"LastPages"];
-	[defaults synchronize];
-	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_OK];
+	[preferences endSheet:disposeSettingPanel returnCode:NSModalResponseOK];
 }
 
 - (IBAction)disposeSettingsCancel:(id)sender
 {
 	if (!self.cleanup) return;
+	[self.cleanup cancel];
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(disposeSettingMethod:) object:self.cleanup];
 	self.cleanup = nil;
-	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_CANCEL];
-}
-
-- (void)disposeSettingSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-	self.cleanup = nil;
-	[disposeSettingPanel orderOut:self];
-	
-	NSString *message;
-	if (returnCode==DIALOG_CANCEL) {
-		message = NSLocalizedString(@"Disposing of settings was canceled",@"");
-	} else {
-		message = NSLocalizedString(@"Disposing of settings was completed",@"");
-	}
-	
-    NSBeginAlertSheet(NSLocalizedString(@"Disposing of settings",@""),
-					  NSLocalizedString(@"OK",@""), 
-					  nil, 
-					  nil, 
-					  preferences, 
-					  self, 
-					  @selector(completeDisposeSettingAlertSheetDidEnd:returnCode:contextInfo:), 
-					  nil, 
-					  nil, 
-                      @"%@", message);
-}
-- (void)completeDisposeSettingAlertSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-    [sheet orderOut:self];
+	[preferences endSheet:disposeSettingPanel returnCode:NSModalResponseCancel];
 }
 
 #pragma mark fontConfig
@@ -1876,86 +1651,60 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSString *name = [font displayName] ?: [font fontName];
 	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
 	[button setTitle:name];
-	[button setToolTip:[NSString localizedStringWithFormat:@"%@ · %g pt", name, [font pointSize]]];
+	[button setToolTip:[NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize]];
 }
 
-/*
- The Page Number and Page Bar font-panel controls (-showFontPanel:/
- -showPageBarFontPanel:, -changeFont:/-changePageBarFont:, and the color
- setters below) are structurally identical, differing only in which text
- field they target - and, for the panel-opening pair, which selector
- NSFontManager should call back on. Shared here rather than duplicated.
- */
 - (void)co_showFontPanelForTextField:(NSTextField *)textField changeAction:(SEL)changeAction
 {
 	NSFontPanel *fontPanel = [[NSFontManager sharedFontManager] fontPanel:YES];
 	[[NSFontManager sharedFontManager] setSelectedFont:[textField font] isMultiple:NO];
 	[fontPanel setLevel:NSMainMenuWindowLevel];
-	[fontPanel setDelegate:(id)self];
+	[fontPanel setDelegate:self];
 	[[NSFontManager sharedFontManager] setAction:changeAction];
 	[fontPanel makeKeyAndOrderFront:self];
 }
 
-- (void)co_changeFont:(id)fontManager forTextField:(NSTextField *)textField
+- (void)co_changeFont:(NSFontManager *)fontManager forTextField:(NSTextField *)textField
 {
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
 	[self co_setPreviewFont:newFont forTextField:textField];
 }
 
-- (void)co_setTextColor:(NSColor *)color forTextField:(NSTextField *)textField
-{
-	[textField setTextColor:color];
-}
-
-- (void)co_setBackgroundColor:(NSColor *)color forTextField:(NSTextField *)textField
-{
-	[textField setBackgroundColor:color];
-}
-
 - (IBAction)showFontPanel:(id)sender
 {
 	[self co_showFontPanelForTextField:fontTextField changeAction:@selector(changeFont:)];
 }
-- (void)changeFont:(id)fontManager
+- (void)changeFont:(NSFontManager *)fontManager
 {
 	[self co_changeFont:fontManager forTextField:fontTextField];
 }
 - (IBAction)changeFontColor:(id)sender
 {
-	[self co_setTextColor:[sender currentColor] forTextField:fontTextField];
+	fontTextField.textColor = [sender currentColor];
 }
 - (IBAction)changeFontBGColor:(id)sender
 {
-	[self co_setBackgroundColor:[sender currentColor] forTextField:fontTextField];
+	fontTextField.backgroundColor = [sender currentColor];
 }
 
 - (IBAction)showPageBarFontPanel:(id)sender
 {
 	[self co_showFontPanelForTextField:pageBarFontTextField changeAction:@selector(changePageBarFont:)];
 }
-- (void)changePageBarFont:(id)fontManager
+- (void)changePageBarFont:(NSFontManager *)fontManager
 {
 	[self co_changeFont:fontManager forTextField:pageBarFontTextField];
 }
 - (IBAction)changePageBarFontColor:(id)sender
 {
-	[self co_setTextColor:[sender currentColor] forTextField:pageBarFontTextField];
+	pageBarFontTextField.textColor = [sender currentColor];
 }
 - (IBAction)changePageBarBGColor:(id)sender
 {
-	[self co_setBackgroundColor:[sender currentColor] forTextField:pageBarFontTextField];
+	pageBarFontTextField.backgroundColor = [sender currentColor];
 }
 
-/*
- Shared reset-to-defaults plumbing for -resetPageNumberAppearance:/
- -resetPageBarAppearance:: set a font on a text field, then restore its
- text/background colors along with the matching color-swatch buttons,
- and a separate border-color swatch. The two callers differ in which
- checkboxes they flip on, which font/colors they reset to, and (Page
- Bar only) an extra "read" color swatch, so those stay in each
- IBAction - only this text-field/color-swatch part is identical.
- */
 - (void)co_resetTextField:(NSTextField *)textField
 					  font:(NSFont *)font
 				 fontColor:(NSColor *)fontColor
@@ -2003,23 +1752,18 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[pageBarReadedColor setCurrentColor:[[NSColor whiteColor] colorWithAlphaComponent:0.5]];
 }
 
-- (NSFontPanelModeMask) validModesForFontPanel : (NSFontPanel *) fontPanel
+- (NSFontPanelModeMask)validModesForFontPanel:(NSFontPanel *)fontPanel
 {
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 1040
-	if([NSObject respondsToSelector:@selector(finalize)]){
-		return (NSFontPanelAllModesMask - NSFontPanelAllEffectsModeMask);
-	}
-#endif
-	
-	return NSFontPanelStandardModesMask;
+	return NSFontPanelModeMaskFace | NSFontPanelModeMaskSize | NSFontPanelModeMaskCollection;
 }
+
 #pragma mark setPageString&PageBarPosition
 - (IBAction)setPosition:(id)sender
 {
 	[accessorySettingPanel setWorksWhenModal:YES];
 	[accessorySettingPanel setBackgroundColor:[viewBackGroundColor currentColor]];
 	[accessorySettingPanel setLevel:NSMainMenuWindowLevel];
-	[accessorySettingPanel setDelegate:(id)self];
+	[accessorySettingPanel setDelegate:self];
 
 	[accessorySettingView setPageBarBGColor:[pageBarBGColor currentColor]];
 	[accessorySettingView setPageBarBorderColor:[pageBarBorderColor currentColor]];

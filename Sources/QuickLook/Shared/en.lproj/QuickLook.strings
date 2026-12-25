@@ -1,0 +1,11 @@
+"ArchiveUnavailable" = "The archive is unavailable. Try again.";
+"UnsupportedArchive" = "The archive is encrypted, solid, damaged, too large, or in an unsupported format.";
+"UnsupportedExtension" = "This archive extension is not supported.";
+"NoImagePages" = "No supported images were found in the archive.";
+"ArchiveReadFailed" = "The archive could not be read. Try again.";
+"PageOutOfRange" = "The page number is out of range.";
+"ArchiveChanged" = "The archive has changed. Reopen the preview.";
+"UnreadablePage" = "This page is unreadable or exceeds the size limit.";
+"NoReadableCover" = "No readable image was found within the first eight pages.";
+
+"PageNumber" = "Page %lu";

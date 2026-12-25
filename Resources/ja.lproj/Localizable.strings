@@ -22,7 +22,7 @@
 "Cancel" = "キャンセル";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Change current folder" = "カレントフォルダの変更";
+"Change current folder" = "現在のフォルダを変更";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "ChangeReadMode" = "読み方・方向を切り替える";
@@ -49,9 +49,6 @@
 "Descending" = "降順";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-/* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Delete this Bookmark" = "このブックマークを削除";
-
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Disposing of settings" = "設定の整理";
 
@@ -324,10 +321,7 @@
 "Setting is not found" = "設定が見つかりません";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Setting of %@ is not found.\nDo you want to use a setting of %@ ?" = "Setting of %1$@ is not found.\nDo you want to use a setting of %2$@ ?";
-
-/* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Show in Finder" = "Finder に表示";
+"Setting of %@ is not found.\nDo you want to use a setting of %@ ?" = "「%1$@」の設定が見つかりません。\n「%2$@」の設定を引き継ぎますか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Show in Finder(L/R)*" = "左/右の画像をFinder に表示*";
@@ -387,22 +381,19 @@
 "SwitchSingle/Bind" = "見開きを切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"The current opening book was moved. Are you sure you want to change current folder?" = "現在開いている本が移動されました。カレントフォルダを変更してもよろしいですか？";
+"The current opening book was moved. Are you sure you want to change current folder?" = "開いている本が移動しました。移動先のフォルダに切り替えますか？";
 
 /* No comment provided by engineer. */
 "The parent folder of current book was changed. Do you want to follow?" = "現在開いている本が移動されました。カレントフォルダを移動してもよろしいですか？";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"unknown" = "unknown";
+"unknown" = "不明";
 
 /* No comment provided by engineer. */
 "Unregister" = "解除";
 
 /* No comment provided by engineer. */
 "Unregister Book" = "登録解除";
-
-/* No comment provided by engineer. */
-"Unregister..." = "登録を解除...";
 
 /* No comment provided by engineer. */
 "Unregistering will delete all of its bookmarks." = "解除に伴い、すべてのブックマークが削除されます。";
@@ -751,3 +742,56 @@
 "Bookmark Removal" = "ブックマークの削除";
 "Bookmark Addition" = "ブックマークの追加";
 "Input.GuideFilters" = "フィルターを表示／非表示";
+
+/* Settings cleanup */
+"Remove settings, bookmarks, and reading positions for deleted books?" = "削除済みの本の設定、ブックマーク、再開位置を削除しますか？";
+"Records removed: %lu. Deferred: %lu." = "削除 %lu件　保留 %lu件";
+
+/* Appearance */
+"White" = "白";
+"White 50%" = "白 50%";
+"Light Gray" = "薄い灰色";
+"Gray" = "灰色";
+"Dark Gray" = "濃い灰色";
+"Black" = "黒";
+"Black 80%" = "黒 80%";
+"Blue" = "青";
+"Cyan" = "シアン";
+"Green" = "緑";
+"Magenta" = "マゼンタ";
+"Orange" = "オレンジ";
+"Purple" = "紫";
+"Red" = "赤";
+"Yellow" = "黄";
+"Clear" = "透明";
+"Other…" = "その他…";
+"%@ · %g pt" = "%@ · %g pt";
+"MB" = "MB";
+
+/* Folder, page and thumbnail accessibility */
+"No Bookmarks" = "ブックマークなし";
+"AX.Folder" = "フォルダ「%@」";
+"AX.Book" = "本「%@」";
+"AX.Image" = "画像「%@」";
+"AX.NumberedImage" = "%d枚目「%@」";
+"AX.PositionKey" = "%@キーで開く";
+"AX.ParentFolder" = "親フォルダ「%@」";
+"AX.ParentBook" = "親の本「%@」";
+"AX.Bookmark" = "%@、ブックマーク「%@」";
+"AX.PageBookmark" = "%@、%dページのブックマーク「%@」";
+"AX.BookmarksOnly" = "ブックマークした項目だけを表示";
+"AX.ShowSpreads" = "見開きで表示";
+"AX.NextThumbnails" = "次のサムネイル";
+"AX.PreviousThumbnails" = "前のサムネイル";
+
+/* Opening and editing */
+"Password" = "パスワード";
+"File unavailable" = "ファイルを利用できません";
+"Actual Size — %@" = "実寸表示 — %@";
+"Could not open the link." = "リンクを開けませんでした。";
+"Bookmarks changed. Check the updated list." = "ブックマークが変更されました。最新の一覧を確認してください。";
+"The original file could not be verified." = "表示中のファイルを確認できませんでした。";
+"Reopen the item and check its contents before moving it to the Trash." = "もう一度開いて内容を確認してから、ゴミ箱に移動してください。";
+"Could not open “%@”." = "「%@」を開けませんでした。";
+"%@ Check the file and try opening it again." = "%@ ファイルを確認して、もう一度開いてください。";
+"The contents could not be read." = "内容を読み込めませんでした。";

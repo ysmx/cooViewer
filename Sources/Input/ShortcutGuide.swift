@@ -1,6 +1,6 @@
 import AppKit
 
-private func guideLabel(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSTextField {
+@MainActor private func guideLabel(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSTextField {
 	let label = NSTextField(labelWithString: text)
 	label.font = .systemFont(ofSize: size, weight: weight)
 	label.lineBreakMode = .byTruncatingTail
@@ -249,7 +249,7 @@ private final class GuideList: NSView {
 	private var arrays: BindingArrays = [:]
 	private var physical: [UInt16] = []
 	private var map: ShortcutMap?
-	private var timer: Timer?
+	private var pendingReset: DispatchWorkItem?
 	private var dragStart: NSPoint?
 	private var fraction: NSPoint?
 	private var lastWidth: CGFloat = 0
@@ -332,10 +332,8 @@ private final class GuideList: NSView {
 	}
 
 	@objc func dismiss() {
-		timer?.invalidate()
-		timer = nil
-		activeKey = nil
-		feedback.stringValue = ""
+		pendingReset?.cancel()
+		clearHighlight()
 		map = nil
 		removeFromSuperview()
 		showingChanges = false
@@ -446,11 +444,16 @@ private final class GuideList: NSView {
 		activeKey = label
 		feedback.stringValue = label + "   " + action
 		list.highlight(label)
-		timer?.invalidate()
-		timer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: false) { [weak self] _ in
-			self?.activeKey = nil
-			self?.feedback.stringValue = ""
-			self?.list.highlight(nil)
-		}
+		pendingReset?.cancel()
+		let reset = DispatchWorkItem { [weak self] in self?.clearHighlight() }
+		pendingReset = reset
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.55, execute: reset)
+	}
+
+	private func clearHighlight() {
+		pendingReset = nil
+		activeKey = nil
+		feedback.stringValue = ""
+		list.highlight(nil)
 	}
 }

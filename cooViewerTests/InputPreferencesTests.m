@@ -303,6 +303,34 @@
 	XCTAssertEqual([self.settings floatForKey:@"WheelSensitivity"], 0);
 }
 
+- (void)testLocalizedDisplayOptionsPreserveStoredIndexes
+{
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	NSArray *buffering = japanese ? @[@"旧方式", @"新方式"] : @[@"Old", @"New"];
+	NSArray *quality = japanese ? @[@"標準", @"なし", @"低", @"高"] : @[@"Default", @"None", @"Low", @"High"];
+	NSArray *scroll = japanese ? @[@"先頭", @"末尾"] : @[@"Top", @"Bottom"];
+	[self.settings setInteger:1 forKey:@"BufferingMode"];
+	[self.settings setInteger:2 forKey:@"Interpolation"];
+	[self.settings setInteger:0 forKey:@"PrevPageMode"];
+	[self modal:^{
+		NSPopUpButton *mode = [self.preferences valueForKey:@"bufferingModePopUpButton"];
+		NSPopUpButton *interpolation = [self.preferences valueForKey:@"interpolationPopUpButton"];
+		NSPopUpButton *previous = [self.preferences valueForKey:@"prevPageActionPopUpButton"];
+		XCTAssertEqualObjects(mode.itemTitles, buffering);
+		XCTAssertEqualObjects(interpolation.itemTitles, quality);
+		XCTAssertEqualObjects(previous.itemTitles, scroll);
+		XCTAssertEqualObjects(mode.titleOfSelectedItem, buffering[1]);
+		XCTAssertEqualObjects(interpolation.titleOfSelectedItem, quality[2]);
+		XCTAssertEqualObjects(previous.titleOfSelectedItem, scroll[0]);
+		[mode selectItemWithTitle:buffering[0]];
+		[interpolation selectItemWithTitle:quality[3]];
+		[previous selectItemWithTitle:scroll[1]];
+	} save:YES];
+	XCTAssertEqual([self.settings integerForKey:@"BufferingMode"], 0);
+	XCTAssertEqual([self.settings integerForKey:@"Interpolation"], 3);
+	XCTAssertEqual([self.settings integerForKey:@"PrevPageMode"], 1);
+}
+
 - (void)testInvalidDraftStaysInSheetUntilExplicitCancellation
 {
 	NSArray *original = @[@{@"key":@"a", @"modifier":@0, @"action":@13, @"value":@4, @"extra":@1}];
@@ -873,5 +901,113 @@
 		[self control:@"binding.0.122.0"];
 	} save:YES];
 	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+@end
+
+@implementation InputPreferencesTests (Appearance)
+
+- (void)testLocalizedColorMenuUsesPresetValuesEvenWhenTitlesChange
+{
+	COColorPopUpButton *button = [[COColorPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 120, 28) pullsDown:NO];
+	NSDictionary *colors = @{
+		@"white":NSColor.whiteColor, @"white50":[NSColor.whiteColor colorWithAlphaComponent:0.5],
+		@"lightGray":NSColor.lightGrayColor, @"gray":NSColor.grayColor, @"darkGray":NSColor.darkGrayColor,
+		@"black":NSColor.blackColor, @"black80":[NSColor.blackColor colorWithAlphaComponent:0.8],
+		@"blue":NSColor.blueColor, @"cyan":NSColor.cyanColor, @"green":NSColor.greenColor,
+		@"magenta":NSColor.magentaColor, @"orange":NSColor.orangeColor, @"purple":NSColor.purpleColor,
+		@"red":NSColor.redColor, @"yellow":NSColor.yellowColor, @"clear":NSColor.clearColor
+	};
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	XCTAssertEqual(button.numberOfItems, 17);
+	XCTAssertEqualObjects(button.itemArray.firstObject.title, japanese ? @"白" : @"White");
+	XCTAssertEqualObjects(button.lastItem.title, japanese ? @"その他…" : @"Other…");
+	XCTAssertEqualObjects(button.lastItem.identifier, @"other");
+	XCTAssertNil(button.lastItem.representedObject);
+	NSMutableSet *seen = [NSMutableSet set];
+	for (NSMenuItem *item in button.itemArray) {
+		if (item == button.lastItem) continue;
+		XCTAssertTrue(item.title.length > 0);
+		XCTAssertNotNil(item.image);
+		XCTAssertEqualObjects(item.representedObject, colors[item.identifier]);
+		[seen addObject:item.identifier];
+		item.title = @"Translated";
+		XCTAssertTrue([NSApp sendAction:item.action to:item.target from:item]);
+		XCTAssertEqualObjects(button.currentColor, colors[item.identifier]);
+		XCTAssertEqualObjects(button.selectedItem.identifier, item.identifier);
+	}
+	XCTAssertEqualObjects(seen, [NSSet setWithArray:colors.allKeys]);
+}
+
+- (void)testColorMenuReleasesTheLastCustomColor
+{
+	__weak NSColor *color;
+	__weak COColorPopUpButton *popup;
+	@autoreleasepool {
+		COColorPopUpButton *button = [[COColorPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 120, 28) pullsDown:NO];
+		popup = button;
+		button.currentColor = [NSColor colorWithCalibratedRed:0.135 green:0.247 blue:0.39 alpha:0.631];
+		color = button.currentColor;
+		XCTAssertNotNil(color);
+		XCTAssertEqual(button.selectedItem, button.lastItem);
+		XCTAssertNotNil(button.lastItem.image);
+	}
+	XCTAssertNil(popup);
+	XCTAssertNil(color);
+}
+
+- (void)testAppearanceSettingsRejectWrongTypesAndSaveAllColorsAndFonts
+{
+	NSDictionary *outlets = @{
+		@"ViewBackGroundColor":@"viewBackGroundColor", @"TextColor":@"pageColor",
+		@"TextBGColor":@"pageBGColor", @"TextBorderColor":@"pageBorderColor",
+		@"PageBarBGColor":@"pageBarBGColor", @"PageBarBorderColor":@"pageBarBorderColor",
+		@"PageBarReadedColor":@"pageBarReadedColor", @"PageBarFontColor":@"pageBarFontColor"
+	};
+	NSDictionary *fonts = @{@"TextFont":@"fontTextField", @"PageBarTextFont":@"pageBarFontTextField"};
+	NSData *wrong = [NSKeyedArchiver archivedDataWithRootObject:@"invalid type" requiringSecureCoding:YES error:nil];
+	[self.settings setObject:wrong forKey:@"ViewBackGroundColor"];
+	[self.settings setObject:wrong forKey:@"TextFont"];
+	[self.settings setObject:[wrong subdataWithRange:NSMakeRange(0, 5)] forKey:@"PageBarBGColor"];
+	[self modal:^{
+		COColorPopUpButton *background = [self.preferences valueForKey:@"viewBackGroundColor"];
+		COColorPopUpButton *bar = [self.preferences valueForKey:@"pageBarBGColor"];
+		XCTAssertEqualObjects(background.currentColor, NSColor.blackColor);
+		XCTAssertEqualObjects(bar.currentColor, [NSColor.blackColor colorWithAlphaComponent:0.8]);
+		NSTextField *preview = [self.preferences valueForKey:@"fontTextField"];
+		XCTAssertTrue([preview.font isKindOfClass:NSFont.class]);
+		background.currentColor = NSColor.orangeColor;
+	} save:NO];
+	XCTAssertEqualObjects([self.settings dataForKey:@"ViewBackGroundColor"], wrong);
+	XCTAssertEqualObjects([self.settings dataForKey:@"TextFont"], wrong);
+
+	NSMutableDictionary *expected = [NSMutableDictionary dictionary];
+	[self modal:^{
+		NSUInteger index = 0;
+		for (NSString *key in outlets) {
+			COColorPopUpButton *button = [self.preferences valueForKey:outlets[key]];
+			button.currentColor = [NSColor colorWithCalibratedRed:0.125 green:0.375 blue:0.625 alpha:++index / 8.0];
+			expected[key] = button.currentColor;
+		}
+		for (NSString *key in fonts) {
+			NSTextField *field = [self.preferences valueForKey:fonts[key]];
+			field.font = [NSFont fontWithName:@"Helvetica" size:++index];
+			expected[key] = field.font;
+		}
+	} save:YES];
+	for (NSString *key in expected) {
+		NSData *data = [self.settings dataForKey:key];
+		id value = [NSKeyedUnarchiver unarchivedObjectOfClass:fonts[key] ? NSFont.class : NSColor.class fromData:data error:nil];
+		XCTAssertEqualObjects(value, expected[key], @"%@", key);
+	}
+	[self modal:^{
+		for (NSString *key in outlets) {
+			COColorPopUpButton *button = [self.preferences valueForKey:outlets[key]];
+			XCTAssertEqualObjects(button.currentColor, expected[key], @"%@", key);
+		}
+		for (NSString *key in fonts) {
+			NSTextField *field = [self.preferences valueForKey:fonts[key]];
+			XCTAssertEqualObjects(field.font, expected[key], @"%@", key);
+		}
+	} save:NO];
 }
 @end

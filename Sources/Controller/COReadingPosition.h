@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-@class COImageLoader, COReadingPosition;
+@class COImageLoader, COReadingPosition, COOriginalFile, NSImage;
 
 // One window's ordering of a book. Reopening (even the same book) or
 // changing order creates a new sequence. Scrolling and zooming do not.
@@ -12,8 +12,12 @@
 @property (nonatomic, readonly) BOOL hasMultipleFolders;
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive;
 @property (nonatomic, readonly) NSArray<NSString *> *items;
-- (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(NSString *)archive;
+- (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(COImageLoader *)archive;
 - (COReadingPosition *)positionAtIndex:(int)index;
+- (BOOL)canCacheSpreadWithFirstImage:(NSImage *)first secondImage:(NSImage *)second;
+- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second;
++ (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
+					afterPage:(NSNumber *)current forward:(BOOL)forward;
 + (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items;
 + (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items;
 @end
@@ -28,7 +32,18 @@
 @property (nonatomic, readonly) NSString *openPath;
 @property (nonatomic, readonly) BOOL folder;
 @property (nonatomic, readonly) BOOL cover;
+// An undisplayed slot can be opened, but cannot authorize deleting a file.
+- (COReadingPosition *)positionForImage:(NSImage *)image;
+- (COOriginalFile *)originalForFileAction;
 - (BOOL)belongsTo:(COReadingSequence *)sequence;
+@end
+
+// A single mapping or display update can share path and volume lookups.
+// Never retain this across user input, file changes, or asynchronous work.
+@interface COItemLookup : NSObject
+- (instancetype)initWithItems:(NSArray<NSString *> *)items;
+- (NSUInteger)indexOfPath:(NSString *)path;
+- (NSDictionary *)identityAtIndex:(NSUInteger)index;
 @end
 
 // Durable identity for bookmarks, where supported by the volume.

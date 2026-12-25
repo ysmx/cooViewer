@@ -183,7 +183,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	
 	
 	NSUserDefaults *defaults;
-	NSTimer *dontSleepTimer;
+	id<NSObject> slideshowActivity;
 	//BOOL loopSwitch;
 	BOOL numberSwitch;
 	BOOL fitMode;
@@ -218,6 +218,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	COReaderLoad *readerLoad;
 	
 	NSImage *composedImage;
+	NSString *composedImageKey;
 	BOOL useComposedImage;
 	
 	NSImage *firstImage,*secondImage;
@@ -411,12 +412,6 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (NSString*)pathFromAliasData:(NSData*)data;
 - (NSData*)aliasDataFromPath:(NSString*)path;
 
-- (AliasHandle)aliasFromPath:(NSString *)fullPath;
-- (NSData *)dataFromAlias:(AliasHandle)alias;
-- (NSString *)pathFromAlias:(AliasHandle)alias;
-- (AliasHandle)aliasFromData:(NSData*)data;
-
-
 - (id)searchFromBookSettings:(NSString*)path key:(NSString**)key;
 - (id)searchFromRecentItems:(NSString*)path index:(int*)index;
 - (id)searchFromLastPages:(NSString*)path index:(int*)index;
@@ -424,10 +419,6 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid;
 - (BOOL)performNavigationCommand:(COViewerCommand *)command;
 
-/*
-- (id)searchFromRecentItems:(NSString*)path index:(int*)index more:(BOOL)b;
-- (id)searchFromLastPages:(NSString*)path index:(int*)index more:(BOOL)b;
-*/
 @end
 
 @interface Controller (Input) <NSMenuDelegate>
@@ -563,7 +554,6 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 
 - (void)trashLeft;
 - (void)trashRight;
-- (void)trashFile:(NSString*)path;
 
 /*
 - (IBAction)nextFolder:(id)sender;

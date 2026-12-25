@@ -2,6 +2,7 @@
 #import "COImageLoader.h"
 #import "COPreviewCache.h"
 #import <ImageIO/ImageIO.h>
+#import <objc/runtime.h>
 #include <sys/stat.h>
 
 NSImage *COImageForRendering(NSImage *image)
@@ -14,16 +15,43 @@ NSArray *COFileVersion(NSString *path)
 	struct stat file;
 	if (!path.length || stat(path.fileSystemRepresentation, &file) || !(S_ISREG(file.st_mode) || S_ISDIR(file.st_mode))) return nil;
 	return @[@(file.st_dev), @(file.st_ino), @(file.st_size), @(file.st_mtimespec.tv_sec),
-		@(file.st_mtimespec.tv_nsec), @(file.st_ctimespec.tv_sec), @(file.st_ctimespec.tv_nsec)];
+		@(file.st_mtimespec.tv_nsec), @(file.st_ctimespec.tv_sec), @(file.st_ctimespec.tv_nsec),
+		@(file.st_birthtimespec.tv_sec), @(file.st_birthtimespec.tv_nsec)];
 }
 
 @interface COImageSource ()
 @property (nonatomic, readwrite) NSImage *image;
+@property (nonatomic, readwrite) BOOL emptyBook;
 @property (nonatomic, readwrite, copy) NSString *coverPath;
 @property (nonatomic, readwrite) NSArray *version, *coverVersion;
+@property (nonatomic, readwrite, copy) NSArray<NSArray *> *coverVersions;
 @property (nonatomic, readwrite) NSSize originalSize;
 @end
 @implementation COImageSource
+// The page buffer, the shelf and the grid each outlive individual read
+// requests. Keep only the immutable stamp on the actual decoded image.
+static char COImageVersionKey, COCoverVersionsKey;
+
++ (void)attachVersion:(NSArray *)version toImage:(NSImage *)image
+{
+	if (version && image) objc_setAssociatedObject(image, &COImageVersionKey, version, OBJC_ASSOCIATION_COPY);
+}
+
++ (NSArray *)versionOfImage:(NSImage *)image
+{
+	return objc_getAssociatedObject(image, &COImageVersionKey);
+}
+
++ (void)attachCoverVersions:(NSArray<NSArray *> *)versions toImage:(NSImage *)image
+{
+	if (versions.count && image) objc_setAssociatedObject(image, &COCoverVersionsKey, versions, OBJC_ASSOCIATION_COPY);
+}
+
++ (NSArray<NSArray *> *)coverVersionsOfImage:(NSImage *)image
+{
+	return objc_getAssociatedObject(image, &COCoverVersionsKey);
+}
+
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path
 {
 	return [self folderCover:image path:path version:nil];
@@ -48,7 +76,7 @@ NSArray *COFileVersion(NSString *path)
 @interface COSharedRead : NSObject
 @property (nonatomic) NSBlockOperation *operation;
 @property (nonatomic) NSMutableArray<NSOperation *> *owners;
-@property (nonatomic) COImageSource *result;
+@property (atomic) COImageSource *result;
 @end
 @implementation COSharedRead
 @end
@@ -76,7 +104,7 @@ static NSDictionary *COPreviewRecord(NSBitmapImageRep *bitmap, NSSize size, COIm
 	NSData *data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 	if (!data.length) return nil;
 	return @{@"png":data, @"width":@(size.width), @"height":@(size.height),
-		@"version":source.version, @"cover":source.coverVersion ?: @[], @"pages":@(pages)};
+		@"version":source.version, @"candidates":source.coverVersions ?: @[], @"pages":@(pages)};
 }
 
 static NSBitmapImageRep *COReadBitmap(NSData *data)
@@ -116,10 +144,12 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 		COImageSource *preview = [COImageSource new];
 		preview.version = version;
 		if ([loader.listedFolders containsObject:item]) {
-			preview.coverPath = [loader firstPreviewCandidateAtPath:item operation:owner];
-			preview.coverVersion = COFileVersion(preview.coverPath);
-			if (![preview.coverVersion isEqual:record[@"cover"]]) return nil;
-		} else if (![@[] isEqual:record[@"cover"]]) return nil;
+			preview.coverPath = [loader validatedPreviewPathsAtPath:item versions:record[@"candidates"]
+				limit:1 operation:owner countItems:NO].firstObject;
+			if (!preview.coverPath) return nil;
+			preview.coverVersions = record[@"candidates"];
+			preview.coverVersion = preview.coverVersions.lastObject;
+		} else if (![@[] isEqual:record[@"candidates"]]) return nil;
 		return preview;
 	}];
 	if (!result || owner.cancelled) return nil;
@@ -135,6 +165,7 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 		result.image = [[NSImage alloc] initWithSize:NSMakeSize(bitmap.pixelsWide, bitmap.pixelsHigh)];
 	}
 	[result.image addRepresentation:bitmap];
+	[COImageSource attachVersion:result.version toImage:result.image];
 	int pages = [record[@"pages"] intValue];
 	if (pages > 0 && !result.coverPath) [loader setCoverPageCount:pages forItem:item];
 	return result;
@@ -191,33 +222,48 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 {
 	if (owner.cancelled) return nil;
 	if (NSOperationQueue.currentQueue == self.disk) return block();
+	NSLock *handoff = [NSLock new];
 	__block id result;
 	NSBlockOperation *read = [NSBlockOperation blockOperationWithBlock:^{
 		@autoreleasepool {
-			if (!owner.cancelled) result = block();
+			if (owner.cancelled) return;
+			id value = block();
+			[handoff lock];
+			result = value;
+			[handoff unlock];
 		}
 	}];
 	[self enqueueRead:read priority:priority];
 	[read waitUntilFinished];
-	return result;
+	[handoff lock];
+	id value = result;
+	[handoff unlock];
+	return owner.cancelled ? nil : value;
 }
 
 - (COImageSource *)readItem:(NSString *)item loader:(COImageLoader *)loader priority:(COReadPriority)priority
 {
 	NSString *path = COBackingPath(loader, item);
 	NSArray *version = COFileVersion(path);
+	if (loader.documentVersion && ![version isEqual:loader.documentVersion]) return nil;
 	COImageSource *source = [_recent objectForKey:item];
 	if ([version isEqual:source.version] &&
-		(!source.coverPath || [source.coverVersion isEqual:COFileVersion(
-			[loader firstPreviewCandidateAtPath:item operation:nil])])) return source;
+		(!source.coverPath || [source.coverPath isEqual:[loader validatedPreviewPathsAtPath:item
+			versions:source.coverVersions limit:1 operation:nil countItems:NO].firstObject])) return source;
 
 	source = [COImageSource new];
 	NSString *cover = nil;
-	source.image = [loader originalForItem:item coverPath:&cover];
+	BOOL emptyBook = NO;
+	source.image = [loader originalForItem:item coverPath:&cover emptyBook:&emptyBook];
+	source.emptyBook = emptyBook;
 	source.coverPath = cover;
-	source.coverVersion = COFileVersion(cover);
-	source.version = version;
+	source.coverVersions = [COImageSource coverVersionsOfImage:source.image];
+	source.coverVersion = source.coverVersions.lastObject;
 	if (version && ![version isEqual:COFileVersion(path)]) return nil;
+	// An empty listing is reusable, a failed decode is not. Only actual
+	// page pixels carry the identity required for a file action.
+	if (source.image || emptyBook) source.version = version;
+	[COImageSource attachVersion:version toImage:source.image];
 	// Extra mosaic tiles live only as reduced bitmaps. Do not let five
 	// full-size samples per folder evict the foreground pages and covers.
 	BOOL folder = [loader.listedFolders containsObject:item];
@@ -307,8 +353,11 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 		result.image = [loader thumbnailForSource:source pixels:pixels originalSize:&size];
 		result.originalSize = size;
 		result.version = source.version;
+		result.emptyBook = source.emptyBook;
 		result.coverPath = source.coverPath;
 		result.coverVersion = source.coverVersion;
+		result.coverVersions = source.coverVersions;
+		if (source.image) [COImageSource attachVersion:source.version toImage:result.image];
 	}
 	if (owner.cancelled) return nil;
 	if (!key || !source.image || !source.version || !result.image ||

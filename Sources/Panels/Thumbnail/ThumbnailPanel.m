@@ -73,21 +73,13 @@
 		[super sendEvent:theEvent];
 	}
 }
-/*
-- (void)keyDown:(NSEvent *)theEvent
-{
-	NSLog(@"kita");
-	[target performSelector:@selector(action:) withObject:theEvent];
-}*/
-
-
 
 - (void)scrollWheel:(NSEvent *)theEvent
 {
 	if (setting == 0) {
 		return;
 	}
-	[target performSelector:@selector(wheelAction:) withObject:theEvent];
+	[target wheelAction:theEvent];
 }
 
 -(void)wheelSetting:(float)set

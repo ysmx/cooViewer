@@ -7,6 +7,7 @@
 //
 
 #import "AccessoryView.h"
+#import "COAppearanceStore.h"
 #import "cooViewer-Swift.h"
 #import "Controller.h"
 #import "CustomImageView.h"
@@ -16,57 +17,53 @@
 
 @implementation AccessoryView
 
+- (void)releaseAppearance
+{
+	[pageBarBGColor release];
+	[pageBarBorderColor release];
+	[pageBarReadedColor release];
+	[pageBarFontColor release];
+	[pageBarFont release];
+	[textFontColor release];
+	[textFont release];
+	[textBGColor release];
+	[textBorderColor release];
+}
+
+- (void)dealloc
+{
+	[accessoryTimer invalidate];
+	[infoStringTimer invalidate];
+	[self releaseAppearance];
+	[pageStringAttr release];
+	[pageString release];
+	[infoString release];
+	[super dealloc];
+}
+
+static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSColor *background)
+{
+	NSMutableDictionary *attributes = [NSMutableDictionary dictionary];
+	attributes[NSFontAttributeName] = font;
+	attributes[NSForegroundColorAttributeName] = color;
+	if ([background isEqual:NSColor.clearColor]) {
+		NSShadow *shadow = [[[NSShadow alloc] init] autorelease];
+		shadow.shadowBlurRadius = [color colorUsingColorSpace:NSColorSpace.genericGrayColorSpace].whiteComponent;
+		shadow.shadowColor = color;
+		attributes[NSShadowAttributeName] = shadow;
+	}
+	return attributes;
+}
+
+- (void)updatePageStringAttributes
+{
+	[pageStringAttr release];
+	pageStringAttr = [COAccessoryTextAttributes(textFont, textFontColor, textBGColor) copy];
+	[self setPageString:pageString.string];
+}
+
 - (void)setPreferences
 {
-	if (!didFirst) {
-		didFirst = YES;
-		
-		pageBarBGColor = nil;
-		pageBarBorderColor = nil;
-		pageBarReadedColor = nil;
-		pageBarFontColor = nil;
-		pageBarFont = nil; 
-		textFontColor = nil;
-		textFont = nil;
-		textBGColor = nil;
-		textBorderColor = nil;
-		
-		autoHidePageBar = NO;
-		autoHidedPageBar = NO;
-		autoHidePageString = NO;
-		autoHidedPageString = NO;
-		pageString = nil;
-		infoString = nil;
-		
-		pageBarRect = NSZeroRect;
-		pageStringRect = NSZeroRect;
-		infoStringRect = NSZeroRect;
-		pageMoverRect = NSZeroRect;
-		pageBarStringRect = NSZeroRect;
-		
-		pageStringPosition = 0;
-		
-		pageStringAttr = nil;
-		//pageBarStringAttr = nil;
-		
-		accessoryTimer = nil;
-	} else {
-		[pageBarBGColor release];
-		[pageBarBorderColor release];
-		[pageBarReadedColor release];
-		[pageBarFontColor release];
-		[pageBarFont release];
-		[textFontColor release];
-		[textFont release];
-		[textBGColor release];
-		[textBorderColor release];
-		
-		[pageStringAttr release];
-		//[pageBarStringAttr release];
-	}
-	
-	
-	
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	
 	[accessoryTimer invalidate];
@@ -82,55 +79,18 @@
 	pageBarHeight = [[dic objectForKey:@"height"] intValue];
 	
 
-	if ([defaults objectForKey:@"PageBarFontColor"]) {
-		pageBarFontColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarFontColor"]] retain];
-	} else {
-		pageBarFontColor = [[NSColor whiteColor] retain];
-	}
-	if ([defaults objectForKey:@"PageBarTextFont"]) {
-		pageBarFont = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarTextFont"]] retain];
-	} else {
-		pageBarFont = [[NSFont userFontOfSize:14] retain];
-	}	
-	if ([defaults objectForKey:@"PageBarBGColor"]) {
-		pageBarBGColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]] retain];
-	} else {
-		pageBarBGColor = [[[NSColor blackColor] colorWithAlphaComponent:0.8] retain];
-	}
-	if ([defaults objectForKey:@"PageBarBorderColor"]) {
-		pageBarBorderColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBorderColor"]] retain];
-	} else {
-		pageBarBorderColor = [[NSColor whiteColor] retain];
-	}
-	if ([defaults objectForKey:@"PageBarReadedColor"]) {
-		pageBarReadedColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarReadedColor"]] retain];
-	} else {
-		pageBarReadedColor = [[[NSColor whiteColor] colorWithAlphaComponent:0.5] retain];
-	}
-	
+	[self releaseAppearance];
+	NSColor *backdrop = [NSColor.blackColor colorWithAlphaComponent:0.8];
+	pageBarFontColor = [COStoredColor(defaults, @"PageBarFontColor", NSColor.whiteColor) retain];
+	pageBarFont = [COStoredFont(defaults, @"PageBarTextFont", [NSFont userFontOfSize:14]) retain];
+	pageBarBGColor = [COStoredColor(defaults, @"PageBarBGColor", backdrop) retain];
+	pageBarBorderColor = [COStoredColor(defaults, @"PageBarBorderColor", NSColor.whiteColor) retain];
+	pageBarReadedColor = [COStoredColor(defaults, @"PageBarReadedColor", [NSColor.whiteColor colorWithAlphaComponent:0.5]) retain];
+	textFont = [COStoredFont(defaults, @"TextFont", [ViewerAccessoryGeometry defaultPageNumberFont]) retain];
+	textFontColor = [COStoredColor(defaults, @"TextColor", NSColor.whiteColor) retain];
+	textBGColor = [COStoredColor(defaults, @"TextBGColor", backdrop) retain];
+	textBorderColor = [COStoredColor(defaults, @"TextBorderColor", backdrop) retain];
 
-	if ([defaults objectForKey:@"TextFont"]) {
-		textFont = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]] retain];
-	} else {
-		textFont = [[ViewerAccessoryGeometry defaultPageNumberFont] retain];
-	}
-	if ([defaults objectForKey:@"TextColor"]) {
-		textFontColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextColor"]] retain];
-	} else {
-		textFontColor = [[NSColor whiteColor] retain];
-	}
-	if ([defaults objectForKey:@"TextBGColor"]) {
-		textBGColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBGColor"]] retain];
-	} else {
-		textBGColor = [[[NSColor blackColor] colorWithAlphaComponent:0.8] retain];
-	}
-	if ([defaults objectForKey:@"TextBorderColor"]) {
-		textBorderColor = [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBorderColor"]] retain];
-	} else {
-		textBorderColor = [[[NSColor blackColor] colorWithAlphaComponent:0.8] retain];
-	}
-	
-	
 	pageStringPosition = (int)[defaults integerForKey:@"PageNumPosition"];
 	
 	pageMargin = NSZeroPoint;
@@ -150,42 +110,23 @@
 					 forKey:@"Margin_PageBar"];
 	}
 	
-	if ([textBGColor isEqualTo:[NSColor clearColor]]) {
-		NSColor *shadowColor = [textFontColor colorUsingColorSpaceName:NSCalibratedWhiteColorSpace];
-		CGFloat white,alpha;
-		[shadowColor getWhite:&white alpha:&alpha];
-		NSShadow *shadow = [[NSShadow alloc] init];
-		[shadow setShadowBlurRadius:white];
-		[shadow setShadowColor:textFontColor];
-		pageStringAttr = [[NSDictionary dictionaryWithObjectsAndKeys:
-			textFontColor,NSForegroundColorAttributeName,
-			textFont,NSFontAttributeName,
-			shadow,NSShadowAttributeName,
-			nil] retain];
-		[shadow release];
-	} else {
-		pageStringAttr = [[NSDictionary dictionaryWithObjectsAndKeys:
-			textFontColor,NSForegroundColorAttributeName,
-			textFont,NSFontAttributeName,
-			nil] retain];
-	}
 	autoHidedPageBar = autoHidePageBar;
 	autoHidedPageString = autoHidePageString;
-	[self setPageString:[pageString string]];
+	[self updatePageStringAttributes];
 	[self display];
 }
 
 - (void)restartAutoHideTimer
 {
 	[accessoryTimer invalidate];
+	__weak AccessoryView *view = self;
 	accessoryTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
-		if (timer == accessoryTimer) [self hideAccessory];
+		[view hideAccessory];
 	}];
 }
 
 - (void)mouseMoved:(NSEvent *)theEvent
 {
-    NSDisableScreenUpdates();
     NSPoint lensOldPoint;
     if ([imageView image] && ![imageView loupeIsVisible]) {
         lensOldPoint = [[self window] mouseLocationOutsideOfEventStream];
@@ -230,7 +171,6 @@
 			}
 		}
     }
-    NSEnableScreenUpdates();
 }
 - (void)drawPageBarBubble
 {
@@ -251,20 +191,7 @@
 			float fPage = [(Controller *)controller pageCount]*temp;
 			int page = (int)fPage;
 			
-			NSMutableDictionary* attr = [NSMutableDictionary dictionary];
-			[attr setObject:pageBarFontColor forKey:NSForegroundColorAttributeName];
-			[attr setObject:pageBarFont forKey:NSFontAttributeName];
-			
-			if ([pageBarBGColor isEqualTo:[NSColor clearColor]]) {
-				NSColor *shadowColor = [pageBarFontColor colorUsingColorSpaceName:NSCalibratedWhiteColorSpace];
-				CGFloat white,alpha;
-				[shadowColor getWhite:&white alpha:&alpha];
-				NSShadow *shadow = [[NSShadow alloc] init];
-				[shadow setShadowBlurRadius:white];
-				[shadow setShadowColor:pageBarFontColor];
-				[attr setObject:shadow forKey:NSShadowAttributeName];
-				[shadow release];
-			}
+			NSDictionary *attr = COAccessoryTextAttributes(pageBarFont, pageBarFontColor, pageBarBGColor);
 			NSAttributedString *string = [[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" %i ",page+1] attributes:attr] autorelease];
 			NSPoint mouseOrigin = [[[self window] contentView] convertPoint:lensOldPoint fromView:self];
 			mouseOrigin.x = (int)mouseOrigin.x;
@@ -420,7 +347,7 @@
 				}
 				
 				NSBezierPath *bezier;
-				NSRect temp = NSMakeRect(pt.x,pt.y,[string size].width,[string size].height);
+				NSRect labelBounds = NSMakeRect(pt.x,pt.y,[string size].width,[string size].height);
 				NSPoint tl,tt,tr;
 				float arrowCenterX = mouseOrigin.x;
 				float minArrowX = pt.x+tMargin+twidth/2;
@@ -428,7 +355,7 @@
 				if (arrowCenterX < minArrowX) arrowCenterX = minArrowX;
 				if (arrowCenterX > maxArrowX) arrowCenterX = maxArrowX;
 				if (![ViewerAccessoryGeometry placementIsTop:pageBarPosition]) {
-					bezier = [NSBezierPath bezierPathWithRectWithArc:temp rad:0 open:3];
+					bezier = [NSBezierPath bezierPathWithRectWithArc:labelBounds rad:0 open:3];
 					tt = NSMakePoint(mouseOrigin.x,pt.y-theight);
 					if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
 						tr = NSMakePoint(pt.x+stringSize-tMargin,tt.y+theight);
@@ -444,7 +371,7 @@
 					[bezier appendBezierPathWithPoints:&tt count:1];
 					[bezier appendBezierPathWithPoints:&tr count:1];
 				} else {					
-					bezier = [NSBezierPath bezierPathWithRectWithArc:temp rad:0 open:1];
+					bezier = [NSBezierPath bezierPathWithRectWithArc:labelBounds rad:0 open:1];
 					tt = NSMakePoint(mouseOrigin.x,pt.y+[string size].height+theight);
 					if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) {
 						tr = NSMakePoint(pt.x+stringSize-tMargin,tt.y-theight);
@@ -489,12 +416,6 @@
 	}
 	if (!autoHidedPageBar) [self setNeedsDisplayInRect:[self pageBarRect]];
 	if (!autoHidedPageString) [self setNeedsDisplayInRect:[self pageStringRect]];
-	/*
-	if (!slideshow) {
-		[infoString release];
-		infoString = nil;
-		[self setNeedsDisplayInRect:infoStringRect];
-	}*/
 }
 
 -(void)drawRect:(NSRect)frameRect
@@ -587,23 +508,10 @@
 	[self displayRect:NSUnionRect(NSUnionRect([self infoStringRect],[self pageStringRect]),oldRect)];
 }
 
--(void)setSlideshow:(BOOL)b
+- (void)setSlideshow:(BOOL)running
 {
-	slideshow = b;
-	if (slideshow == NO) {
-		[self setInfoString:@"stop slideshow"];
-		[self displayRect:NSUnionRect([self infoStringRect],[self pageStringRect])];
-		/*
-		NSRect temp = NSUnionRect(infoStringRect,[self pageStringRect]);
-		[infoString release];
-		infoString = nil;
-		infoStringRect = NSZeroRect;
-		[self displayRect:temp];
-		 */
-	} else {
-		[self setInfoString:@"start slideshow"];
-		[self displayRect:NSUnionRect([self infoStringRect],[self pageStringRect])];
-	}
+	slideshow = running;
+	[self setInfoString:running ? NSLocalizedString(@"Start Slideshow", @"") : NSLocalizedString(@"Stop Slideshow", @"")];
 }
 
 -(void)setInfoString:(NSString*)string
@@ -634,8 +542,9 @@
 	infoString = notice;
 	hierarchyNotice = hierarchy;
 	[infoStringTimer invalidate];
+	__weak AccessoryView *view = self;
 	infoStringTimer = [NSTimer scheduledTimerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
-		if (timer == infoStringTimer) [self setZeroInfoString];
+		[view setZeroInfoString];
 	}];
 
 	if (NSIsEmptyRect(oldRect)) {
@@ -856,20 +765,6 @@
 - (void)resetCursorRects
 {
 	[imageView resetCursorRects];
-	/*
-	[pageBarCursor release];
-	pageBarCursor = nil;
-	if (NSPointInRect([[self window] mouseLocationOutsideOfEventStream], [self pageBarRect])) {
-		NSImage *cursorImage = [[[NSImage alloc] initWithContentsOfFile:
-			[[NSBundle mainBundle] pathForResource:@"cross" ofType:@"tiff"]] autorelease];
-		pageBarCursor = [[NSCursor alloc] initWithImage:cursorImage
-											  hotSpot:NSMakePoint(7,8)];
-		[pageBarCursor set];
-		//[imageView addCursorRect:[imageView bounds] cursor:pageBarCursor];
-	} else {
-		[[NSCursor arrowCursor] set];
-		//[super resetCursorRects];
-	}*/
 }
 - (BOOL)isMouseInPageBar
 {

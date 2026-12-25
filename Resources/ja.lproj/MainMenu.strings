@@ -70,9 +70,6 @@
 /* Class = "NSBox"; title = "Slideshow Interval"; ObjectID = "478"; */
 "478.title" = "スライドショーの間隔";
 
-/* Class = "NSWindow"; title = "Bookmark"; ObjectID = "561"; */
-"561.title" = "ブックマーク";
-
 /* Class = "NSMenu"; title = "Edit"; ObjectID = "564"; */
 "564.title" = "編集";
 
@@ -121,8 +118,8 @@
 /* Class = "NSMenuItem"; title = "Show in Finder"; ObjectID = "dBk-nm-fnd"; */
 "dBk-nm-fnd.title" = "Finder に表示";
 
-/* Class = "NSMenuItem"; title = "Unregister..."; ObjectID = "dBk-nm-itm"; */
-"dBk-nm-itm.title" = "登録を解除...";
+/* Class = "NSMenuItem"; title = "Unregister…"; ObjectID = "dBk-nm-itm"; */
+"dBk-nm-itm.title" = "登録を解除…";
 
 /* Class = "NSWindow"; title = "Password"; ObjectID = "742"; */
 "742.title" = "パスワード";
@@ -272,25 +269,25 @@
 "1611.title" = "OtherViews";
 
 /* Class = "NSMenuItem"; title = "Old"; ObjectID = "1613"; */
-"1613.title" = "Old";
+"1613.title" = "旧方式";
 
 /* Class = "NSMenuItem"; title = "New"; ObjectID = "1614"; */
-"1614.title" = "New";
+"1614.title" = "新方式";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1619"; */
 "1619.title" = "OtherViews";
 
 /* Class = "NSMenuItem"; title = "Low"; ObjectID = "1620"; */
-"1620.title" = "Low";
+"1620.title" = "低";
 
 /* Class = "NSMenuItem"; title = "Default"; ObjectID = "1621"; */
-"1621.title" = "Default";
+"1621.title" = "標準";
 
 /* Class = "NSMenuItem"; title = "None"; ObjectID = "1622"; */
-"1622.title" = "None";
+"1622.title" = "なし";
 
 /* Class = "NSMenuItem"; title = "High"; ObjectID = "1623"; */
-"1623.title" = "High";
+"1623.title" = "高";
 
 /* Class = "NSMenuItem"; title = "Show in Finder"; ObjectID = "1648"; */
 "1648.title" = "Finder に表示";
@@ -325,10 +322,10 @@
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1869"; */
 "1869.title" = "OtherViews";
 
-/* Class = "NSMenuItem"; title = "At the bottom"; ObjectID = "1870"; */
+/* Class = "NSMenuItem"; title = "Bottom"; ObjectID = "1870"; */
 "1870.title" = "末尾";
 
-/* Class = "NSMenuItem"; title = "At the top"; ObjectID = "1871"; */
+/* Class = "NSMenuItem"; title = "Top"; ObjectID = "1871"; */
 "1871.title" = "先頭";
 
 /* Class = "NSMenuItem"; title = "Advance"; ObjectID = "1875"; */
@@ -991,11 +988,8 @@
 /* Class = "NSTextFieldCell"; title = "Return to Last Position and Open Recent always resume from the saved position."; ObjectID = "4284"; */
 "4284.title" = "「前回の位置に戻る」と「最近開いた項目」では、常に前回の位置から再開します。";
 
-/* Class = "NSTextFieldCell"; title = "When scrolling back to the previous item:"; ObjectID = "4285"; */
+/* Class = "NSTextFieldCell"; title = "When scrolling back to the previous item"; ObjectID = "4285"; */
 "4285.title" = "スクロールで前の項目に戻るとき";
-
-/* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9002"; */
-"9002.title" = "リセット";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "リセット";
@@ -1033,11 +1027,11 @@
 /* Class = "NSTextFieldCell"; title = "Open link in pdf in default browser:"; ObjectID = "4310"; */
 "4310.title" = "PDF内リンクをデフォルトブラウザで開く：";
 
-/* Class = "NSButtonCell"; title = "Disposing of settings"; ObjectID = "4312"; */
-"4312.title" = "設定の整理";
+/* Class = "NSButtonCell"; title = "Clean Up Settings…"; ObjectID = "4312"; */
+"4312.title" = "設定の整理…";
 
-/* Class = "NSTextFieldCell"; title = "Change current folder when the currently open book was moved:"; ObjectID = "4313"; */
-"4313.title" = "現在開いている本が移動された場合カレントフォルダを変更する：";
+/* Class = "NSTextFieldCell"; title = "Change the current folder when the open book moves"; ObjectID = "4313"; */
+"4313.title" = "開いている本が移動したときに現在のフォルダを変更";
 
 /* Class = "NSButtonCell"; title = "Fit original size window to image size"; ObjectID = "4315"; */
 "4315.title" = "実寸表示ウィンドウのサイズを内容に合わせる";
@@ -1090,8 +1084,8 @@
 /* Class = "NSButtonCell"; title = "Cancel"; ObjectID = "4363"; */
 "4363.title" = "キャンセル";
 
-/* Class = "NSTextFieldCell"; title = "Disposing of settings..."; ObjectID = "4364"; */
-"4364.title" = "設定の整理中...";
+/* Class = "NSTextFieldCell"; title = "Cleaning up settings…"; ObjectID = "4364"; */
+"4364.title" = "設定を整理中…";
 
 /* Class = "NSButtonCell"; title = "Remember individual changes"; ObjectID = "4368"; */
 "4368.title" = "個別の変更を記憶する";
@@ -1144,8 +1138,8 @@
 /* Class = "NSButtonCell"; title = "Show"; ObjectID = "4400"; */
 "4400.title" = "表示";
 
-/* Class = "NSButtonCell"; title = "Set position and bar size..."; ObjectID = "4401"; */
-"4401.title" = "位置とバーサイズの設定...";
+/* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
+"4401.title" = "位置とバーのサイズ…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1165,9 +1159,6 @@
 /* Class = "NSButtonCell"; title = "Show"; ObjectID = "4411"; */
 "4411.title" = "表示";
 
-/* Class = "NSButtonCell"; title = "Set position..."; ObjectID = "4412"; */
-"4412.title" = "位置の設定...";
-
 /* Class = "NSTextFieldCell"; title = "150"; ObjectID = "4417"; */
 "4417.title" = "150";
 
@@ -1183,8 +1174,8 @@
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4421"; */
 "4421.title" = "背景：";
 
-/* Class = "NSTextFieldCell"; title = "Images are drawn by GPU, so they run faster, but it may be blurry"; ObjectID = "d2l-3m-4H7"; */
-"d2l-3m-4H7.title" = "GPUで描画されるため、より高速に実行されますが、ぼやける場合があります";
+/* Class = "NSTextFieldCell"; title = "GPU rendering is faster but may blur images."; ObjectID = "d2l-3m-4H7"; */
+"d2l-3m-4H7.title" = "GPUで描画すると高速になりますが、画像がぼやける場合があります。";
 
 /* Class = "NSWindow"; title = "Filter"; ObjectID = "EcN-5h-84Q"; */
 "EcN-5h-84Q.title" = "フィルター";
@@ -1192,8 +1183,8 @@
 /* Class = "NSTextFieldCell"; title = "Use CALayer:"; ObjectID = "tyl-Re-5pI"; */
 "tyl-Re-5pI.title" = "CALayerを使用：";
 
-/* Class = "NSTextFieldCell"; title = "\"Old\" does not work properly on retina display"; ObjectID = "Uaz-oE-D3D"; */
-"Uaz-oE-D3D.title" = "\"Old\" はRetinaディスプレイでは正常に動作しません";
+/* Class = "NSTextFieldCell"; title = "“Old” does not work correctly on Retina displays."; ObjectID = "Uaz-oE-D3D"; */
+"Uaz-oE-D3D.title" = "「旧方式」はRetinaディスプレイで正常に動作しません。";
 
 /* Class = "NSMenuItem"; title = "Show Filters"; ObjectID = "usF-pH-ycg"; */
 "usF-pH-ycg.title" = "フィルターを表示";

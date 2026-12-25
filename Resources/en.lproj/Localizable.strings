@@ -38,9 +38,6 @@
 "Descending" = "Descending";
 
 /* No comment provided by engineer. */
-"Delete this Bookmark" = "Delete this Bookmark";
-
-/* No comment provided by engineer. */
 "Do you really want to move %@ to the trash?" = "Do you really want to move %@ to the trash?";
 
 /* No comment provided by engineer. */
@@ -245,9 +242,6 @@
 "Setting of %@ is not found.\nDo you want to use a setting of %@ ?" = "Setting of %1$@ is not found.\nDo you want to use a setting of %2$@ ?";
 
 /* No comment provided by engineer. */
-"Show in Finder" = "Show in Finder";
-
-/* No comment provided by engineer. */
 "Show in Finder(L/R)*" = "Show in Finder(L/R)*";
 
 /* No comment provided by engineer. */
@@ -323,16 +317,16 @@
 "Are you sure you want to delete the setting which file is not found?" = "Are you sure you want to delete the setting which file is not found?";
 
 /* No comment provided by engineer. */
-"Change current folder" = "Change current folder";
+"Change current folder" = "Change Current Folder";
 
 /* No comment provided by engineer. */
-"Disposing of settings" = "Disposing of settings";
+"Disposing of settings" = "Clean Up Settings";
 
 /* No comment provided by engineer. */
-"Disposing of settings was canceled" = "Disposing of settings was canceled";
+"Disposing of settings was canceled" = "Settings cleanup canceled";
 
 /* No comment provided by engineer. */
-"Disposing of settings was completed" = "Disposing of settings was completed";
+"Disposing of settings was completed" = "Settings cleanup complete";
 
 /* No comment provided by engineer. */
 "File" = "File";
@@ -350,7 +344,7 @@
 "The parent folder of current book was changed. Do you want to follow?" = "The parent folder of current book was changed. Do you want to follow?";
 
 /* No comment provided by engineer. */
-"The current opening book was moved. Are you sure you want to change current folder?" = "The current opening book was moved. Are you sure you want to change current folder?";
+"The current opening book was moved. Are you sure you want to change current folder?" = "The open book has moved. Switch to its new folder?";
 
 /* No comment provided by engineer. */
 "Cancel" = "Cancel";
@@ -726,3 +720,63 @@
 "Bookmark Removal" = "Bookmark Removal";
 "Bookmark Addition" = "Bookmark Addition";
 "Input.GuideFilters" = "Toggle Filters";
+
+/* Settings cleanup */
+"Remove settings, bookmarks, and reading positions for deleted books?" = "Remove settings, bookmarks, and reading positions for deleted books?";
+"Records removed: %lu. Deferred: %lu." = "Records removed: %lu. Deferred: %lu.";
+
+/* Appearance */
+"White" = "White";
+"White 50%" = "White 50%";
+"Light Gray" = "Light Gray";
+"Gray" = "Gray";
+"Dark Gray" = "Dark Gray";
+"Black" = "Black";
+"Black 80%" = "Black 80%";
+"Blue" = "Blue";
+"Cyan" = "Cyan";
+"Green" = "Green";
+"Magenta" = "Magenta";
+"Orange" = "Orange";
+"Purple" = "Purple";
+"Red" = "Red";
+"Yellow" = "Yellow";
+"Clear" = "Clear";
+"Other…" = "Other…";
+"%@ · %g pt" = "%@ · %g pt";
+"MB" = "MB";
+
+/* Folder, page and thumbnail accessibility */
+"No Bookmarks" = "No Bookmarks";
+"AX.Folder" = "Folder %@";
+"AX.Book" = "Book %@";
+"AX.Image" = "Image %@";
+"AX.NumberedImage" = "Image %d, %@";
+"AX.PositionKey" = "Press %@ to open";
+"AX.ParentFolder" = "Parent folder %@";
+"AX.ParentBook" = "Enclosing book %@";
+"AX.Bookmark" = "%@, bookmark %@";
+"AX.PageBookmark" = "%@, bookmark on page %d, %@";
+"AX.BookmarksOnly" = "Show bookmarked items only";
+"AX.ShowSpreads" = "Show spreads";
+"AX.NextThumbnails" = "Next thumbnails";
+"AX.PreviousThumbnails" = "Previous thumbnails";
+
+/* Opening and editing */
+"Password" = "Password";
+"File unavailable" = "File unavailable";
+"Actual Size — %@" = "Actual Size — %@";
+"Could not open the link." = "Could not open the link.";
+"Bookmarks changed. Check the updated list." = "Bookmarks changed. Check the updated list.";
+"The original file could not be verified." = "The original file could not be verified.";
+"Reopen the item and check its contents before moving it to the Trash." = "Reopen the item and check its contents before moving it to the Trash.";
+"Could not open “%@”." = "Could not open “%@”.";
+"%@ Check the file and try opening it again." = "%@ Check the file and try opening it again.";
+"The contents could not be read." = "The contents could not be read.";
+
+/* Bookmark editor */
+"Move to Bookmark" = "Move to Bookmark";
+"Open" = "Open";
+"Unregister" = "Unregister";
+"Unregister Book" = "Unregister Book";
+"Unregistering will delete all of its bookmarks." = "Unregistering will delete all of its bookmarks.";

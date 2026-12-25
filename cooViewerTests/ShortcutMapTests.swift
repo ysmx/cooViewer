@@ -1,6 +1,6 @@
 import XCTest
 
-final class ShortcutMapTests: XCTestCase {
+@MainActor final class ShortcutMapTests: XCTestCase {
 	private let physical: [UInt16] = [119, 97, 115, 100]
 	private func key(_ key: String, _ action: Int, _ flags: Int = 0, step: Int? = nil, reverse: Bool = false) -> BindingFields {
 		var result: BindingFields = ["key": key, "action": action, "modifier": flags, "switchAction": reverse]
@@ -178,6 +178,28 @@ final class ShortcutMapTests: XCTestCase {
 		c.gridActions = IndexSet([4])
 		check(["⌥1"], 2)
 		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 111, modifier: 16, bindings: bindings, readFromLeft: false))
+	}
+
+	func testGuideFeedbackFollowsTheLastKeyAndClearsOnTimeoutOrDismissal() throws {
+		let guide = ShortcutGuide(frame: .zero)
+		guide.configure(NSMenu(), arrays: arrays)
+		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+		guide.present(in: host, context: ShortcutContext(), changes: false)
+		let feedback = try XCTUnwrap(guide.subviews.first { $0.identifier?.rawValue == "guide.feedback" } as? NSTextField)
+		func press(_ key: String) throws {
+			let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+				timestamp: 0, windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+				isARepeat: false, keyCode: 0))
+			guide.highlight(event)
+			XCTAssertTrue(feedback.stringValue.hasPrefix(key.uppercased() + "   "))
+		}
+		try press("z")
+		try press("t")
+		let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "stringValue == ''"), object: feedback)
+		wait(for: [cleared], timeout: 3)
+		try press("z")
+		guide.dismiss()
+		XCTAssertEqual(feedback.stringValue, "")
 	}
 
 	func testOpenGuideFollowsTheActiveSurfaceAndFitsANarrowReader() throws {

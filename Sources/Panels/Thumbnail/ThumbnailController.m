@@ -1,6 +1,7 @@
 #import "ThumbnailController.h"
 #import "Controller.h"
 #import "ThumbnailMatrix.h"
+#import "COCoverDrawing.h"
 #import "COPositionKeyboard.h"
 #import "cooViewer-Swift.h"
 
@@ -8,7 +9,8 @@
 // attaches a reading position, after checking its generation and ordering.
 @interface COThumbnailPage : NSObject
 @property (nonatomic, copy) NSString *item;
-@property (nonatomic, retain) NSArray *version, *coverVersion;
+@property (nonatomic, retain) NSArray *version;
+@property (nonatomic, copy) NSArray<NSArray *> *coverVersions;
 @property (nonatomic, copy) NSString *coverPath;
 @property (nonatomic) NSSize cellSize, originalSize;
 @property (nonatomic) CGFloat scale;
@@ -21,7 +23,7 @@
 	[_item release];
 	[_version release];
 	[_coverPath release];
-	[_coverVersion release];
+	[_coverVersions release];
 	[_bitmap release];
 	[super dealloc];
 }
@@ -32,8 +34,8 @@
 	if (cached.version) {
 		NSNumber *hit = [COImageRequests readWithPriority:priority owner:owner block:^id{
 			return @([cached.version isEqual:COFileVersion(position.originalPath)] &&
-				(!position.folder || [cached.coverVersion isEqual:COFileVersion(
-					[position.sequence.loader firstPreviewCandidateAtPath:position.item operation:owner])]));
+				(!position.folder || [cached.coverPath isEqual:[position.sequence.loader validatedPreviewPathsAtPath:position.item
+					versions:cached.coverVersions limit:1 operation:owner countItems:NO].firstObject]));
 		}];
 		if (owner.cancelled) return nil;
 		if (hit.boolValue) return cached;
@@ -51,7 +53,7 @@
 	// The version must describe the bytes that were read, even if the
 	// original changes again while the worker is resizing the bitmap.
 	page.coverPath = original.coverPath;
-	page.coverVersion = original.coverVersion;
+	page.coverVersions = original.coverVersions;
 	page.version = original.version;
 	page.originalSize = source;
 	if (source.width > 0 && source.height > 0) {
@@ -93,6 +95,9 @@
 
 - (void)dealloc
 {
+	[wheelTimer invalidate];
+	[keyArray release];
+	[thumImageArray release];
 	[gridRead cancel];
 	[gridRead release];
 	[thumbnailQueue cancelAllOperations];
@@ -140,6 +145,14 @@
 	[panel setBackgroundColor:[NSColor clearColor]];
 	[panel setOpaque:NO];
 	[panel setTarget:self];
+	onlyBookmarkButton.accessibilityLabel = NSLocalizedString(@"AX.BookmarksOnly", @"");
+	comicModeButton.accessibilityLabel = NSLocalizedString(@"AX.ShowSpreads", @"");
+	for (NSButton *button in nextButton.superview.subviews) {
+		if (![button isKindOfClass:NSButton.class]) continue;
+		if (button.action == @selector(next:)) button.accessibilityLabel = NSLocalizedString(@"AX.NextThumbnails", @"");
+		else if (button.action == @selector(prev:)) button.accessibilityLabel = NSLocalizedString(@"AX.PreviousThumbnails", @"");
+		else if (button.action == @selector(performClose:)) button.accessibilityLabel = NSLocalizedString(@"Close Thumbnails", @"");
+	}
 		
 	
 	[matrix setIntercellSpacing:NSMakeSize(3,3)];
@@ -215,6 +228,9 @@
 		cell.pairedImage = nil;
 		cell.position = nil;
 		cell.pairedPosition = nil;
+		cell.current = NO;
+		cell.bookmarkPage = 0;
+		cell.accessibilityLabel = nil;
 		cell.title = @"";
 		cell.alternateTitle = @"";
 		cell.representedObject = nil;
@@ -328,7 +344,7 @@
 	[self assignPositionKeysFrom:firstSlot count:count current:currentSlot];
 	if (fillState == COGridBookmarks) {
 		stateTextField.stringValue = bookmarkGridCount
-			? [NSString stringWithFormat:@"%i/%i", nowBookmarkPage, bookmarkGridCount] : @"no bookmark";
+			? [NSString stringWithFormat:@"%i/%i", nowBookmarkPage, bookmarkGridCount] : NSLocalizedString(@"No Bookmarks", @"");
 	} else {
 		stateTextField.stringValue = [NSString stringWithFormat:@"%i-%i/%i", gridStart + 1, end, (int)pathArray.count];
 	}
@@ -352,6 +368,7 @@
 	gridRead = nil;
 	fillState = COGridIdle;
 	pendingMove = COGridStay;
+	if (matrix.window) NSAccessibilityPostNotification(matrix, NSAccessibilityLayoutChangedNotification);
 	if (move == COGridForward) [self next:nil];
 	else if (move == COGridBackward) [self prev:nil];
 }
@@ -585,6 +602,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	[panel makeKeyAndOrderFront:self];
 }
 
+- (BOOL)bookmarksOnly { return bookmarkMode; }
+
 -(void)showBookmarkThumbnail
 {
 	[self prepareThumbnailPanel];
@@ -607,11 +626,15 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 - (void)fillBookmarkGrid:(NSNumber *)opening
 {
+	[self fillBookmarkGridOpening:opening.boolValue bookmarks:controller.availableBookmarks];
+}
+
+- (void)fillBookmarkGridOpening:(BOOL)opening bookmarks:(NSArray *)bookmarks
+{
 	if (![panel isVisible]) { [self cancelGridFill]; return; }
 	
 	int all = (int)[(NSMatrix*)matrix numberOfColumns]*(int)[matrix numberOfRows];
 	// Keep the page number and name together throughout this asynchronous fill.
-	NSArray *bookmarks = [controller availableBookmarks];
 	if (!bookmarks.count || all <= 0) {
 		nowBookmarkPage = 1;
 		bookmarkGridCount = 0;
@@ -620,7 +643,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	}
 	bookmarkGridCount = 1 + ((int)bookmarks.count - 1) / all;
 	int anchor = self.gridPage;
-	if (opening.boolValue) {
+	if (opening) {
 		NSUInteger index = COInitialBookmarkIndex(bookmarks, anchor, controller.targetsLastPage);
 		anchor = [bookmarks[index][@"page"] intValue];
 		nowBookmarkPage = (int)(index / all) + 1;
@@ -742,7 +765,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 // Prepare only the first viewport. It is independent of the current matrix,
 // so reversing direction or dismissing the panel can still act on that matrix.
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
-					  fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair
+					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair
 {
 	int capacity = MAX(1, (int)(matrix.numberOfColumns * matrix.numberOfRows));
 	NSSize size = matrix.cellSize;
@@ -769,7 +792,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 				*originalSize = page.originalSize;
 				return page.bitmap;
 			};
-			NSArray *marks = bookmarks ? [COReadingSequence availableBookmarks:presentation.bookmarks inItems:sequence.items] : nil;
+			NSArray *marks = bookmarks ? [COReadingSequence availableBookmarks:targets inItems:sequence.items] : nil;
 			NSUInteger firstMark = bookmarks ? COInitialBookmarkIndex(marks, presentation.anchor + 1, back) / capacity * capacity : 0;
 			int index = start, count = (int)sequence.items.count;
 			for (int cell = 0; cell < capacity && !owner.cancelled; ++cell) {
@@ -944,9 +967,9 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	item.firstIndex = MIN(index, now);
 	item.lastIndex = MAX(index, now);
 	if (item.image) {
-		item.position = [controller positionAtIndex:item.firstIndex];
+		item.position = [[controller positionAtIndex:item.firstIndex] positionForImage:item.image];
 		item.folderCover = [self preparedCoverForPosition:item.position];
-		if (item.pairedImage) item.pairedPosition = [controller positionAtIndex:item.lastIndex];
+		if (item.pairedImage) item.pairedPosition = [[controller positionAtIndex:item.lastIndex] positionForImage:item.pairedImage];
 	}
 	if (self.usesSpreads && fillState == COGridPages) {
 		int page = (self.gridPage ?: controller.nowPage) - 1;
@@ -970,6 +993,19 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	return [controller coverNameAtIndex:index] ?: [imageLoader sectionAtIndex:index];
 }
 
+static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NSString *lastMark)
+{
+	NSString *label = COPageAccessibilityLabel(item.position, item.pairedPosition);
+	if (!label) return nil;
+	int first = item.firstIndex + 1, last = item.lastIndex + 1;
+	if (firstMark) {
+		label = first == last ? [NSString stringWithFormat:NSLocalizedString(@"AX.Bookmark", @""), label, firstMark] :
+			[NSString stringWithFormat:NSLocalizedString(@"AX.PageBookmark", @""), label, first, firstMark];
+	}
+	if (lastMark) label = [NSString stringWithFormat:NSLocalizedString(@"AX.PageBookmark", @""), label, last, lastMark];
+	return label;
+}
+
 - (void)displayThumbnailItem:(COThumbnailItem *)item
 {
 	int row = item.row, col = item.column;
@@ -982,29 +1018,32 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		NSString *otherName = [imageLoader itemNameAtIndex:last].lastPathComponent;
 		string = [NSString stringWithFormat:@"%@ | %@", left ? string : otherName, left ? otherName : string];
 	}
+	NSString *firstMark = nil, *lastMark = nil;
 	if (item.bookmark) {
-		string = [NSString stringWithFormat:@"%@\n%@", item.bookmark[@"name"], string];
-		[matrix setBookmarkIconAtRow:row column:col left:left];
+		firstMark = item.bookmark[@"name"] ?: @"";
 	} else {
-		NSString *firstMark = nil, *lastMark = nil;
 		for (NSDictionary *mark in controller.bookmarkArray) {
 			int page = [mark[@"page"] intValue] - 1;
 			if (page != first && !(paired && page == last)) continue;
 			if (![controller bookmark:mark matchesPage:page + 1]) continue;
-			if (page == first) firstMark = mark[@"name"];
-			else lastMark = mark[@"name"];
+			if (page == first) firstMark = mark[@"name"] ?: @"";
+			else lastMark = mark[@"name"] ?: @"";
 			if (firstMark && (!paired || lastMark)) break;
 		}
-		if (lastMark) {
-			[matrix setBookmarkIconAtRow:row column:col left:!left];
-			string = [NSString stringWithFormat:@"%@\n%@", lastMark, string];
-		}
-		if (firstMark) {
-			[matrix setBookmarkIconAtRow:row column:col left:left];
-			string = [NSString stringWithFormat:@"%@\n%@", firstMark, string];
-		}
+	}
+	if (lastMark) {
+		[matrix setBookmarkIconAtRow:row column:col left:!left];
+		string = [NSString stringWithFormat:@"%@\n%@", lastMark, string];
+	}
+	if (firstMark) {
+		[matrix setBookmarkIconAtRow:row column:col left:left];
+		string = [NSString stringWithFormat:@"%@\n%@", firstMark, string];
 	}
 	COThumbnailCell *cell = [matrix cellAtRow:row column:col];
+	cell.bookmarkPage = firstMark ? first + 1 : (lastMark ? last + 1 : 0);
+	int selected = self.gridPage ?: controller.nowPage;
+	cell.current = item.position && (selected == first + 1 || (!item.bookmark && paired && selected == last + 1));
+	cell.accessibilityLabel = COThumbnailLabel(item, firstMark, lastMark);
 	cell.title = title ?: @"";
 	cell.readFromLeft = left;
 	cell.position = item.position;
@@ -1111,16 +1150,11 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 {
 	if (anItem.action == @selector(sort:)) {
 		return sortPopUpButton.enabled && !anItem.hidden;
-	} else if (anItem.tag == 11 || [[anItem title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")] == YES) {
+	} else if (anItem.tag == COThumbnailToggleSpread) {
 		BOOL enabled = self.usesSpreads && controller.readsSpreads && pathArray.count > 1;
-		COThumbnailCell *cell = nil;
-		COReadingPosition *pressed = anItem.representedObject;
-		if (pressed) {
-			for (COThumbnailCell *candidate in matrix.cells) {
-				if (candidate.position == pressed) { cell = candidate; break; }
-			}
-		}
-		if (!enabled || !cell) {
+		COThumbnailCell *cell = [matrix cellForContextItem:anItem];
+		enabled = enabled && [self canSelectCell:cell];
+		if (!enabled) {
 			anItem.title = NSLocalizedString(@"Toggle Spread", @"");
 		} else if (cell.paired) {
 			anItem.title = NSLocalizedString(@"Show This Page Alone", @"");
@@ -1130,9 +1164,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 			anItem.title = NSLocalizedString(@"Pair with Next Page", @"");
 		}
 		return enabled;
-	} else {
-		return YES;
 	}
+	return anItem.action != @selector(contextAction:) || [self canSelectCell:[matrix cellForContextItem:anItem]];
 }
 #pragma mark -
 #pragma mark action
@@ -1165,6 +1198,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	item.image = cell.image;
 	item.pairedImage = cell.pairedImage;
 	[self displayThumbnailItem:item];
+	if (matrix.window) NSAccessibilityPostNotification(matrix, NSAccessibilityLayoutChangedNotification);
 }
 
 - (NSUndoManager *)bookmarkUndoManager { return controller.bookmarkUndoManager; }
@@ -1204,40 +1238,31 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 -(IBAction)contextAction:(id)sender
 {
-	if (!self.canSelectDisplayedItem) return;
-	COThumbnailCell *lastCell = nil;
+	COThumbnailCell *lastCell = [matrix cellForContextItem:sender];
 	NSInteger tmprow, tmpcol;
-	COReadingPosition *pressed = [sender representedObject];
-	if (pressed) {
-		// NSMenu can run a nested event loop. Never resolve its old point in a new grid.
-		for (COThumbnailCell *cell in matrix.cells) if (cell.position == pressed) { lastCell = cell; break; }
-		if (!lastCell || ![matrix getRow:&tmprow column:&tmpcol ofCell:lastCell]) return;
-	} else {
-		NSPoint point = [matrix convertPoint:NSApp.currentEvent.locationInWindow fromView:nil];
-		if (![matrix getRow:&tmprow column:&tmpcol forPoint:point]) return;
-		lastCell = [matrix cellAtRow:tmprow column:tmpcol];
-	}
-	if (![self canSelectCell:lastCell]) return;
+	if (![self canSelectCell:lastCell] || ![matrix getRow:&tmprow column:&tmpcol ofCell:lastCell]) return;
 	int row = (int)tmprow, col = (int)tmpcol;
-	if ([[sender title] isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]){
-		int page = lastCell.position.index + 1;
-		if (![controller removeBookmarkWithPage:page] && lastCell.pairedPosition)
-			[controller removeBookmarkWithPage:lastCell.pairedPosition.index + 1];
-		[matrix removeBookmarkIconAtRow:row column:col];
-		if (bookmarkMode) [self showBookmarkThumbnail];
-		else [self refreshBookmarkForCell:lastCell row:row column:col];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]){
-		int page = lastCell.position.index + 1;
-		[controller addBookmarkWithPage:page];
-		[self refreshBookmarkForCell:lastCell row:row column:col];
-	} else if ([sender tag] == 11 || [[sender title] isEqualToString:NSLocalizedString(@"Switch Single/Bind", @"")]){
-		if (!self.usesSpreads || !controller.readsSpreads) return;
-		int page = lastCell.position.index + 1;
-		if (lastCell.paired) [controller switchSingleWithPage:page];
-		else [controller switchBindWithPage:page];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Show in Finder", @"")]){
-		[controller revealPosition:lastCell.position];
-		[panel performClose:self];
+	switch ([sender tag]) {
+		case COThumbnailRemoveBookmark:
+			if (!lastCell.bookmarkPage || ![controller removeBookmarkWithPage:lastCell.bookmarkPage]) return;
+			[matrix removeBookmarkIconAtRow:row column:col];
+			if (bookmarkMode) [self showBookmarkThumbnail];
+			else [self refreshBookmarkForCell:lastCell row:row column:col];
+			break;
+		case COThumbnailAddBookmark:
+			if (lastCell.bookmarkPage) return;
+			[controller addBookmarkWithPage:lastCell.position.index + 1];
+			[self refreshBookmarkForCell:lastCell row:row column:col];
+			break;
+		case COThumbnailToggleSpread:
+			if (!self.usesSpreads || !controller.readsSpreads) return;
+			if (lastCell.paired) [controller switchSingleWithPage:lastCell.position.index + 1];
+			else [controller switchBindWithPage:lastCell.position.index + 1];
+			break;
+		case COThumbnailReveal:
+			[controller revealPosition:lastCell.position];
+			[panel performClose:self];
+			break;
 	}
 }
 
@@ -1255,7 +1280,9 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	COGridMove intent = forward ? COGridForward : COGridBackward;
 	// A partially decoded spread has no known end yet.
 	if (command.state == COCommandWaiting) { pendingMove = intent; return; }
-	if (bookmarkMode) count = (int)controller.availableBookmarks.count;
+	// One validation pass supplies both the limits and this exact grid.
+	NSArray *bookmarks = bookmarkMode ? controller.availableBookmarks : nil;
+	if (bookmarkMode) count = (int)bookmarks.count;
 	int first = bookmarkMode ? (nowBookmarkPage - 1) * capacity : gridStart;
 	first = MAX(0, MIN(first, count));
 	int end = spreads ? now : MIN(first + capacity, count);
@@ -1272,7 +1299,9 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		[self browsePage:step.index + 1 endingAtPage:!forward];
 	} else if (bookmarkMode) {
 		nowBookmarkPage = step.index / capacity + 1;
-		[self setBookmarkImageCellsAroundPage:0];
+		[self beginGridFill:COGridBookmarks];
+		self.gridPage = 0;
+		[self fillBookmarkGridOpening:NO bookmarks:bookmarks];
 	} else {
 		now = step.index / capacity * capacity;
 		[self setImageCells:NO];
@@ -1290,20 +1319,18 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	[self showPageInCell:cell];
 }
 
-- (void)showPageInCell:(COThumbnailCell *)cell
+- (BOOL)showPageInCell:(COThumbnailCell *)cell
 {
-	if (![self canSelectCell:cell]) return;
+	if (![self canSelectCell:cell]) return NO;
 	[controller readThumbnail:cell.position pairedWith:cell.pairedPosition];
 	[panel performClose:self];
+	return YES;
 }
 
-- (void)openCell:(COThumbnailCell *)cell
+- (BOOL)openCell:(COThumbnailCell *)cell
 {
-	if (cell.position.cover) {
-		if ([self canSelectCell:cell]) [controller openPosition:cell.position restorePage:cell.position.index];
-	} else {
-		[self showPageInCell:cell];
-	}
+	if (!cell.position.cover) return [self showPageInCell:cell];
+	return [self canSelectCell:cell] && [controller openPosition:cell.position restorePage:cell.position.index];
 }
 
 - (COReadingPosition *)selectedOpenPosition
@@ -1461,17 +1488,22 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 {
 	CGFloat delta = event.deltaY;
 	if (wheelTimer || delta == 0 || fabs(delta) < wheelSensitivity) return;
+	__weak ThumbnailController *weakSelf = self;
 	wheelTimer = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:NO block:^(NSTimer *timer) {
-		wheelTimer = nil;
-		if (delta < 0) [self next:nil];
-		else [self prev:nil];
+		ThumbnailController *grid = weakSelf;
+		if (!grid || grid->wheelTimer != timer) return;
+		grid->wheelTimer = nil;
+		if (delta < 0) [grid next:nil];
+		else [grid prev:nil];
 	}];
 }
 
 - (void)setPageKey:(NSArray*)array
 {
-	[keyArray autorelease];
-	keyArray = [array retain];
+	if (keyArray != array) {
+		[keyArray release];
+		keyArray = [array retain];
+	}
 	[self refreshPositionKeys];
 }
 

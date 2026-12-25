@@ -169,15 +169,24 @@ struct BindingLookup: Hashable {
 	let code: Int32
 	let modifier: Int32
 
-	// These clicks belong to the viewer in every mode, even with an empty or older profile.
-	static let contextMenuClicks = [(1, 0), (0, 4)].map { button, mask in
-		BindingEntry(domain: .mouse, layer: .base, index: -1,
-					 fields: ["button": button, "modifier": mask, "action": 59])
+	// Only the trigger and its stable identity are shared. Each lookup gets its own editable fields.
+	private struct ContextMenuClick: Sendable {
+		let button: Int32
+		let modifier: Int32
+		let id = UUID()
+
+		var entry: BindingEntry {
+			BindingEntry(domain: .mouse, layer: .base, index: -1,
+						 fields: ["button": button, "modifier": modifier, "action": 59], id: id)
+		}
 	}
 
+	private static let fixedClicks = [ContextMenuClick(button: 1, modifier: 0), ContextMenuClick(button: 0, modifier: 4)]
+	static var contextMenuClicks: [BindingEntry] { fixedClicks.map(\.entry) }
+
 	var fixedClick: BindingEntry? {
-		guard domain == .mouse, modifier < 100 else { return nil }
-		return Self.contextMenuClicks.first { matches($0.fields) }
+		guard domain == .mouse else { return nil }
+		return Self.fixedClicks.first { $0.button == code && $0.modifier == modifier }?.entry
 	}
 
 	// Matching uses the legacy wire values independently of editor support.

@@ -1,0 +1,11 @@
+"ArchiveUnavailable" = "アーカイブにアクセスできません。もう一度お試しください。";
+"UnsupportedArchive" = "暗号化、ソリッド圧縮、破損、サイズ超過、または未対応の形式のため、アーカイブを開けません。";
+"UnsupportedExtension" = "このアーカイブの拡張子には対応していません。";
+"NoImagePages" = "アーカイブ内に対応する形式の画像が見つかりません。";
+"ArchiveReadFailed" = "アーカイブを読み込めませんでした。もう一度お試しください。";
+"PageOutOfRange" = "ページ番号が範囲外です。";
+"ArchiveChanged" = "アーカイブが変更されました。プレビューを開き直してください。";
+"UnreadablePage" = "このページは読み込めないか、サイズの上限を超えています。";
+"NoReadableCover" = "先頭の8ページ以内に読み込める画像が見つかりません。";
+
+"PageNumber" = "%luページ";

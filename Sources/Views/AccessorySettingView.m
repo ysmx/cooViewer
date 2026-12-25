@@ -28,37 +28,44 @@
 }
 -(void)setPageBarBGColor:(NSColor*)color
 {
+	if (pageBarBGColor == color) return;
 	[pageBarBGColor release];
 	pageBarBGColor = [color retain];
 }
 -(void)setPageBarBorderColor:(NSColor*)color
 {
+	if (pageBarBorderColor == color) return;
 	[pageBarBorderColor release];
 	pageBarBorderColor = [color retain];
 }
 -(void)setPageBarReadedColor:(NSColor*)color
 {
+	if (pageBarReadedColor == color) return;
 	[pageBarReadedColor release];
 	pageBarReadedColor = [color retain];
 }
 
 -(void)setTextFontColor:(NSColor*)color
 {
+	if (textFontColor == color) return;
 	[textFontColor release];
 	textFontColor = [color retain];
 }
 -(void)setTextBGColor:(NSColor*)color
 {
+	if (textBGColor == color) return;
 	[textBGColor release];
 	textBGColor = [color retain];
 }
 -(void)setTextBorderColor:(NSColor*)color
 {
+	if (textBorderColor == color) return;
 	[textBorderColor release];
 	textBorderColor = [color retain];
 }
 -(void)setTextFont:(NSFont*)font
 {
+	if (textFont == font) return;
 	[textFont release];
 	textFont = [font retain];
 }
@@ -243,27 +250,7 @@
 	} else {
 		positionSettingMode = 0;
 	}
-	[pageStringAttr release];
-	if ([textBGColor isEqualTo:[NSColor clearColor]]) {
-		NSColor *shadowColor = [textFontColor colorUsingColorSpaceName:NSCalibratedWhiteColorSpace];
-		CGFloat white,alpha;
-		[shadowColor getWhite:&white alpha:&alpha];
-		NSShadow *shadow = [[NSShadow alloc] init];
-		[shadow setShadowBlurRadius:white];
-		[shadow setShadowColor:textFontColor];
-		pageStringAttr = [[NSDictionary dictionaryWithObjectsAndKeys:
-			textFontColor,NSForegroundColorAttributeName,
-			textFont,NSFontAttributeName,
-			shadow,NSShadowAttributeName,
-			nil] retain];
-		[shadow release];
-	} else {
-		pageStringAttr = [[NSDictionary dictionaryWithObjectsAndKeys:
-			textFontColor,NSForegroundColorAttributeName,
-			textFont,NSFontAttributeName,
-			nil] retain];
-	}
-	[self setPageString:[pageString string]];
+	[self updatePageStringAttributes];
 }
 
 -(BOOL)positionSettingMode
@@ -324,7 +311,7 @@
 -(void)mouseDragged:(NSEvent *)theEvent
 {
 	NSPoint newMousePoint = [self convertPoint:[theEvent locationInWindow] fromView:nil];
-	if (!NSPointInRect(newMousePoint,[self visibleRect])) return;;
+	if (!NSPointInRect(newMousePoint,[self visibleRect])) return;
 	float xMoved = newMousePoint.x-mouseOldPoint.x;
 	switch (positionSettingMode) {
 		case 3:

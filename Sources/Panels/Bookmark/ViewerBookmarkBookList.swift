@@ -61,8 +61,13 @@ import Foundation
 	static func replacingBookmarks(in book: NSDictionary, with bookmarks: NSArray?) -> NSDictionary? {
 		let updated = NSMutableDictionary(dictionary: book)
 		updated["bookmarks"] = bookmarks
-		let keys = Set(updated.allKeys.compactMap { $0 as? String })
-		return keys.isSubset(of: ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive", "photoSequence"]) ? nil : updated
+		return retainedBook(updated)
+	}
+
+	@objc(retainedBook:)
+	static func retainedBook(_ book: NSDictionary) -> NSDictionary? {
+		let metadata: Set<String> = ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive", "photoSequence"]
+		return book.allKeys.allSatisfy { metadata.contains($0 as? String ?? "") } ? nil : book
 	}
 
 	/// Unregister the book in the editor, preserving its other settings.

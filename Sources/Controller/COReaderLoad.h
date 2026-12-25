@@ -16,8 +16,9 @@ typedef NS_ENUM(NSInteger, COReaderStep) {
 @property (nonatomic, readonly) int index;
 @property (nonatomic, readonly) BOOL prefetch;
 @property (nonatomic, readonly) NSImage *pairingEnd;
-@property (nonatomic, readonly) NSArray<NSImage *> *pages;
-@property (nonatomic, readonly) NSImage *spread;
+@property (atomic, copy, readonly) NSArray<NSImage *> *pages;
+@property (atomic, strong, readonly) NSImage *spread;
+@property (nonatomic, copy) NSString *compositionKey;
 @property (nonatomic, copy) NSImage *(^compose)(NSImage *, NSImage *);
 - (instancetype)initWithSequence:(COReadingSequence *)sequence index:(int)index
 							initial:(NSArray<NSImage *> *)initial count:(NSInteger)count prefetch:(BOOL)prefetch;

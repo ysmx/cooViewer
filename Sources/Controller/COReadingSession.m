@@ -1,4 +1,5 @@
 #import "COReadingSession.h"
+#import "COBookRecords.h"
 #import "COReadingNavigation.h"
 #import "COReadingPosition.h"
 #import "COImageLoader.h"
@@ -33,35 +34,31 @@
 	return index >= 0 && index < _display.count ? _display[index].intValue : index;
 }
 
-- (void)useSavedOrderDescending:(BOOL)descending
+- (BOOL)useSavedOrderDescending:(BOOL)descending
 {
-	if (_descending == descending) return;
+	if (_descending == descending) return NO;
 	_descending = descending;
 	_orderedPages = _orderedPages.reverseObjectEnumerator.allObjects;
 	_display = _display.reverseObjectEnumerator.allObjects;
 	NSMutableArray *saved = [NSMutableArray arrayWithCapacity:_saved.count];
 	for (NSNumber *index in _saved) [saved addObject:@(_saved.count - 1 - index.unsignedIntegerValue)];
 	_saved = saved;
+	return YES;
 }
 
-- (NSArray *)bookmarks:(NSArray *)bookmarks usingIndexes:(NSArray<NSNumber *> *)indexes
+- (NSArray *)bookmarksForSaving:(NSArray *)bookmarks
 {
-	if (!bookmarks.count) return bookmarks;
-	NSMutableArray *result = [bookmarks mutableCopy];
-	for (NSUInteger i = 0; i < bookmarks.count; i++) {
-		NSDictionary *mark = bookmarks[i];
-		int page = [mark[@"page"] intValue];
-		if (page < 1 || page > indexes.count || [mark[@"unresolvedImagePage"] boolValue]) continue;
-		NSMutableDictionary *mapped = [mark mutableCopy];
-		NSNumber *number = @(indexes[page - 1].intValue + 1);
-		mapped[@"page"] = [mark[@"page"] isKindOfClass:NSString.class] ? number.stringValue : number;
-		result[i] = mapped;
-	}
-	return result;
+	return COMapBookmarkPages(bookmarks, _saved.count, ^NSUInteger(NSUInteger index) {
+		return self->_saved[index].unsignedIntegerValue;
+	});
 }
 
-- (NSArray *)bookmarksForSaving:(NSArray *)bookmarks { return [self bookmarks:bookmarks usingIndexes:_saved]; }
-- (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks { return [self bookmarks:bookmarks usingIndexes:_display]; }
+- (NSArray *)bookmarksForDisplay:(NSArray *)bookmarks
+{
+	return COMapBookmarkPages(bookmarks, _display.count, ^NSUInteger(NSUInteger index) {
+		return self->_display[index].unsignedIntegerValue;
+	});
+}
 @end
 
 @implementation COReadingLocation {
@@ -153,6 +150,11 @@
 }
 @end
 
+@interface COSwitchbackMove ()
+@property (atomic, readwrite) int preparedIndex;
+@property (atomic, copy, readwrite) NSArray<NSImage *> *pages;
+@end
+
 @implementation COSwitchbackMove {
 	int _first, _anchor;
 	BOOL _twoPages;
@@ -198,18 +200,19 @@
 			NSImage *other = [self originalAtOffset:1 - _anchor];
 			if (!other || self.cancelled) return;
 			if (!_canPair || _canPair(other.size, 1 - _anchor)) {
-				_preparedIndex = _first;
-				_pages = _anchor ? @[other, anchor] : @[anchor, other];
+				self.preparedIndex = _first;
+				self.pages = _anchor ? @[other, anchor] : @[anchor, other];
 				return;
 			}
 		}
-		_preparedIndex = _first + _anchor;
-		_pages = @[anchor];
+		self.preparedIndex = _first + _anchor;
+		self.pages = @[anchor];
 	}
 }
 @end
 
 @implementation COReadingSession {
+	__weak COImageLoader *_displayedBook;
 	NSMutableDictionary<id<NSCopying>, NSArray<NSString *> *> *_folderShuffles;
 }
 
@@ -239,6 +242,22 @@ static id<NSCopying> COFolderShuffleKey(NSString *path, NSDictionary *reference)
 	if (!_folderShuffles) _folderShuffles = [NSMutableDictionary dictionary];
 	// The immutable snapshot can also be read by sibling and preview workers.
 	_folderShuffles[key] = COFolderItemNames(sequence.items);
+}
+
+- (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence
+{
+	_displayedRange = range;
+	if (range.length && NSMaxRange(range) <= sequence.items.count) _displayedBook = sequence.loader;
+}
+
+// The initial decode may still fail. Once the book has been shown, a
+// subsequent jump or re-sort selects a real item even before its pixels
+// arrive. A different loader must establish its own first presentation.
+- (COReadingPosition *)resumePositionInSequence:(COReadingSequence *)sequence
+{
+	if (!_displayedBook || _displayedBook != sequence.loader) return nil;
+	NSRange selected = _targetRange.length ? _targetRange : _displayedRange;
+	return selected.length ? [sequence positionAtIndex:(int)selected.location] : nil;
 }
 
 - (NSRange)currentRange

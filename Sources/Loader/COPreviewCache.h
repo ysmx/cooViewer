@@ -21,4 +21,7 @@ static const NSUInteger COPreviewMegabyte = 1000000;
 // Completions run on the main thread. A negative size indicates an I/O error.
 - (void)measureWithCompletion:(void (^)(int64_t bytes))completion;
 - (void)clearWithCompletion:(void (^)(BOOL success))completion;
+// End this store's lifetime without changing preferences or deleting previews.
+// Already queued encodes can finish, but cannot reopen the database.
+- (void)invalidate;
 @end

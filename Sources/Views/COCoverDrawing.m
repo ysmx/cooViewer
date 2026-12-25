@@ -1,5 +1,42 @@
 #import "COCoverDrawing.h"
+#import "COReadingPosition.h"
+#import "COReadingSettings.h"
 #import <CoreText/CoreText.h>
+
+NSString *COCoverAccessibilityLabel(NSString *name, BOOL folder, BOOL cover)
+{
+	NSString *format = folder ? NSLocalizedString(@"AX.Folder", @"") :
+		cover ? NSLocalizedString(@"AX.Book", @"") : NSLocalizedString(@"AX.Image", @"");
+	return [NSString stringWithFormat:format, name];
+}
+
+NSString *COPageAccessibilityLabel(COReadingPosition *position, COReadingPosition *paired)
+{
+	if (!position) return nil;
+	NSString *name = position.item.lastPathComponent;
+	NSString *label;
+	int first = position.index + 1;
+	int last = paired ? paired.index + 1 : first;
+	COReadingKind kind = COReadingKindForLoader(position.sequence.loader);
+	if (kind == COReadingFolder || position.cover) {
+		label = COCoverAccessibilityLabel(name, position.folder, position.cover);
+	} else if (first != last) {
+		NSString *numbers = [NSString stringWithFormat:@"%d–%d", first, last];
+		label = [NSString stringWithFormat:NSLocalizedString(@"Pages %@", @""), numbers];
+	} else if (kind == COReadingImages) {
+		label = [NSString stringWithFormat:NSLocalizedString(@"AX.NumberedImage", @""), first, name];
+	} else {
+		label = [NSString stringWithFormat:NSLocalizedString(@"Page %@", @""), @(first)];
+	}
+	return label;
+}
+
+NSString *COPositionKeyHelp(unichar key)
+{
+	if (!key) return nil;
+	return [NSString stringWithFormat:NSLocalizedString(@"AX.PositionKey", @""),
+		[NSString stringWithCharacters:&key length:1].uppercaseString];
+}
 
 static void CODrawCoverTotal(CGContextRef context, int pageCount, CGFloat side)
 {

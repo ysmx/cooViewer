@@ -2,6 +2,13 @@
 #import <QuartzCore/QuartzCore.h>
 #import "COFolderPreview.h"
 
+@class COReadingPosition;
+
+// The shelf, thumbnail grid and parent preview describe the same kinds of items.
+NSString *COCoverAccessibilityLabel(NSString *name, BOOL folder, BOOL cover);
+NSString *COPositionKeyHelp(unichar key);
+NSString *COPageAccessibilityLabel(COReadingPosition *position, COReadingPosition *paired);
+
 // Draw over the artwork, in the coordinate system of the host view.
 void CODrawCoverFold(NSRect cover, int pageCount, BOOL flipped);
 CGFloat COCaptionHeight(CGFloat fontSize);

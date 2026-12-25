@@ -23,6 +23,16 @@ final class ImageBufferCacheTests: XCTestCase {
 		XCTAssertIdentical(cache.image(forKey: "a"), img)
 	}
 
+	func testInsertionEnforcesCapacityAndInvalidCapacityDiscardsReusableImages() {
+		let cache = ImageBufferCache()
+		cache.insert(image(), forKey: "a", capacity: 1)
+		cache.insert(image(), forKey: "b", capacity: 1)
+		XCTAssertNil(cache.image(forKey: "a"))
+		XCTAssertNotNil(cache.image(forKey: "b"))
+		cache.trim(toCapacity: -1)
+		XCTAssertNil(cache.image(forKey: "b"))
+	}
+
 	func testTrimRemovesTheOldestEntriesFirst() {
 		let cache = ImageBufferCache()
 		let a = image(), b = image(), c = image()

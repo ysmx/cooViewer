@@ -29,6 +29,8 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXBuildFile section */
+		C0E701202612250000000005 /* QuickLook.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0E701202612250000000001 /* QuickLook.strings */; };
+		C0E701202612250000000004 /* QuickLook.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0E701202612250000000001 /* QuickLook.strings */; };
 		CAC1200125A64236AC41D901 /* COPreviewCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CAC1200125A64236AC41D902 /* COPreviewCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CAC1200125A64236AC41D904 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CAC1200125A64236AC41D905 /* libsqlite3.tbd */; };
 		372911581316C60C0040B910 /* empty.png in Resources */ = {isa = PBXBuildFile; fileRef = 372911571316C60C0040B910 /* empty.png */; };
@@ -45,6 +47,9 @@
 		EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */ = {isa = PBXBuildFile; fileRef = EAA1000025A64236AC41D902 /* COImageRequests.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */ = {isa = PBXBuildFile; fileRef = BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1000025A64236AC41D902 /* COReadingPosition.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		C0B1DEC625274ABCBDA00031 /* COSettingsCleanup.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00032 /* COSettingsCleanup.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00022 /* COBookRecords.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D902 /* COReadingNavigation.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D912 /* COReadingSession.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB9000025A64236AC41D902 /* COReadingSettings.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
@@ -257,6 +262,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C0E701202612250000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Sources/QuickLook/Shared/en.lproj/QuickLook.strings; sourceTree = SOURCE_ROOT; };
+		C0E701202612250000000003 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = Sources/QuickLook/Shared/ja.lproj/QuickLook.strings; sourceTree = SOURCE_ROOT; };
 		CAC1200125A64236AC41D902 /* COPreviewCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COPreviewCache.m; sourceTree = "<group>"; };
 		CAC1200125A64236AC41D903 /* COPreviewCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COPreviewCache.h; sourceTree = "<group>"; };
 		CAC1200125A64236AC41D905 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
@@ -282,6 +289,9 @@
 		BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COPositionKeyboard.m; sourceTree = "<group>"; };
 		BF4B57C4122B4E7EB06D6503 /* COPositionKeyboard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COPositionKeyboard.h; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D902 /* COReadingPosition.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingPosition.m; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00032 /* COSettingsCleanup.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COSettingsCleanup.m; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00022 /* COBookRecords.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COBookRecords.m; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COAppearanceStore.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D902 /* COReadingNavigation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingNavigation.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D912 /* COReadingSession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSession.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D903 /* COReadingNavigation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigation.h; sourceTree = "<group>"; };
@@ -291,6 +301,9 @@
 		CEB1400025A64236AC41D902 /* COShelfCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COShelfCache.m; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D902 /* COReaderLoad.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReaderLoad.m; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D903 /* COReadingPosition.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingPosition.h; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00033 /* COSettingsCleanup.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COSettingsCleanup.h; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00023 /* COBookRecords.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COBookRecords.h; sourceTree = "<group>"; };
+		C0B1DEC625274ABCBDA00013 /* COAppearanceStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COAppearanceStore.h; sourceTree = "<group>"; };
 		CEB1400025A64236AC41D903 /* COShelfCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COShelfCache.h; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D903 /* COReaderLoad.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReaderLoad.h; sourceTree = "<group>"; };
 		F07D188625A64236AC41D902 /* COFolderPreview.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COFolderPreview.m; sourceTree = "<group>"; };
@@ -712,6 +725,9 @@
 				62E96203A8644E7B906D8EA4 /* ViewerBookmarkSearch.swift */,
 				FE7C0A8EC6364CE1BCF97B3B /* ViewerPageNavigationHost.swift */,
 				CEB1000025A64236AC41D903 /* COReadingPosition.h */,
+				C0B1DEC625274ABCBDA00033 /* COSettingsCleanup.h */,
+				C0B1DEC625274ABCBDA00023 /* COBookRecords.h */,
+				C0B1DEC625274ABCBDA00013 /* COAppearanceStore.h */,
 				CEB8000025A64236AC41D903 /* COReadingNavigation.h */,
 				CEB8000025A64236AC41D913 /* COReadingSession.h */,
 				CEB9000025A64236AC41D903 /* COReadingSettings.h */,
@@ -720,6 +736,9 @@
 				CEB1400025A64236AC41D903 /* COShelfCache.h */,
 				CEB2000025A64236AC41D903 /* COReaderLoad.h */,
 				CEB1000025A64236AC41D902 /* COReadingPosition.m */,
+				C0B1DEC625274ABCBDA00032 /* COSettingsCleanup.m */,
+				C0B1DEC625274ABCBDA00022 /* COBookRecords.m */,
+				C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */,
 				CEB8000025A64236AC41D902 /* COReadingNavigation.m */,
 				CEB8000025A64236AC41D912 /* COReadingSession.m */,
 				CEB9000025A64236AC41D902 /* COReadingSettings.m */,
@@ -867,7 +886,7 @@
 			path = Sources/Panels/Filter;
 			sourceTree = "<group>";
 		};
-		1B2CC7617789C8F81CBBE1F6 /* Quick Look */ = {isa = PBXGroup; children = (B50296D4658BCD2DE0ED318B, AE639B54E9ED3AC17DAA1E20, 02AD8438695171637636B8D9, C62699ADFC32BD3CAD2D9E2A, CF479CD75BBCCAE3FD538E7C, BD467A87EF5935A3F21191B9, B5E91A3525CF7812D5DFB1FE, 773D5378BA06FB57AEAE1FAB,); name = "Quick Look"; sourceTree = "<group>"; };
+		1B2CC7617789C8F81CBBE1F6 /* Quick Look */ = {isa = PBXGroup; children = (C0E701202612250000000001, B50296D4658BCD2DE0ED318B, AE639B54E9ED3AC17DAA1E20, 02AD8438695171637636B8D9, C62699ADFC32BD3CAD2D9E2A, CF479CD75BBCCAE3FD538E7C, BD467A87EF5935A3F21191B9, B5E91A3525CF7812D5DFB1FE, 773D5378BA06FB57AEAE1FAB,); name = "Quick Look"; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXHeadersBuildPhase section */
@@ -958,8 +977,8 @@
 			productReference = 8D1107320486CEB800E47090 /* cooViewer.app */;
 			productType = "com.apple.product-type.application";
 		};
-		F1580769E95B42BEB7788C06 /* cooViewerThumbnail */ = {isa = PBXNativeTarget; buildConfigurationList = 03175D10504F4B6C361BA25A; buildPhases = (4ACDFE096F3B692CCC0658A4, 2839EC493FAB496664CD2930, F4E47AA0284CE7046FD47010,); buildRules = (); dependencies = (); name = cooViewerThumbnail; productName = cooViewerThumbnail; productReference = 314D5CB434A9A41E17082FB1; productType = "com.apple.product-type.app-extension"; };
-		FEF319E6E730C67B2B23759D /* cooViewerPreview */ = {isa = PBXNativeTarget; buildConfigurationList = 1F4662C8976D1B02E40CBE84; buildPhases = (B5BB9D73521299FDFB85B103, 83EB5A619733F1C8312F1885, 03A8ECEE34A05C8A0E659279,); buildRules = (); dependencies = (); name = cooViewerPreview; productName = cooViewerPreview; productReference = 044FE20C19EF1E154355C16F; productType = "com.apple.product-type.app-extension"; };
+		F1580769E95B42BEB7788C06 /* cooViewerThumbnail */ = {isa = PBXNativeTarget; buildConfigurationList = 03175D10504F4B6C361BA25A; buildPhases = (4ACDFE096F3B692CCC0658A4, 2839EC493FAB496664CD2930, C0E701202612250000000006, F4E47AA0284CE7046FD47010,); buildRules = (); dependencies = (); name = cooViewerThumbnail; productName = cooViewerThumbnail; productReference = 314D5CB434A9A41E17082FB1; productType = "com.apple.product-type.app-extension"; };
+		FEF319E6E730C67B2B23759D /* cooViewerPreview */ = {isa = PBXNativeTarget; buildConfigurationList = 1F4662C8976D1B02E40CBE84; buildPhases = (B5BB9D73521299FDFB85B103, 83EB5A619733F1C8312F1885, C0E701202612250000000007, 03A8ECEE34A05C8A0E659279,); buildRules = (); dependencies = (); name = cooViewerPreview; productName = cooViewerPreview; productReference = 044FE20C19EF1E154355C16F; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -995,6 +1014,18 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C0E701202612250000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C0E701202612250000000005 /* QuickLook.strings in Resources */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C0E701202612250000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C0E701202612250000000004 /* QuickLook.strings in Resources */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		30DE82C8300F8D2200FEA0DE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1100,6 +1131,9 @@
 				8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */,
 				FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */,
 				CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */,
+				C0B1DEC625274ABCBDA00031 /* COSettingsCleanup.m in Sources */,
+				C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */,
+				C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */,
 				CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */,
 				CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */,
 				CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */,
@@ -1184,6 +1218,15 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXVariantGroup section */
+		C0E701202612250000000001 /* QuickLook.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C0E701202612250000000002 /* en */,
+				C0E701202612250000000003 /* ja */,
+			);
+			name = QuickLook.strings;
+			sourceTree = "<group>";
+		};
 		3740B9341311708D0084326B /* Localizable.strings */ = {
 			isa = PBXVariantGroup;
 			children = (
@@ -1940,6 +1983,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
 				CLANG_WARN_BOOL_CONVERSION = YES;
