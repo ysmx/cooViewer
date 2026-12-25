@@ -226,9 +226,11 @@
 	if (!key || [NSCharacterSet.decimalDigitCharacterSet characterIsMember:key]) return 0;
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key
 		modifier:0 bindings:keyArray ?: @[] readFromLeft:controller.readFromLeft];
-	// Page numbers, the page bar and the loupe are reader-only commands.
+	// Default reader display shortcuts yield to a grid position. A navigation
+	// command on the same letter must still win, including on non-US layouts.
 	if (!binding || (key == 'p' && binding.action == 12) ||
-		(key == 'o' && binding.action == 20) || (key == 'l' && binding.action == 34)) return key;
+		(key == 'o' && binding.action == 20) || (key == 'l' && binding.action == 34) ||
+		(key == 'v' && binding.action == 42)) return key;
 	return 0;
 }
 
@@ -1238,7 +1240,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
 {
-	if (repeating && (action == 18 || COIsBookNavigation(action))) return;
+	if (repeating && (action == 18 || action == 19 || COIsBookNavigation(action))) return;
 	// A held key can advance again after the current grid is complete.
 	// Independent presses still move the requested position immediately.
 	if (repeating && fillState != COGridIdle && (action == 0 || action == 1)) return;

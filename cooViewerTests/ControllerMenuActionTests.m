@@ -236,11 +236,12 @@
 	XCTAssertNil([go itemWithTag:59]);
 	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));
 	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switchback", @""));
-	for (NSNumber *tag in @[@18, @12, @20])
+	for (NSNumber *tag in @[@18, @42, @12, @20])
 		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	for (NSNumber *tag in @[@15, @16, @34])
 		XCTAssertEqual([image itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	XCTAssertEqual([browse itemWithTag:19].action, @selector(performViewerMenuAction:));
+	XCTAssertEqual([browse itemWithTag:11].action, @selector(performViewerMenuAction:));
 	for (NSNumber *tag in @[@6, @7, @10])
 		XCTAssertEqual([bookmarks itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	XCTAssertNotEqual([browse indexOfItemWithTarget:NSApp.delegate andAction:@selector(confirmResetReadingSettings:)], -1);

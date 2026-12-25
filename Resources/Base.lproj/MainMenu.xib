@@ -213,6 +213,11 @@
                                     <action selector="fitToScreenWidthDivide:" target="484" id="2304"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Cycle Display Modes" tag="42" id="nav-item-42">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-42"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="0wF-5c-rEe">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
@@ -311,9 +316,9 @@
                                     </items>
                                 </menu>
                             </menuItem>
-                            <menuItem title="Toggle Spread" id="1663">
+                            <menuItem title="Toggle Spread" tag="11" id="1663">
                                 <connections>
-                                    <action selector="switchSingle:" target="484" id="2269"/>
+                                    <action selector="performViewerMenuAction:" target="484" id="2269"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Sort By" id="2235">

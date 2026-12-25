@@ -103,7 +103,7 @@ enum BindingResult<Entry> {
 	}
 }
 
-struct BindingLookup {
+struct BindingLookup: Hashable {
 	let domain: BindingDomain
 	let code: Int32
 	let modifier: Int32

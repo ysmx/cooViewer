@@ -2479,19 +2479,19 @@
 	[self open:[self imageBookWithWidths:@[@600,@601,@602,@603,@604,@605]] expectedPages:6];
 	[self.viewer setSortMode:1 page:0];
 	[self.viewer waitForInFlightLoad];
-	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	[self.viewer keyAction:[self navigationKey:'c' flags:NSEventModifierFlagOption]];
 	[self.viewer goTo:2 array:nil];
 	[self.viewer waitForInFlightLoad];
 	COReadingSession *session = [self.viewer valueForKey:@"readingSession"];
-	[self.viewer keyAction:[self navigationKey:'b' flags:0]];
+	[self.viewer keyAction:[self navigationKey:'c' flags:0]];
 	XCTAssertNotNil(session.pending.sequence);
 	[session.pending waitUntilFinished];
 	// Supersede a successful decode before its queued publication runs.
-	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	[self.viewer keyAction:[self navigationKey:'c' flags:NSEventModifierFlagOption]];
 	[self.viewer goTo:4 array:nil];
 	[self.viewer waitForInFlightLoad];
 	for (NSNumber *target in @[@3, @5]) {
-		[self.viewer keyAction:[self navigationKey:'b' flags:0]];
+		[self.viewer keyAction:[self navigationKey:'c' flags:0]];
 		XCTAssertNotNil(session.pending);
 		XCTestExpectation *published = [self expectationForPredicate:[NSPredicate predicateWithBlock:^BOOL(id value, NSDictionary *bindings) {
 			return ![(COReadingSession *)value pending];
@@ -2706,13 +2706,13 @@
 	[self whilePageReadsAreSuspended:^{
 		[self.viewer setSortMode:1 page:0];
 		XCTAssertNil(self.viewer.image1);
-		[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+		[self.viewer keyAction:[self navigationKey:'c' flags:NSEventModifierFlagOption]];
 		[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0]];
 	}];
 	NSArray *order = self.viewer.readingSequence.items;
 	XCTAssertEqual(self.viewer.nowPage, 3);
-	[self.viewer keyAction:[self navigationKey:'b' flags:0]];
-	// A repeat from the left arrow pressed before B cannot cancel the jump.
+	[self.viewer keyAction:[self navigationKey:'c' flags:0]];
+	// A repeat from the left arrow pressed before switchback cannot cancel the jump.
 	[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0 repeating:YES]];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual(self.viewer.nowPage, 1);
@@ -2758,13 +2758,13 @@
 		XCTAssertNil(self.viewer.image1);
 		item.tag = COViewerRememberPosition;
 		XCTAssertTrue([self.viewer validateMenuItem:item]);
-		[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+		[self.viewer keyAction:[self navigationKey:'c' flags:NSEventModifierFlagOption]];
 		item.tag = COViewerSwitchback;
 		XCTAssertTrue([self.viewer validateMenuItem:item]);
 		[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0]];
 	}];
 	XCTAssertEqual(self.viewer.nowPage, 2);
-	[self.viewer keyAction:[self navigationKey:'b' flags:0]];
+	[self.viewer keyAction:[self navigationKey:'c' flags:0]];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual(self.viewer.nowPage, 1);
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, self.viewer.readingSequence.items.firstObject);
@@ -2979,7 +2979,7 @@
 		[self.viewer goTo:2 array:nil];
 		[self invokeNavigationItem:COViewerSwitchback];
 		// While both reads are still blocked, a newer mark belongs to
-		// the current selection, never the speculative B destination.
+		// the current selection, never the pending switchback destination.
 		[self rememberHere];
 	}];
 	XCTAssertEqual(self.viewer.nowPage, 3);
@@ -3619,7 +3619,7 @@
 	[menu update];
 	XCTAssertTrue(remember.enabled);
 	XCTAssertFalse(back.enabled);
-	XCTAssertEqualObjects(remember.keyEquivalent, @"b");
+	XCTAssertEqualObjects(remember.keyEquivalent, @"c");
 	XCTAssertEqual(remember.keyEquivalentModifierMask, NSEventModifierFlagOption);
 	[self.viewer co_performHalfNext];
 	[menu performActionForItemAtIndex:0];
@@ -3629,7 +3629,7 @@
 	[self.viewer goTo:2 array:nil];
 	[menu update];
 	XCTAssertTrue(back.enabled);
-	XCTAssertEqualObjects(back.keyEquivalent, @"b");
+	XCTAssertEqualObjects(back.keyEquivalent, @"c");
 	XCTAssertEqual(back.keyEquivalentModifierMask, 0U);
 	XCTAssertEqualObjects(back.title, japanese ? @"スイッチバック（2–3ページ）" : @"Switchback (Pages 2–3)");
 	[self.canvas beginPageEntry];
@@ -3721,7 +3721,7 @@
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
 	XCTAssertEqual([self.viewer.image1 size].width, 602);
 	[self.viewer switchBindWithPage:2];
-	[self.viewer keyAction:[self navigationKey:'s' flags:0]];
+	[self.viewer keyAction:[self navigationKey:'R' flags:NSEventModifierFlagShift]];
 	[self.viewer changeReadMode:0];
 	XCTAssertEqual(self.viewer.readMode, 2);
 	[self.viewer keyAction:[self navigationKey:'r' flags:0]];
@@ -5249,6 +5249,60 @@
 	}
 }
 
+- (void)testLeftHandKeysOpenAndReturnToTheSameBookAcrossDisplayModes
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:[PreferenceController defaultKeyArrayMode2] forKey:@"keyArrayMode2"];
+	[self.viewer setValue:[PreferenceController defaultKeyArrayMode3] forKey:@"keyArrayMode3"];
+	[self open:self.directory expectedPages:2];
+	[self.viewer keyAction:[self navigationKey:'a' flags:0]];
+	[self waitForShelf];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self navigate:'e' flags:0 path:self.other count:3];
+	for (NSNumber *expected in @[@1,@3,@2,@0,@1]) {
+		[self.viewer keyAction:[self navigationKey:'v' flags:0]];
+		[self.viewer keyAction:[self navigationKey:'v' flags:0 repeating:YES]];
+		XCTAssertEqualObjects([self.viewer valueForKey:@"fitScreenMode"], expected);
+		XCTAssertEqualObjects([self.canvas valueForKey:@"fitScreenMode"], expected);
+	}
+	[self navigate:'q' flags:0 path:self.directory count:2];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self.viewer keyAction:[self navigationKey:'v' flags:0]];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"fitScreenMode"], @0);
+	[self navigate:'e' flags:0 path:self.other count:3];
+	XCTAssertEqualObjects([self.viewer valueForKey:@"fitScreenMode"], @1);
+}
+
+- (void)testBookmarksAndSwitchbackUseIndependentLetterFamilies
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self.viewer keyAction:[self navigationKey:'c' flags:NSEventModifierFlagOption]];
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+	XCTAssertFalse([self.viewer isBookmarkedPage:2]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+	[self.viewer keyAction:[self navigationKey:'B' flags:NSEventModifierFlagShift]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self.viewer keyAction:[self navigationKey:'b' flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	XCTAssertFalse([self.viewer isBookmarkedPage:3]);
+	[self.viewer keyAction:[self navigationKey:'c' flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	[self.viewer keyAction:[self navigationKey:'c' flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.nowPage, 3);
+}
+
 - (void)testShelfTemporarilyFitsThenRestoresTheReaderZoom
 {
 	[self enableSiblingKeys];
@@ -5284,7 +5338,7 @@
 	[self rememberHere];
 	XCTAssertTrue(NSEqualRanges(self.rememberedRange, NSMakeRange(5, 1)));
 	for (int i = 0; i < 2; i++) {
-		[self.viewer keyAction:[self navigationKey:'s' flags:0]];
+		[self.viewer keyAction:[self navigationKey:'R' flags:NSEventModifierFlagShift]];
 		[self.viewer switchBindWithPage:6];
 		[self.viewer switchSingleWithPage:6];
 		XCTAssertFalse(self.viewer.hasSecondImage);
@@ -5548,6 +5602,24 @@
 	// On AZERTY the comma is on the physical US M, not US comma.
 	[self loadBook:^{ [thumb action:[self keyCode:kVK_ANSI_M text:@","]]; } expectedPages:1];
 	XCTAssertEqualObjects(self.viewer.readingSequence.root.lastPathComponent, @"11");
+}
+
+- (void)testDvorakPositionYieldsToNavigationButNotToDisplayModeCycling
+{
+	[self enableSiblingKeys];
+	self.viewer.testKeyboard = [self keyboard:@"Dvorak" type:gestaltThirdPartyANSIKbd];
+	[self open:[self shelfWithBooks:12] expectedPages:12];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	[thumb.grid renewRows:3 columns:4];
+	[thumb setPageKey:@[@{@"key":@"v", @"modifier":@0, @"action":@0}]];
+	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; }];
+	COThumbnailCell *cell = [thumb.grid cellAtRow:2 column:3];
+	XCTAssertEqual(cell.positionKey, 0);
+	[thumb setPageKey:[PreferenceController defaultKeyArray]];
+	XCTAssertEqual(cell.positionKey, 'v');
+	NSString *book = cell.position.openPath;
+	[self loadBook:^{ [thumb action:[self keyCode:kVK_ANSI_Period text:@"v"]]; } expectedPages:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, book);
 }
 
 - (void)testPositionKeysOpenNonselectedBookFromGridAndPreserveParent
@@ -7626,8 +7698,8 @@
 	[self.viewer endKeyRepeats];
 	[self.viewer keyAction:repeat];
 	XCTAssertEqual(self.viewer.nowPage, 7);
-	[self.viewer keyAction:[self navigationKey:'a' flags:0]];
-	[self.viewer keyAction:[self navigationKey:'a' flags:0 repeating:YES]];
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption repeating:YES]];
 	XCTAssertTrue([self.viewer isBookmarkedPage:7]);
 }
 
@@ -7838,7 +7910,7 @@
 	XCTAssertNil([self.viewer.readingSequence.loader openablePathAtIndex:0]);
 	[self assertSide:COShelfLeft displaysIndex:-1];
 	[self assertSide:COShelfRight displaysIndex:-1];
-	[self.viewer keyAction:[self navigationKey:'a' flags:0]];
+	[self.viewer keyAction:[self navigationKey:'b' flags:NSEventModifierFlagOption]];
 	[self.viewer addBookmarkWithPage:1];
 	XCTAssertEqual(self.viewer.bookmarkArray.count, 0U);
 	[self open:self.book];

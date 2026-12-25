@@ -377,9 +377,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	fitScreenMode = 0;
 	rotateMode=0;
 	
-	if (![defaults arrayForKey:@"KeyArray"]) [PreferenceController setDefaultKeyArray];
-	if (![defaults arrayForKey:@"KeyArrayMode2"]) [PreferenceController setDefaultKeyArrayMode2];
-	if (![defaults arrayForKey:@"KeyArrayMode3"]) [PreferenceController setDefaultKeyArrayMode3];
+	[PreferenceController installMissingKeyArraysInDefaults:defaults];
 	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:defaults];
 	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:defaults];
 	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:defaults];
@@ -809,7 +807,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 - (void)applyInputBindings
 {
 	NSMutableArray *base = [NSMutableArray arrayWithArray:keyArray];
-	[fullImagePanel setPageKey:base];
+	[fullImagePanel setPageKey:[ViewerActionResolver originalImageBindings:base actualSize:keyArrayMode3 ?: @[]]];
 	[thumController setPageKey:base];
 	NSArray *width = [ViewerActionResolver scrollBindings:mouseArrayMode2 ?: @[]];
 	NSArray *actual = [ViewerActionResolver scrollBindings:mouseArrayMode3 ?: @[]];
@@ -2884,7 +2882,7 @@ static NSString *COShortBookTitle(NSString *name)
 	if (readingSession.displayedRange.length) location.scroll = [imageView scrollFraction];
 	else if (range.length == 2) {
 		// A later jump may cancel this read before its width is known. Keep
-		// the original pairing rules so B can still resolve the same spread.
+		// the original pairing rules so switchback can still resolve the same spread.
 		NSArray *marks = [[marksArray copy] autorelease];
 		int first = (int)range.location + 1, limit = singleSetting;
 		location.backwardPair = readerLoad.backwardPair;
@@ -3070,7 +3068,7 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	[self cancelPendingNavigation];
 	BOOL back = [self isAtSwitchbackPosition];
-	// B supersedes older input, including a step waiting for the width of
+	// Switchback supersedes older input, including a step waiting for the width of
 	// the very first spread. Keep its read alive if no page is visible yet.
 	if (readingSession.displayedRange.length && readerLoad && !readerLoad.prefetch) [self cancelInFlightLoad];
 	[readerLoad clearDeferredActions];
@@ -3360,6 +3358,16 @@ static NSString *COShortBookTitle(NSString *name)
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;
 	}
 	if (anItem.action == @selector(performViewerMenuAction:)) {
+		if (anItem.tag == 11) {
+			BOOL available = imageLoader.supportsSpreads && self.pageCount > 1;
+			anItem.title = !available ? NSLocalizedString(@"Toggle Spread", @"") :
+				secondImage ? NSLocalizedString(@"Show This Page Alone", @"") :
+				nowPage == self.pageCount ? NSLocalizedString(@"Pair with Previous Page", @"") : NSLocalizedString(@"Pair with Next Page", @"");
+			BOOL enabled = available && window.isKeyWindow && !grid;
+			if (enabled) [self updateShortcut:anItem action:11];
+			else anItem.keyEquivalent = @"";
+			return enabled;
+		}
 		NSString *label = COReadingActionTitle(kind, anItem.tag, grid, numberSwitch);
 		if (anItem.tag == 18) label = grid ? NSLocalizedString(@"Close Thumbnails", @"") : NSLocalizedString(@"Show Thumbnails", @"");
 		if (anItem.tag == 20) label = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
@@ -3398,7 +3406,6 @@ static NSString *COShortBookTitle(NSString *name)
 				return window.isKeyWindow && [imageView positionForSlot:COShelfRight] != nil;
 			case 16: case 23: case 44:
 				return window.isKeyWindow && [imageView positionForSlot:COShelfLeft] != nil;
-			case 11: return window.isKeyWindow && imageLoader.supportsSpreads;
 			case 40: case 41: case 42: case 51: case 52:
 				if (self.isBookShelf) return NO;
 				break;
@@ -3425,15 +3432,6 @@ static NSString *COShortBookTitle(NSString *name)
 				break;
 		}
 		return window.isKeyWindow;
-	}
-	if (anItem.action == @selector(switchSingle:)) {
-		BOOL enabled = window.isKeyWindow && imageLoader.supportsSpreads && self.pageCount > 1;
-		anItem.title = !imageLoader.supportsSpreads || self.pageCount < 2 ? NSLocalizedString(@"Toggle Spread", @"") :
-			secondImage ? NSLocalizedString(@"Show This Page Alone", @"") :
-			nowPage == self.pageCount ? NSLocalizedString(@"Pair with Previous Page", @"") : NSLocalizedString(@"Pair with Next Page", @"");
-		if (enabled) [self updateShortcut:anItem action:11];
-		else anItem.keyEquivalent = @"";
-		return enabled;
 	}
 	if (anItem.action == @selector(fullscreen:)) {
 		[self updateShortcut:anItem action:49];

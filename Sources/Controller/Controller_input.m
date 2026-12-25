@@ -297,7 +297,8 @@ static BOOL COIgnoresKeyRepeat(NSInteger action)
 	// Holding a position key must not toggle reader controls after the grid closes.
 	return COIsBookNavigation(action) ||
 		action == COViewerRememberPosition || action == COViewerSwitchback ||
-		action == 10 || action == 12 || action == 18 || action == 20 || action == 34;
+		action == 10 || action == 11 || action == 12 || action == 18 || action == 19 ||
+		action == 20 || action == 34 || action == 42;
 }
 
 // Key code zero can also be supplied by events without a hardware code.

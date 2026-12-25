@@ -19,13 +19,15 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 
 A feature not found in the original version: move back and forth between two places in your reading, such as a character list or map and the page you are on.
 
-- Press `⌥B` (**Remember This Position**) to remember one page or spread at a time, then `B` (**Switchback**) to jump there. Press `B` again to return to where you were
-- `B` takes you back even after you have moved to another folder, archive, or PDF. Closing the window or quitting the app clears the remembered position
-- Spreads shifted by one page or paired with `S` come back exactly as they were
+- Press `⌥C` (**Remember This Position**) to remember one page or spread at a time, then `C` (**Switchback**) to jump there. Press `C` again to return to where you were
+- `C` takes you back even after you have moved to another folder, archive, or PDF. Closing the window or quitting the app clears the remembered position
+- Spreads shifted by one page or paired with `⇧R` come back exactly as they were
 
 See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する) for details.
 
-### Arrow-key navigation
+### Arrow keys and WASD
+
+By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle display modes. Use `B` and `⇧B` to visit the next and previous bookmarks, and `⌥B` to add or remove a bookmark.
 
 Folders show their immediate contents on a shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
 
@@ -33,10 +35,10 @@ In **Settings → Appearance → Layout**, choose the number of slots in the fol
 
 - `←` / `→` move between images, pages, or items, and `⌥←` / `⌥→` jump to the start or end, depending on the reading direction
 - `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
-- `⌘↓` or `Return` opens the center item on the shelf, and `⌘↑` goes back up one level
+- `E`, `⌘↓`, or `Return` opens the center item on the shelf. `Q` or `⌘↑` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
-See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.
+Updates preserve your saved shortcuts. To replace all keyboard assignments with the new defaults, choose **Settings → Input → Keyboard → Reset Shortcuts…**. See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.
 
 ### macOS integration
 

@@ -168,9 +168,10 @@ final class InputShortcutList: NSView {
 		guard width > 0 else { return }
 		let keyboard = columnNames.count == 3
 		let columnEnd = width - 36
-		let start = min(width * (keyboard ? 0.43 : 0.4), keyboard ? 230 : 210)
+		let start = min(width * (keyboard ? 0.43 : 0.4), keyboard ? 218 : 210)
 		let available = max(1, columnEnd - start)
-		let offsets: [CGFloat] = keyboard ? [0, 0.30, 0.63, 1] : [0, 1]
+		// Leave the middle column room for both letter shortcuts with their modifiers.
+		let offsets: [CGFloat] = keyboard ? [0, 0.25, 0.70, 1] : [0, 1]
 		func column(_ index: Int) -> NSRect {
 			let left = round(start + offsets[index] * available)
 			let right = round(start + offsets[index + 1] * available)

@@ -8,6 +8,7 @@
 #import "cooViewer_Prefix.pch"
 
 @interface Controller (KeyboardTesting)
+- (void)applyInputBindings;
 - (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating;
 - (void)openPageLoadDidFinish:(NSDictionary *)info;
 @end
@@ -23,6 +24,13 @@
 @implementation ShortcutImageView
 - (BOOL)prev { return YES; }
 - (void)scrollToLast { self.scrollsToEnd++; }
+@end
+
+@interface ShortcutOriginalView : FullImageView
+@property NSPoint delta;
+@end
+@implementation ShortcutOriginalView
+- (void)imageScroll:(NSPoint)point { self.delta = point; }
 @end
 
 // Record the dispatch while keeping real key handling, including mode overrides.
@@ -153,6 +161,103 @@
 	}
 	XCTAssertEqualObjects(actual, expected);
 	XCTAssertEqual(self.viewer.actions.count, 0U);
+}
+
+- (void)testWASDMatchesArrowsInEveryDisplayModeAndReadingDirection
+{
+	NSArray *pairs = @[@[@"w", @"\uF700"], @[@"a", @"\uF702"], @[@"s", @"\uF701"], @[@"d", @"\uF703"]];
+	for (int fit = 0; fit < 4; ++fit) {
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		for (int mode = 0; mode < 4; ++mode) {
+			[self.viewer setValue:@(mode) forKey:@"readMode"];
+			for (NSArray<NSString *> *pair in pairs) {
+				for (NSNumber *flags in @[@0, @(NSEventModifierFlagShift), @(NSEventModifierFlagOption)]) {
+					NSEventModifierFlags mask = flags.unsignedIntegerValue;
+					NSString *letter = mask == NSEventModifierFlagShift ? pair[0].uppercaseString : pair[0];
+					[self.viewer.actions removeAllObjects];
+					[self.viewer keyAction:[self key:pair[1] flags:mask | NSEventModifierFlagNumericPad]];
+					[self.viewer keyAction:[self key:letter flags:mask]];
+					XCTAssertEqual(self.viewer.actions.count, 2U);
+					XCTAssertEqualObjects(self.viewer.actions.firstObject, self.viewer.actions.lastObject,
+						@"%@ flags=%@ fit=%d mode=%d", letter, flags, fit, mode);
+				}
+			}
+			[self.viewer.actions removeAllObjects];
+			for (NSString *letter in @[@"z", @"x"]) [self.viewer keyAction:[self key:letter flags:0]];
+			XCTAssertEqualObjects(self.viewer.actions, (@[@(mode % 2), @(1 - mode % 2)]));
+		}
+	}
+}
+
+- (void)testLeftHandShortcutsRemainAvailableAfterChangingDisplayMode
+{
+	for (int fit = 0; fit < 4; ++fit) {
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		[self.viewer.actions removeAllObjects];
+		for (NSString *key in @[@"q", @"e", @"Q", @"E", @"r", @"R", @"v", @"b", @"B", @"c"])
+			[self.viewer keyAction:[self key:key flags:[key isEqual:key.uppercaseString] ? NSEventModifierFlagShift : 0]];
+		for (NSString *key in @[@"b", @"c"])
+			[self.viewer keyAction:[self key:key flags:NSEventModifierFlagOption]];
+		XCTAssertEqualObjects(self.viewer.actions, (@[@58,@57,@16,@15,@19,@11,@42,@6,@7,@54,@10,@53]));
+	}
+}
+
+- (void)testReadingModeAndSpreadChangesDoNotRepeat
+{
+	for (NSString *key in @[@"r", @"R", @"v"]) {
+		NSEventModifierFlags flags = [key isEqual:@"R"] ? NSEventModifierFlagShift : 0;
+		[self.viewer keyAction:[self key:key flags:flags]];
+		[self.viewer keyAction:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+			timestamp:0 windowNumber:0 context:nil characters:key charactersIgnoringModifiers:key isARepeat:YES keyCode:0]];
+	}
+	XCTAssertEqualObjects(self.viewer.actions, (@[@19, @11, @42]));
+}
+
+- (void)testThumbnailNavigationUsesCommonKeysEvenWhenReaderIsZoomed
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[grid setPageKey:self.groups[0]];
+	[self.viewer setValue:@2 forKey:@"fitScreenMode"];
+	for (int mode = 0; mode < 2; ++mode) {
+		[self.viewer setValue:@(mode) forKey:@"readMode"];
+		NSDictionary *expected = @{@"a":@(mode), @"d":@(1-mode), @"w":@9, @"s":@8, @"q":@58, @"e":@57};
+		for (NSString *key in expected) {
+			grid.lastAction = -1;
+			[grid action:[self key:key flags:0]];
+			XCTAssertEqualObjects(@(grid.lastAction), expected[key], @"%@", key);
+		}
+	}
+}
+
+- (void)testOriginalImageUsesEditableActualSizeScrollKeysAndCommonPageKeys
+{
+	NSRect frame = NSMakeRect(0, 0, 300, 200);
+	FullImagePanel *panel = [[FullImagePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:YES];
+	NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+	ShortcutOriginalView *view = [[ShortcutOriginalView alloc] initWithFrame:frame];
+	scroll.documentView = view;
+	[panel.contentView addSubview:scroll];
+	[panel setTarget:self.viewer];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
+	[self.viewer applyInputBindings];
+	for (NSArray *row in @[@[@"w",@0,@-20], @[@"a",@-20,@0], @[@"s",@0,@20], @[@"d",@20,@0]]) {
+		view.delta = NSZeroPoint;
+		[panel keyDown:[self key:row[0] flags:0]];
+		XCTAssertTrue(NSEqualPoints(view.delta, NSMakePoint([row[1] intValue], [row[2] intValue])), @"%@", row[0]);
+	}
+	XCTAssertEqual(self.viewer.actions.count, 0U);
+	[panel keyDown:[self key:@"z" flags:0]];
+	[panel keyDown:[self key:@"x" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@0, @1]));
+	[self.viewer setValue:@[@{@"key":@"j", @"modifier":@0, @"action":@31, @"value":@37}] forKey:@"keyArrayMode3"];
+	[self.viewer applyInputBindings];
+	[panel keyDown:[self key:@"j" flags:0]];
+	XCTAssertTrue(NSEqualPoints(view.delta, NSMakePoint(0, 37)));
+	[panel keyDown:[self key:@"a" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions.lastObject, @0);
+	XCTAssertEqual(self.viewer.actions.count, 3U);
 }
 
 - (void)testDeleteAndBackspaceAreUnassignedUntilExplicitlyBound
@@ -303,17 +408,17 @@
 {
 	NSEvent *(^press)(NSString *, NSEventModifierFlags, BOOL) = ^NSEvent *(NSString *key, NSEventModifierFlags flags, BOOL repeat) {
 		return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
-			timestamp:0 windowNumber:0 context:nil characters:flags ? @"∫" : key
+			timestamp:0 windowNumber:0 context:nil characters:flags ? @"ç" : key
 			charactersIgnoringModifiers:key isARepeat:repeat keyCode:0];
 	};
 	for (int mode = 0; mode < 4; mode++) {
 		[self.viewer setValue:@(mode) forKey:@"readMode"];
 		[self.viewer.actions removeAllObjects];
-		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, NO)];
-		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, YES)];
-		[self.viewer keyAction:press(@"b", 0, NO)];
-		[self.viewer keyAction:press(@"b", 0, YES)];
-		[self.viewer keyAction:press(@"b", 0, NO)];
+		[self.viewer keyAction:press(@"c", NSEventModifierFlagOption, NO)];
+		[self.viewer keyAction:press(@"c", NSEventModifierFlagOption, YES)];
+		[self.viewer keyAction:press(@"c", 0, NO)];
+		[self.viewer keyAction:press(@"c", 0, YES)];
+		[self.viewer keyAction:press(@"c", 0, NO)];
 		[self.viewer keyAction:press(@" ", 0, YES)];
 		XCTAssertEqualObjects(self.viewer.actions, (@[@53, @54, @54, @0]));
 	}

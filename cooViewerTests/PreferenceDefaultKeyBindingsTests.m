@@ -108,6 +108,49 @@
 	XCTAssertEqual(probe.steps, 2);
 }
 
+- (void)testNewInstallationKeepsTheNewLayoutThroughLegacyMigrationsAndRelaunch
+{
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	for (int launch = 0; launch < 2; launch++) {
+		[PreferenceController installMissingKeyArraysInDefaults:settings];
+		[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
+		[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
+		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
+		XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], [PreferenceController defaultKeyArray]);
+		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], [PreferenceController defaultKeyArrayMode2]);
+		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode3"], [PreferenceController defaultKeyArrayMode3]);
+	}
+	[settings removePersistentDomainForName:suite];
+}
+
+- (void)testSavedShortcutsSurviveMissingOrEmptyZoomTables
+{
+	NSArray *saved = @[@{@"key":@"b", @"modifier":@0, @"action":@54},
+		@{@"key":@"b", @"modifier":@2, @"action":@53},
+		@{@"key":@"a", @"modifier":@0, @"action":@10},
+		@{@"key":@"c", @"modifier":@0, @"action":@6},
+		@{@"key":@"w", @"modifier":@0, @"action":@15},
+		@{@"key":@"v", @"modifier":@0, @"action":@12}];
+	for (NSString *empty in @[@"KeyArrayMode2", @"KeyArrayMode3"]) {
+		NSString *suite = NSUUID.UUID.UUIDString;
+		NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+		[settings setObject:saved forKey:@"KeyArray"];
+		[settings setObject:@[] forKey:empty];
+		NSString *missing = [empty isEqual:@"KeyArrayMode2"] ? @"KeyArrayMode3" : @"KeyArrayMode2";
+		for (int launch = 0; launch < 2; launch++) {
+			[PreferenceController installMissingKeyArraysInDefaults:settings];
+			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
+			XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], saved);
+			XCTAssertEqualObjects([settings arrayForKey:empty], @[]);
+			NSArray *keys = [[settings arrayForKey:missing] valueForKey:@"key"];
+			XCTAssertTrue([keys containsObject:@"\uF700"]);
+			for (NSString *key in @[@"w",@"a",@"s",@"d"]) XCTAssertFalse([keys containsObject:key]);
+		}
+		[settings removePersistentDomainForName:suite];
+	}
+}
+
 - (void)testDefaultBindingsContainFullscreenToggleOnF
 {
 	NSArray *bindings = [PreferenceController defaultKeyArray];

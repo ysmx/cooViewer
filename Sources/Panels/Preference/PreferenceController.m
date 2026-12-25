@@ -96,7 +96,7 @@ static const int DIALOG_CANCEL	= 129;
 	return YES;
 }
 
-+ (NSArray *)defaultSwitchbackKeyBindings
++ (NSArray *)legacySwitchbackKeyBindings
 {
 	return @[
 		@{@"action": @(COViewerRememberPosition), @"keyname": @"option+b", @"key": @"b", @"modifier": @(COKeyModifierOption)},
@@ -143,7 +143,7 @@ static const int DIALOG_CANCEL	= 129;
 
 + (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
 {
-	[self installBindings:[self defaultSwitchbackKeyBindings] once:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
+	[self installBindings:[self legacySwitchbackKeyBindings] once:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
 }
 
 + (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
@@ -206,6 +206,29 @@ static const int DIALOG_CANCEL	= 129;
 	}
 	[settings setObject:common forKey:@"KeyArray"];
 	[settings setBool:YES forKey:flag];
+}
+
+static NSDictionary *COLetterKey(NSString *letter, int modifier, int action)
+{
+	NSString *prefix = modifier == COKeyModifierShift ? @"shift+" : modifier == COKeyModifierOption ? @"option+" : @"";
+	return @{@"key": modifier == COKeyModifierShift ? letter.uppercaseString : letter,
+			 @"keyname": [prefix stringByAppendingString:letter], @"modifier": @(modifier), @"action": @(action)};
+}
+
+// Expand factory shortcuts only. The two sets remain independently editable after that.
+static NSArray *COWithNavigationLetters(NSArray *defaults)
+{
+	NSDictionary *directions = @{@"\uF700":@"w", @"\uF701":@"s", @"\uF702":@"a", @"\uF703":@"d"};
+	NSMutableArray *result = [NSMutableArray arrayWithArray:defaults];
+	for (NSDictionary *binding in defaults) {
+		NSString *letter = directions[binding[@"key"]];
+		int modifier = [binding[@"modifier"] intValue];
+		if (!letter || (modifier != 0 && modifier != COKeyModifierShift && modifier != COKeyModifierOption)) continue;
+		NSMutableDictionary *alias = [NSMutableDictionary dictionaryWithDictionary:binding];
+		[alias addEntriesFromDictionary:COLetterKey(letter, modifier, [binding[@"action"] intValue])];
+		[result addObject:alias];
+	}
+	return result;
 }
 
 + (NSArray*)defaultKeyArray
@@ -305,16 +328,8 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithBool:YES],@"switchAction",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:6],@"action",
-				@"c",@"keyname", [NSString stringWithFormat:@"c"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:7],@"action",
-				@"d",@"keyname", [NSString stringWithFormat:@"d"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
+			COLetterKey(@"b", 0, 6),
+			COLetterKey(@"b", COKeyModifierShift, 7),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:8],@"action",
 				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
@@ -327,18 +342,9 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:10],@"action",
-				@"a",@"keyname", [NSString stringWithFormat:@"a"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:11],@"action",
-				@"s",@"keyname", [NSString stringWithFormat:@"s"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
+			COLetterKey(@"b", COKeyModifierOption, 10),
+			COLetterKey(@"r", COKeyModifierShift, 11),
+			COLetterKey(@"v", 0, 42),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:12],@"action",
 				@"p",@"keyname", [NSString stringWithFormat:@"p"],@"key",
@@ -359,18 +365,8 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithInt:10],@"value",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:15],@"action",
-				@"w",@"keyname", [NSString stringWithFormat:@"w"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:16],@"action",
-				@"q",@"keyname", [NSString stringWithFormat:@"q"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
+			COLetterKey(@"e", COKeyModifierShift, 15),
+			COLetterKey(@"q", COKeyModifierShift, 16),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:17],@"action",
 				@"g",@"keyname", [NSString stringWithFormat:@"g"],@"key",
@@ -521,135 +517,52 @@ static const int DIALOG_CANCEL	= 129;
 			[PreferenceController defaultFullscreenKeyBinding],
 			
 			nil];
-	[bindings addObjectsFromArray:[self defaultSwitchbackKeyBindings]];
+	[bindings addObject:COLetterKey(@"c", COKeyModifierOption, COViewerRememberPosition)];
+	[bindings addObject:COLetterKey(@"c", 0, COViewerSwitchback)];
 	[bindings addObjectsFromArray:[self defaultHierarchyKeyBindings]];
-	return bindings;
-}
-+ (void)setDefaultKeyArray
-{
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArray] forKey:@"KeyArray"];
+	[bindings addObject:COLetterKey(@"e", 0, COViewerOpenSelectedItem)];
+	[bindings addObject:COLetterKey(@"q", 0, COViewerParentFolder)];
+	return COWithNavigationLetters(bindings);
 }
 
-+ (NSArray*)defaultKeyArrayMode2
-{		
-	return [NSMutableArray arrayWithObjects:
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:24],@"action",
-			@"page up",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageUpFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:25],@"action",
-			@"page down",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageDownFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:26],@"action",
-			@"shift+space",@"keyname", [NSString stringWithFormat:@"%C",(unichar)0x20],@"key",
-			[NSNumber numberWithInt:1],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:27],@"action",
-			@"space",@"keyname", [NSString stringWithFormat:@"%C",0x20],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:28],@"action",
-			@"home",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSHomeFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:29],@"action",
-			@"end",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSEndFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:30],@"action",
-			@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			[NSNumber numberWithInt:20],@"value",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:31],@"action",
-			@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			[NSNumber numberWithInt:20],@"value",
-			nil],
-		
-		nil];
-}
-+ (void)setDefaultKeyArrayMode2
-{	
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArrayMode2] forKey:@"KeyArrayMode2"];
+static NSArray *COScrollKeys(BOOL horizontal)
+{
+	NSArray *vertical = @[
+		@{@"key":@"\uF72C", @"keyname":@"page up", @"modifier":@0, @"action":@24},
+		@{@"key":@"\uF72D", @"keyname":@"page down", @"modifier":@0, @"action":@25},
+		@{@"key":@" ", @"keyname":@"shift+space", @"modifier":@(COKeyModifierShift), @"action":@26},
+		@{@"key":@" ", @"keyname":@"space", @"modifier":@0, @"action":@27},
+		@{@"key":@"\uF729", @"keyname":@"home", @"modifier":@0, @"action":@28},
+		@{@"key":@"\uF72B", @"keyname":@"end", @"modifier":@0, @"action":@29},
+		@{@"key":@"\uF700", @"keyname":@"up arrow", @"modifier":@0, @"action":@30, @"value":@20},
+		@{@"key":@"\uF701", @"keyname":@"down arrow", @"modifier":@0, @"action":@31, @"value":@20}
+	];
+	if (!horizontal) return vertical;
+	return [vertical arrayByAddingObjectsFromArray:@[
+		@{@"key":@"\uF702", @"keyname":@"left arrow", @"modifier":@0, @"action":@32, @"value":@20},
+		@{@"key":@"\uF703", @"keyname":@"right arrow", @"modifier":@0, @"action":@33, @"value":@20}
+	]];
 }
 
-+ (NSArray*)defaultKeyArrayMode3
-{		
-	return [NSMutableArray arrayWithObjects:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:24],@"action",
-				@"page up",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageUpFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:25],@"action",
-				@"page down",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageDownFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:26],@"action",
-				@"shift+space",@"keyname", [NSString stringWithFormat:@"%C",(unichar)0x20],@"key",
-				[NSNumber numberWithInt:1],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:27],@"action",
-				@"space",@"keyname", [NSString stringWithFormat:@"%C",0x20],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:28],@"action",
-				@"home",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSHomeFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:29],@"action",
-				@"end",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSEndFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:30],@"action",
-				@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:31],@"action",
-				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:32],@"action",
-				@"left arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSLeftArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:33],@"action",
-				@"right arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSRightArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			nil];
-}
-+ (void)setDefaultKeyArrayMode3
++ (NSArray *)defaultKeyArrayMode2
 {
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArrayMode3] forKey:@"KeyArrayMode3"];
+	return COWithNavigationLetters(COScrollKeys(NO));
+}
+
++ (NSArray *)defaultKeyArrayMode3
+{
+	return COWithNavigationLetters(COScrollKeys(YES));
+}
+
++ (void)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings
+{
+	// A missing zoom table must not shadow letters from a saved common layout.
+	BOOL newLayout = [settings arrayForKey:@"KeyArray"] == nil;
+	if (newLayout) [settings setObject:[self defaultKeyArray] forKey:@"KeyArray"];
+	if (![settings arrayForKey:@"KeyArrayMode2"])
+		[settings setObject:newLayout ? [self defaultKeyArrayMode2] : COScrollKeys(NO) forKey:@"KeyArrayMode2"];
+	if (![settings arrayForKey:@"KeyArrayMode3"])
+		[settings setObject:newLayout ? [self defaultKeyArrayMode3] : COScrollKeys(YES) forKey:@"KeyArrayMode3"];
 }
 
 + (NSArray*)defaultMouseArray

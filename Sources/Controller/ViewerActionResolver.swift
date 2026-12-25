@@ -65,7 +65,7 @@ import AppKit
 
 	/// `bindings` is the raw array of key-binding dictionaries (each with
 	/// "key"/"modifier"/"action"/"switchAction" entries, as built in
-	/// +[PreferenceController setDefaultKeyArray] and edited via the
+	/// +[PreferenceController defaultKeyArray] and edited via the
 	/// Preferences input table). Returns the first matching binding
 	/// (with its action code already mirrored, if applicable), or nil.
 	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
@@ -75,6 +75,26 @@ import AppKit
 
 	static func mirror(_ action: Int32, domain: BindingDomain) -> Int32? {
 		(domain == .key ? keyMirrorPairs : mouseMirrorPairs)[action]
+	}
+
+	// A mode override, even a no-op, hides later assignments to the same shortcut.
+	private static func keyboardLookup(_ binding: BindingFields) -> BindingLookup? {
+		guard let code = (binding["key"] as? String)?.utf16.first else { return nil }
+		let modifier = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
+		guard modifier != 100 else { return nil }
+		return BindingLookup(domain: .key, code: Int32(code), modifier: modifier)
+	}
+
+	// The original-size window shares directional scrolling with Actual Size,
+	// but keeps common page shortcuts and its own Space and arrow handling.
+	@objc(originalImageBindings:actualSize:)
+	static func originalImageBindings(_ base: [BindingFields], actualSize: [BindingFields]) -> [BindingFields] {
+		var seen = Set<BindingLookup>()
+		let scroll = actualSize.filter { binding in
+			guard let lookup = keyboardLookup(binding) else { return false }
+			return seen.insert(lookup).inserted && (30...33).contains(ActionSpec(domain: .key, fields: binding).code)
+		}
+		return scroll + base
 	}
 
 	// Preserve non-nil matches and the original action number for legacy callers.
@@ -92,14 +112,13 @@ import AppKit
 
 	/// Mode bindings precede the base bindings. Only the first use of a key can win.
 	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> [String: Any]? {
-		var seen = Set<UInt64>()
+		var seen = Set<BindingLookup>()
 		var fallback: [String: Any]?
 		for binding in bindings {
-			guard let key = binding["key"] as? String, key.utf16.count == 1, let code = key.utf16.first else { continue }
-			let modifier = (binding["modifier"] as? NSNumber)?.uint32Value ?? 0
-			guard modifier != 100, seen.insert(UInt64(modifier) << 16 | UInt64(code)).inserted,
+			guard let lookup = keyboardLookup(binding), (binding["key"] as? String)?.utf16.count == 1,
+				  seen.insert(lookup).inserted,
 				  ActionSpec(domain: .key, fields: binding).resolved(binding, readFromLeft: readFromLeft) == action else { continue }
-			switch (action, code, modifier) {
+			switch (action, lookup.code, lookup.modifier) {
 			case (0...1, 32, _),
 				 (2...3, 0xF702...0xF703, 1),         // Shift — move one page
 				 (4...5, 0xF702...0xF703, _), (21, 13, _),

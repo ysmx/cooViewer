@@ -139,9 +139,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 + (NSArray*)defaultMouseArrayMode2;
 + (NSArray*)defaultMouseArrayMode3;
 
-+ (void)setDefaultKeyArray;
-+ (void)setDefaultKeyArrayMode2;
-+ (void)setDefaultKeyArrayMode3;
++ (void)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings;
 + (void)setDefaultMouseArray;
 + (void)setDefaultMouseArrayMode2;
 + (void)setDefaultMouseArrayMode3;

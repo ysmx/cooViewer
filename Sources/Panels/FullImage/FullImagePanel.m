@@ -97,6 +97,14 @@
 		switch (binding.action) {
 			case 0: [target nextOriginal]; break;
 			case 1: [target prevOriginal]; break;
+			case 30: case 31: case 32: case 33: {
+				id value = binding.binding[@"value"];
+				if (![value respondsToSelector:@selector(intValue)]) return;
+				CGFloat step = [value intValue];
+				if (binding.action == 30 || binding.action == 32) step = -step;
+				[view imageScroll:binding.action < 32 ? NSMakePoint(0, step) : NSMakePoint(step, 0)];
+				break;
+			}
 			case 46: [self performClose:self]; return;
 			default: return;
 		}

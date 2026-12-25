@@ -328,8 +328,12 @@
 			XCTAssertEqual([self find:@"binding.0.127.0" in:self.pane] != nil, response.integerValue == NSAlertSecondButtonReturn);
 		}
 		[self control:@"binding.0.63232.16"];
+		[self control:@"binding.0.98.2"];
+		[self control:@"binding.0.99.2"];
+		[self control:@"binding.0.118.0"];
 		[self select:@"modes" segment:3];
 		[self control:@"binding.2.63234.0"];
+		[self control:@"binding.2.97.0"];
 		[self select:@"devices" segment:1];
 		XCTAssertEqualObjects([[self control:@"reset"] title], NSLocalizedString(@"Input.ResetAssignments", @""));
 		[self select:@"devices" segment:2];
@@ -340,6 +344,28 @@
 	} save:NO];
 	XCTAssertEqual(self.settings.bindingWrites, 0U);
 	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], (@[remote, backspace]));
+}
+
+- (void)testResetAndSaveReplacesOnlyTheKeyboardAcrossAllModes
+{
+	NSDictionary *remote = @{@"key":@"\010", @"modifier":@100, @"action":@53};
+	NSArray *mouse = @[@{@"button":@2, @"modifier":@0, @"action":@12}];
+	[self.settings setObject:@[remote, @{@"key":@"b", @"modifier":@2, @"action":@53}] forKey:@"KeyArray"];
+	[self.settings setObject:mouse forKey:@"MouseArray"];
+	[self modal:^{
+		[self click:@"reset"];
+		[self waitFor:^BOOL{ return self.sheet.visible; }];
+		[self.pane.window endSheet:self.sheet returnCode:NSAlertFirstButtonReturn];
+		[self waitFor:^BOOL{ return self.sheet == nil; }];
+	} save:YES];
+	NSPredicate *keyboard = [NSPredicate predicateWithFormat:@"modifier != 100"];
+	NSArray *common = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertEqualObjects([common filteredArrayUsingPredicate:keyboard],
+		[[PreferenceController defaultKeyArray] filteredArrayUsingPredicate:keyboard]);
+	XCTAssertEqualObjects([common filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:keyboard]], (@[remote]));
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArrayMode2"], [PreferenceController defaultKeyArrayMode2]);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArrayMode3"], [PreferenceController defaultKeyArrayMode3]);
+	XCTAssertEqualObjects([self.settings arrayForKey:@"MouseArray"], mouse);
 }
 
 - (void)recordClickWithRightButton:(BOOL)right flags:(NSEventModifierFlags)flags
@@ -542,12 +568,17 @@
 		[self filter:@"B"];
 		NSView *list = [[self control:@"binding.0.98.0"] superview];
 		[self control:@"binding.0.98.2"];
+		[self control:@"binding.0.66.1"];
 		NSUInteger rows = 0;
 		for (NSView *view in list.subviews) {
 			if ([view.identifier hasPrefix:@"label."]) rows++;
 			XCTAssertFalse([view.identifier hasPrefix:@"fixed."]);
 		}
-		XCTAssertEqual(rows, 2U);
+		XCTAssertEqual(rows, 3U);
+		[self filter:@"C"];
+		[self control:@"binding.0.99.0"];
+		[self control:@"binding.0.99.2"];
+		XCTAssertNil([self find:@"binding.0.98.0" in:self.pane]);
 		XCTAssertNil([self find:@"binding.0.9.0" in:self.pane]);
 		XCTAssertNil([self find:@"binding.0.25.1" in:self.pane]);
 		[self filter:@"Tab"];
@@ -573,12 +604,18 @@
 		for (int i = 0; i < 59; i++) [self control:[NSString stringWithFormat:@"label.%d", i]];
 		NSButton *arrow = [self control:@"binding.0.63234.0"];
 		NSButton *letter = [self control:@"binding.0.122.0"];
+		NSButton *alias = [self control:@"binding.0.97.0"];
 		NSButton *space = [self control:@"binding.0.32.0"];
 		XCTAssertLessThan(NSMidX(arrow.frame), NSMidX(letter.frame));
-		XCTAssertLessThan(NSMidX(letter.frame), NSMidX(space.frame));
+		XCTAssertLessThan(NSMaxX(letter.frame), NSMinX(alias.frame));
+		XCTAssertLessThan(NSMaxX(alias.frame), NSMinX(space.frame));
+		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(letter.frame), 1);
+		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(alias.frame), 1);
 		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(space.frame), 1);
 		XCTAssertEqualWithAccuracy(NSMidX(arrow.frame), NSMidX([[self control:@"binding.0.63235.1"] frame]), 1);
-		XCTAssertEqualWithAccuracy(NSMidX(letter.frame), NSMidX([[self control:@"binding.0.120.2"] frame]), 1);
+		NSRect first = [[self control:@"binding.0.120.2"] frame], second = [[self control:@"binding.0.100.2"] frame];
+		XCTAssertEqualWithAccuracy(NSMidY(first), NSMidY(second), 1);
+		XCTAssertEqualWithAccuracy(NSMidX(NSUnionRect(letter.frame, alias.frame)), NSMidX(NSUnionRect(first, second)), 1);
 		XCTAssertEqualWithAccuracy(NSMidX(space.frame), NSMidX([[self control:@"binding.0.32.1"] frame]), 1);
 		XCTAssertLessThan(NSMidX([[self control:@"binding.0.13.0"] frame]), NSMidX([[self control:@"binding.0.3.8"] frame]));
 		CGFloat y = -1;
@@ -615,7 +652,11 @@
 			NSView *list = [[self control:@"label.0"] superview];
 			NSUInteger count = 0;
 			for (NSView *view in list.subviews) if ([view.identifier hasPrefix:@"binding."]) count++;
-			XCTAssertEqual(count, mode == 0 ? 51 : 55, @"mode %d", mode);
+			XCTAssertEqual(count, mode == 0 ? 66 : 70, @"mode %d", mode);
+			[self control:[NSString stringWithFormat:@"binding.%d.119.0", MIN(mode, 2)]];
+			[self control:mode >= 2 ? @"binding.2.97.0" : @"binding.0.97.0"];
+			[self control:@"binding.0.82.1"];
+			[self control:@"binding.0.118.0"];
 			[self control:@"binding.0.63232.16"];
 			XCTAssertNil([self find:@"binding.0.127.0" in:self.pane]);
 			[self control:mode >= 2 ? @"binding.2.63234.0" : @"binding.0.63234.0"];
