@@ -65,6 +65,7 @@
 @end
 
 @implementation COReadingLocation {
+	__weak COReadingSequence *_boundSequence;
 	COImageLoaderMode _mode;
 	NSArray<NSString *> *_items;
 	NSArray<NSString *> *_order;
@@ -84,10 +85,18 @@
 
 - (void)bindToSequence:(COReadingSequence *)sequence range:(NSRange)range shuffled:(BOOL)shuffled
 {
+	// Reopening and reordering revalidate the range here. Live labels can
+	// then identify its order without resolving aliases or retaining a loader.
+	_boundSequence = sequence;
 	_path = sequence.root;
 	_range = range;
 	_order = shuffled && !sequence.listing ? sequence.items : nil;
 	_items = [sequence.items subarrayWithRange:range];
+}
+
+- (BOOL)isBoundToSequence:(COReadingSequence *)sequence
+{
+	return sequence && _boundSequence == sequence;
 }
 
 - (BOOL)shuffled { return _order != nil; }

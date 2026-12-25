@@ -909,6 +909,7 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	if (!shelfClock) return;
 	[self stopShelfClock];
 	[self layoutShelfLayers];
+	[target refreshShortcutGuide];
 	[target openPendingSiblingIfReady];
 }
 
@@ -1734,6 +1735,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		[lensWindow orderFront:self];
 		[self drawLoupe];
 	}
+	[target refreshShortcutGuide];
 }
 -(void)setLoupeRate
 {

@@ -9,6 +9,7 @@
 @property (nonatomic, readonly) NSString *root;
 @property (nonatomic, readonly) BOOL recursive;
 @property (nonatomic, readonly) BOOL listing;
+@property (nonatomic, readonly) BOOL hasMultipleFolders;
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive;
 @property (nonatomic, readonly) NSArray<NSString *> *items;
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(NSString *)archive;

@@ -10,6 +10,7 @@
 
 @implementation COReadingSequence {
 	NSString *_outerArchive;
+	NSNumber *_hasMultipleFolders;
 }
 
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(NSString *)archive
@@ -37,6 +38,14 @@
 	if (traversal) return loader.mode == COImageLoaderModeDirectory && loader.readSubFolder == traversal.boolValue;
 	// Do not assign a legacy recursive page number to a child folder.
 	return !(recursive && loader.listedFolders.count);
+}
+
+- (BOOL)hasMultipleFolders
+{
+	// Membership is fixed for a published sequence. A shortcut refresh must
+	// not scan every path again when the selection or a grid cell changes.
+	if (!_hasMultipleFolders) _hasMultipleFolders = @(_loader.hasMultipleFolders);
+	return _hasMultipleFolders.boolValue;
 }
 
 - (COReadingPosition *)positionAtIndex:(int)index

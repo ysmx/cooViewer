@@ -297,10 +297,14 @@ final class InputBindingModelTests: XCTestCase {
 
 	func testActionSectionsCoverBothCatalogsOnce() {
 		for (domain, last) in [(BindingDomain.key, Int32(58)), (.mouse, 70)] {
-			let codes = InputSection.all.flatMap { $0.codes(domain) }
-			XCTAssertEqual(codes.sorted(), Array(0...last))
+			for layer in BindingLayer.allCases {
+				let codes = InputSection.sections(for: domain, layer: layer).flatMap { $0.codes(domain) }
+				XCTAssertEqual(codes.sorted(), Array(0...last))
+			}
 		}
-		XCTAssertEqual(InputSection.all.first?.keys, [0, 1, 2, 3, 13, 14, 5, 4, 21])
+		XCTAssertEqual(InputSection.sections(for: .key, layer: .base).first?.keys, [0, 1, 9, 8])
+		XCTAssertEqual(InputSection.sections(for: .key, layer: .mode2).first?.keys, [0, 1, 30, 31, 9, 8])
+		XCTAssertEqual(InputSection.sections(for: .key, layer: .mode3).first?.keys, [32, 33, 30, 31, 0, 1, 9, 8])
 		XCTAssertEqual(InputSection.all.first { $0.name == "Bookmarks" }?.keys, [10, 6, 7])
 	}
 

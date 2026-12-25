@@ -821,6 +821,7 @@
 
 - (void)updatePageEntry:(int)value active:(BOOL)active
 {
+	if (pageMover != active) [controller refreshShortcutGuide];
 	if (active && hierarchyNotice) [self setZeroInfoString];
 	NSRect previous = pageMoverRect;
 	pageMover = active;

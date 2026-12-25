@@ -103,14 +103,15 @@
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Go to Page" = "番号で移動";
-"Remember This Position" = "ここを覚える";
-"Switchback" = "スイッチバック";
-"Switchback (Page %@)" = "スイッチバック（%@ページ）";
-"Switchback (Pages %@)" = "スイッチバック（%@ページ）";
-"Switchback (%@, Page %@)" = "スイッチバック（%@・%@ページ）";
-"Switchback (%@, Pages %@)" = "スイッチバック（%@・%@ページ）";
-"Remembered page %@" = "%@ページを覚えました";
-"Remembered pages %@" = "%@ページを覚えました";
+"Place Checkpoint" = "チェックポイントを置く";
+"Switch Back to Checkpoint" = "チェックポイントにスイッチバック";
+"Switch Back to Previous Position" = "元の位置にスイッチバック";
+"Checkpoint.Placed" = "%@にチェックポイントを置きました";
+"Switchback.OtherBook" = "%@・%@";
+"Page %@" = "%@ページ";
+"Pages %@" = "%@ページ";
+"Image %@" = "%@枚目";
+"Item %@" = "%@番目の項目";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
@@ -530,12 +531,6 @@
 "Start of Previous Subfolder" = "前のサブフォルダの先頭へ";
 "Forward to %@" = "「%@」へ進む";
 "Back to %@" = "「%@」へ戻る";
-"Switchback (Image %@)" = "スイッチバック（%@枚目）";
-"Switchback (%@, Image %@)" = "スイッチバック（%@・%@枚目）";
-"Switchback (Item %@)" = "スイッチバック（%@番目の項目）";
-"Switchback (%@, Item %@)" = "スイッチバック（%@・%@番目の項目）";
-"Remembered image %@" = "%@枚目を覚えました";
-"Remembered item %@" = "%@番目の項目を覚えました";
 "Image %i" = "%i枚目";
 "Item %i" = "%i番目の項目";
 "Position" = "位置";
@@ -671,6 +666,15 @@
 "Input.Characters" = "文字・数字";
 "Input.Other" = "その他";
 "Input.Navigation" = "移動";
+"Input.Hierarchy" = "階層";
+"Input.PageSteps" = "ページ送り";
+"Input.Ends" = "先頭・末尾";
+"Input.Continuous" = "連続読み";
+"Input.JumpTo" = "番号・割合で移動";
+"Input.RestorePrevious" = "更新前に戻す…";
+"Input.RestoreConfirm" = "ショートカットを更新前の割り当てに戻しますか？";
+"Input.RestoreScope" = "すべての表示方法で、更新後に変更したショートカットも置き換わります。";
+"Input.RestoreKeyboard" = "更新前に戻す";
 "Input.Folders" = "本とフォルダ";
 "Input.Scrolling" = "スクロール";
 "Input.Bookmarks" = "ブックマーク";
@@ -717,3 +721,32 @@
 "Input.StillAvailable" = "共通の %@ も引き続き使えます。";
 "Input.Reserved" = "%@ は固定のショートカットです。";
 "Input.PercentRange" = "0〜100の整数を入力してください。";
+
+"Input.Guide" = "キーボードショートカット";
+"Input.Changes" = "ショートカットの変更点";
+"Input.ToChanges" = "1.7.9からの変更点";
+"Input.ToCurrent" = "現在のショートカット";
+"Input.ChangeHeading" = "主な変更";
+"Input.NewLayout" = "新しい標準";
+"Input.ToggleHint" = "表示／非表示";
+"Input.Position" = "位置で開く";
+"Input.GridRange" = "1〜10画面目へ";
+"Input.PercentDigits" = "0〜90%へ移動";
+"Input.Digits" = "番号を入力";
+"Input.DeleteDigit" = "末尾を削除";
+"Input.ConfirmNumber" = "指定番号へ移動";
+"Input.ItemsForward" = "%@項目進む";
+"Input.ItemsBack" = "%@項目戻る";
+"Input.ImagesForward" = "%@枚進む";
+"Input.ImagesBack" = "%@枚戻る";
+"Input.ChangeMarks" = "次／前のブックマーク";
+"Input.ChangeSides" = "左／右を実寸で表示";
+"Input.CloseOriginal" = "実寸表示を閉じる";
+"Input.CloseViewer" = "閲覧画面を閉じる";
+"Input.OriginalStart" = "左上へ";
+"Input.OriginalEnd" = "右下へ";
+"Input.OriginalUp" = "1画面上へ／前の画像";
+"Input.OriginalDown" = "1画面下へ／次の画像";
+"Bookmark Removal" = "ブックマークの削除";
+"Bookmark Addition" = "ブックマークの追加";
+"Input.GuideFilters" = "フィルターを表示／非表示";

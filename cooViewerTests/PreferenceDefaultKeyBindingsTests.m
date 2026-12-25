@@ -108,15 +108,12 @@
 	XCTAssertEqual(probe.steps, 2);
 }
 
-- (void)testNewInstallationKeepsTheNewLayoutThroughLegacyMigrationsAndRelaunch
+- (void)testNewInstallationKeepsTheNewLayoutOnRelaunch
 {
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
 	for (int launch = 0; launch < 2; launch++) {
 		[PreferenceController installMissingKeyArraysInDefaults:settings];
-		[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-		[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
-		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], [PreferenceController defaultKeyArray]);
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], [PreferenceController defaultKeyArrayMode2]);
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode3"], [PreferenceController defaultKeyArrayMode3]);
@@ -140,7 +137,6 @@
 		NSString *missing = [empty isEqual:@"KeyArrayMode2"] ? @"KeyArrayMode3" : @"KeyArrayMode2";
 		for (int launch = 0; launch < 2; launch++) {
 			[PreferenceController installMissingKeyArraysInDefaults:settings];
-			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
 			XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], saved);
 			XCTAssertEqualObjects([settings arrayForKey:empty], @[]);
 			NSArray *keys = [[settings arrayForKey:missing] valueForKey:@"key"];
@@ -163,173 +159,23 @@
 	XCTAssertEqual([[bindings filteredArrayUsingPredicate:predicate] count], 1U);
 }
 
-- (void)testMigrationAddsFullscreenBindingWhenFIsAvailable
+- (void)testIncompleteLayoutsDoNotAcquireUnrequestedKeysOnRelaunch
 {
-	NSMutableArray *bindings = [NSMutableArray array];
-
-	XCTAssertTrue([PreferenceController addDefaultFullscreenKeyBindingIfPossibleToArray:bindings]);
-	XCTAssertEqualObjects([[bindings objectAtIndex:0] objectForKey:@"key"], @"f");
-	XCTAssertEqual([[[bindings objectAtIndex:0] objectForKey:@"action"] intValue], 49);
-}
-
-- (void)testMigrationPreservesAnExistingFullscreenBinding
-{
-	NSMutableArray *bindings = [NSMutableArray arrayWithObject:
-		@{@"action": @49, @"keyname": @"g", @"key": @"g", @"modifier": @0}];
-
-	XCTAssertFalse([PreferenceController addDefaultFullscreenKeyBindingIfPossibleToArray:bindings]);
-	XCTAssertEqual([bindings count], 1U);
-	XCTAssertEqualObjects([[bindings objectAtIndex:0] objectForKey:@"key"], @"g");
-}
-
-- (void)testMigrationDoesNotOverrideAnotherActionAlreadyUsingF
-{
-	NSMutableArray *bindings = [NSMutableArray arrayWithObject:
-		@{@"action": @12, @"keyname": @"f", @"key": @"f", @"modifier": @0}];
-
-	XCTAssertFalse([PreferenceController addDefaultFullscreenKeyBindingIfPossibleToArray:bindings]);
-	XCTAssertEqual([bindings count], 1U);
-	XCTAssertEqual([[[bindings objectAtIndex:0] objectForKey:@"action"] intValue], 12);
-}
-
-- (void)testSwitchbackMigrationPreservesExistingKeysAndActionsAcrossModes
-{
-	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
-		for (NSDictionary *binding in @[@{@"action":@12, @"key":@"B", @"modifier":@0},
-									   @{@"action":@54, @"key":@"k", @"modifier":@0},
-									   @{@"action":@12, @"key":@"b", @"modifier":@2},
-									   @{@"action":@53, @"key":@"k", @"modifier":@0}]) {
-			NSString *suite = NSUUID.UUID.UUIDString;
-			NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-			[settings setObject:@[] forKey:@"KeyArray"];
-			[settings setObject:@[binding] forKey:group];
-			[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-			NSArray *common = [settings arrayForKey:@"KeyArray"];
-			XCTAssertEqual(common.count, [group isEqualToString:@"KeyArray"] ? 2U : 1U);
-			XCTAssertEqualObjects([settings arrayForKey:group].firstObject, binding);
-			BOOL rememberTaken = [binding[@"action"] intValue] == 53 || [binding[@"modifier"] intValue] == 2;
-			XCTAssertEqualObjects(common.lastObject[@"action"], rememberTaken ? @54 : @53);
-			XCTAssertEqualObjects(common.lastObject[@"key"], @"b");
-			XCTAssertEqualObjects(common.lastObject[@"modifier"], rememberTaken ? @0 : @2);
-			[settings removePersistentDomainForName:suite];
-		}
-	}
-}
-
-- (void)testVerticalMigrationReplacesLegacyAliasesOnce
-{
-	NSString *suite = NSUUID.UUID.UUIDString;
-	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-	NSMutableArray *old = [NSMutableArray array];
-	for (NSArray *row in @[@[@8,@6,@"c",@"\uF701",@35], @[@9,@7,@"d",@"\uF700",@36]]) {
-		[old addObject:@{@"action":row[1], @"key":row[2], @"modifier":@0}];
-		[old addObject:@{@"action":row[1], @"key":row[3], @"modifier":@0}];
-		for (NSString *key in @[row[2],row[3]]) {
-			[old addObject:@{@"action":row[0], @"key":key, @"modifier":@4}];
-			[old addObject:@{@"action":row[4], @"key":key.uppercaseString, @"modifier":@5}];
-		}
-	}
-	[settings setObject:old forKey:@"KeyArray"];
-	[settings setObject:old forKey:@"KeyArrayMode2"];
-	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
-	NSArray *result = [settings arrayForKey:@"KeyArray"];
-	XCTAssertEqualObjects([result valueForKey:@"action"], (@[@6,@8,@7,@9,@35,@36]));
-	XCTAssertEqualObjects([result valueForKey:@"modifier"], (@[@0,@0,@0,@0,@1,@1]));
-	XCTAssertEqualObjects([result valueForKey:@"key"], (@[@"c",@"\uF701",@"d",@"\uF700",@"\uF701",@"\uF700"]));
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], old);
-	[settings setObject:old forKey:@"KeyArray"];
-	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], old);
-	[settings removePersistentDomainForName:suite];
-}
-
-- (void)testVerticalMigrationPreservesReassignedKeys
-{
-	NSString *suite = NSUUID.UUID.UUIDString;
-	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-	NSArray *custom = @[@{@"action":@12, @"key":@"c", @"modifier":@4},
-		@{@"action":@7, @"key":@"\uF700", @"modifier":@1}];
-	[settings setObject:[custom arrayByAddingObject:@{@"action":@36, @"key":@"D", @"modifier":@5}] forKey:@"KeyArray"];
-	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], custom);
-	[settings removePersistentDomainForName:suite];
-}
-
-- (void)testHierarchyMigrationHonorsAllModesAndInstallsOnlyCommandUpForParent
-{
-	for (NSString *group in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
+	for (NSString *key in @[@"f", @"c", @"b", @"v", @"\177", @"\uF700"]) {
 		NSString *suite = NSUUID.UUID.UUIDString;
 		NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-		[settings setObject:@[] forKey:@"KeyArray"];
-		NSArray *custom = @[@{@"action":@55, @"key":@"a", @"modifier":@0},
-			@{@"action":@7, @"key":@"\uF701", @"modifier":@2}];
-		[settings setObject:custom forKey:group];
-		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
-		NSArray *common = [settings arrayForKey:@"KeyArray"];
-		NSUInteger start = [group isEqual:@"KeyArray"] ? 2 : 0;
-		XCTAssertEqualObjects([[settings arrayForKey:group] subarrayWithRange:NSMakeRange(0, 2)], custom);
-		XCTAssertEqualObjects([[common subarrayWithRange:NSMakeRange(start, common.count - start)] valueForKey:@"action"], (@[@57, @58]));
-		XCTAssertEqualObjects(common.lastObject[@"key"], @"\uF700");
-		XCTAssertEqualObjects(common.lastObject[@"modifier"], @16);
-		[settings setObject:@[] forKey:@"KeyArray"];
-		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
-		XCTAssertEqual([settings arrayForKey:@"KeyArray"].count, 0U);
+		NSArray *custom = @[@{@"key": key, @"action": @17, @"modifier": @0}];
+		[settings setObject:@"1.7.9" forKey:@"Version"];
+		[settings setObject:custom forKey:@"KeyArray"];
+		[settings setObject:@[] forKey:@"KeyArrayMode2"];
+		[settings setObject:@[] forKey:@"KeyArrayMode3"];
+		for (int launch = 0; launch < 2; launch++) {
+			[PreferenceController installMissingKeyArraysInDefaults:settings];
+			XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], custom);
+			XCTAssertNil([settings objectForKey:@"KeyboardBeforeNavigationShortcuts"]);
+		}
 		[settings removePersistentDomainForName:suite];
 	}
-}
-
-- (void)testHierarchyUpgradeRetiresOnlyTheOldCommonDeleteShortcutOnce
-{
-	NSString *suite = NSUUID.UUID.UUIDString;
-	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-	NSDictionary *up = @{@"action":@58, @"keyname":@"command+up arrow", @"key":@"\uF700", @"modifier":@16};
-	NSDictionary *backspace = @{@"action":@58, @"keyname":@"delete", @"key":@"\177", @"modifier":@0};
-	NSDictionary *custom = @{@"action":@7, @"key":@"k", @"modifier":@0};
-	[settings setBool:YES forKey:@"DidInstallHierarchyKeyBindings"];
-	[settings setObject:@[up, backspace, custom] forKey:@"KeyArray"];
-	[settings setObject:@[up, backspace] forKey:@"KeyArrayMode2"];
-	[settings setObject:@[backspace] forKey:@"KeyArrayMode3"];
-	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], (@[up, custom]));
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], (@[up, backspace]));
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode3"], @[backspace]);
-	[settings setObject:@[up, backspace] forKey:@"KeyArray"];
-	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], (@[up, backspace]));
-	[settings removePersistentDomainForName:suite];
-}
-
-- (void)testHierarchyUpgradePreservesCustomizedParentAndDeleteShortcuts
-{
-	NSDictionary *up = @{@"action":@58, @"keyname":@"command+up arrow", @"key":@"\uF700", @"modifier":@16};
-	NSDictionary *backspace = @{@"action":@58, @"keyname":@"delete", @"key":@"\177", @"modifier":@0};
-	NSDictionary *custom = @{@"action":@58, @"keyname":@"k", @"key":@"k", @"modifier":@0};
-	for (NSArray *bindings in @[@[backspace], @[custom, backspace], @[up, backspace, custom],
-			@[up, @{@"action":@7, @"key":@"k", @"modifier":@0}, backspace],
-			@[up, @{@"action":@7, @"keyname":@"delete", @"key":@"\177", @"modifier":@0}],
-			@[up, @{@"action":@58, @"keyname":@"shift+delete", @"key":@"\177", @"modifier":@1}]]) {
-		NSString *suite = NSUUID.UUID.UUIDString;
-		NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-		[settings setBool:YES forKey:@"DidInstallHierarchyKeyBindings"];
-		[settings setObject:bindings forKey:@"KeyArray"];
-		[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:settings];
-		XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], bindings);
-		[settings removePersistentDomainForName:suite];
-	}
-}
-
-- (void)testSwitchbackMigrationRunsOnceAndKeepsAUsersRemoval
-{
-	NSString *suite = NSUUID.UUID.UUIDString;
-	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
-	NSArray *existing = @[@{@"action":@1, @"key":@"B", @"modifier":@1}];
-	[settings setObject:existing forKey:@"KeyArray"];
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([[settings arrayForKey:@"KeyArray"] valueForKey:@"action"], (@[@1, @53, @54]));
-	[settings setObject:existing forKey:@"KeyArray"];
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:settings];
-	XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], existing);
-	[settings removePersistentDomainForName:suite];
 }
 
 @end

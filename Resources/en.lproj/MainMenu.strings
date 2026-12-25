@@ -1,6 +1,9 @@
 
 /* Class = "NSMenuItem"; title = "Window"; ObjectID = "19"; */
 "19.title" = "Window";
+"help-item.title" = "Help";
+"help-menu.title" = "Help";
+"shortcut-guide.title" = "Keyboard Shortcuts";
 
 /* Class = "NSWindow"; title = "Viewer"; ObjectID = "21"; */
 "21.title" = "Viewer";
@@ -1244,12 +1247,12 @@
 "nav-item-5.title" = "First";
 "nav-item-4.title" = "Last";
 "nav-item-21.title" = "Go to Number…";
-"nav-item-53.title" = "Remember This Position";
-"nav-item-54.title" = "Switchback";
-"key-remember.title" = "Remember This Position";
-"key-switchback.title" = "Switchback";
-"mouse-remember.title" = "Remember This Position";
-"mouse-switchback.title" = "Switchback";
+"nav-item-53.title" = "Place Checkpoint";
+"nav-item-54.title" = "Switch Back to Checkpoint";
+"key-remember.title" = "Place Checkpoint";
+"key-switchback.title" = "Switch Back to Checkpoint";
+"mouse-remember.title" = "Place Checkpoint";
+"mouse-switchback.title" = "Switch Back to Checkpoint";
 "nav-item-6.title" = "Next Bookmark";
 "nav-item-42.title" = "Cycle Display Modes";
 "nav-item-7.title" = "Previous Bookmark";

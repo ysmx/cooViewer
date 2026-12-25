@@ -25,6 +25,8 @@
 
 -(BOOL)canBecomeKeyWindow{return YES;}
 
+- (NSUndoManager *)undoManager { return target.bookmarkUndoManager ?: super.undoManager; }
+
 -(void)awakeFromNib
 {
 	[self setAcceptsMouseMovedEvents:YES];

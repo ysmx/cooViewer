@@ -14,13 +14,17 @@ struct InputSection {
 	func codes(_ domain: BindingDomain) -> [Int32] { domain == .key ? keys : mouse }
 
 	static let all: [InputSection] = [
-		.init(name: "Navigation", keys: [0, 1, 2, 3, 13, 14, 5, 4, 21],
+		.init(name: "Navigation", keys: [0, 1, 9, 8],
 			  mouse: [6, 7, 0, 8, 9, 1, 19, 20, 5, 11, 10, 2]),
-		.init(name: "Folders", keys: [8, 9, 55, 56, 35, 36, 57, 58],
+		.init(name: "Folders", keys: [],
 			  mouse: [14, 15, 4, 67, 68, 44, 45, 46, 69, 70]),
-		.init(name: "Percent", keys: [39], mouse: []),
+		.init(name: "Hierarchy", keys: [58, 57], mouse: []),
+		.init(name: "PageSteps", keys: [2, 3, 13, 14], mouse: []),
+		.init(name: "Ends", keys: [5, 4, 55, 56], mouse: []),
+		.init(name: "Continuous", keys: [35, 36], mouse: []),
 		.init(name: "Scrolling", keys: [30, 31, 32, 33, 24, 25, 27, 26, 28, 29],
 			  mouse: [41, 37, 38, 39, 40, 31, 32, 34, 33, 42, 35, 36]),
+		.init(name: "JumpTo", keys: [21, 39], mouse: []),
 		.init(name: "Bookmarks", keys: [10, 6, 7], mouse: [16, 12, 13, 3]),
 		.init(name: "Switchback", keys: [53, 54], mouse: [65, 66]),
 		.init(name: "Display", keys: [18, 42, 51, 52, 12, 20, 49], mouse: [24, 51, 63, 64, 18, 26, 61]),
@@ -28,6 +32,18 @@ struct InputSection {
 		.init(name: "Reading", keys: [19, 11, 45, 47, 17], mouse: [25, 17, 56, 58, 23]),
 		.init(name: "Files", keys: [48, 23, 22, 44, 43, 50, 46], mouse: [60, 29, 28, 30, 53, 52, 54, 62, 57, 59])
 	]
+
+	static func sections(for domain: BindingDomain, layer: BindingLayer) -> [InputSection] {
+		let axes: [Int32] = layer == .mode2 ? [30, 31] : [32, 33, 30, 31]
+		return all.compactMap { section in
+			guard !section.codes(domain).isEmpty else { return nil }
+			guard domain == .key, layer != .base else { return section }
+			var keys = section.keys
+			if section.name == "Navigation" { keys.insert(contentsOf: axes, at: layer == .mode2 ? 2 : 0) }
+			if section.name == "Scrolling" { keys.removeAll(where: axes.contains) }
+			return InputSection(name: section.name, keys: keys, mouse: section.mouse)
+		}
+	}
 }
 
 extension InputProfile {
@@ -79,7 +95,7 @@ struct InputCatalog {
 		picker.autoenablesItems = false
 		picker.addItem(withTitle: inputString("Action"))
 		picker.lastItem?.tag = -1
-		for section in InputSection.all {
+		for section in InputSection.sections(for: domain, layer: layer) {
 			let codes = section.codes(domain).filter {
 				names[$0] != nil && ActionSpec(domain: domain, fields: ["action": $0]).allowedNewLayers.contains(layer)
 			}

@@ -244,12 +244,31 @@
 	for (NSNumber *code in positionCells)
 		positionCells[code].positionKey = [self positionLabelForCode:code.unsignedShortValue];
 	[matrix setNeedsDisplay:YES];
+	[controller refreshShortcutGuide];
+}
+
+- (NSArray<NSArray<NSString *> *> *)shortcutPositionRows
+{
+	NSMutableArray *rows = [NSMutableArray array];
+	for (NSInteger row = 0; row < matrix.numberOfRows; ++row) {
+		NSMutableArray *keys = [NSMutableArray array];
+		for (NSInteger column = 0; column < matrix.numberOfColumns; ++column) {
+			COThumbnailCell *cell = [matrix cellAtRow:row column:column];
+			unichar c = cell.positionKey;
+			[keys addObject:c ? [NSString stringWithCharacters:&c length:1].uppercaseString : @""];
+		}
+		[rows addObject:keys];
+	}
+	return rows;
 }
 
 - (void)assignPositionKeysFrom:(NSInteger)first count:(NSInteger)count current:(NSInteger)current
 {
 	[self clearPositionKeys];
-	if (imageLoader.showsEmptyPlaceholder || count <= 0) return;
+	if (imageLoader.showsEmptyPlaceholder || count <= 0) {
+		[controller refreshShortcutGuide];
+		return;
+	}
 	NSInteger columns = matrix.numberOfColumns;
 	NSDictionary *slots = [ViewerThumbnailKeys positionsWithColumns:columns rows:matrix.numberOfRows
 		first:first count:count current:current readFromLeft:controller.readFromLeft];
@@ -1104,6 +1123,22 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	[self displayThumbnailItem:item];
 }
 
+- (NSUndoManager *)bookmarkUndoManager { return controller.bookmarkUndoManager; }
+
+- (void)refreshBookmarkIndicators
+{
+	if (bookmarkMode) {
+		[self setBookmarkImageCellsAroundPage:self.gridPage];
+		return;
+	}
+	for (COThumbnailCell *cell in matrix.cells) {
+		NSInteger row, column;
+		if (![cell.position belongsTo:controller.readingSequence] || ![matrix getRow:&row column:&column ofCell:cell]) continue;
+		[matrix removeBookmarkIconAtRow:(int)row column:(int)column];
+		[self refreshBookmarkForCell:cell row:(int)row column:(int)column];
+	}
+}
+
 -(IBAction)contextAction:(id)sender
 {
 	if (!self.canSelectDisplayedItem) return;
@@ -1246,7 +1281,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 		case 0: case 1: case 4: case 5: case 18: return YES;
 		case 19: return imageLoader.isBookShelf;
 		case COViewerOpenSelectedItem: return imageLoader.isBookShelf && matrix.selectedShelfPage && self.canSelectDisplayedItem;
-		case 35: case 36: return !bookmarkMode && self.gridPage && imageLoader.hasMultipleFolders;
+		case 35: case 36: return !bookmarkMode && self.gridPage && controller.readingSequence.hasMultipleFolders;
 		default: return COIsBookNavigation(action);
 	}
 }

@@ -211,7 +211,7 @@ extension BindingEntry {
 
 
 enum InputKeyColumn: Int, CaseIterable {
-	case arrows, characters, other
+	case characters, arrows, other
 
 	init(_ trigger: InputTrigger) {
 		guard case .keyboard(let key, _) = trigger else { self = .other; return }

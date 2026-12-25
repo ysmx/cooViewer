@@ -41,6 +41,7 @@
 - (void)updatePairings:(NSArray *)pairings inSequence:(COReadingSequence *)sequence;
 - (NSRange)rangeInLoader:(COImageLoader *)loader allowRelocation:(BOOL)relocate;
 - (void)bindToSequence:(COReadingSequence *)sequence range:(NSRange)range shuffled:(BOOL)shuffled;
+- (BOOL)isBoundToSequence:(COReadingSequence *)sequence;
 @end
 
 // A proposal does not change the return address. Only a successful

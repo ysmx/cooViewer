@@ -3,6 +3,39 @@ import AppKit
 final class InputButton: NSButton {
 	var invoke: (() -> Void)?
 	var entryID: UUID?
+	var pairIndex: Int?
+	private var tracking: NSTrackingArea?
+
+	override func updateTrackingAreas() {
+		super.updateTrackingAreas()
+		if let tracking { removeTrackingArea(tracking) }
+		guard pairIndex != nil else { return }
+		let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited], owner: self)
+		addTrackingArea(area)
+		tracking = area
+	}
+
+	override func mouseEntered(with event: NSEvent) {
+		super.mouseEntered(with: event)
+		(superview as? InputShortcutList)?.highlight(pairIndex)
+	}
+
+	override func mouseExited(with event: NSEvent) {
+		super.mouseExited(with: event)
+		(superview as? InputShortcutList)?.highlight((window?.firstResponder as? InputButton)?.pairIndex)
+	}
+
+	override func becomeFirstResponder() -> Bool {
+		guard super.becomeFirstResponder() else { return false }
+		(superview as? InputShortcutList)?.highlight(pairIndex)
+		return true
+	}
+
+	override func resignFirstResponder() -> Bool {
+		guard super.resignFirstResponder() else { return false }
+		(superview as? InputShortcutList)?.highlight(nil)
+		return true
+	}
 
 	convenience init(_ title: String, id: String, invoke: @escaping () -> Void) {
 		self.init(title: title, target: nil, action: #selector(press))
@@ -46,11 +79,15 @@ final class InputShortcutList: NSView {
 	private final class Heading: NSView {
 		let popup = NSPopUpButton()
 		let columns: [NSTextField]
+		let diagrams: [ShortcutCluster]
+		var height: CGFloat { diagrams.isEmpty ? 27 : 65 }
 		var originY: CGFloat = 0
 
-		init(title: String, columnNames: [String]) {
+		init(title: String, columnNames: [String], pairs: [ShortcutPair]) {
 			columns = columnNames.map { NSTextField(labelWithString: $0) }
+			diagrams = pairs.isEmpty ? [] : [false, true].map { ShortcutCluster(pairs: pairs, arrows: $0) }
 			super.init(frame: .zero)
+			for diagram in diagrams { addSubview(diagram) }
 			popup.isBordered = false
 			popup.font = .systemFont(ofSize: 12, weight: .semibold)
 			popup.controlSize = .small
@@ -88,18 +125,34 @@ final class InputShortcutList: NSView {
 	private var bands: [(Int, String, Heading)] = []
 	private var separators: [CGFloat] = []
 	private var columnNames: [String] = []
-	private let bandHeight: CGFloat = 27
+	private var highlighted: Int?
+	private var pairedButtons: [InputButton] = []
+
+	func highlight(_ index: Int?) {
+		guard highlighted != index else { return }
+		highlighted = index
+		bands.first?.2.diagrams.forEach { $0.highlighted = index }
+		for button in pairedButtons {
+			button.layer?.backgroundColor = button.pairIndex == index
+				? NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor : nil
+		}
+	}
 
 	func clear(columns: [String]) {
 		subviews = []
+		highlighted = nil
+		pairedButtons.removeAll()
 		rows.removeAll()
 		bands.removeAll()
 		columnNames = columns
 		separators.removeAll()
 	}
 
-	func beginSection(_ title: String) {
-		let heading = Heading(title: title, columnNames: columnNames)
+	func beginSection(_ title: String, pairs: [ShortcutPair] = []) {
+		let heading = Heading(title: title, columnNames: columnNames, pairs: pairs)
+		for diagram in heading.diagrams {
+			diagram.hover = { [weak self] in self?.highlight($0) }
+		}
 		bands.append((rows.count, title, heading))
 	}
 
@@ -109,7 +162,14 @@ final class InputShortcutList: NSView {
 		if let code { label.identifier = .init("label.\(code)") }
 		if columns.allSatisfy(\.isEmpty) { label.textColor = .secondaryLabelColor }
 		addSubview(label)
-		for view in columns.joined() { addSubview(view) }
+		for view in columns.joined() {
+			addSubview(view)
+			if let button = view as? InputButton, button.pairIndex != nil {
+				button.wantsLayer = true
+				button.layer?.cornerRadius = 5
+				pairedButtons.append(button)
+			}
+		}
 		if let add { addSubview(add) }
 		rows.append(Row(name: label, columns: columns, add: add, code: code))
 	}
@@ -139,13 +199,14 @@ final class InputShortcutList: NSView {
 		let top = visibleRect.minY
 		for (i, band) in bands.enumerated() {
 			let bottom = i + 1 < bands.count ? bands[i + 1].2.originY : frame.height
-			let y = max(band.2.originY, min(top, bottom - bandHeight))
+			let y = max(band.2.originY, min(top, bottom - band.2.height))
 			if band.2.frame.minY != y { band.2.setFrameOrigin(NSPoint(x: 0, y: y)) }
 		}
 	}
 
 	func anchor() -> Anchor? {
 		let top = visibleRect.minY
+		let bandHeight = bands.last(where: { $0.2.originY <= top })?.2.height ?? 0
 		guard top > 0, let row = rows.first(where: { $0.name.frame.midY > top + bandHeight }), let code = row.code else { return nil }
 		return Anchor(code: code, offset: row.name.frame.midY - top)
 	}
@@ -170,8 +231,7 @@ final class InputShortcutList: NSView {
 		let columnEnd = width - 36
 		let start = min(width * (keyboard ? 0.43 : 0.4), keyboard ? 218 : 210)
 		let available = max(1, columnEnd - start)
-		// Leave the middle column room for both letter shortcuts with their modifiers.
-		let offsets: [CGFloat] = keyboard ? [0, 0.25, 0.70, 1] : [0, 1]
+		let offsets: [CGFloat] = keyboard ? [0, 0.45, 0.70, 1] : [0, 1]
 		func column(_ index: Int) -> NSRect {
 			let left = round(start + offsets[index] * available)
 			let right = round(start + offsets[index + 1] * available)
@@ -184,13 +244,19 @@ final class InputShortcutList: NSView {
 		for (i, row) in rows.enumerated() {
 			if bandIndex < bands.count && bands[bandIndex].0 == i {
 				let heading = bands[bandIndex].2
+				let bandHeight = heading.height
 				heading.originY = y
 				heading.frame = NSRect(x: 0, y: y, width: width, height: bandHeight)
 				let popupWidth = min(start - 8, heading.popup.intrinsicContentSize.width + 6)
-				heading.popup.frame = NSRect(x: 6, y: 3, width: max(1, popupWidth), height: 21)
+				heading.popup.frame = NSRect(x: 6, y: (bandHeight - 21) / 2, width: max(1, popupWidth), height: 21)
+				for (col, diagram) in heading.diagrams.enumerated() {
+					let region = column(col)
+					let w = min(region.width - 2, 63)
+					diagram.frame = NSRect(x: round(region.midX - w / 2), y: 23, width: w, height: 37)
+				}
 				for (col, label) in heading.columns.enumerated() {
 					let region = column(col)
-					label.frame = NSRect(x: region.minX, y: 6, width: region.width, height: 15)
+					label.frame = NSRect(x: region.minX, y: heading.diagrams.isEmpty ? 6 : 4, width: region.width, height: 15)
 				}
 				y += bandHeight
 				bandIndex += 1
@@ -237,6 +303,20 @@ final class InputShortcutList: NSView {
 			y += height
 			separators.append(y)
 		}
+		// A second alternative (e.g. Z beside A) must not break the vertical
+		// alignment of the four primary movement keys.
+		if keyboard {
+			let region = column(0)
+			let primary = rows.compactMap { row -> InputButton? in
+				guard let first = row.columns.first?.first as? InputButton, first.pairIndex != nil else { return nil }
+				return first
+			}
+			if let center = primary.map({ $0.frame.midX }).min() {
+				for button in primary {
+					button.frame.origin.x = round(max(region.minX, center - button.frame.width / 2))
+				}
+			}
+		}
 		setFrameSize(NSSize(width: width, height: max(size.height, y)))
 		pinHeadings()
 		needsDisplay = true
@@ -255,6 +335,7 @@ final class InputShortcutList: NSView {
 	}
 
 	private func focus(_ button: InputButton) {
+		let bandHeight = bands.last(where: { $0.2.originY <= button.frame.minY })?.2.height ?? 0
 		scrollToVisible(button.frame.insetBy(dx: 0, dy: -4).union(button.frame.offsetBy(dx: 0, dy: -bandHeight - 4)))
 		window?.makeFirstResponder(button)
 	}

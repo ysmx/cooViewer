@@ -193,7 +193,9 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 
 	@objc func commit(to defaults: UserDefaults) {
 		guard let profile else { return }
-		for (key, fields) in profile.changes { defaults.set(fields, forKey: key) }
+		let changes = profile.changes
+		ShortcutMigration.willSave(changes, to: defaults)
+		for (key, fields) in changes { defaults.set(fields, forKey: key) }
 		session = .idle
 	}
 

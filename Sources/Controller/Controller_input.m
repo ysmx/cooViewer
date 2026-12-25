@@ -12,6 +12,7 @@
 #import <Carbon/Carbon.h>
 
 @interface Controller (SortPrivate)
+- (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
 - (void)trashPosition:(COReadingPosition *)position;
 - (void)showOriginal:(COReadingPosition *)position onRight:(BOOL)right;
@@ -124,6 +125,7 @@
 	numberSwitch = !numberSwitch;
 	[defaults setBool:numberSwitch forKey:@"ShowNumber"];
 	[[imageView accessoryView] setPageString:[self pageTextFieldString] reveal:numberSwitch];
+	[self refreshShortcutGuide];
 }
 
 - (void)co_performShowThumbnail
@@ -147,6 +149,7 @@
 	pageBar = !pageBar;
 	[defaults setBool:pageBar forKey:@"ShowPageBar"];
 	[[imageView accessoryView] pageBarVisibilityDidChange];
+	[self refreshShortcutGuide];
 }
 
 - (void)co_performOrigRight
@@ -323,6 +326,10 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		}
 	}
 	keyPresses[key] = owner;
+	if ([self handleShortcutGuideKey:event]) {
+		[self endKeyPress:event];
+		return NO;
+	}
 	return YES;
 }
 
@@ -1954,7 +1961,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 			b = [self removeBookmarkWithPage:nowPage];
 		}
 	}
-	if (b) [self setInfoString:NSLocalizedString(@"Remove Bookmark", @"")];
+	if (b) [self setInfoString:[NSLocalizedString(@"Remove Bookmark", @"") stringByAppendingString:@"   ⌘Z"]];
 	return b;
 }
 
@@ -2218,6 +2225,47 @@ static NSString *COIntervalTitle(double seconds)
 	}
 }
 
+// A deletion can remove several named entries at one position. Keep just
+// those entries and their list indexes, never an entire book or a snapshot
+// of unrelated marks. Sorting changes page numbers, not the item identity.
+- (void)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item action:(NSString *)name
+{
+	NSUndoManager *manager = self.bookmarkUndoManager;
+	BOOL replay = manager.isUndoing || manager.isRedoing;
+	NSArray *inverse = nil;
+	if (marks) {
+		if (indexes.lastIndex >= bookmarkArray.count + marks.count) return;
+		if (replay && imageLoader.mode == COImageLoaderModeDirectory) {
+			marks = [self mappedShelfBookmarks:marks];
+		} else if (replay && item) {
+			NSUInteger page = [completeMutableArray indexOfObject:item];
+			if (page == NSNotFound) return;
+			NSMutableArray *mapped = [NSMutableArray arrayWithCapacity:marks.count];
+			for (NSDictionary *mark in marks) {
+				NSMutableDictionary *copy = [NSMutableDictionary dictionaryWithDictionary:mark];
+				NSNumber *number = @(page + 1);
+				copy[@"page"] = [mark[@"page"] isKindOfClass:NSString.class] ? number.stringValue : number;
+				[mapped addObject:copy];
+			}
+			marks = mapped;
+		}
+		[bookmarkArray insertObjects:marks atIndexes:indexes];
+	} else {
+		if (indexes.lastIndex >= bookmarkArray.count) return;
+		inverse = [bookmarkArray objectsAtIndexes:indexes];
+		[bookmarkArray removeObjectsAtIndexes:indexes];
+	}
+	BOOL begin = manager.groupingLevel == 0;
+	if (begin) [manager beginUndoGrouping];
+	[manager registerUndoWithTarget:self handler:^(Controller *target) {
+		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name];
+	}];
+	[manager setActionName:name];
+	if (begin) [manager endUndoGrouping];
+	[self setBookmarkMenu];
+	if (replay && thumController.isVisible) [thumController refreshBookmarkIndicators];
+}
+
 - (BOOL)removeBookmarkWithPage:(int)page
 {
 	if (imageLoader.showsEmptyPlaceholder) return NO;
@@ -2225,8 +2273,8 @@ static NSString *COIntervalTitle(double seconds)
 		return [self bookmark:mark matchesPage:page];
 	}];
 	if (!matches.count) return NO;
-	[bookmarkArray removeObjectsAtIndexes:matches];
-	[self setBookmarkMenu];
+	NSString *item = page > 0 && page <= completeMutableArray.count ? completeMutableArray[page - 1] : nil;
+	[self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"")];
 	return YES;
 }
 
@@ -2248,8 +2296,8 @@ static NSString *COIntervalTitle(double seconds)
 		if (!item) return;
 		bookmarkDic = @{@"name": [self coverNameAtIndex:page - 1] ?: bookmarkCountName, @"page":bookmarkNowPageString, @"shelfItem":item};
 	}
-	[bookmarkArray addObject:bookmarkDic];
-	[self setBookmarkMenu];
+	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:bookmarkArray.count] inserting:@[bookmarkDic]
+		item:completeMutableArray[page - 1] action:NSLocalizedString(@"Bookmark Addition", @"")];
 }
 - (void)trashPosition:(COReadingPosition *)position
 {

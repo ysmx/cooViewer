@@ -115,6 +115,9 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (BOOL)canPerformGridAction:(NSInteger)action;
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)refreshPositionKeys;
+- (NSArray<NSArray<NSString *> *> *)shortcutPositionRows;
+- (NSUndoManager *)bookmarkUndoManager;
+- (void)refreshBookmarkIndicators;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;
 -(IBAction)prev:(id)sender;

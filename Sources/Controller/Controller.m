@@ -78,6 +78,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	COFolderPreviewCache *folderPreviews;
 	COParentPreview *parentPreview;
 	COPositionKeyboard *positionKeyboard;
+	BOOL shortcutRefreshPending;
 }
 - (void)clearShelfCovers;
 - (COBookPresentation *)presentationForLoader:(COImageLoader *)loader;
@@ -86,6 +87,8 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
 - (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate;
 - (void)applyLayoutSettings;
+- (void)offerShortcutChanges;
+- (void)configureShortcutGuide;
 - (COReadingSettings)readingSettingsForCurrentBook;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (void)updateReadingLocation;
@@ -312,6 +315,23 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 }
 
+// Older settings stored a single skip distance. Supply it at read time so
+// opening the app never rewrites a customized binding or an Apple Remote.
+static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
+{
+	NSMutableArray *bindings = [[settings arrayForKey:@"KeyArray"] mutableCopy];
+	for (NSUInteger i = 0; i < bindings.count; ++i) {
+		NSDictionary *row = bindings[i];
+		int action = [row[@"action"] intValue];
+		if ((action == 13 || action == 14) && !row[@"value"]) {
+			NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:row];
+			entry[@"value"] = @([settings integerForKey:@"SkipPage"] ?: 10);
+			bindings[i] = entry;
+		}
+	}
+	return [bindings autorelease];
+}
+
 -(void)awakeFromNib
 {	
 	imageLoader = nil;
@@ -378,17 +398,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	rotateMode=0;
 	
 	[PreferenceController installMissingKeyArraysInDefaults:defaults];
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:defaults];
-	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:defaults];
-	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:defaults];
-	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
+	keyArray = [COCommonKeys(defaults) retain];
 	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
 	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
-	if (![defaults boolForKey:@"DidInstallFullscreenKeyBindingV160"]) {
-		[PreferenceController addDefaultFullscreenKeyBindingIfPossibleToArray:keyArray];
-		[defaults setObject:keyArray forKey:@"KeyArray"];
-		[defaults setBool:YES forKey:@"DidInstallFullscreenKeyBindingV160"];
-	}
 	
 	if (![defaults arrayForKey:@"MouseArray"]) [PreferenceController setDefaultMouseArray];
 	if (![defaults arrayForKey:@"MouseArrayMode2"]) [PreferenceController setDefaultMouseArrayMode2];
@@ -403,24 +415,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		skipPage = 10;
 	}
 	
-	NSEnumerator *enu = [keyArray objectEnumerator];
+	NSEnumerator *enu = [mouseArray objectEnumerator];
 	id dic;
 	id newDic;
-	while (dic = [enu nextObject]) {
-		if (![dic valueForKey:@"value"]) {
-			switch ([[dic objectForKey:@"action"] intValue]) {
-				case 13: case 14:
-					newDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-					[newDic setObject:[NSNumber numberWithInt:skipPage] forKey:@"value"];
-					[keyArray replaceObjectAtIndex:[keyArray indexOfObject:dic] withObject:newDic];
-					break;
-				default:
-					break;
-			}
-		}
-	}
-	[defaults setObject:keyArray forKey:@"KeyArray"];
-	enu = [mouseArray objectEnumerator];
 	while (dic = [enu nextObject]) {
 		if (![dic valueForKey:@"value"]) {
 			switch ([[dic objectForKey:@"action"] intValue]) {
@@ -571,6 +568,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 											   object:nil];
 	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(positionKeyboardChanged:)
 		name:NSTextInputContextKeyboardSelectionDidChangeNotification object:nil];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutFocusChanged:)
+		name:NSWindowDidBecomeKeyNotification object:nil];
     
 
     openLinkMode = (int)[defaults integerForKey:@"OpenLinkMode"];
@@ -636,91 +635,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 #pragma mark only under 1.2b14
 	if ([@"1.2b14" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
-		unichar plus = kRemoteButtonPlus;
-		unichar minus = kRemoteButtonMinus;
-		unichar menu = kRemoteButtonMenu;
-		unichar play = kRemoteButtonPlay;
-		unichar right = kRemoteButtonRight;
-		unichar left = kRemoteButtonLeft;
-		 NSArray *numericKeyArray = [[NSMutableArray alloc] initWithObjects:
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:39],@"action",@"0",@"keyname", [NSString stringWithFormat:@"0"],@"key",
-				 [NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:0],@"value",
-				 nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"1",@"keyname", [NSString stringWithFormat:@"1"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:10],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"2",@"keyname", [NSString stringWithFormat:@"2"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"3",@"keyname", [NSString stringWithFormat:@"3"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:30],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"4",@"keyname", [NSString stringWithFormat:@"4"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:40],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"5",@"keyname", [NSString stringWithFormat:@"5"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:50],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"6",@"keyname", [NSString stringWithFormat:@"6"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:60],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"7",@"keyname", [NSString stringWithFormat:@"7"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:70],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"8",@"keyname", [NSString stringWithFormat:@"8"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:80],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"9",@"keyname", [NSString stringWithFormat:@"9"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:90],@"value",
-				nil],
-			 
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:7],@"action",
-				 @"AppleRemote Volume up",@"keyname", [NSString stringWithCharacters:&plus length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:6],@"action",
-				 @"AppleRemote Volume down",@"keyname", [NSString stringWithCharacters:&minus length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:18],@"action",
-				 @"AppleRemote Menu",@"keyname", [NSString stringWithCharacters:&menu length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:17],@"action",
-				 @"AppleRemote Play",@"keyname", [NSString stringWithCharacters:&play length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:1],@"action",
-				 @"AppleRemote Right",@"keyname", [NSString stringWithCharacters:&right length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 [NSNumber numberWithBool:YES],@"switchAction",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:0],@"action",
-				 @"AppleRemote Left",@"keyname", [NSString stringWithCharacters:&left length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 [NSNumber numberWithBool:YES],@"switchAction",
-				 nil],
-			nil];
-		 [keyArray addObjectsFromArray:numericKeyArray];
-		 [defaults setObject:keyArray forKey:@"KeyArray"];
-		 [numericKeyArray release];
-		 
 		 if ([defaults objectForKey:@"PageBarBGColor"]) {
 			 [defaults setObject:[NSArchiver archivedDataWithRootObject:
 				 [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]] colorWithAlphaComponent:0.8]] forKey:@"PageBarBGColor"];
@@ -806,6 +720,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)applyInputBindings
 {
+	[self configureShortcutGuide];
 	NSMutableArray *base = [NSMutableArray arrayWithArray:keyArray];
 	[fullImagePanel setPageKey:[ViewerActionResolver originalImageBindings:base actualSize:keyArrayMode3 ?: @[]]];
 	[thumController setPageKey:base];
@@ -1715,6 +1630,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	BOOL earlier = ![settings[COPagesListFoldersKey] boolValue];
 	[marksArray setArray:earlier ? [self marksCountingFolders:settings[@"marks"]] : settings[@"marks"] ?: @[]];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
+	[bookmarkUndoManager removeAllActions];
 	[bookmarkArray setArray:incoming.bookmarks ?: [self bookmarksForLoader:imageLoader settings:settings]];
 	[self beginBookShuffleFromPages:incoming.orderedBookPages pairings:jump.destination.shuffledPairings];
 
@@ -1757,6 +1673,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	
 	if ([thumController isVisible] || (!jump && !selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"]))
 		[thumController showThumbnail:self.thumbnailAnchorPage prepared:incoming.grid];
+	[self offerShortcutChanges];
+	[self refreshShortcutGuide];
 	/*
 	if ([defaults boolForKey:@"ChangeCreator"]) {
 		NSString *tempPath = currentBookPath;
@@ -1969,6 +1887,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[siblingMove release];
 	[readingAnchor release];
 	[positionKeyboard release];
+	[shortcutGuide dismiss];
+	[shortcutGuide release];
+	[bookmarkUndoManager release];
 	[super dealloc];
 }
 
@@ -1977,6 +1898,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self endKeyRepeats];
 	[positionKeyboard release];
 	positionKeyboard = nil;
+	[self configureShortcutGuide];
 	[thumController refreshPositionKeys];
 	[imageView refreshShelfKeys];
 	[imageView setNeedsDisplay:YES];
@@ -2302,6 +2224,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 						if (fullImagePanel.isVisible && originalPageIndex == index) [self displayOriginalPageAtIndex:index];
 					}
 					[imageView setNeedsDisplay:YES];
+					[self refreshShortcutGuide];
 					if (index == center) [self openPendingSiblingIfReady];
 				}];
 			}
@@ -2832,10 +2755,15 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 
 #pragma mark Switchback
 
-static NSString *COPageNumbers(NSRange pages)
+static NSString *COSwitchbackLocationLabel(COReadingLocation *location)
 {
-	if (pages.length == 1) return @(pages.location + 1).stringValue;
-	return [NSString stringWithFormat:@"%lu–%lu", (unsigned long)pages.location + 1, (unsigned long)NSMaxRange(pages)];
+	NSRange range = location.labelRange;
+	NSString *numbers = range.length == 1 ? @(range.location + 1).stringValue :
+		[NSString stringWithFormat:@"%lu–%lu", (unsigned long)range.location + 1, (unsigned long)NSMaxRange(range)];
+	NSString *format = location.kind == COReadingImages ? NSLocalizedString(@"Image %@", @"") :
+		location.kind == COReadingFolder ? NSLocalizedString(@"Item %@", @"") :
+		range.length == 2 ? NSLocalizedString(@"Pages %@", @"") : NSLocalizedString(@"Page %@", @"");
+	return [NSString stringWithFormat:format, numbers];
 }
 
 - (NSRange)currentDisplayRange
@@ -3014,43 +2942,35 @@ static NSString *COShortBookTitle(NSString *name)
 	if (!location) return;
 	[readingSession remember:location];
 	if (location.canPair) readerLoad.reservation = location;
-	current = location.labelRange;
-	COReadingKind kind = location.kind;
-	NSString *format = kind == COReadingImages ? NSLocalizedString(@"Remembered image %@", @"") :
-		kind == COReadingFolder ? NSLocalizedString(@"Remembered item %@", @"") :
-		current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
-	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
+	[self refreshShortcutGuide];
+	[self setInfoString:[NSString stringWithFormat:NSLocalizedString(@"Checkpoint.Placed", @""), COSwitchbackLocationLabel(location)]];
 }
 
 - (BOOL)isAtSwitchbackPosition
 {
 	COReadingLocation *remembered = readingSession.remembered;
-	return [self isCurrentLocationBook:remembered] && NSEqualRanges([self currentDisplayRange], remembered.range);
+	return [remembered isBoundToSequence:readingSequence] && NSEqualRanges([self currentDisplayRange], remembered.range);
 }
 
-- (NSString *)switchbackMenuTitle
+- (NSString *)switchbackTitleIncludingDestination:(BOOL)includeDestination
 {
-	COReadingLocation *location = readingSession.remembered;
-	if (!location) return NSLocalizedString(@"Switchback", @"");
-	if (readingSession.returnLocation && [self isAtSwitchbackPosition]) location = readingSession.returnLocation;
-	NSRange range = location.labelRange;
-	COReadingKind kind = location.kind;
-	if (![self isCurrentLocationBook:location]) {
-		NSString *format = kind == COReadingImages ? NSLocalizedString(@"Switchback (%@, Image %@)", @"") :
-			kind == COReadingFolder ? NSLocalizedString(@"Switchback (%@, Item %@)", @"") :
-			range.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
-		return [NSString stringWithFormat:format, location.name, COPageNumbers(range)];
+	BOOL returning = readingSession.returnLocation && [self isAtSwitchbackPosition];
+	NSString *action = returning ? NSLocalizedString(@"Switch Back to Previous Position", @"") :
+		NSLocalizedString(@"Switch Back to Checkpoint", @"");
+	COReadingLocation *location = returning ? readingSession.returnLocation : readingSession.remembered;
+	if (!includeDestination || !location) return action;
+	NSString *destination = COSwitchbackLocationLabel(location);
+	if (location.name.length && ![location isBoundToSequence:readingSequence]) {
+		destination = [NSString stringWithFormat:NSLocalizedString(@"Switchback.OtherBook", @""), location.name, destination];
 	}
-	NSString *format = kind == COReadingImages ? NSLocalizedString(@"Switchback (Image %@)", @"") :
-		kind == COReadingFolder ? NSLocalizedString(@"Switchback (Item %@)", @"") :
-		range.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
-	return [NSString stringWithFormat:format, COPageNumbers(range)];
+	return [NSString stringWithFormat:NSLocalizedString(@"%@ (%@)", @""), action, destination];
 }
 
 - (void)finishSwitchback:(COSwitchbackMove *)move
 {
 	COReadingLocation *location = move.destination;
 	if (![readingSession commitSwitchback:move inSequence:readingSequence shuffled:sortMode == 1]) return;
+	[self refreshShortcutGuide];
 	if (location.targetsLastPage && NSMaxRange(location.range) == self.pageCount) [self anchorLastPage];
 	if (location.scroll && location.fitMode == fitScreenMode) [imageView scrollToFraction:location.scroll.pointValue];
 }
@@ -3122,6 +3042,221 @@ static NSString *COShortBookTitle(NSString *name)
 	[prefController preferences];
 }
 
+- (NSWindow *)shortcutHost
+{
+	NSWindow *host = NSApp.keyWindow;
+	if (!host || !imageLoader || host.attachedSheet || NSApp.modalWindow ||
+		[host.firstResponder isKindOfClass:NSTextView.class]) return nil;
+	return host == window || host == fullImagePanel || host == thumController.thumbnailWindow ? host : nil;
+}
+
+- (NSDictionary *)shortcutBindings
+{
+	return @{@"KeyArray":keyArray ?: @[], @"KeyArrayMode2":keyArrayMode2 ?: @[], @"KeyArrayMode3":keyArrayMode3 ?: @[]};
+}
+
+- (void)configureShortcutGuide
+{
+	if (!shortcutGuide) return;
+	[shortcutGuide configure:prefController.keyActions arrays:self.shortcutBindings];
+	[self refreshShortcutGuide];
+}
+
+- (void)populateReaderPositions:(ShortcutContext *)context
+{
+	NSMutableArray *keys = [NSMutableArray array];
+	if (self.isBookShelf) {
+		NSMutableArray *reserved = [NSMutableArray array];
+		int span = self.shelfColumns / 2;
+		for (int n = -span; n <= span; n++) {
+			COShelfSlot slot = COShelfSlotForOffset(n);
+			unichar key = [self positionKeyForShelfSlot:slot];
+			NSString *label = key ? [NSString stringWithCharacters:&key length:1].uppercaseString : @"";
+			// Empty positions consume the same physical keys until a cover arrives.
+			if ([imageView visibleShelfIndexForSlot:slot] < 0) {
+				if (key) [reserved addObject:label];
+				label = @"";
+			}
+			[keys addObject:label];
+		}
+		context.reservedPositions = reserved;
+	} else {
+		for (int i = 0; i <= (secondImage ? 1 : 0); ++i) {
+			unichar key = [self positionKeyForDisplayedImageAtIndex:i];
+			if (key) [keys insertObject:[NSString stringWithCharacters:&key length:1].uppercaseString
+				atIndex:self.readFromLeft ? keys.count : 0];
+		}
+	}
+	context.positions = @[keys];
+}
+
+- (ShortcutContext *)shortcutContextForWindow:(NSWindow *)host
+{
+	ShortcutContext *context = [[[ShortcutContext alloc] init] autorelease];
+	context.mode = fitScreenMode;
+	context.readFromLeft = self.readFromLeft;
+	context.grid = host == thumController.thumbnailWindow;
+	context.original = host == fullImagePanel;
+	context.shelf = !context.original && self.isBookShelf;
+	context.enteringNumber = host == window && imageView.pageMover;
+	COReadingKind kind = context.original ? COReadingImages : COReadingKindForLoader(imageLoader);
+	context.images = kind == COReadingImages;
+	NSMutableDictionary *titles = [NSMutableDictionary dictionary];
+	for (NSNumber *action in @[@0, @1, @4, @5, @12, @19, @21])
+		titles[action] = COReadingActionTitle(kind, action.intValue, context.grid, numberSwitch);
+	if (context.original) {
+		titles[@26] = NSLocalizedString(@"Input.OriginalUp", @"");
+		titles[@27] = NSLocalizedString(@"Input.OriginalDown", @"");
+		titles[@28] = NSLocalizedString(@"Input.OriginalStart", @"");
+		titles[@29] = NSLocalizedString(@"Input.OriginalEnd", @"");
+		titles[@46] = NSLocalizedString(@"Input.CloseOriginal", @"");
+	} else {
+		// Use the published hierarchy. Resolving aliases and checking the disk
+		// belong to the actual preview request, not to each arrow-key repeat.
+		context.preview = [self parentPreviewHostForWindow:host] && self.parentBookName.length > 0;
+		if (bookmarkUndoManager.canUndo) context.undoTitle = bookmarkUndoManager.undoMenuItemTitle;
+		if (bookmarkUndoManager.canRedo) context.redoTitle = bookmarkUndoManager.redoMenuItemTitle;
+		if (context.grid) {
+			NSMutableIndexSet *commands = [NSMutableIndexSet indexSet];
+			for (int i = 0; i <= COViewerParentFolder; ++i)
+				if ([thumController canPerformGridAction:i] || i == 46) [commands addIndex:i];
+			context.gridActions = commands;
+			context.opensSelection = context.shelf;
+			context.positions = thumController.shortcutPositionRows;
+			titles[@18] = NSLocalizedString(@"Close Thumbnails", @"");
+		} else {
+			context.opensSelection = !context.enteringNumber && self.selectedPosition.openPath != nil;
+			if (!context.enteringNumber) [self populateReaderPositions:context];
+			NSMutableIndexSet *unavailable = [NSMutableIndexSet indexSet];
+			if (context.shelf) {
+				for (NSNumber *code in @[@40, @41, @42, @51, @52]) [unavailable addIndex:code.integerValue];
+				titles[@15] = NSLocalizedString(@"Show Right Neighbor at Actual Size", @"");
+				titles[@16] = NSLocalizedString(@"Show Left Neighbor at Actual Size", @"");
+			}
+			if (!imageLoader.supportsSpreads || readMode >= 2) [unavailable addIndexesInRange:NSMakeRange(2, 2)];
+			if (!imageLoader.supportsSpreads || self.pageCount < 2) [unavailable addIndex:11];
+			if (!readingSequence.hasMultipleFolders) [unavailable addIndexesInRange:NSMakeRange(35, 2)];
+			if (!context.opensSelection) [unavailable addIndex:COViewerOpenSelectedItem];
+			if (imageLoader.showsEmptyPlaceholder) [unavailable addIndex:10];
+			if (context.enteringNumber) titles[@21] = NSLocalizedString(@"Input.ConfirmNumber", @"");
+			context.splitTitle = imageLoader.supportsSpreads ? NSLocalizedString(@"Split Spread", @"") : NSLocalizedString(@"Split Image", @"");
+			titles[@18] = NSLocalizedString(@"Show Thumbnails", @"");
+			titles[@20] = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
+			titles[@34] = imageView.isLoupeVisible ? NSLocalizedString(@"Hide Loupe", @"") : NSLocalizedString(@"Show Loupe", @"");
+			titles[@46] = NSLocalizedString(@"Input.CloseViewer", @"");
+			titles[@(COViewerSwitchback)] = [self switchbackTitleIncludingDestination:NO];
+			context.unavailable = unavailable;
+		}
+	}
+	context.titles = titles;
+	return context;
+}
+
+- (void)presentShortcutGuide:(NSWindow *)host changes:(BOOL)changes
+{
+	if (!host.contentView || !prefController.keyActions) return;
+	if (!shortcutGuide) {
+		shortcutGuide = [[ShortcutGuide alloc] initWithFrame:NSZeroRect];
+		[self configureShortcutGuide];
+		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutMenuAction:)
+			name:NSMenuWillSendActionNotification object:nil];
+	}
+	[shortcutGuide presentIn:host.contentView context:[self shortcutContextForWindow:host] changes:changes];
+}
+
+- (void)shortcutMenuAction:(NSNotification *)notification
+{
+	// AppKit consumes fixed equivalents (e.g. Command-1 and Undo) before keyDown:.
+	// Observe the actual menu action without intercepting any event.
+	if (!shortcutGuide.visible || shortcutGuide.showingChanges) return;
+	NSEvent *event = NSApp.currentEvent;
+	if (event.type != NSEventTypeKeyDown || !(event.modifierFlags & NSEventModifierFlagCommand) ||
+		shortcutGuide.window != [self shortcutHost]) return;
+	NSMenuItem *item = notification.userInfo[@"MenuItem"];
+	if (item.action == @selector(performViewerMenuAction:)) return;
+	[shortcutGuide highlight:event];
+	[self refreshShortcutGuide];
+}
+
+- (void)refreshShortcutGuide
+{
+	if (!shortcutGuide.visible || shortcutRefreshPending) return;
+	shortcutRefreshPending = YES;
+	dispatch_async(dispatch_get_main_queue(), ^{
+		self->shortcutRefreshPending = NO;
+		if (self->shortcutGuide.visible)
+			[self presentShortcutGuide:[self shortcutHost] changes:self->shortcutGuide.showingChanges];
+	});
+}
+
+- (void)offerShortcutChanges
+{
+	if (!currentBookPath || ![ShortcutMigration changesPending:defaults]) return;
+	NSWindow *host = [self shortcutHost];
+	if (!host || !host.visible || openPageLoadPending) return;
+	[self presentShortcutGuide:host changes:YES];
+	if (shortcutGuide.showingChanges) [ShortcutMigration dismissChanges:defaults];
+}
+
+- (void)shortcutFocusChanged:(NSNotification *)notification
+{
+	if (notification.object != window && notification.object != thumController.thumbnailWindow &&
+		notification.object != fullImagePanel) return;
+	[self offerShortcutChanges];
+	[self refreshShortcutGuide];
+}
+
+- (IBAction)toggleShortcutGuide:(id)sender
+{
+	if (shortcutGuide.visible) [shortcutGuide dismiss];
+	else [self presentShortcutGuide:[self shortcutHost] changes:NO];
+}
+
+- (void)menuWillOpen:(NSMenu *)menu
+{
+	if (menu != NSApp.helpMenu) return;
+	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
+	NSWindow *host = [self shortcutHost];
+	if (!host || index < 0) return;
+	// Only show the equivalent while tracking. A permanent menu equivalent
+	// would also match text fields, the capture sheet and customized profiles.
+	NSMenuItem *item = [menu itemAtIndex:index];
+	ShortcutContext *context = [self shortcutContextForWindow:host];
+	BOOL available = [ShortcutGuide canUseQuestionMark:context arrays:self.shortcutBindings event:nil];
+	item.keyEquivalentModifierMask = 0;
+	item.keyEquivalent = available ? @"?" : @"";
+}
+
+- (void)menuDidClose:(NSMenu *)menu
+{
+	if (menu != NSApp.helpMenu) return;
+	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
+	if (index >= 0) [menu itemAtIndex:index].keyEquivalent = @"";
+}
+
+- (BOOL)handleShortcutGuideKey:(NSEvent *)event
+{
+	NSString *text = event.charactersIgnoringModifiers;
+	if (shortcutGuide.visible && [text isEqual:@"\033"]) {
+		if (!event.isARepeat) [shortcutGuide dismiss];
+		return YES;
+	}
+	if ([text isEqual:@"?"] && !(event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))) {
+		NSWindow *host = [self shortcutHost];
+		if (!host) return NO;
+		// Dispatch a saved question-mark shortcut (or a physical position) first.
+		if ([ShortcutGuide canUseQuestionMark:[self shortcutContextForWindow:host] arrays:self.shortcutBindings event:event]) {
+			if (!event.isARepeat) [self toggleShortcutGuide:nil];
+			return YES;
+		}
+	}
+	if (shortcutGuide.visible) {
+		[shortcutGuide highlight:event];
+		[self refreshShortcutGuide];
+	}
+	return NO;
+}
+
 - (void)setPreferences
 {
 	[keyArray release];
@@ -3130,7 +3265,7 @@ static NSString *COShortBookTitle(NSString *name)
 	[mouseArray release];
 	[mouseArrayMode2 release];
 	[mouseArrayMode3 release];
-	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
+	keyArray = [COCommonKeys(defaults) retain];
 	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
 	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
 	mouseArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArray"]];
@@ -3318,7 +3453,7 @@ static NSString *COShortBookTitle(NSString *name)
 	item.keyEquivalentModifierMask = flags;
 	if (action == 34 && self.isBookShelf && !flags && item.keyEquivalent.length == 1) {
 		for (int slot = 0; slot < self.shelfColumns; ++slot) {
-			if ([self positionKeyForDisplayedImageAtIndex:slot] == [item.keyEquivalent characterAtIndex:0]) {
+			if ([self positionKeyForShelfSlot:slot] == [item.keyEquivalent characterAtIndex:0]) {
 				item.keyEquivalent = @"";
 				break;
 			}
@@ -3354,6 +3489,10 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	COReadingKind kind = COReadingKindForLoader(imageLoader);
 	BOOL grid = self.thumbnailMenuActive;
+	if (anItem.action == @selector(toggleShortcutGuide:)) {
+		anItem.state = shortcutGuide.visible ? NSControlStateValueOn : NSControlStateValueOff;
+		return [self shortcutHost] != nil;
+	}
 	if (anItem.action == @selector(goBookmark:)) {
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;
 	}
@@ -3369,6 +3508,7 @@ static NSString *COShortBookTitle(NSString *name)
 			return enabled;
 		}
 		NSString *label = COReadingActionTitle(kind, anItem.tag, grid, numberSwitch);
+		if (anItem.tag == COViewerSwitchback) label = [self switchbackTitleIncludingDestination:!grid];
 		if (anItem.tag == 18) label = grid ? NSLocalizedString(@"Close Thumbnails", @"") : NSLocalizedString(@"Show Thumbnails", @"");
 		if (anItem.tag == 20) label = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
 		if (anItem.tag == 34) label = [imageView isLoupeVisible] ? NSLocalizedString(@"Hide Loupe", @"") : NSLocalizedString(@"Show Loupe", @"");
@@ -3391,7 +3531,6 @@ static NSString *COShortBookTitle(NSString *name)
 		}
 		BOOL onePage = anItem.tag == COViewerForwardOnePage || anItem.tag == COViewerBackOnePage;
 		if (onePage || anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
-			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
 			if (!window.isKeyWindow || (onePage && (!imageLoader.supportsSpreads || readMode >= 2)) || ![self currentDisplayRange].length) {
 				anItem.keyEquivalent = @"";
 				anItem.keyEquivalentModifierMask = 0;
@@ -3526,6 +3665,7 @@ static NSString *COShortBookTitle(NSString *name)
 		if (identity && ![identity isEqual:books[key][@"fileIdentity"]]) continue;
 		books[key] = [ViewerBookmarkBookList book:books[key] replacingBookmarks:after];
 		if ([key isEqualToString:currentKey]) {
+			[bookmarkUndoManager removeAllActions];
 			if (readingSession.bookShuffle) after = [readingSession.bookShuffle bookmarksForDisplay:after];
 			[bookmarkArray setArray:imageLoader.mode == COImageLoaderModeDirectory ? [self mappedShelfBookmarks:after] : (after ?: @[])];
 			[self setBookmarkMenu];
@@ -3541,8 +3681,23 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 }
 
+- (NSUndoManager *)bookmarkUndoManager
+{
+	if (!bookmarkUndoManager) {
+		bookmarkUndoManager = [NSUndoManager new];
+		bookmarkUndoManager.groupsByEvent = NO;
+	}
+	return bookmarkUndoManager;
+}
+
+- (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)sender
+{
+	return sender == window ? self.bookmarkUndoManager : nil;
+}
+
 - (void)setBookmarkMenu
 {
+	[self refreshShortcutGuide];
 	if (![window isVisible]) {
 		return;
 	}
@@ -3730,6 +3885,7 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)setPageTextField
 {
+	[self refreshShortcutGuide];
 	/*
 	if (timer) {
 		[imageView setSlideshow:YES];
@@ -3927,6 +4083,7 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	fitScreenMode = mode;
 	[imageView setScreenFitMode:mode];
+	[self refreshShortcutGuide];
 }
 
 - (void)changeFitMode:(int)mode message:(NSString *)message
@@ -4016,6 +4173,8 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
+	[shortcutGuide dismiss];
+	[bookmarkUndoManager removeAllActions];
 	[parentPreview cancel];
 	[self endKeyRepeats];
 	[self cancelPendingNavigation];
@@ -4279,6 +4438,7 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)updateReadingMenus
 {
+	[self refreshShortcutGuide];
 	COReadingKind kind = COReadingKindForLoader(imageLoader);
 	NSArray *titles = COReadingModes(kind);
 	readingDirectionMenu.title = COReadingDirectionTitle(kind);

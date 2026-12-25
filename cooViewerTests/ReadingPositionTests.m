@@ -1,6 +1,7 @@
 #import <XCTest/XCTest.h>
 #import "BookmarkController.h"
 #import "CustomImageView.h"
+#import "CustomWindow.h"
 #import "AccessoryView.h"
 #import "PreferenceController.h"
 #import "ThumbnailController.h"
@@ -21,6 +22,7 @@
 @end
 
 @interface Controller (ReadingPositionTesting)
+- (NSWindow *)shortcutHost;
 - (NSNumber *)savedPageForCurrentBook;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (BOOL)confirmResumeAtPage:(int)page kind:(COReadingKind)kind;
@@ -64,6 +66,7 @@
 @end
 
 @interface ReadingPositionViewer : Controller
+@property (nonatomic, weak) NSWindow *testShortcutHost;
 @property (nonatomic, strong) COPositionKeyboard *testKeyboard;
 @property (nonatomic, strong) XCTestExpectation *opened;
 @property (nonatomic, strong) XCTestExpectation *preparing;
@@ -75,6 +78,7 @@
 @end
 
 @implementation ReadingPositionViewer
+- (NSWindow *)shortcutHost { return self.testShortcutHost ?: super.shortcutHost; }
 - (COPositionKeyboard *)positionKeyboard { return self.testKeyboard ?: super.positionKeyboard; }
 - (void)trashFile:(NSString *)path { self.trashTarget = path; }
 - (void)revealPosition:(COReadingPosition *)position
@@ -1945,6 +1949,242 @@
 	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
 }
 
+- (void)testUndoDeletionRestoresEveryNameAndIndexInTheCurrentBookOnly
+{
+	[self open:self.book];
+	NSArray *marks = @[@{@"page":@"1", @"name":@"Cover"}, @{@"page":@2, @"name":@"Middle"},
+		@{@"page":@"1", @"name":@"Opening", @"notes":@"Keep this"}, @{@"page":@"3", @"name":@"End"}];
+	[self.viewer setValue:marks.mutableCopy forKey:@"bookmarkArray"];
+	NSUndoManager *undo = self.viewer.bookmarkUndoManager;
+	XCTAssertTrue([self.viewer removeBookmarkWithPage:1]);
+	XCTAssertTrue(undo.canUndo);
+	XCTAssertEqualObjects(self.viewer.bookmarkArray, (@[marks[1], marks[3]]));
+	[undo undo];
+	XCTAssertEqualObjects(self.viewer.bookmarkArray, marks);
+	XCTAssertTrue(undo.canRedo);
+	[undo redo];
+	XCTAssertEqualObjects(self.viewer.bookmarkArray, (@[marks[1], marks[3]]));
+	[self open:self.other];
+	XCTAssertFalse(undo.canUndo);
+	XCTAssertFalse(undo.canRedo);
+	[self.viewer addBookmarkWithPage:2];
+	[undo undo];
+	XCTAssertEqual(self.viewer.bookmarkArray.count, 0U);
+	[undo redo];
+	XCTAssertTrue([self.viewer isBookmarkedPage:2]);
+	[self closeBook];
+	XCTAssertFalse(undo.canUndo);
+}
+
+- (void)testUndoBookmarkAfterFolderSortAndAfterShufflingBookPages
+{
+	for (NSString *path in @[self.directory, self.book]) {
+		[self open:path expectedPages:[path isEqual:self.book] ? 3 : 2];
+		NSString *item = self.viewer.readingSequence.items.firstObject;
+		[self.viewer addBookmarkWithPage:1];
+		NSString *name = self.viewer.bookmarkArray.firstObject[@"name"];
+		XCTAssertTrue([self.viewer removeBookmarkWithPage:1]);
+		[self.viewer setSortMode:self.viewer.isBookShelf ? 0 : 1 descending:YES page:0];
+		[self.viewer waitForInFlightLoad];
+		[self.viewer.bookmarkUndoManager undo];
+		int page = (int)[self.viewer.readingSequence.items indexOfObject:item] + 1;
+		XCTAssertTrue([self.viewer isBookmarkedPage:page]);
+		XCTAssertEqualObjects(self.viewer.bookmarkArray.firstObject[@"name"], name);
+		[self.viewer.bookmarkUndoManager redo];
+		XCTAssertFalse([self.viewer isBookmarkedPage:page]);
+	}
+}
+
+- (NSWindow *)makeShortcutWindow
+{
+	CustomWindow *host = [[CustomWindow alloc] initWithContentRect:NSMakeRect(20, 40, 900, 660)
+		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+	[host setValue:self.viewer forKey:@"controller"];
+	host.releasedWhenClosed = NO;
+	[self.viewer setValue:host forKey:@"window"];
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
+	[self.viewer setValue:[PreferenceController defaultKeyArrayMode2] forKey:@"keyArrayMode2"];
+	[self.viewer setValue:[PreferenceController defaultKeyArrayMode3] forKey:@"keyArrayMode3"];
+	host.delegate = (id)self.viewer;
+	// A background XCTest host has no global key window. Drive the actual
+	// reader window directly without taking focus away from another app.
+	self.viewer.testShortcutHost = host;
+	[host orderFront:nil];
+	return host;
+}
+
+- (void)testReaderUndoAndRedoReachTheBookmarkManagerThroughTheResponderChain
+{
+	[self open:self.book];
+	NSWindow *host = [self makeShortcutWindow];
+	@try {
+		[self.viewer addBookmarkWithPage:1];
+		XCTAssertTrue([self.viewer removeBookmarkWithPage:1]);
+		XCTAssertEqual(host.undoManager, self.viewer.bookmarkUndoManager);
+		XCTAssertTrue([host.firstResponder tryToPerform:NSSelectorFromString(@"undo:") with:self]);
+		XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+		XCTAssertTrue([host.firstResponder tryToPerform:NSSelectorFromString(@"redo:") with:self]);
+		XCTAssertFalse([self.viewer isBookmarkedPage:1]);
+	} @finally {
+		host.delegate = nil;
+		[host close];
+		[self.viewer setValue:nil forKey:@"window"];
+	}
+}
+
+- (NSView *)shortcutGuideList
+{
+	NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+	for (NSView *view in guide.subviews) {
+		if ([view isKindOfClass:NSScrollView.class]) return [(NSScrollView *)view documentView];
+	}
+	XCTFail(@"Missing shortcut list");
+	return nil;
+}
+
+- (void)testShortcutChangesWaitForTheFirstVisibleReaderAndAppearOnce
+{
+	NSURL *file = [[NSBundle bundleForClass:self.class] URLForResource:@"Keyboard-1.7.9" withExtension:@"json"];
+	XCTAssertNotNil(file);
+	if (!file) return;
+	NSDictionary *legacy = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:file] options:0 error:nil];
+	for (NSString *key in legacy) [self.preferences setObject:legacy[key] forKey:key];
+	[self.preferences setObject:@"1.7.9" forKey:@"Version"];
+	[PreferenceController installMissingKeyArraysInDefaults:self.preferences];
+	XCTAssertTrue([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
+	[self open:self.book];
+	XCTAssertTrue([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
+	NSWindow *host = [self makeShortcutWindow];
+	@try {
+		[self open:self.other];
+		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
+		XCTAssertEqual(guide.superview, host.contentView);
+		NSMutableArray *labels = [NSMutableArray array];
+		for (NSView *view in self.shortcutGuideList.subviews) {
+			if ([view isKindOfClass:NSTextField.class]) [labels addObject:[(NSTextField *)view stringValue]];
+		}
+		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Place Checkpoint", @"")]);
+		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Switch Back to Checkpoint", @"")]);
+		XCTAssertFalse([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
+		[self.viewer keyAction:[self navigationKey:27 flags:0]];
+		[self open:self.book];
+		XCTAssertNil(guide.superview);
+		[self.viewer toggleShortcutGuide:nil];
+		XCTAssertFalse([[guide valueForKey:@"showingChanges"] boolValue]);
+		[self.viewer toggleShortcutGuide:nil];
+	} @finally {
+		host.delegate = nil;
+		[host close];
+		[self.viewer setValue:nil forKey:@"window"];
+	}
+}
+
+- (void)assertSwitchbackGuideTitle:(NSString *)title
+{
+	// Refreshes coalesce on the main queue after the reading position commits.
+	XCTestExpectation *refresh = [self expectationWithDescription:title];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSView *row = nil;
+		for (NSView *view in self.shortcutGuideList.subviews) {
+			if ([view.identifier isEqual:@"guide.action.54"]) row = view;
+		}
+		XCTAssertEqualObjects([(NSTextField *)row.subviews.firstObject stringValue], title);
+		[refresh fulfill];
+	});
+	[self waitForExpectationsWithTimeout:2 handler:nil];
+}
+
+- (void)testOpenGuideTracksSwitchbackDirectionWithoutAddingPageNumbers
+{
+	[self open:self.book];
+	KeyReadingWindow *host = [[KeyReadingWindow alloc] initWithContentRect:self.canvas.frame
+		styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+	host.releasedWhenClosed = NO;
+	self.viewer.testShortcutHost = host;
+	[self.viewer setValue:host forKey:@"window"];
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:[PreferenceController defaultKeyArray] forKey:@"keyArray"];
+	@try {
+		[self rememberHere];
+		[self.viewer goTo:2 array:nil];
+		[self.viewer waitForInFlightLoad];
+		[self.viewer toggleShortcutGuide:nil];
+		[self assertSwitchbackGuideTitle:NSLocalizedString(@"Switch Back to Checkpoint", @"")];
+		[self switchback];
+		[self assertSwitchbackGuideTitle:NSLocalizedString(@"Switch Back to Previous Position", @"")];
+		[self rememberHere];
+		[self assertSwitchbackGuideTitle:NSLocalizedString(@"Switch Back to Checkpoint", @"")];
+		[self.viewer toggleShortcutGuide:nil];
+	} @finally {
+		[self.viewer setValue:nil forKey:@"window"];
+		[host close];
+	}
+}
+
+- (void)testGuidePreservesFirstResponderNavigationAndCustomQuestionMark
+{
+	[self open:self.book];
+	NSWindow *host = [self makeShortcutWindow];
+	NSMenu *help = NSApp.helpMenu;
+	NSMenuItem *item = [help itemAtIndex:[help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)]];
+	id previousTarget = item.target;
+	@try {
+		item.target = self.viewer;
+		[self.viewer menuWillOpen:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"?");
+		XCTAssertEqual(item.keyEquivalentModifierMask, 0U);
+		[self.viewer menuDidClose:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"");
+		NSResponder *first = host.firstResponder;
+		NSEvent *question = [self navigationKey:'?' flags:NSEventModifierFlagShift];
+		[self.viewer keyAction:question];
+		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		XCTAssertEqual(guide.superview, host.contentView);
+		NSButton *change = nil;
+		NSTextField *feedback = nil;
+		for (NSView *view in guide.subviews) {
+			if ([view.identifier isEqual:@"guide.changes"]) change = (NSButton *)view;
+			if ([view.identifier isEqual:@"guide.feedback"]) feedback = (NSTextField *)view;
+		}
+		XCTAssertNotNil(change);
+		[change performClick:nil];
+		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
+		[change performClick:nil];
+		XCTAssertFalse([[guide valueForKey:@"showingChanges"] boolValue]);
+		XCTAssertEqual(first, host.firstResponder);
+		int firstPage = self.viewer.nowPage;
+		[self.viewer keyAction:[self navigationKey:' ' flags:0]];
+		[self.viewer waitForInFlightLoad];
+		XCTAssertNotEqual(firstPage, self.viewer.nowPage);
+		XCTAssertNotNil(guide.superview);
+		XCTAssertTrue([feedback.stringValue hasPrefix:@"Space"]);
+		[self.viewer keyAction:[self navigationKey:27 flags:0]];
+		[self.viewer keyAction:[self navigationKey:27 flags:0 repeating:YES]];
+		XCTAssertNil(guide.superview);
+		XCTAssertTrue(host.visible);
+		[self.viewer setValue:@[@{@"key":@"?", @"modifier":@1, @"action":@5}] forKey:@"keyArray"];
+		[self.viewer menuWillOpen:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"");
+		[self.viewer menuDidClose:help];
+		[self.viewer keyAction:question];
+		[self.viewer waitForInFlightLoad];
+		XCTAssertNil(guide.superview);
+		XCTAssertEqual(self.viewer.co_firstImagePageIndex, 0);
+		[self.viewer toggleShortcutGuide:nil];
+		XCTAssertNotNil(guide.superview);
+		[self.viewer toggleShortcutGuide:nil];
+		XCTAssertNil(guide.superview);
+	} @finally {
+		[self.viewer menuDidClose:help];
+		item.target = previousTarget;
+		host.delegate = nil;
+		[host close];
+		[self.viewer setValue:nil forKey:@"window"];
+	}
+}
+
 - (void)testBookmarkThumbnailsUseOnlyAvailablePagesForLabelsPagingAndSelection
 {
 	[self open:self.book];
@@ -2301,6 +2541,14 @@
 	NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(performViewerMenuAction:) keyEquivalent:@""];
 	item.tag = tag;
 	[self.viewer performViewerMenuAction:item];
+}
+
+- (NSString *)switchbackMenuTitle
+{
+	NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(performViewerMenuAction:) keyEquivalent:@""];
+	item.tag = COViewerSwitchback;
+	[self.viewer validateMenuItem:item];
+	return item.title;
 }
 
 - (void)rememberHere { [self invokeNavigationItem:COViewerRememberPosition]; }
@@ -3363,18 +3611,21 @@
 
 - (void)testSwitchbackReturnsToTheRememberedBookAfterReadingIntoAnother
 {
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	[self open:self.book];
 	[self.viewer co_performHalfNext];
 	[self rememberHere]; // A 2–3
 	[self open:self.other]; // Reading past the end of A opens the next book.
 	int otherPage = self.viewer.nowPage;
 	BOOL otherPair = self.viewer.hasSecondImage;
-	XCTAssertTrue([[self.viewer valueForKey:@"switchbackMenuTitle"] containsString:@"A"]);
+	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
+		@"チェックポイントにスイッチバック（A・2–3ページ）" : @"Switch Back to Checkpoint (A, Pages 2–3)");
 	[self loadBook:^{ [self switchback]; }];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.book);
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	XCTAssertTrue(self.viewer.hasSecondImage);
-	XCTAssertTrue([[self.viewer valueForKey:@"switchbackMenuTitle"] containsString:@"B"]);
+	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
+		@"元の位置にスイッチバック（B・1–2ページ）" : @"Switch Back to Previous Position (B, Pages 1–2)");
 	[self loadBook:^{ [self switchback]; }];
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], self.other);
 	XCTAssertEqual(self.viewer.nowPage, otherPage);
@@ -3611,6 +3862,7 @@
 
 - (void)testSwitchbackMenuTracksTheDestinationAndProtectsTextInput
 {
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	[self open:self.book];
 	VisibleReadingWindow *window = [VisibleReadingWindow new];
 	[self.viewer setValue:window forKey:@"window"];
@@ -3627,19 +3879,21 @@
 	[menu update];
 	XCTAssertTrue(remember.enabled);
 	XCTAssertFalse(back.enabled);
+	XCTAssertEqualObjects(back.title, japanese ? @"チェックポイントにスイッチバック" : @"Switch Back to Checkpoint");
 	XCTAssertEqualObjects(remember.keyEquivalent, @"c");
 	XCTAssertEqual(remember.keyEquivalentModifierMask, NSEventModifierFlagOption);
 	[self.viewer co_performHalfNext];
 	[menu performActionForItemAtIndex:0];
-	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
-	XCTAssertEqualObjects([[overlay valueForKey:@"infoString"] string], japanese ? @"2–3ページを覚えました" : @"Remembered pages 2–3");
+	XCTAssertEqualObjects([[overlay valueForKey:@"infoString"] string], japanese ?
+		@"2–3ページにチェックポイントを置きました" : @"Checkpoint placed (Pages 2–3)");
 	[overlay setInfoString:@""];
 	[self.viewer goTo:2 array:nil];
 	[menu update];
 	XCTAssertTrue(back.enabled);
 	XCTAssertEqualObjects(back.keyEquivalent, @"c");
 	XCTAssertEqual(back.keyEquivalentModifierMask, 0U);
-	XCTAssertEqualObjects(back.title, japanese ? @"スイッチバック（2–3ページ）" : @"Switchback (Pages 2–3)");
+	NSString *toCheckpoint = japanese ? @"チェックポイントにスイッチバック（2–3ページ）" : @"Switch Back to Checkpoint (Pages 2–3)";
+	XCTAssertEqualObjects(back.title, toCheckpoint);
 	[self.canvas beginPageEntry];
 	[menu update];
 	XCTAssertFalse(remember.enabled);
@@ -3665,13 +3919,38 @@
 	[menu update];
 	XCTAssertEqual(self.viewer.nowPage, 2);
 	XCTAssertTrue(self.viewer.hasSecondImage);
-	XCTAssertEqualObjects(back.title, japanese ? @"スイッチバック（3ページ）" : @"Switchback (Page 3)");
+	XCTAssertEqualObjects(back.title, japanese ? @"元の位置にスイッチバック（3ページ）" : @"Switch Back to Previous Position (Page 3)");
 	XCTAssertNil([overlay valueForKey:@"infoString"]);
 	[self switchback];
+	[menu update];
+	XCTAssertEqualObjects(back.title, toCheckpoint);
 	[self rememberHere];
-	XCTAssertEqualObjects([[overlay valueForKey:@"infoString"] string], japanese ? @"3ページを覚えました" : @"Remembered page 3");
+	[menu update];
+	XCTAssertEqualObjects(back.title, japanese ? @"チェックポイントにスイッチバック（3ページ）" : @"Switch Back to Checkpoint (Page 3)");
+	XCTAssertEqualObjects([[overlay valueForKey:@"infoString"] string], japanese ?
+		@"3ページにチェックポイントを置きました" : @"Checkpoint placed (Page 3)");
 	[overlay resetTransientAccessories];
 	[self.viewer setValue:nil forKey:@"window"];
+}
+
+- (void)testCheckpointLabelsDistinguishFolderItemsAndIndividualImages
+{
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	NSString *root = [self imageFolderWithWidths:@[@600, @610, @620]];
+	[self open:root expectedPages:3];
+	[self.viewer goTo:1 array:nil];
+	[self rememberHere];
+	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
+		@"チェックポイントにスイッチバック（2番目の項目）" : @"Switch Back to Checkpoint (Item 2)");
+	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:3];
+	[self rememberHere];
+	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
+		@"チェックポイントにスイッチバック（1枚目）" : @"Switch Back to Checkpoint (Image 1)");
+	[self.viewer goTo:2 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self switchback];
+	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
+		@"元の位置にスイッチバック（3枚目）" : @"Switch Back to Previous Position (Image 3)");
 }
 
 - (void)testEmptyFolderDisablesBothSwitchbackCommands

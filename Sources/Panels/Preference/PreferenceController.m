@@ -66,6 +66,7 @@
 @end
 
 @implementation PreferenceController
+@synthesize keyActions;
 
 static const int DIALOG_OK		= 128;
 static const int DIALOG_CANCEL	= 129;
@@ -80,30 +81,6 @@ static const int DIALOG_CANCEL	= 129;
 			nil];
 }
 
-+ (BOOL)addDefaultFullscreenKeyBindingIfPossibleToArray:(NSMutableArray *)bindings
-{
-	for (NSDictionary *binding in bindings) {
-		if ([[binding objectForKey:@"action"] intValue] == 49) {
-			return NO;
-		}
-		NSString *key = [binding objectForKey:@"key"];
-		if ([[binding objectForKey:@"modifier"] intValue] == 0 &&
-			([key isEqualToString:@"f"] || [key isEqualToString:@"F"])) {
-			return NO;
-		}
-	}
-	[bindings addObject:[self defaultFullscreenKeyBinding]];
-	return YES;
-}
-
-+ (NSArray *)legacySwitchbackKeyBindings
-{
-	return @[
-		@{@"action": @(COViewerRememberPosition), @"keyname": @"option+b", @"key": @"b", @"modifier": @(COKeyModifierOption)},
-		@{@"action": @(COViewerSwitchback), @"keyname": @"b", @"key": @"b", @"modifier": @0}
-	];
-}
-
 + (NSArray *)defaultHierarchyKeyBindings
 {
 	return @[
@@ -112,100 +89,6 @@ static const int DIALOG_CANCEL	= 129;
 		@{@"action": @(COViewerOpenSelectedItem), @"keyname": @"command+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierCommand)},
 		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)}
 	];
-}
-
-+ (void)installBindings:(NSArray *)bindings once:(NSString *)installed inDefaults:(NSUserDefaults *)settings
-{
-	if ([settings boolForKey:installed]) return;
-	NSArray *original = [settings arrayForKey:@"KeyArray"] ?: @[];
-	NSMutableArray *common = [NSMutableArray arrayWithArray:original];
-	NSArray *groups = @[original, [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
-	for (NSDictionary *candidate in bindings) {
-		BOOL used = NO;
-		for (NSArray *group in groups) {
-			for (NSDictionary *binding in group) {
-				NSString *key = [binding[@"key"] lowercaseString];
-				if ([key isEqual:@"\b"]) key = @"\177";
-				if ([binding[@"action"] intValue] == [candidate[@"action"] intValue] ||
-					([binding[@"modifier"] intValue] == [candidate[@"modifier"] intValue] &&
-					 [key isEqualToString:candidate[@"key"]])) {
-					used = YES;
-					break;
-				}
-			}
-			if (used) break;
-		}
-		if (!used) [common addObject:candidate];
-	}
-	[settings setObject:common forKey:@"KeyArray"];
-	[settings setBool:YES forKey:installed];
-}
-
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	[self installBindings:[self legacySwitchbackKeyBindings] once:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
-}
-
-+ (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	NSString *installed = @"DidInstallHierarchyKeyBindings";
-	NSString *migrated = @"DidRemoveDefaultParentDeleteBinding";
-	if ([settings boolForKey:migrated]) return;
-	if (![settings boolForKey:installed]) {
-		[self installBindings:[self defaultHierarchyKeyBindings] once:installed inDefaults:settings];
-	} else {
-		// The old installer appended these two entries together in the common table.
-		NSArray *common = [settings arrayForKey:@"KeyArray"];
-		NSIndexSet *parents = [common indexesOfObjectsPassingTest:^BOOL(NSDictionary *binding, NSUInteger index, BOOL *stop) {
-			return [binding[@"action"] integerValue] == COViewerParentFolder;
-		}];
-		NSDictionary *up = @{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)};
-		NSDictionary *backspace = @{@"action": @(COViewerParentFolder), @"keyname": @"delete", @"key": @"\177", @"modifier": @0};
-		if (parents.count == 2 && parents.lastIndex == parents.firstIndex + 1 &&
-			[common[parents.firstIndex] isEqual:up] && [common[parents.lastIndex] isEqual:backspace]) {
-			NSMutableArray *updated = [NSMutableArray arrayWithArray:common];
-			[updated removeObjectAtIndex:parents.lastIndex];
-			[settings setObject:updated forKey:@"KeyArray"];
-		}
-	}
-	[settings setBool:YES forKey:migrated];
-}
-
-+ (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	NSString *flag = @"DidMigrateVerticalKeyBindings";
-	if ([settings boolForKey:flag]) return;
-	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
-	// Only the common table shipped these aliases. Mode-specific overrides are user choices.
-	NSDictionary *letters = @{@8:@"c", @9:@"d", @35:@"c", @36:@"d"};
-	for (NSDictionary *target in [self defaultKeyArray]) {
-		NSNumber *action = target[@"action"];
-		NSString *letter = letters[action];
-		if (!letter || ![@[@"\uF700", @"\uF701"] containsObject:target[@"key"]]) continue;
-		NSString *arrow = target[@"key"];
-		int modifier = [target[@"modifier"] intValue];
-		NSNumber *bookmark = [letter isEqual:@"c"] ? @6 : @7;
-		BOOL hasBookmarkLetter = NO;
-		NSDictionary *occupied = nil;
-		NSMutableArray *aliases = [NSMutableArray array];
-		for (NSDictionary *binding in common) {
-			NSString *key = [binding[@"key"] lowercaseString];
-			int mask = [binding[@"modifier"] intValue];
-			if (mask == modifier && [key isEqual:arrow]) occupied = binding;
-			if ([binding[@"switchAction"] boolValue]) continue;
-			if (!mask && [key isEqual:letter] && [binding[@"action"] isEqual:bookmark]) hasBookmarkLetter = YES;
-			if (mask == (modifier | COKeyModifierControl) && [binding[@"action"] isEqual:action] &&
-				([key isEqual:letter] || [key isEqual:arrow])) [aliases addObject:binding];
-		}
-		if (!aliases.count) continue;
-		[common removeObjectsInArray:aliases];
-		// The original bare arrows duplicated C/D. Never take the only bookmark shortcut.
-		if (!modifier && hasBookmarkLetter && [occupied[@"action"] isEqual:bookmark] && ![occupied[@"switchAction"] boolValue])
-			[common replaceObjectAtIndex:[common indexOfObject:occupied] withObject:target];
-		else if (!occupied) [common addObject:target];
-	}
-	[settings setObject:common forKey:@"KeyArray"];
-	[settings setBool:YES forKey:flag];
 }
 
 static NSDictionary *COLetterKey(NSString *letter, int modifier, int action)
@@ -556,6 +439,8 @@ static NSArray *COScrollKeys(BOOL horizontal)
 
 + (void)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings
 {
+	[ShortcutMigration migrate:settings factory:@{@"KeyArray": self.defaultKeyArray,
+		@"KeyArrayMode2": self.defaultKeyArrayMode2, @"KeyArrayMode3": self.defaultKeyArrayMode3}];
 	// A missing zoom table must not shadow letters from a saved common layout.
 	BOOL newLayout = [settings arrayForKey:@"KeyArray"] == nil;
 	if (newLayout) [settings setObject:[self defaultKeyArray] forKey:@"KeyArray"];
@@ -1479,7 +1364,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSMutableDictionary *arrays = [NSMutableDictionary dictionary];
 	for (NSString *key in factory) arrays[key] = [defaults arrayForKey:key] ?: @[];
 	[inputEditor begin:arrays];
-	[inputView start:factory];
+	[inputView start:factory previous:[ShortcutMigration previousKeyboard:defaults]];
 }
 
 - (BOOL)isRecordingRemote

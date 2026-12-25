@@ -1,0 +1,164 @@
+import XCTest
+
+final class ShortcutMapTests: XCTestCase {
+	private let physical: [UInt16] = [119, 97, 115, 100]
+	private func key(_ key: String, _ action: Int, _ flags: Int = 0, step: Int? = nil, reverse: Bool = false) -> BindingFields {
+		var result: BindingFields = ["key": key, "action": action, "modifier": flags, "switchAction": reverse]
+		result["value"] = step
+		return result
+	}
+
+	private var arrays: BindingArrays {
+		let vertical = [key("w", 30, step: 20), key("\u{f700}", 30, step: 20),
+						key("s", 31, step: 20), key("\u{f701}", 31, step: 20), key(" ", 27)]
+		let horizontal = [key("a", 32, step: 20), key("\u{f702}", 32, step: 20),
+						  key("d", 33, step: 20), key("\u{f703}", 33, step: 20)]
+		return [
+			"KeyArray": [key("a", 0, reverse: true), key("d", 1, reverse: true), key(" ", 0), key("z", 0, reverse: true),
+						 key("\u{f702}", 0, reverse: true), key("\u{f703}", 1, reverse: true),
+						 key("w", 9), key("s", 8), key("\u{f700}", 9), key("\u{f701}", 8), key("\r", 21),
+						 key("\u{3}", 21, 8), key("l", 34), key("t", 18), key("k", 10, 100), key("2", 39, step: 20)],
+			"KeyArrayMode2": vertical, "KeyArrayMode3": vertical + horizontal
+		]
+	}
+
+	private func map(_ context: ShortcutContext, _ bindings: BindingArrays? = nil) -> ShortcutMap {
+		ShortcutMap(arrays: bindings ?? arrays, context: context, catalog: InputCatalog(menu: NSMenu(), domain: .key), physical: physical)
+	}
+
+	func testGuideUsesTheActiveModeAndDirectionWithoutMirroringScrolling() {
+		let context = ShortcutContext()
+		for (mode, expected) in [[9, 0, 8, 1], [30, 0, 31, 1], [30, 32, 31, 33], [30, 32, 31, 33]].enumerated() {
+			context.mode = Int32(mode)
+			for left in [false, true] {
+				context.readFromLeft = left
+				let model = map(context)
+				XCTAssertEqual(model.pairs.map { Int($0.match.action) }, expected.map { left && $0 < 2 ? 1 - $0 : $0 })
+				let rows = model.sections.flatMap(\.rows)
+				XCTAssertEqual(rows.first(where: { $0.keys.contains("Z") })?.action, left ? 1 : 0)
+				XCTAssertEqual(rows.first(where: { $0.keys.contains("Space") })?.action, mode == 0 ? 0 : 27)
+				XCTAssertFalse(rows.flatMap(\.keys).contains("K"))
+			}
+		}
+	}
+
+	func testAShadowedOrDifferentActionAndAmountCannotBeShownAsAnEquivalentPair() {
+		var edited = arrays
+		edited["KeyArrayMode2"]!.insert(key("a", 999), at: 0)
+		edited["KeyArrayMode2"]!.insert(key("s", 31, step: 50), at: 0)
+		edited["KeyArrayMode2"]!.insert(key("d", 1), at: 0)
+		let c = ShortcutContext()
+		c.mode = 1
+		let model = map(c, edited)
+		XCTAssertEqual(model.pairs.map(\.index), [0])
+		XCTAssertFalse(model.sections.flatMap(\.rows).flatMap(\.keys).contains("A"))
+		let qwertz = ShortcutPair.pairs(physical: [122, 113, 115, 100]) { code in
+			guard let binding = ViewerActionResolver.resolveKeyAction(character: code.code, modifier: 0,
+																	 bindings: self.arrays["KeyArray"]!, readFromLeft: false) else { return nil }
+			return ShortcutMatch(fields: binding.binding, readFromLeft: false)
+		}
+		XCTAssertEqual(qwertz.map(\.index), [2, 3])
+	}
+
+	func testShelfAndGridReserveOnlyVisiblePositionsAndOverrideNumberEntry() {
+		let c = ShortcutContext()
+		c.shelf = true
+		c.opensSelection = true
+		c.positions = [["J", "K", "L"]]
+		let rows = map(c).sections.flatMap(\.rows)
+		XCTAssertEqual(rows.filter { $0.keys.contains("L") }.count, 1)
+		XCTAssertNil(rows.first { $0.action == 34 })
+		XCTAssertTrue(rows.contains { $0.action == 57 && $0.keys.contains("↩") && $0.keys.contains("⌅") })
+		XCTAssertFalse(rows.contains { $0.action == 21 || $0.keys.contains("⌘1") })
+		c.positions = [["J", "K", ""]]
+		XCTAssertTrue(map(c).sections.flatMap(\.rows).contains { $0.action == 34 && $0.keys == ["L"] })
+		c.reservedPositions = ["L"]
+		XCTAssertFalse(map(c).sections.flatMap(\.rows).contains { $0.keys.contains("L") })
+		c.reservedPositions = []
+		c.grid = true
+		c.mode = 3
+		c.positions = [["U", "", "O"], ["J", "K", "L"]]
+		c.gridActions = IndexSet([0, 1, 8, 9, 18, 57, 58])
+		let grid = map(c)
+		XCTAssertEqual(grid.pairs.map(\.match.action), [9, 0, 8, 1])
+		let gridRows = grid.sections.flatMap(\.rows)
+		XCTAssertEqual(gridRows.first { !$0.positionRows.isEmpty }?.positionRows, c.positions)
+		XCTAssertTrue(gridRows.contains { $0.action == 18 && $0.keys.contains("T") && $0.keys.contains("⌘W") })
+		XCTAssertFalse(gridRows.contains { $0.action == 39 || $0.action == 34 || $0.action == 21 })
+	}
+
+	func testOnlyActiveLayerAndPhysicalPositionsCanReserveTheGuideKey() {
+		var bindings = arrays
+		bindings["KeyArrayMode2"]!.append(key("?", 0, 1))
+		let c = ShortcutContext()
+		XCTAssertTrue(map(c, bindings).hasQuestionShortcut)
+		c.mode = 1
+		XCTAssertFalse(map(c, bindings).hasQuestionShortcut)
+		c.grid = true
+		XCTAssertTrue(map(c, bindings).hasQuestionShortcut)
+		c.positions = [["?", "K"]]
+		XCTAssertFalse(map(c, bindings).hasQuestionShortcut)
+		c.grid = false
+		c.positions = []
+		c.original = true
+		XCTAssertTrue(map(c, bindings).hasQuestionShortcut)
+		bindings["KeyArrayMode3"]!.append(key("?", 31, 1, step: 20))
+		XCTAssertFalse(map(c, bindings).hasQuestionShortcut)
+	}
+
+	func testThumbnailCloseAliasesAndUndoDoNotDuplicateCommands() {
+		var bindings = arrays
+		bindings["KeyArray"]! += [key("h", 46), key("z", 0, 16), key("Z", 1, 17)]
+		let c = ShortcutContext()
+		c.grid = true
+		c.gridActions = IndexSet([0, 1, 18, 46])
+		let rows = map(c, bindings).sections.flatMap(\.rows)
+		XCTAssertEqual(rows.first { $0.action == 18 }?.keys, ["T", "H", "⌘W"])
+		XCTAssertFalse(rows.contains { $0.action == 46 })
+		c.grid = false
+		c.undoTitle = "Undo"
+		c.redoTitle = "Redo"
+		let main = map(c, bindings).sections.flatMap(\.rows)
+		XCTAssertEqual(main.filter { $0.keys.contains("⌘Z") }.map(\.title), ["Undo"])
+		XCTAssertEqual(main.filter { $0.keys.contains("⇧⌘Z") }.map(\.title), ["Redo"])
+	}
+
+	func testOriginalSizeForcesItsOwnScrollKeysAndKeepsStandalonePageKeys() {
+		let c = ShortcutContext()
+		c.original = true
+		let model = map(c)
+		XCTAssertEqual(model.pairs.map(\.match.action), [30, 32, 31, 33])
+		let rows = model.sections.flatMap(\.rows)
+		XCTAssertTrue(rows.contains { $0.action == 0 && $0.keys == ["Z"] })
+		XCTAssertTrue(rows.contains { $0.action == 27 && $0.keys == ["Space"] })
+		XCTAssertTrue(rows.contains { $0.action == 46 && $0.keys == ["⌘W"] })
+		XCTAssertFalse(rows.contains { $0.action == 18 || $0.action == 21 || $0.keys.contains("⌘1") })
+	}
+
+	func testOpenGuideFollowsTheActiveSurfaceAndFitsANarrowReader() throws {
+		let guide = ShortcutGuide(frame: .zero)
+		guide.configure(NSMenu(), arrays: arrays)
+		let reader = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 700))
+		let grid = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 440))
+		let c = ShortcutContext()
+		guide.present(in: reader, context: c, changes: false)
+		XCTAssertTrue(reader.bounds.contains(guide.frame))
+		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
+		XCTAssertTrue(list.subviews.contains { $0.identifier?.rawValue == "guide.action.21" })
+		c.grid = true
+		c.gridActions = IndexSet([0, 1, 8, 9, 18])
+		c.positions = [["J", "", "L"]]
+		guide.present(in: grid, context: c, changes: false)
+		XCTAssertFalse(reader.subviews.contains(guide))
+		XCTAssertTrue(grid.bounds.contains(guide.frame))
+		XCTAssertFalse(list.subviews.contains { $0.identifier?.rawValue == "guide.action.21" })
+		XCTAssertTrue(list.subviews.contains { $0.identifier?.rawValue == "guide.action.18" })
+		grid.setFrameSize(NSSize(width: 200, height: 210))
+		XCTAssertTrue(grid.bounds.contains(guide.frame), "\(guide.frame) inside \(grid.bounds)")
+		XCTAssertEqual(guide.frame.width, 184)
+		grid.setFrameSize(NSSize(width: 1200, height: 800))
+		XCTAssertEqual(guide.frame.width, 638)
+		guide.dismiss()
+		XCTAssertNil(guide.superview)
+	}
+}

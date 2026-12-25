@@ -129,10 +129,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 }
 + (NSArray*)defaultKeyArray;
 + (NSDictionary *)defaultFullscreenKeyBinding;
-+ (BOOL)addDefaultFullscreenKeyBindingIfPossibleToArray:(NSMutableArray *)bindings;
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
-+ (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
-+ (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
 + (NSArray*)defaultKeyArrayMode2;
 + (NSArray*)defaultKeyArrayMode3;
 + (NSArray*)defaultMouseArray;
@@ -146,6 +142,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
 
 - (void)preferences;
+@property (nonatomic, readonly) NSMenu *keyActions;
 - (BOOL)isRecordingRemote;
 - (void)recordRemote:(NSString *)characters;
 

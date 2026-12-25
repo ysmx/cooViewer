@@ -346,6 +346,52 @@
 	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], (@[remote, backspace]));
 }
 
+- (void)testMigratedKeyboardRestoresOnlyAfterSavingSettings
+{
+	// Factory keyboard rows from v1.7.9, before the editor sorts the common table.
+	NSURL *file = [[NSBundle bundleForClass:self.class] URLForResource:@"Keyboard-1.7.9" withExtension:@"json"];
+	XCTAssertNotNil(file);
+	if (!file) return;
+	NSDictionary *legacy = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:file] options:0 error:nil];
+	XCTAssertEqual(legacy.count, 3U);
+	for (NSString *key in legacy) [self.settings setObject:legacy[key] forKey:key];
+	[self.settings setObject:@"1.7.9" forKey:@"Version"];
+	for (NSString *key in @[@"DidCheckNavigationShortcuts", @"ShowNavigationShortcutChanges", @"KeyboardBeforeNavigationShortcuts"])
+		[self.settings removeObjectForKey:key];
+	[PreferenceController installMissingKeyArraysInDefaults:self.settings];
+	XCTAssertEqualObjects([self.settings dictionaryForKey:@"KeyboardBeforeNavigationShortcuts"], legacy);
+	NSArray *current = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertNotEqualObjects(current, legacy[@"KeyArray"]);
+	for (NSNumber *save in @[@NO, @YES]) {
+		XCTAssertTrue([self.settings boolForKey:@"ShowNavigationShortcutChanges"]);
+		[self modal:^{
+			NSButton *restore = [self control:@"restore"];
+			XCTAssertFalse(restore.hidden);
+			XCTAssertFalse(NSIntersectsRect(restore.frame, [[self control:@"reset"] frame]));
+			[self select:@"devices" segment:1];
+			XCTAssertTrue(restore.hidden);
+			[self select:@"devices" segment:2];
+			XCTAssertTrue(restore.hidden);
+			[self select:@"devices" segment:0];
+			XCTAssertFalse(restore.hidden);
+			for (NSNumber *response in @[@(NSAlertSecondButtonReturn), @(NSAlertFirstButtonReturn)]) {
+				[self click:@"restore"];
+				[self waitFor:^BOOL{ return self.sheet.visible; }];
+				[self.pane.window endSheet:self.sheet returnCode:response.integerValue];
+				[self waitFor:^BOOL{ return self.sheet == nil; }];
+				BOOL restored = response.integerValue == NSAlertFirstButtonReturn;
+				XCTAssertEqual([self find:@"binding.0.127.0" in:self.pane] != nil, restored);
+				XCTAssertEqual([self find:@"binding.0.99.2" in:self.pane] != nil, !restored);
+			}
+			XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], current);
+		} save:save.boolValue];
+		if (!save.boolValue) XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], current);
+	}
+	XCTAssertFalse([self.settings boolForKey:@"ShowNavigationShortcutChanges"]);
+	[PreferenceController installMissingKeyArraysInDefaults:self.settings];
+	for (NSString *key in legacy) XCTAssertEqualObjects([self.settings arrayForKey:key], legacy[key]);
+}
+
 - (void)testResetAndSaveReplacesOnlyTheKeyboardAcrossAllModes
 {
 	NSDictionary *remote = @{@"key":@"\010", @"modifier":@100, @"action":@53};
@@ -590,6 +636,23 @@
 	} save:NO];
 }
 
+- (void)testCheckpointCommandsFitBothInputLists
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		for (NSInteger device = 0; device <= 1; device++) {
+			[self select:@"devices" segment:device];
+			NSTextField *place = [self control:device ? @"label.65" : @"label.53"];
+			NSTextField *go = [self control:device ? @"label.66" : @"label.54"];
+			XCTAssertEqualObjects(place.stringValue, NSLocalizedString(@"Place Checkpoint", @""));
+			XCTAssertEqualObjects(go.stringValue, NSLocalizedString(@"Switch Back to Checkpoint", @""));
+			for (NSTextField *label in @[place, go]) {
+				XCTAssertGreaterThanOrEqual(NSWidth(label.frame), label.cell.cellSize.width, @"%@", label.stringValue);
+			}
+		}
+	} save:NO];
+}
+
 - (void)testActionOrderColumnsAndFixedOperations
 {
 	[self loadKeyboardDefaults];
@@ -606,9 +669,12 @@
 		NSButton *letter = [self control:@"binding.0.122.0"];
 		NSButton *alias = [self control:@"binding.0.97.0"];
 		NSButton *space = [self control:@"binding.0.32.0"];
-		XCTAssertLessThan(NSMidX(arrow.frame), NSMidX(letter.frame));
-		XCTAssertLessThan(NSMaxX(letter.frame), NSMinX(alias.frame));
-		XCTAssertLessThan(NSMaxX(alias.frame), NSMinX(space.frame));
+		XCTAssertLessThan(NSMaxX(alias.frame), NSMinX(letter.frame));
+		XCTAssertLessThan(NSMaxX(letter.frame), NSMinX(arrow.frame));
+		XCTAssertLessThan(NSMaxX(arrow.frame), NSMinX(space.frame));
+		if ([self find:@"diagram.characters" in:self.pane]) {
+			XCTAssertEqualWithAccuracy(NSMidX(alias.frame), NSMidX([[self control:@"binding.0.119.0"] frame]), 1);
+		}
 		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(letter.frame), 1);
 		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(alias.frame), 1);
 		XCTAssertEqualWithAccuracy(NSMidY(arrow.frame), NSMidY(space.frame), 1);
@@ -619,7 +685,7 @@
 		XCTAssertEqualWithAccuracy(NSMidX(space.frame), NSMidX([[self control:@"binding.0.32.1"] frame]), 1);
 		XCTAssertLessThan(NSMidX([[self control:@"binding.0.13.0"] frame]), NSMidX([[self control:@"binding.0.3.8"] frame]));
 		CGFloat y = -1;
-		for (NSNumber *code in @[@0,@1,@2,@3,@13,@14,@5,@4,@21,@8,@9,@35,@57,@58,@39,@30,@10,@6,@7,@53,@54,@18,@42,@51,@52,@49,@41,@19,@48]) {
+		for (NSNumber *code in @[@0,@1,@9,@8,@58,@57,@2,@3,@13,@14,@5,@4,@55,@56,@35,@36,@30,@21,@39,@10,@6,@7,@53,@54,@18,@42,@51,@52,@49,@41,@19,@48]) {
 			NSControl *label = [self control:[@"label." stringByAppendingString:code.stringValue]];
 			XCTAssertGreaterThan(NSMinY(label.frame), y, @"%@", code);
 			y = NSMinY(label.frame);

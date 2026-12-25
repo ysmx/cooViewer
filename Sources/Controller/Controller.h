@@ -33,6 +33,7 @@
 @class COFolderPreview;
 @class COParentListing;
 @class COPositionKeyboard;
+@class ShortcutGuide;
 
 // Stored action numbers are part of the user's key and mouse preferences.
 enum {
@@ -235,6 +236,8 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 	BOOL openPageLoadPending;
 	COReadingPosition *openingFromPosition;
 	NSMutableDictionary<NSNumber *, id> *keyPresses;
+	ShortcutGuide *shortcutGuide;
+	NSUndoManager *bookmarkUndoManager;
 	NSMutableArray *archiveNavigationStack;
 	
 }
@@ -299,6 +302,10 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 
 
 - (IBAction)preferences:(id)sender;
+- (IBAction)toggleShortcutGuide:(id)sender;
+- (void)refreshShortcutGuide;
+- (BOOL)handleShortcutGuideKey:(NSEvent *)event;
+- (NSUndoManager *)bookmarkUndoManager;
 - (void)setPreferences;
 - (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original;
 

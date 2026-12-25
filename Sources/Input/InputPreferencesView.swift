@@ -3,6 +3,7 @@ import AppKit
 @objc final class InputPreferencesView: NSView, NSSearchFieldDelegate {
 	private var editor: InputBindingEditor!
 	private var factory: BindingArrays = [:]
+	private var previous: BindingArrays?
 	private var cancelRemote: (() -> Void)?
 	private var keys: InputCatalog!
 	private var mouse: InputCatalog!
@@ -16,6 +17,7 @@ import AppKit
 	private let search = NSSearchField()
 	private let legend = NSTextField(labelWithString: "")
 	private let reset = NSButton()
+	private let restore = NSButton()
 	private let scroll = NSScrollView()
 	private let list = InputShortcutList()
 	private var footer: [NSView] = []
@@ -51,13 +53,19 @@ import AppKit
 		reset.bezelStyle = .rounded
 		reset.controlSize = .small
 		reset.target = self
-		reset.action = #selector(confirmReset)
+		reset.action = #selector(confirmReset(_:))
+		restore.identifier = .init("restore")
+		restore.title = inputString("RestorePrevious")
+		restore.bezelStyle = .rounded
+		restore.controlSize = .small
+		restore.target = self
+		restore.action = #selector(confirmReset(_:))
 		scroll.hasVerticalScroller = true
 		scroll.borderType = .bezelBorder
 		scroll.documentView = list
 		scroll.contentView.postsBoundsChangedNotifications = true
 		scroll.contentView.postsFrameChangedNotifications = true
-		for view in [heading, search, legend, reset, scroll] as [NSView] { addSubview(view) }
+		for view in [heading, search, legend, reset, restore, scroll] as [NSView] { addSubview(view) }
 		footer = [NSTextField(labelWithString: inputString("Scroll")), popup,
 				  NSTextField(labelWithString: inputString("Sensitivity")), wheel]
 		for view in footer { view.translatesAutoresizingMaskIntoConstraints = true; addSubview(view) }
@@ -65,11 +73,21 @@ import AppKit
 			name: NSView.frameDidChangeNotification, object: scroll.contentView)
 		NotificationCenter.default.addObserver(self, selector: #selector(scrolled),
 			name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+		NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged),
+			name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
 	}
 
-	@objc func start(_ factory: BindingArrays) {
+	@objc func start(_ factory: BindingArrays, previous: BindingArrays?) {
 		self.factory = factory
+		self.previous = previous
 		selectPane(devices)
+	}
+
+	@objc private func keyboardChanged() {
+		guard device == .keyboard, sheet == nil, editor?.profile != nil else { return }
+		let anchor = list.anchor()
+		rebuild()
+		list.restore(anchor)
 	}
 
 	@objc func finish() {
@@ -112,6 +130,7 @@ import AppKit
 			legend.stringValue = inputString("ReverseLegend") + (selectedLayer == .base ? "" : "     ● " + scope)
 		}
 		reset.title = inputString(device == .keyboard ? "ResetShortcuts" : "ResetAssignments")
+		restore.isHidden = device != .keyboard || previous == nil
 		needsLayout = true
 		layoutSubtreeIfNeeded()
 		rebuild()
@@ -134,9 +153,14 @@ import AppKit
 		let bottom: CGFloat = device == .mouse ? 70 : 7
 		let resetWidth = reset.intrinsicContentSize.width + 4
 		reset.frame = NSRect(x: width + 16 - resetWidth, y: bottom, width: resetWidth, height: 25)
-		legend.frame = NSRect(x: 18, y: bottom + 4, width: max(0, width - resetWidth - 10), height: 17)
+		let restoreWidth = restore.isHidden ? 0 : restore.intrinsicContentSize.width + 8
+		restore.frame = NSRect(x: reset.frame.minX - restoreWidth, y: bottom, width: max(0, restoreWidth - 4), height: 25)
+		let legendWidth = width - resetWidth - restoreWidth - 10
+		let extraLine = !restore.isHidden && legend.intrinsicContentSize.width > legendWidth
+		legend.frame = NSRect(x: 18, y: bottom + (extraLine ? 28 : 4), width: max(0, extraLine ? width : legendWidth), height: 17)
 		legend.toolTip = legend.stringValue
-		scroll.frame = NSRect(x: 16, y: bottom + 31, width: width, height: max(0, top - bottom - 38))
+		let listBottom = bottom + (extraLine ? 49 : 31)
+		scroll.frame = NSRect(x: 16, y: listBottom, width: width, height: max(0, top - listBottom - 7))
 		for (i, view) in footer.enumerated() {
 			let label = i % 2 == 0
 			view.frame = NSRect(x: label ? 18 : 235, y: (i < 2 ? 40 : 12) - (label ? 0 : 2),
@@ -164,7 +188,7 @@ import AppKit
 	private func rebuild() {
 		guard let profile = editor.profile else { return }
 		let query = InputSearch(search.stringValue, device: device)
-		let headers = device == .keyboard ? ["Arrows", "Characters", "Other"].map(inputString) : []
+		let headers = device == .keyboard ? ["Characters", "Arrows", "Other"].map(inputString) : []
 		list.clear(columns: headers)
 		if device == .remote {
 			showRemote(profile, query: query)
@@ -180,24 +204,27 @@ import AppKit
 		let entries = profile.displayedEntries(device, layer: layer)
 		let byCode = Dictionary(grouping: entries, by: { $0.spec.code })
 		let domain = catalog.domain
-		for section in InputSection.all {
+		let pairs = device == .keyboard && query.isEmpty ? ShortcutPair.pairs(profile: profile, mode: mode) : []
+		for section in InputSection.sections(for: domain, layer: layer) {
 			let title = inputString(section.name)
 			let showAll = query.matches(title)
 			var started = false
 			func header() {
-				if !started { list.beginSection(title); started = true }
+				if !started {
+					list.beginSection(title, pairs: section.name == "Navigation" ? pairs : [])
+					started = true
+				}
+			}
+			func reference(_ ref: InputReference) {
+				guard showAll || query.matches(ref.title) || query.matchesKey(ref.key)
+					|| ref.aliases.contains(where: query.matches) || query.matches(inputString("Fixed")) else { return }
+				header()
+				var cols = [[NSView]](repeating: [], count: 3)
+				cols[ref.column.rawValue].append(fixedLabel(ref.key, action: ref.title))
+				list.append(ref.title, columns: cols)
 			}
 			for code in section.codes(domain) {
-				if device == .keyboard {
-					let references: [InputReference] = code == 58 ? [.parent] : code == 42 ? InputReference.modes : []
-					for ref in references where showAll || query.matches(ref.title) || query.matchesKey(ref.key)
-						|| ref.aliases.contains(where: query.matches) || query.matches(inputString("Fixed")) {
-						header()
-						var cols = [[NSView]](repeating: [], count: 3)
-						cols[ref.column.rawValue].append(fixedLabel(ref.key, action: ref.title))
-						list.append(ref.title, columns: cols)
-					}
-				}
+				if device == .keyboard && code == 42 { InputReference.modes.forEach(reference) }
 				let values = byCode[code] ?? []
 				guard !values.isEmpty || ActionSpec(domain: domain, fields: ["action": code]).allowedNewLayers.contains(layer) else { continue }
 				let groups = Dictionary(grouping: values, by: { $0.group.value })
@@ -211,16 +238,23 @@ import AppKit
 						|| (domain == .key && code == 42 && query.matches(inputString("DisplayMode")))
 					var cols = [[NSView]](repeating: [], count: device == .keyboard ? 3 : 1)
 					for key in fixed where match || query.matchesKey(key) || query.matches(inputString("Fixed")) {
-						cols[device == .keyboard ? 1 : 0].append(fixedLabel(key, action: name))
+						cols[0].append(fixedLabel(key, action: name))
 					}
-					let sortedKeys = all.sorted { ($0.lookup.code == 13 ? 0 : 1) < ($1.lookup.code == 13 ? 0 : 1) }
+					let sortedKeys = device == .keyboard ? all.sorted {
+						(ShortcutKey($0.trigger)?.displayRank ?? 6) < (ShortcutKey($1.trigger)?.displayRank ?? 6)
+					} : all
 					for entry in sortedKeys {
 						let col = device == .keyboard ? InputKeyColumn(entry.trigger).rawValue : 0
 						guard match || query.matchesKey(InputCatalog.triggerName(entry))
 							|| (device == .keyboard && query.matches(headers[col]))
 							|| (entry.switchAction && query.matches(inputString("Reverse")))
 							|| (entry.layer != layer && query.matches(inputString("Inherited"))) else { continue }
-						cols[col].append(bindingButton(entry, layer: layer, profile: profile))
+						let button = bindingButton(entry, layer: layer, profile: profile)
+						if let key = ShortcutKey(entry.trigger), let pair = pairs.first(where: { $0.contains(key) }),
+						   entry.winner(in: profile, at: layer)?.id == entry.id {
+							button.pairIndex = pair.index
+						}
+						cols[col].append(button)
 					}
 					guard match || !cols.allSatisfy(\.isEmpty) else { continue }
 					header()
@@ -230,6 +264,7 @@ import AppKit
 					list.append(name, columns: cols, add: add, code: code)
 				}
 			}
+			if device == .keyboard && section.name == "Hierarchy" { reference(.parent) }
 		}
 		let unknown = entries.filter { catalog.names[$0.spec.code] == nil }
 		var shownUnknown = false
@@ -340,19 +375,21 @@ import AppKit
 		}
 	}
 
-	@objc private func confirmReset() {
+	@objc private func confirmReset(_ sender: NSButton) {
 		guard let parent = window, parent.attachedSheet == nil else { return }
+		let restoring = sender === restore
+		guard let bindings = restoring ? previous : factory else { return }
 		let alert = NSAlert()
 		let name = devices.label(forSegment: devices.selectedSegment) ?? ""
-		alert.messageText = device == .keyboard ? inputString("ResetShortcutsConfirm")
+		alert.messageText = restoring ? inputString("RestoreConfirm") : device == .keyboard ? inputString("ResetShortcutsConfirm")
 			: String(format: inputString("ResetConfirm"), name)
-		alert.informativeText = inputString("ResetScope")
-		alert.addButton(withTitle: inputString("Reset"))
+		alert.informativeText = inputString(restoring ? "RestoreScope" : "ResetScope")
+		alert.addButton(withTitle: inputString(restoring ? "RestoreKeyboard" : "Reset"))
 		alert.addButton(withTitle: inputString("Cancel")).keyEquivalent = "\u{1b}"
 		(alert.window as? NSPanel)?.worksWhenModal = true
 		alert.beginSheetModal(for: parent) { [weak self] response in
 			guard response == .alertFirstButtonReturn, let self else { return }
-			self.editor.reset(self.device, defaults: self.factory)
+			self.editor.reset(self.device, defaults: bindings)
 			self.rebuild()
 			self.list.restore(nil)
 		}

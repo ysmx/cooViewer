@@ -17,10 +17,10 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 
 ### Switchback
 
-A feature not found in the original version: move back and forth between two places in your reading, such as a character list or map and the page you are on.
+Switchback is one of the features added to the original cooViewer. Use it to move between a character list or map and the page you’re reading.
 
-- Press `⌥C` (**Remember This Position**) to remember one page or spread at a time, then `C` (**Switchback**) to jump there. Press `C` again to return to where you were
-- `C` takes you back even after you have moved to another folder, archive, or PDF. Closing the window or quitting the app clears the remembered position
+- Press `⌥C` (**Place Checkpoint**) on a page or spread. Press `C` (**Switch Back to Checkpoint**) to return to it, even from another folder, archive, or PDF
+- At the checkpoint, press `C` again (**Switch Back to Previous Position**) to resume reading. You can have one checkpoint at a time. Closing the window or quitting the app clears it
 - Spreads shifted by one page or paired with `⇧R` come back exactly as they were
 
 See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する) for details.
@@ -38,7 +38,9 @@ In **Settings → Appearance → Layout**, choose the number of slots in the fol
 - `E`, `⌘↓`, or `Return` opens the center item on the shelf. `Q` or `⌘↑` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
-Updates preserve your saved shortcuts. To replace all keyboard assignments with the new defaults, choose **Settings → Input → Keyboard → Reset Shortcuts…**. See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md) for the full list.
+Press `?` while browsing to see the shortcuts for the current view. You can keep reading with the guide open. Edit bindings in **Settings → Input**.
+
+Previous default layouts update automatically. Customized layouts stay intact. After an automatic update, choose **Keyboard → Restore Previous…** to get your old shortcuts back. See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md).
 
 ### macOS integration
 

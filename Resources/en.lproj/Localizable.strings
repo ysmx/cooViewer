@@ -75,14 +75,15 @@
 
 /* No comment provided by engineer. */
 "Go to Page" = "Go to Number";
-"Remember This Position" = "Remember This Position";
-"Switchback" = "Switchback";
-"Switchback (Page %@)" = "Switchback (Page %@)";
-"Switchback (Pages %@)" = "Switchback (Pages %@)";
-"Switchback (%@, Page %@)" = "Switchback (%@, Page %@)";
-"Switchback (%@, Pages %@)" = "Switchback (%@, Pages %@)";
-"Remembered page %@" = "Remembered page %@";
-"Remembered pages %@" = "Remembered pages %@";
+"Place Checkpoint" = "Place Checkpoint";
+"Switch Back to Checkpoint" = "Switch Back to Checkpoint";
+"Switch Back to Previous Position" = "Switch Back to Previous Position";
+"Checkpoint.Placed" = "Checkpoint placed (%@)";
+"Switchback.OtherBook" = "%@, %@";
+"Page %@" = "Page %@";
+"Pages %@" = "Pages %@";
+"Image %@" = "Image %@";
+"Item %@" = "Item %@";
 
 /* No comment provided by engineer. */
 "HalfNext/PrevPage*" = "Move by One*";
@@ -505,12 +506,6 @@
 "Start of Previous Subfolder" = "Start of Previous Subfolder";
 "Forward to %@" = "Forward to %@";
 "Back to %@" = "Back to %@";
-"Switchback (Image %@)" = "Switchback (Image %@)";
-"Switchback (%@, Image %@)" = "Switchback (%@, Image %@)";
-"Switchback (Item %@)" = "Switchback (Item %@)";
-"Switchback (%@, Item %@)" = "Switchback (%@, Item %@)";
-"Remembered image %@" = "Remembered image %@";
-"Remembered item %@" = "Remembered item %@";
 "Image %i" = "Image %i";
 "Item %i" = "Item %i";
 "Position" = "Position";
@@ -646,6 +641,15 @@
 "Input.Characters" = "Characters";
 "Input.Other" = "Other";
 "Input.Navigation" = "Navigation";
+"Input.Hierarchy" = "Hierarchy";
+"Input.PageSteps" = "Page Steps";
+"Input.Ends" = "First and Last";
+"Input.Continuous" = "Continuous Reading";
+"Input.JumpTo" = "Number and Percentage";
+"Input.RestorePrevious" = "Restore Previous…";
+"Input.RestoreConfirm" = "Restore the shortcuts from before the update?";
+"Input.RestoreScope" = "This replaces any keyboard shortcuts changed since the update in all display modes.";
+"Input.RestoreKeyboard" = "Restore Previous";
 "Input.Folders" = "Books and Folders";
 "Input.Scrolling" = "Scrolling";
 "Input.Bookmarks" = "Bookmarks";
@@ -692,3 +696,32 @@
 "Input.StillAvailable" = "The common binding for %@ stays active.";
 "Input.Reserved" = "%@ is a fixed shortcut.";
 "Input.PercentRange" = "Enter an integer between 0 and 100.";
+
+"Input.Guide" = "Keyboard Shortcuts";
+"Input.Changes" = "Shortcut Changes";
+"Input.ToChanges" = "Changes since 1.7.9";
+"Input.ToCurrent" = "Current Shortcuts";
+"Input.ChangeHeading" = "Main Changes";
+"Input.NewLayout" = "New Defaults";
+"Input.ToggleHint" = "Show/Hide";
+"Input.Position" = "Open by Position";
+"Input.GridRange" = "Go to Grid 1–10";
+"Input.PercentDigits" = "Go to 0–90%";
+"Input.Digits" = "Enter Number";
+"Input.DeleteDigit" = "Delete Last Digit";
+"Input.ConfirmNumber" = "Go to Number";
+"Input.ItemsForward" = "Forward %@ Items";
+"Input.ItemsBack" = "Back %@ Items";
+"Input.ImagesForward" = "Forward %@ Images";
+"Input.ImagesBack" = "Back %@ Images";
+"Input.ChangeMarks" = "Next / Previous Bookmark";
+"Input.ChangeSides" = "Actual Size on Left / Right";
+"Input.CloseOriginal" = "Close Actual Size";
+"Input.CloseViewer" = "Close Viewer";
+"Input.OriginalStart" = "Top Left";
+"Input.OriginalEnd" = "Bottom Right";
+"Input.OriginalUp" = "Screen Up / Previous Image";
+"Input.OriginalDown" = "Screen Down / Next Image";
+"Bookmark Removal" = "Bookmark Removal";
+"Bookmark Addition" = "Bookmark Addition";
+"Input.GuideFilters" = "Toggle Filters";

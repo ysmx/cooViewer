@@ -213,6 +213,15 @@
 - (void)testViewerMenuLayoutAndNavigation
 {
 	NSMenu *root = NSApp.mainMenu;
+	NSMenu *app = root.itemArray.firstObject.submenu;
+	NSInteger preferences = [app indexOfItemWithTarget:NSApp.delegate andAction:@selector(preferences:)];
+	XCTAssertNotEqual(preferences, -1);
+	NSMenuItem *settings = [app itemAtIndex:preferences];
+	XCTAssertEqualObjects(settings.keyEquivalent, @",");
+	XCTAssertEqual(settings.keyEquivalentModifierMask, NSEventModifierFlagCommand);
+	XCTAssertTrue([app itemAtIndex:preferences + 1].isSeparatorItem);
+	XCTAssertNotEqual([NSApp.helpMenu indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)], -1);
+	XCTAssertEqual((id)NSApp.helpMenu.delegate, (id)NSApp.delegate);
 	NSInteger viewIndex = [root indexOfItemWithTitle:NSLocalizedString(@"View", @"")];
 	XCTAssertGreaterThan(viewIndex, 0);
 	NSMenu *view = [root itemAtIndex:viewIndex].submenu;
@@ -234,8 +243,8 @@
 	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
 	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
-	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));
-	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switchback", @""));
+	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Place Checkpoint", @""));
+	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switch Back to Checkpoint", @""));
 	for (NSNumber *tag in @[@18, @42, @12, @20])
 		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	for (NSNumber *tag in @[@15, @16, @34])

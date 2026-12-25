@@ -434,12 +434,12 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="sep-switchback"/>
-                            <menuItem title="Remember This Position" tag="53" id="nav-item-53">
+                            <menuItem title="Place Checkpoint" tag="53" id="nav-item-53">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-53"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Switchback" tag="54" id="nav-item-54">
+                            <menuItem title="Switch Back to Checkpoint" tag="54" id="nav-item-54">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-54"/>
                                 </connections>
@@ -524,6 +524,20 @@
                                 </connections>
                             </menuItem>
                         </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Help" id="help-item">
+                    <menu key="submenu" title="Help" systemMenu="help" id="help-menu">
+                        <items>
+                            <menuItem title="Keyboard Shortcuts" id="shortcut-guide">
+                                <connections>
+                                    <action selector="toggleShortcutGuide:" target="484" id="shortcut-guide-action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                        <connections>
+                            <outlet property="delegate" destination="484" id="help-delegate"/>
+                        </connections>
                     </menu>
                 </menuItem>
             </items>
@@ -2316,8 +2330,8 @@ Gw
                             </menuItem>
                             <menuItem title="Go to Number" tag="21" id="2391"/>
                             <menuItem title="Go to Percentage" tag="39" id="2392"/>
-                            <menuItem title="Remember This Position" tag="53" id="key-remember"/>
-                            <menuItem title="Switchback" tag="54" id="key-switchback"/>
+                            <menuItem title="Place Checkpoint" tag="53" id="key-remember"/>
+                            <menuItem title="Switch Back to Checkpoint" tag="54" id="key-switchback"/>
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2679">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
@@ -2465,8 +2479,8 @@ Gw
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
                             <menuItem title="Return to Last Position" tag="60" id="3510"/>
-                            <menuItem title="Remember This Position" tag="65" id="mouse-remember"/>
-                            <menuItem title="Switchback" tag="66" id="mouse-switchback"/>
+                            <menuItem title="Place Checkpoint" tag="65" id="mouse-remember"/>
+                            <menuItem title="Switch Back to Checkpoint" tag="66" id="mouse-switchback"/>
                             <menuItem isSeparatorItem="YES" id="2693">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
