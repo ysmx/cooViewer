@@ -3857,7 +3857,7 @@ static NSString *COShortBookTitle(NSString *name)
 		if (!before || [before isEqual:after]) continue;
 		if (![self.bookRecords replaceBookmarks:after basedOn:[COBookmarkRevision revisionOfRecord:original[key]]
 			forKey:key reference:nil]) conflict = YES;
-		if ([key isEqualToString:currentKey]) {
+		if (currentKey && [key isEqualToString:currentKey]) {
 			[bookmarkUndoManager removeAllActions];
 			[self adoptBookmarksFromRecord:[defaults dictionaryForKey:@"BookSettings"][key]];
 			[self setBookmarkMenu];

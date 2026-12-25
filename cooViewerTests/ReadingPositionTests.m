@@ -1574,6 +1574,36 @@
 	XCTAssertFalse(self.viewer.hasSecondImage);
 }
 
+- (void)renameOnlyBookmarkInEditor:(NSString *)name
+{
+	self.editor.interaction = ^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		XCTAssertEqual(books.selectedRow, -1);
+		XCTAssertEqual(books.numberOfRows, 1);
+		[books selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+		XCTAssertEqual(marks.numberOfRows, 1);
+		[marks.dataSource tableView:marks setObjectValue:name forTableColumn:marks.tableColumns.firstObject row:0];
+		return YES;
+	};
+	[self.viewer editBookmark:nil];
+	XCTAssertEqual(self.viewer.bookmarkArray.count, 0U);
+	NSArray *saved = [self.preferences dictionaryForKey:@"BookSettings"][@"A.zip"][@"bookmarks"];
+	XCTAssertEqualObjects(saved.firstObject[@"name"], name);
+}
+
+- (void)testEditorSavesBookmarksWithoutACurrentSettingsRecord
+{
+	[self open:self.book];
+	[self.viewer addBookmark];
+	[self closeBook];
+	XCTAssertNil(self.viewer.readingSequence);
+	[self renameOnlyBookmarkInEditor:@"closed"];
+	[self open:self.other];
+	XCTAssertNil([self.viewer searchFromBookSettings:self.other key:NULL]);
+	[self renameOnlyBookmarkInEditor:@"other book open"];
+	[self open:self.book];
+	XCTAssertEqualObjects(self.viewer.bookmarkArray.firstObject[@"name"], @"other book open");
+}
+
 - (void)testEditorCommitsOnlyEditedBookmarksAgainstLatestSettings
 {
 	[self open:self.book];
