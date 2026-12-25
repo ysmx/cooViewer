@@ -128,11 +128,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	if (currentBookPath) [controller searchFromBookSettings:currentBookPath key:&key];
 	NSDictionary *original = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	allBookmark = [original mutableCopy];
-	bookNameArray = [[NSMutableArray alloc] init];
-	for (NSString *name in original) {
-		if (original[name][@"bookmarks"]) [bookNameArray addObject:name];
-	}
-	[bookNameArray sortUsingSelector:@selector(finderCompareS:)];
+	bookNameArray = [COBookmarkBookNames(original) mutableCopy];
 
 	[allBookNameTableView setDataSource:self];
 	[allBookNameTableView setDelegate:self];

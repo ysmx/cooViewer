@@ -253,6 +253,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 // A nil page follows the resume preference. @0 explicitly requests the first page.
 - (void)openBookAtPath:(NSString *)path page:(NSNumber *)page last:(BOOL)last;
 - (void)openBookmarkAtPath:(NSString *)path page:(int)page;
+- (void)moveToBookmarkForward:(BOOL)forward;
 - (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark settings:(NSDictionary *)settings;
 - (NSDictionary *)shelfItemAtIndex:(int)index;
 - (void)remapShelfPositions;
@@ -521,6 +522,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (BOOL)targetsLastPage;
 - (void)backFolder;
 - (NSNumber *)bookmarkPageForward:(BOOL)forward;
+- (void)co_jumpToBookmarkPage:(int)page;
 - (void)nextBookmark;
 - (void)backBookmark;
 - (void)showThumbnail;

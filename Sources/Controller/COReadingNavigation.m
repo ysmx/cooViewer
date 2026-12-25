@@ -2,6 +2,7 @@
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
 #import "COReadingSettings.h"
+#import "NSString_Compare.h"
 
 COReadingStep COStepFromRange(NSRange range, int count, BOOL forward, COLoopMode loop)
 {
@@ -189,6 +190,77 @@ static BOOL COBackwards(COSiblingAction action)
 	_next = (_next + (COBackwards(_action) ? count - 1 : 1)) % count;
 	_remaining--;
 	return path;
+}
+@end
+
+static void COSortBookmarkBookNames(NSMutableArray<NSString *> *names)
+{
+	[names sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+		NSComparisonResult order = [a finderCompareS:b];
+		// Equal Finder names must keep the same order across dictionary writes.
+		return order ?: [a compare:b options:NSLiteralSearch];
+	}];
+}
+
+NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
+{
+	NSMutableArray *names = [NSMutableArray array];
+	for (NSString *name in books)
+		if (books[name][@"bookmarks"]) [names addObject:name];
+	COSortBookmarkBookNames(names);
+	return names;
+}
+
+@implementation COBookmarkMove {
+	NSDictionary *_books;
+	NSArray<NSString *> *_names;
+	NSUInteger _index, _remaining;
+}
+
++ (BOOL)hasCandidateInRecord:(NSDictionary *)record
+{
+	if (![record[@"alias"] length]) return NO;
+	for (NSDictionary *mark in record[@"bookmarks"])
+		if (![mark[@"unresolvedImagePage"] boolValue] && (mark[@"shelfItem"] || [mark[@"page"] intValue] > 0)) return YES;
+	return NO;
+}
+
+- (instancetype)initFrom:(COReadingSequence *)source books:(NSDictionary *)books currentKey:(NSString *)key forward:(BOOL)forward
+{
+	if ((self = [super init])) {
+		_source = source;
+		_forward = forward;
+		_books = [books copy];
+		// Insert the live book even when it has unsaved additions or deletions.
+		NSMutableArray *names = [NSMutableArray arrayWithObject:key];
+		for (NSString *name in books)
+			if (![name isEqual:key] && [COBookmarkMove hasCandidateInRecord:books[name]]) [names addObject:name];
+		COSortBookmarkBookNames(names);
+		_names = names;
+		_index = [names indexOfObject:key];
+		_remaining = names.count - 1;
+	}
+	return self;
+}
+
+- (NSDictionary *)takeNextRecordWithKey:(NSString **)key
+{
+	if (!_remaining) return nil;
+	_remaining--;
+	_index = (_index + (_forward ? 1 : _names.count - 1)) % _names.count;
+	NSString *name = _names[_index];
+	if (key) *key = name;
+	return _books[name];
+}
+
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)available
+{
+	NSDictionary *best = nil;
+	for (NSDictionary *mark in available) {
+		int page = [mark[@"page"] intValue], selected = [best[@"page"] intValue];
+		if (!best || (_forward ? page < selected : page > selected)) best = mark;
+	}
+	return best;
 }
 @end
 

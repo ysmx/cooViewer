@@ -1856,14 +1856,12 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)nextBookmark
 {
-	NSNumber *target = [self bookmarkPageForward:YES];
-	if (target) [self co_jumpToBookmarkPage:target.intValue];
+	[self moveToBookmarkForward:YES];
 }
 
 - (void)backBookmark
 {
-	NSNumber *target = [self bookmarkPageForward:NO];
-	if (target) [self co_jumpToBookmarkPage:target.intValue];
+	[self moveToBookmarkForward:NO];
 }
 
 - (BOOL)isOpeningBook { return openPageLoadPending || siblingMove != nil; }

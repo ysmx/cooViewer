@@ -76,6 +76,20 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order;
 @end
 
+// The editor includes registered books with an empty list. A traversal
+// visits each other book at most once, then returns to the live list.
+FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
+
+@interface COBookmarkMove : NSObject
+@property (nonatomic, readonly) COReadingSequence *source;
+@property (nonatomic, readonly) BOOL forward;
+@property (nonatomic, weak) NSOperation *preparation;
++ (BOOL)hasCandidateInRecord:(NSDictionary *)record;
+- (instancetype)initFrom:(COReadingSequence *)source books:(NSDictionary *)books currentKey:(NSString *)key forward:(BOOL)forward;
+- (NSDictionary *)takeNextRecordWithKey:(NSString **)key;
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)available;
+@end
+
 // The incoming book owns its ordering and prepared pixels until the viewer
 // can publish them together. The old book remains fully interactive meanwhile.
 @interface COBookPresentation : NSObject

@@ -8199,6 +8199,233 @@
 	XCTAssertEqual(self.viewer.availableBookmarks.count, 2U);
 }
 
+- (void)followBookmarkForward:(BOOL)forward book:(NSString *)path page:(int)page
+{
+	self.viewer.opened = nil;
+	[self.viewer keyAction:[self navigationKey:forward ? 'b' : 'B' flags:forward ? 0 : NSEventModifierFlagShift]];
+	[self waitForBookmarkInBook:path page:page];
+}
+
+- (void)waitForBookmarkInBook:(NSString *)path page:(int)page
+{
+	// An unavailable candidate can finish a load without publishing a book.
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+	while (self.viewer.isOpeningBook && deadline.timeIntervalSinceNow > 0)
+		[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+	XCTAssertFalse(self.viewer.isOpeningBook);
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, path);
+	XCTAssertEqual(self.viewer.nowPage, page);
+}
+
+- (void)testBookmarkKeysCycleThroughBooksInEditorOrderAndPagesInReadingOrder
+{
+	[self enableSiblingKeys];
+	NSString *two = [self copyBook:@"Book 2.zip"];
+	NSString *ten = [self.directory stringByAppendingPathComponent:@"Elsewhere/Book 10.pdf"];
+	NSString *sample = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:ten.stringByDeletingLastPathComponent
+		withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([NSFileManager.defaultManager copyItemAtPath:sample toPath:ten error:nil]);
+	[self open:ten];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:two];
+	[self.viewer addBookmarkWithPage:3];
+	[self.viewer addBookmarkWithPage:1];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:2];
+	[self.viewer setValue:@(COLoopStop) forKey:@"loopCheck"];
+	[self.viewer setValue:@0 forKey:@"goToLastPageMode"];
+	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	thumb.visibleWindow.closesPanel = YES;
+	thumb.visibleWindow.closeCount = 1;
+	[self.viewer setValue:thumb forKey:@"thumController"];
+	[self.preferences setBool:YES forKey:@"ShowThumbnailWhenOpen"];
+	[self followBookmarkForward:YES book:self.book page:2];
+	[self followBookmarkForward:YES book:two page:1];
+	[self followBookmarkForward:YES book:two page:3];
+	[self followBookmarkForward:YES book:ten page:2];
+	[self followBookmarkForward:YES book:self.book page:2];
+	[self followBookmarkForward:NO book:ten page:2];
+	[self followBookmarkForward:NO book:two page:3];
+	[self followBookmarkForward:NO book:two page:1];
+	[self followBookmarkForward:NO book:self.book page:2];
+	XCTAssertEqual(self.viewer.resumePrompts, 0);
+	XCTAssertEqual(thumb.showCount, 0U);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testBookmarkKeysWrapLocallyAndIgnoreDeletedSavedMarks
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:3];
+	[self.viewer addBookmarkWithPage:1];
+	[self open:self.other];
+	[self open:self.book];
+	COReadingSequence *sequence = self.viewer.readingSequence;
+	[self followBookmarkForward:NO book:self.book page:3];
+	[self followBookmarkForward:YES book:self.book page:1];
+	[self.viewer removeBookmarkWithPage:3];
+	[self followBookmarkForward:YES book:self.book page:1];
+	[self followBookmarkForward:NO book:self.book page:1];
+	[self.viewer removeBookmarkWithPage:1];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self followBookmarkForward:NO book:self.book page:2];
+	XCTAssertEqual(sequence, self.viewer.readingSequence);
+}
+
+- (void)testBookmarkCycleSkipsUnavailableBooksAndPagesWithoutChangingThem
+{
+	[self enableSiblingKeys];
+	NSString *missing = [self copyBook:@"C.zip"], *last = [self copyBook:@"D.zip"];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:missing];
+	[self.viewer addBookmarkWithPage:1];
+	[self open:last];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:1];
+	NSMutableDictionary *books = [[self.preferences dictionaryForKey:@"BookSettings"] mutableCopy];
+	NSMutableDictionary *invalid = [books[@"B.zip"] mutableCopy];
+	invalid[@"bookmarks"] = @[@{@"name":@"past end", @"page":@9}, @{@"name":@"lost", @"page":@1, @"unresolvedImagePage":@YES}];
+	books[@"B.zip"] = invalid;
+	[self.preferences setObject:books forKey:@"BookSettings"];
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:missing error:nil]);
+	[self followBookmarkForward:YES book:last page:2];
+	[self followBookmarkForward:NO book:self.book page:1];
+	XCTAssertEqualObjects([self.preferences dictionaryForKey:@"BookSettings"][@"B.zip"], invalid);
+	XCTAssertEqualObjects([self.preferences dictionaryForKey:@"BookSettings"][@"C.zip"], books[@"C.zip"]);
+	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:last error:nil]);
+	COReadingSequence *sequence = self.viewer.readingSequence;
+	[self followBookmarkForward:YES book:self.book page:1];
+	XCTAssertEqual(self.viewer.readingSequence, sequence);
+}
+
+- (void)testBookmarkMenusEnableBothDirectionsFromAnUnmarkedBook
+{
+	[self enableSiblingKeys];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.book];
+	VisibleReadingWindow *window = [VisibleReadingWindow new];
+	[self.viewer setValue:window forKey:@"window"];
+	NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(performViewerMenuAction:) keyEquivalent:@""];
+	for (int tag = 6; tag <= 7; tag++) {
+		item.tag = tag;
+		XCTAssertTrue([self.viewer validateMenuItem:item]);
+	}
+	[self.viewer setValue:nil forKey:@"window"];
+	[self followBookmarkForward:YES book:self.other page:2];
+	[self.viewer setValue:window forKey:@"window"];
+	for (int tag = 6; tag <= 7; tag++) {
+		item.tag = tag;
+		XCTAssertFalse([self.viewer validateMenuItem:item]);
+	}
+	[self.viewer setValue:nil forKey:@"window"];
+}
+
+- (void)testBookmarkCycleDistinguishesAFolderFromItsPhotosAndFollowsMovedItems
+{
+	[self enableSiblingKeys];
+	NSString *folder = [self imageFolderWithWidths:@[@600, @610, @620]];
+	NSString *photo = [folder stringByAppendingPathComponent:@"2.png"];
+	[self open:folder];
+	[self.viewer addBookmarkWithPage:3];
+	[self.viewer addBookmarkWithPage:1];
+	[self openPhoto:photo expectedPages:3];
+	[self.viewer addBookmark];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:1];
+	// A new first image invalidates all stored numbers in both lists.
+	[self addImage:@"A/0.png" width:590];
+	[self followBookmarkForward:YES book:folder page:2];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	[self assertCenteredShelfIndex:1];
+	[self followBookmarkForward:YES book:folder page:4];
+	[self followBookmarkForward:YES book:folder page:3];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, photo);
+	[self followBookmarkForward:NO book:folder page:4];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	[self assertCenteredShelfIndex:3];
+	[self followBookmarkForward:NO book:folder page:2];
+	[self followBookmarkForward:NO book:self.other page:1];
+}
+
+- (void)testBookmarkCycleChecksTheIdentityOfTheDestinationBeforeDisplayingIt
+{
+	[self enableSiblingKeys];
+	NSString *folder = [self imageFolderWithWidths:@[@600, @610, @620]];
+	[self open:folder];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:3];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:1];
+	[self followBookmarkForward:YES book:self.other page:3];
+	NSDictionary *pending = [self holdCompletionForKey:'b'];
+	XCTAssertEqualObjects(pending[@"path"], folder);
+	NSString *item = [folder stringByAppendingPathComponent:@"2.png"];
+	NSString *away = [self.directory stringByAppendingPathComponent:@"away.png"];
+	XCTAssertTrue([NSFileManager.defaultManager moveItemAtPath:item toPath:away error:nil]);
+	[self addImage:@"A/2.png" width:650];
+	[self.viewer openPageLoadDidFinish:pending];
+	[self waitForBookmarkInBook:self.book page:1];
+}
+
+- (void)testBookmarkCycleUsesTheRestoredFolderShuffleAndPreservesBookSpreads
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	NSString *folder = [self loopFolder:@"Shelf"];
+	[self open:folder expectedPages:8];
+	[self.viewer setSortMode:1 page:0];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self.viewer addBookmarkWithPage:6];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:2];
+	[self followBookmarkForward:YES book:self.book page:2];
+	[self followBookmarkForward:YES book:folder page:2];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	[self assertCenteredShelfIndex:1];
+	[self followBookmarkForward:NO book:self.book page:2];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self followBookmarkForward:NO book:folder page:6];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, order);
+	[self assertCenteredShelfIndex:5];
+}
+
+- (void)testLateBookmarkArrivalCannotOverrideReversalOrAnotherSelection
+{
+	[self enableSiblingKeys];
+	NSString *third = [self copyBook:@"C.zip"];
+	[self open:third];
+	[self.viewer addBookmarkWithPage:3];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:1];
+	NSDictionary *old = [self holdCompletionForKey:'b'];
+	XCTAssertEqualObjects(old[@"path"], self.other);
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.book);
+	[self followBookmarkForward:NO book:third page:3];
+	[self.viewer openPageLoadDidFinish:old];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, third);
+	old = [self holdCompletionForKey:'b'];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer openPageLoadDidFinish:old];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, third);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertFalse(self.viewer.isOpeningBook);
+}
+
 - (void)testMixedBookmarksFollowTheChildThroughSortEditorRenameAndReplacement
 {
 	[self enableSiblingKeys];
