@@ -15,49 +15,45 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 
 ## Key improvements
 
+### Redesigned keyboard controls
+
+Default key assignments have been redesigned around `W` / `A` / `S` / `D` and surrounding keys so core viewing actions can be completed with your left hand alone.
+
+| Key | Action |
+| --- | --- |
+| `←` / `→`, `A` / `D` | Previous / next image, page, or item (`⌥` for start / end, `⇧` to shift spread by 1 page) |
+| `↓` / `↑`, `S` / `W` | Next / previous book or folder at the same level (`⌥` for last / first, `⇧` for subfolder start) |
+| `E` / `⌘↓` / `Return` | Open Selected Item |
+| `Q` / `⌘↑` | Enclosing Folder (`Hold ⌘` to preview position in enclosing folder) |
+| `H`–`;` / `Y`–`/` | Open by Position (up to 5 slots in folders, up to 5 × 3 in thumbnails) |
+| `V` / `R` / `⇧R` | Cycle View Modes / Cycle Reading Mode / Toggle Spread |
+| `⇧Q` / `⇧E` | Actual Size on Left / Right in a separate window |
+| `B` / `⇧B` / `⌥B` | Next / Previous Bookmark across books and folders / Add/Remove Bookmark |
+| `⌥C` / `C` | Place Checkpoint / Switch Back between checkpoint and previous position |
+| `?` | “Help → Keyboard Controls” (check assignments by view mode even with no file open) |
+
+Edit key and mouse assignments directly in “Settings → Input”. On first launch after updating, press `Return` (“Apply These Assignments”) to adopt the new defaults while keeping your existing customizations (choosing an action for each conflicting key), and restore anytime in “Settings → Input → Keyboard → Restore Previous…”. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
+
+### Folders and thumbnails
+
+Folders open in a horizontal row of their immediate books, subfolders, and images; archives and PDFs support two-page spreads while images step one at a time. Books read in spread mode also appear as spreads in thumbnails (`T`). Choose folder slots (default 3) and thumbnail columns / rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
+
 ### Switchback
 
-Switchback is one of the features added to the original cooViewer. Use it to move between a character list or map and the page you’re reading.
-
-- Press `⌥C` (**Place Checkpoint**) on a page or spread. Press `C` (**Switch Back to Checkpoint**) to return to it, even from another folder, archive, or PDF
-- At the checkpoint, press `C` again (**Switch Back to Previous Position**) to resume reading. You can have one checkpoint at a time. Closing the window or quitting the app clears it
-- Spreads shifted by one page or paired with `⇧R` come back exactly as they were
-
-See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する) for details.
-
-### Arrow keys and WASD
-
-By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle view modes.
-
-Use `B` and `⇧B` to cycle forward and backward through bookmarks across books and folders. With no windows open, press `B` to open the first bookmark or `⇧B` to open the last. Press `⌥B` to add or remove a bookmark.
-
-Folders show their immediate contents on a shelf. Open an image to browse individual images one at a time. Archives and PDFs support two-page spreads.
-
-In **Settings → Appearance → Layout**, choose the number of slots in the folder view (default 3) and the thumbnail grid for `T` (default 3 columns × 2 rows) independently.
-
-- `←` / `→` move between images, pages, or items, and `⌥←` / `⌥→` jump to the start or end, depending on the reading direction
-- `↓` / `↑` move to the next or previous folder, archive, or PDF at the same level, and `⌥↓` / `⌥↑` jump to the last or first one
-- `E`, `⌘↓`, or `Return` opens the center item on the shelf. `Q` or `⌘↑` goes back up one level
-- When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
-
-Press `?` or choose **Help → Keyboard Controls** to see the key assignments for each view mode, even with no file open. While reading, the guide shows the keys available in the current view. Customize key assignments in **Settings → Input**.
-
-On first launch after updating, press `Return` to use the new key assignments with your existing customizations. For each conflicting key, your current action stays selected unless you choose the new default. To use all new defaults, clear **Keep existing customizations**. You can restore your previous key assignments in **Settings → Input → Keyboard**. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
+Move back and forth between two places, such as a character list or map and the page you’re reading. Press `⌥C` (“Place Checkpoint”) on any page or spread, then `C` to jump there and back—even across different books or folders ([user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する)).
 
 ### macOS integration
 
 - Improved full-screen and multi-display support on macOS Sequoia and later
 - Finder thumbnails and Quick Look previews for archives containing images
 
-### Reading and navigation
+### Reading and saved previews
 
-- Natural sorting of numbers in filenames and support for descending order
-- Set the shared reading direction and sort order in **Settings → General → Viewing Defaults**
-- Choose **Shuffle** in **Browse → Sort By** or in the thumbnail toolbar. Each folder keeps its shuffled order until you close the viewer window
-- Use **Go** to move between images, pages, items, and folders. Use **Bookmarks** to jump to saved positions
-- Menu shortcuts reflect your key bindings, reading direction, and view mode
-- Change the slideshow interval in **Browse → Slide Interval** or choose **Default** to use the interval in Settings
-- More position and color options for the position counter and navigation bar
+- Set shared reading direction and sort order in “Settings → General → Viewing Defaults”, and override or remember per item in the “Browse” menu
+- “Browse → Sort By → Shuffle” or “Sort Order → Shuffle” in the thumbnail toolbar (kept per folder until the window closes)
+- “Settings → Advanced → Save previews to disk” to reuse covers and thumbnails across launches
+- Menu shortcuts reflect your key assignments, reading direction, and view mode
+- “Browse → Slide Interval” to change the slideshow interval, with expanded position and color options for the counter and navigation bar
 
 ### Stability and Japanese filenames
 
