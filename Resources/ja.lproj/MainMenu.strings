@@ -970,7 +970,9 @@
 /* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
 "4277.title" = "サブフォルダを読み込む";
 
-"image-folder-books-cell.title" = "画像だけのフォルダを本として開く";
+"folder-open-label-cell.title" = "フォルダを開いたとき";
+"folder-open-read.title" = "読み始める";
+"folder-open-browse.title" = "横一覧で選ぶ";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "起動時に前回の項目を開く";
@@ -1225,6 +1227,8 @@
 "key-nav-56.title" = "最後の本・フォルダ";
 "mouse-nav-56.title" = "最後の本・フォルダ";
 "nav-item-57.title" = "選択項目を開く";
+
+"nav-item-71.title" = "このフォルダの項目を表示";
 "key-nav-57.title" = "選択項目を開く";
 "mouse-nav-57.title" = "選択項目を開く";
 "nav-item-58.title" = "親フォルダへ";

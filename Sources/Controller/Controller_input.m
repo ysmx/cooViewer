@@ -1584,6 +1584,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 		return;
 	}
 	[self cancelSwitchback];
+	if (remember && imageLoader.isPhotoSequence) currentBookSetting[@"explicitImageMode"] = @YES;
 	if (self.isBookShelf) {
 		// The shelf has a direction, but no single/spread switch of its own.
 		[imageView finishShelfMotion];
@@ -1643,7 +1644,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self useSavedBookOrderDescending:descending];
 	sortMode = mode;
 	sortDescending = descending;
-	NSString *title = imageLoader.supportsSpreads ? NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
+	NSString *title = imageLoader.canSortByDate ? NSLocalizedString(@"Name", @"") : NSLocalizedString(@"Page Order", @"");
 	if ((mode == 2 || mode == 3) && [imageLoader canSortByDate]) {
 		NSFileAttributeKey key = mode == 2 ? NSFileCreationDate : NSFileModificationDate;
 		[completeMutableArray setArray:[ViewerFileSort paths:completeMutableArray sortedByDate:key]];
@@ -1990,14 +1991,15 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 - (void)recordPairingAtPage:(int)first paired:(BOOL)paired
 {
 	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
+	if (paired && ![readingSequence canStartSpreadAtIndex:first - 1]) return;
 	[marksArray addObject:COPagePairingMark(first, paired)];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
-	if (imageLoader.isImageFolderBook) [self recordImagePairingAtPage:first paired:paired];
+	if (imageLoader.usesImagePages) [self recordImagePairingAtPage:first paired:paired];
 	if (readingSession.bookShuffle) {
 		[readingSession.remembered updatePairings:self.currentPagePairings inSequence:readingSequence];
 		[readingSession.returnLocation updatePairings:self.currentPagePairings inSequence:readingSequence];
 	} else if (rememberBookSettings) {
-		currentBookSetting[imageLoader.isImageFolderBook ? @"imagePairings" : @"marks"] = [NSArray arrayWithArray:self.currentPagePairings];
+		currentBookSetting[imageLoader.usesImagePages ? @"imagePairings" : @"marks"] = [NSArray arrayWithArray:self.currentPagePairings];
 	}
 	[thumController didChangePairingInRange:NSMakeRange(first - 1, paired ? 2 : 1)];
 }
@@ -2017,7 +2019,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	}
 	if (!firstImage) return;
 	if (secondImage) {
-		if (imageLoader.isImageFolderBook && ![readingSequence canPairImage:firstImage withImage:secondImage atIndex:nowPage - 2]) return;
+		if (imageLoader.usesImagePages && ![readingSequence canPairImage:firstImage withImage:secondImage atIndex:nowPage - 2]) return;
 		[imageMutableArray insertObject:secondImage atIndex:0];
 		[secondImage release];
 		secondImage = nil;

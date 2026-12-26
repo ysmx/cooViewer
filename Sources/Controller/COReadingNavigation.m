@@ -4,6 +4,36 @@
 #import "COReadingSettings.h"
 #import "NSString_Compare.h"
 
+@implementation COOpenIntent
++ (instancetype)open:(COOpenPurpose)purpose content:(COFolderContent)content recursive:(BOOL)recursive grid:(BOOL)grid
+{
+	COOpenIntent *intent = [self new];
+	intent->_purpose = purpose;
+	intent->_content = content;
+	intent->_recursive = recursive;
+	intent->_grid = grid;
+	return intent;
+}
+
+- (BOOL)shouldListEmptyFolder:(COImageLoader *)loader
+{
+	// Sequential reading passes this candidate by. Restoration needs its exact target.
+	return (_purpose == COOpenNew || _purpose == COOpenNamedSibling) && _content == COFolderPages &&
+		loader.mode == COImageLoaderModeDirectory && loader.loadState == COImageLoadEmpty;
+}
+
+- (BOOL)browsesDocument:(COImageLoader *)loader
+{
+	return (_purpose == COOpenSequential || _purpose == COOpenNamedSibling) && _content == COFolderItems &&
+		(loader.mode == COImageLoaderModeArchive || loader.mode == COImageLoaderModePDF);
+}
+
+- (BOOL)showsGridForLoader:(COImageLoader *)loader
+{
+	return _grid || [self browsesDocument:loader];
+}
+@end
+
 @implementation COViewerCommand
 + (instancetype)action:(int)action surface:(COInputSurface)surface waiting:(BOOL)waiting position:(COReadingPosition *)position
 {
@@ -176,11 +206,12 @@ static BOOL COBackwards(COSiblingAction action)
 	NSUInteger _next, _remaining;
 }
 
-- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface
+- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
 				  action:(COSiblingAction)action start:(COSiblingStart)start crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll
 {
 	if ((self = [super init])) {
 		_source = sequence;
+		_intent = intent;
 		_surface = surface;
 		_action = action;
 		_start = start;

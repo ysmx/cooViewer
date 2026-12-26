@@ -157,19 +157,27 @@
 	XCTAssertEqual(viewer.menus, 8U);
 }
 
-- (void)testImageFolderPreferenceIsOnByDefaultAndIndependentOfRecursionAndLoop
+- (void)testFolderOpeningPreferenceInheritsThePreviousChoiceIndependentlyOfRecursionAndLoop
 {
 	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
-	NSButton *books = [editor valueForKey:@"openImageFoldersAsBooksCheck"];
+	NSPopUpButton *opening = [editor valueForKey:@"folderOpenPopUpButton"];
 	NSButton *recursive = [editor valueForKey:@"readSubFolderCheck"];
-	XCTAssertNotNil(books);
+	XCTAssertNotNil(opening);
 	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
-	XCTAssertEqualObjects(books.title, japanese ? @"画像だけのフォルダを本として開く" : @"Open image-only folders as books");
-	XCTAssertEqual(books.superview, recursive.superview);
-	XCTAssertFalse(NSIntersectsRect(books.frame, recursive.frame));
-	for (NSButton *button in @[books, recursive]) {
-		XCTAssertTrue(NSContainsRect(button.superview.bounds, button.frame));
-		XCTAssertLessThanOrEqual(button.intrinsicContentSize.width, NSWidth(button.frame));
+	XCTAssertEqualObjects(opening.itemTitles, (japanese ? @[@"読み始める", @"横一覧で選ぶ"] : @[@"Start Reading", @"Browse Items"]));
+	NSTextField *label = nil;
+	for (NSTextField *field in opening.superview.subviews) {
+		if ([field isKindOfClass:NSTextField.class] &&
+			[field.stringValue isEqual:japanese ? @"フォルダを開いたとき" : @"When opening a folder"]) label = field;
+	}
+	XCTAssertNotNil(label);
+	XCTAssertEqual(opening.superview, recursive.superview);
+	XCTAssertFalse(NSIntersectsRect(opening.frame, label.frame));
+	XCTAssertFalse(NSIntersectsRect(label.frame, recursive.frame));
+	if (!label || !opening) return;
+	for (NSView *control in @[opening, label, recursive]) {
+		XCTAssertTrue(NSContainsRect(control.superview.bounds, control.frame));
+		XCTAssertLessThanOrEqual(control.intrinsicContentSize.width, NSWidth(control.frame));
 	}
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
@@ -179,15 +187,17 @@
 		[settings setInteger:COLoopContinueReading forKey:@"LoopCheck"];
 		[settings setBool:YES forKey:@"ReadSubFolder"];
 		[editor co_loadGeneralSettings];
-		XCTAssertEqual(books.state, NSControlStateValueOn);
-		books.state = NSControlStateValueOff;
-		[editor co_saveGeneralSettings];
-		XCTAssertFalse(COOpenImageFoldersAsBooks(settings));
-		XCTAssertTrue([settings boolForKey:@"ReadSubFolder"]);
-		XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
-		books.state = NSControlStateValueOn;
-		[editor co_loadGeneralSettings];
-		XCTAssertEqual(books.state, NSControlStateValueOff);
+		XCTAssertEqual(opening.indexOfSelectedItem, 0);
+		for (NSNumber *legacy in @[@YES, @NO]) {
+			[settings setBool:legacy.boolValue forKey:@"OpenImageFoldersAsBooks"];
+			[editor co_loadGeneralSettings];
+			XCTAssertEqual(opening.indexOfSelectedItem, legacy.boolValue ? 0 : 1);
+			[opening selectItemAtIndex:legacy.boolValue ? 1 : 0];
+			[editor co_saveGeneralSettings];
+			XCTAssertEqual(COStartsReadingFolders(settings), !legacy.boolValue);
+			XCTAssertTrue([settings boolForKey:@"ReadSubFolder"]);
+			XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
+		}
 	} @finally {
 		[editor setValue:original forKey:@"defaults"];
 		[editor co_loadGeneralSettings];
@@ -295,10 +305,14 @@
 		XCTAssertEqual(item.target, NSApp.delegate);
 		[tags addObject:@(item.tag)];
 	}
-	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
+	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @(COViewerShowFolderItems), @58, @8, @9, @55, @56]));
 	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
 	XCTAssertEqualObjects(bookmarks.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
+	NSMenuItem *items = [go itemWithTag:COViewerShowFolderItems];
+	XCTAssertEqualObjects(items.keyEquivalent, @"");
+	XCTAssertEqualObjects(items.title, [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"]
+		? @"このフォルダの項目を表示" : @"Show Items in This Folder");
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreen:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreenWidth:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(noScale:)));

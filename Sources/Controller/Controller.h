@@ -52,12 +52,13 @@ enum {
 	COMouseLastFolder = 68,
 	COMouseOpenSelectedItem = 69,
 	COMouseParentFolder = 70,
+	COViewerShowFolderItems = 71, // Menu only. No new key or mouse binding.
 };
 
 static inline BOOL COIsBookNavigation(NSInteger action)
 {
 	return action == COViewerNextFolder || action == COViewerPreviousFolder ||
-		(action >= COViewerFirstFolder && action <= COViewerParentFolder);
+		(action >= COViewerFirstFolder && action <= COViewerParentFolder) || action == COViewerShowFolderItems;
 }
 
 // Slots are numbered outwards from the selection, alternating left and right.

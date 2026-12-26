@@ -21,6 +21,12 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 	COImageLoadReady,
 };
 
+// Both page requests enumerate the same images. Their entry points
+// distinguish saved settings, history and the destination of "Parent Folder".
+typedef NS_ENUM(NSInteger, COFolderContent) {
+	COFolderItems, COFolderPages, COFolderPagesFromImage
+};
+
 @interface COImageLoader : NSObject {
 	BOOL inTempDir;
 	BOOL passwordVerified;
@@ -55,8 +61,7 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
 - (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
-		openImageFoldersAsBooks:(BOOL)openBooks;
-- (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
+			  folderContent:(COFolderContent)content;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
 
@@ -80,11 +85,14 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 // A shelf always keeps each visible child folder in its own slot.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 @property (nonatomic, readonly) BOOL readSubFolder;
-// Only a photo sequence can include images below this folder.
 @property (nonatomic, readonly) BOOL hasSubfolderContent;
+// An empty directory still represents a listing, but has no selectable shelf.
+@property (nonatomic, readonly) BOOL listsFolderItems;
 @property (nonatomic, readonly) BOOL isBookShelf;
+// Use usesImagePages for rendering and original-file identity.
+@property (nonatomic, readonly) BOOL usesImagePages;
+// The following two distinguish existing history records and return paths.
 @property (nonatomic, readonly) BOOL isPhotoSequence;
-// Directory pages keep their own originals, even when read as one book.
 @property (nonatomic, readonly) BOOL isImageFolderBook;
 @property (nonatomic, readonly) BOOL supportsSpreads;
 - (BOOL)isCoverAtIndex:(int)index;

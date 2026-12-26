@@ -450,6 +450,11 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-57"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show Items in This Folder" tag="71" id="nav-item-71">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-71"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Enclosing Folder" tag="58" id="nav-item-58">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-58"/>
@@ -684,14 +689,29 @@
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>
                                         </button>
-                                        <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="image-folder-books">
-                                            <rect key="frame" x="260" y="168" width="310" height="18"/>
+                                        <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-label">
+                                            <rect key="frame" x="259" y="168" width="151" height="17"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <buttonCell key="cell" type="check" title="Open image-only folders as books" bezelStyle="regularSquare" imagePosition="left" alignment="left" state="on" inset="2" id="image-folder-books-cell">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                            <textFieldCell key="cell" alignment="right" title="When opening a folder" id="folder-open-label-cell">
                                                 <font key="font" metaFont="system"/>
-                                            </buttonCell>
-                                        </button>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
+                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-popup">
+                                            <rect key="frame" x="414" y="165" width="156" height="22"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <popUpButtonCell key="cell" type="push" title="Start Reading" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="folder-open-read" id="folder-open-cell">
+                                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <menu key="menu" title="When opening a folder" id="folder-open-menu">
+                                                    <items>
+                                                        <menuItem title="Start Reading" state="on" id="folder-open-read"/>
+                                                        <menuItem title="Browse Items" id="folder-open-browse"/>
+                                                    </items>
+                                                </menu>
+                                            </popUpButtonCell>
+                                        </popUpButton>
                                         <box fixedFrame="YES" title="Display" translatesAutoresizingMaskIntoConstraints="NO" id="1601">
                                             <rect key="frame" x="17" y="276" width="553" height="84"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
@@ -2263,7 +2283,7 @@ Gw
                 <outlet property="preferences" destination="448" id="1796"/>
                 <outlet property="prevPageActionPopUpButton" destination="1868" id="1878"/>
                 <outlet property="readSubFolderCheck" destination="969" id="1709"/>
-                <outlet property="openImageFoldersAsBooksCheck" destination="image-folder-books" id="image-folder-books-outlet"/>
+                <outlet property="folderOpenPopUpButton" destination="folder-open-popup" id="folder-open-outlet"/>
                 <outlet property="rememberBookSettingsCheck" destination="2850" id="2851"/>
                 <outlet property="screenCacheTextField" destination="2059" id="2091"/>
                 <outlet property="showPageBarCheck" destination="2838" id="2841"/>

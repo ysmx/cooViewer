@@ -167,13 +167,14 @@
 @property BOOL inBackground;
 @property NSUInteger closeCount;
 @property BOOL closesPanel;
+@property BOOL orderedOut;
 @property (nonatomic, strong) NSResponder *firstResponder;
 @end
 
 @implementation VisibleReadingWindow
-- (BOOL)isVisible { return !self.closesPanel || !self.closeCount; }
+- (BOOL)isVisible { return !self.orderedOut && (!self.closesPanel || !self.closeCount); }
 - (BOOL)isKeyWindow { return !self.inBackground; }
-- (void)makeKeyAndOrderFront:(id)sender {}
+- (void)makeKeyAndOrderFront:(id)sender { self.orderedOut = NO; }
 - (void)performClose:(id)sender
 {
 	self.closeCount++;
@@ -861,7 +862,7 @@
 {
 	[self loadBook:^{ [self.viewer openBookAtPath:path page:nil last:NO]; } expectedPages:count];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
-	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertTrue(self.viewer.readingSequence.loader.supportsSpreads);
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, path);
 }
 
@@ -1223,7 +1224,7 @@
 	[self.viewer setSortDescending:NO page:0];
 
 	[self openPhoto:photo expectedPages:3];
-	XCTAssertEqual(self.viewer.readMode, 2);
+	XCTAssertEqual(self.viewer.readMode, 0);
 	XCTAssertTrue(self.viewer.sortDescending);
 	[self open:self.book];
 	XCTAssertEqual(self.viewer.readMode, 0);
@@ -1253,7 +1254,7 @@
 	XCTAssertTrue(self.viewer.readFromLeft);
 	XCTAssertFalse(self.viewer.sortDescending);
 	[self openPhoto:photo expectedPages:3];
-	XCTAssertEqual(self.viewer.readMode, 2);
+	XCTAssertEqual(self.viewer.readMode, 0);
 	XCTAssertTrue(self.viewer.sortDescending);
 	[self.viewer deleteSettings:nil];
 	[self.viewer waitForInFlightLoad];
@@ -1272,7 +1273,7 @@
 	NSArray *titles = @[
 		@[@"Next Item", @"Go to Item…", @"Show Item Number", @"Reverse Layout Direction"],
 		@[@"Next Page", @"Go to Page…", @"Show Page Number", @"Cycle Reading Mode"],
-		@[@"Next Image", @"Go to Image…", @"Show Image Number", @"Reverse Image Direction"]
+		@[@"Next Page", @"Go to Page…", @"Show Page Number", @"Cycle Reading Mode"]
 	];
 	NSArray *tags = @[@0, @21, @12, @19];
 	[self.viewer setValue:@NO forKey:@"numberSwitch"];
@@ -1295,9 +1296,11 @@
 				XCTAssertEqual(item.tag, 1);
 			}
 		}
-		XCTAssertEqual(visible, i == 1 ? 4 : 2);
+		XCTAssertEqual(visible, i == 0 ? 2 : 4);
 		XCTAssertEqual(checked, 1);
 		XCTAssertEqual([sorts itemWithTag:2].hidden, i == 1);
+		XCTAssertEqualObjects([sorts itemWithTag:4].title, i == 1 ?
+			NSLocalizedString(@"Page Order (Ascending)", @"") : NSLocalizedString(@"Ascending", @""));
 		XCTAssertEqual(self.viewer.sortMode, i == 1 ? 0 : 2);
 		XCTAssertTrue(self.viewer.sortDescending);
 		for (NSUInteger j = 0; j < tags.count; ++j) {
@@ -1375,7 +1378,7 @@
 	XCTAssertEqual(self.viewer.sortMode, 0);
 	[self openPhoto:[folder stringByAppendingPathComponent:@"3.png"] expectedPages:3];
 	[self.viewer deleteSettings:nil];
-	XCTAssertEqual(self.viewer.readMode, 3);
+	XCTAssertEqual(self.viewer.readMode, 1);
 	XCTAssertEqual(self.viewer.sortMode, 0);
 	XCTAssertTrue(self.viewer.sortDescending);
 }
@@ -2128,14 +2131,17 @@
 		([NSString stringWithFormat:@"作品集  /  %@", section]));
 	[overlay setInfoString:@""];
 	[self.viewer nextSubFolder];
+	[self.viewer waitForInFlightLoad];
 	NSString *next = [loader sectionAtIndex:self.viewer.co_firstImagePageIndex];
 	XCTAssertNotEqualObjects(section, next);
 	XCTAssertEqualObjects([[overlay valueForKey:@"infoString"] string],
 		([NSString stringWithFormat:@"作品集  /  %@", next]));
 	int index = (int)[loader.pathArray indexOfObject:first];
 	[self.viewer goTo:index array:nil];
+	[self.viewer waitForInFlightLoad];
 	[overlay setInfoString:@""];
 	[self.viewer goTo:index + 1 array:nil];
+	[self.viewer waitForInFlightLoad];
 	XCTAssertNil([overlay valueForKey:@"infoString"]);
 	XCTAssertEqual(self.viewer.pageCount, 3);
 	XCTAssertEqualObjects([self.viewer valueForKey:@"currentBookPath"], book);
@@ -3481,13 +3487,23 @@
 	[self addImage:@"A/2/3.png" width:600];
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:3];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	XCTAssertFalse(thumb.spreadButton.enabled);
-	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOff);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertNil([self.viewer commandForAction:11 grid:nil]);
+	[self.viewer switchBindWithPage:1];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqual([[self.viewer valueForKey:@"marksArray"] count], 0U);
+	NSMenuItem *pair = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(contextAction:) keyEquivalent:@""];
+	pair.tag = COThumbnailToggleSpread;
+	XCTAssertTrue(thumb.spreadButton.enabled);
+	XCTAssertEqual(thumb.spreadButton.state, NSControlStateValueOn);
 	for (NSNumber *requested in @[@YES, @NO]) {
 		NSButton *sender = [NSButton new];
 		sender.state = requested.intValue;
 		[thumb comicMode:sender];
 		[thumb showThumbnail:1];
+		pair.representedObject = thumb.cell.position;
+		XCTAssertFalse([thumb validateMenuItem:pair]);
 		XCTAssertFalse(thumb.cell.paired);
 		XCTAssertEqualObjects(thumb.cell.title, @"");
 		XCTAssertEqualObjects(thumb.cell.representedObject, @"1.png");
@@ -3496,6 +3512,10 @@
 		XCTAssertFalse(thumb.cell.position.cover);
 		XCTAssertEqualObjects(thumb.cell.title, @"2");
 		XCTAssertEqualObjects(thumb.cell.representedObject, @"2.png");
+		[thumb showThumbnail:2];
+		pair.representedObject = thumb.cell.position;
+		XCTAssertEqual([thumb validateMenuItem:pair], requested.boolValue);
+		XCTAssertEqual(thumb.cell.paired, requested.boolValue);
 		[thumb showThumbnail:3];
 		XCTAssertEqualObjects(thumb.cell.title, @"2");
 	}
@@ -3554,7 +3574,7 @@
 	XCTAssertFalse(self.viewer.hasSecondImage);
 }
 
-- (void)testDateSortedPhotosStaySingleAndNavigateInOrder
+- (void)testDateSortedPhotosNavigateInOrderAndCanBePaired
 {
 	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	[self.preferences setInteger:3 forKey:@"SortMode"];
@@ -3569,20 +3589,24 @@
 	XCTAssertNotNil(self.viewer.image1);
 	XCTAssertGreaterThanOrEqual(self.viewer.bufferedImageCount, 1); // The next photo is ready.
 	XCTAssertFalse(self.viewer.hasSecondImage);
-	[self.viewer co_performSwitchSingle];
 	XCTAssertEqual([self.viewer.image1 size].width, 602);
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	[self.viewer co_performNextPage];
+	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual([self.viewer.image1 size].width, 604);
 	[self.viewer co_performNextPage];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	XCTAssertEqual([self.viewer.image1 size].width, 603);
 	[self.viewer prevPage];
+	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual([self.viewer.image1 size].width, 604);
 	[self.viewer setSortDescending:YES page:0];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual([self.viewer.image1 size].width, 601);
+	[self.viewer co_performSwitchSingle];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual([self.viewer.image2 size].width, 603);
 	COImageLoader *loader = [self.viewer valueForKey:@"imageLoader"];
 	XCTAssertEqualObjects([loader.pathArray valueForKey:@"lastPathComponent"], (@[@"1.png", @"3.png", @"4.png", @"2.png"]));
 }
@@ -4336,6 +4360,7 @@
 
 - (void)testSwitchbackDoesNotReplaceAnUnpaintedSourceWhenItsJumpIsRetracted
 {
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	NSString *root = [self imageFolderWithWidths:@[@601,@602,@603,@604]];
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:4];
 	[self whilePageReadsAreSuspended:^{
@@ -4694,10 +4719,10 @@
 	[self.viewer waitForInFlightLoad];
 	NSString *first = [folder stringByAppendingPathComponent:@"1.png"];
 	NSData *original = [NSData dataWithContentsOfFile:first];
-	XCTAssertTrue([@"broken" writeToFile:first atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	XCTAssertTrue([@"broken" writeToFile:first atomically:NO encoding:NSUTF8StringEncoding error:nil]);
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 3);
-	XCTAssertTrue([original writeToFile:first atomically:YES]);
+	XCTAssertTrue([original writeToFile:first atomically:NO]);
 	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:@"2.png"] error:nil]);
 	[self switchback];
 	XCTAssertEqual(self.viewer.nowPage, 1);
@@ -4774,9 +4799,11 @@
 
 - (void)testSwitchbackKeepsTheCurrentBookWhenTheRememberedOneIsGoneOrChanged
 {
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	NSString *folder = [self imageFolderWithWidths:@[@600, @600, @600, @600]];
 	[self openPhoto:[folder stringByAppendingPathComponent:@"1.png"] expectedPages:4];
 	[self.viewer co_performHalfNext];
+	[self.viewer waitForInFlightLoad];
 	[self rememberHere]; // Second photo in the folder.
 	NSRange remembered = [self rememberedRange];
 	[self open:self.other];
@@ -4869,6 +4896,7 @@
 	[self.viewer setValue:@YES forKey:@"numberSwitch"];
 	[self openPhoto:[folder stringByAppendingPathComponent:@"1.png"] expectedPages:4];
 	[self.viewer setSortMode:3 descending:YES page:1];
+	[self.viewer waitForInFlightLoad];
 	[self rememberHere];
 	NSString *remembered = self.viewer.pageTextFieldString;
 	[self loadBook:^{ [self.viewer openDirectoryAtPath:folder bookmark:@{@"page":@1} settings:@{@"photoSequence":@YES}]; } expectedPages:4];
@@ -4961,7 +4989,7 @@
 	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(item.hidden);
 	[self openPhoto:[folder stringByAppendingPathComponent:@"1.png"] expectedPages:3];
 	openMenu();
-	for (NSMenuItem *item in menu.itemArray) XCTAssertTrue(item.hidden);
+	for (NSMenuItem *item in menu.itemArray) XCTAssertFalse(item.hidden);
 	[self open:self.book];
 	[self.viewer co_performSwitchSingle];
 	[self.viewer waitForInFlightLoad];
@@ -5067,7 +5095,7 @@
 	[self.viewer setValue:nil forKey:@"window"];
 }
 
-- (void)testCheckpointLabelsDistinguishFolderItemsAndIndividualImages
+- (void)testCheckpointLabelsDistinguishFolderItemsAndImagePages
 {
 	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	NSString *root = [self imageFolderWithWidths:@[@600, @610, @620]];
@@ -5079,12 +5107,12 @@
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:3];
 	[self rememberHere];
 	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
-		@"チェックポイントにスイッチバック（1枚目）" : @"Switch Back to Checkpoint (Image 1)");
+		@"チェックポイントにスイッチバック（1–2ページ）" : @"Switch Back to Checkpoint (Pages 1–2)");
 	[self.viewer goTo:2 array:nil];
 	[self.viewer waitForInFlightLoad];
 	[self switchback];
 	XCTAssertEqualObjects(self.switchbackMenuTitle, japanese ?
-		@"元の位置にスイッチバック（3枚目）" : @"Switch Back to Previous Position (Image 3)");
+		@"元の位置にスイッチバック（3ページ）" : @"Switch Back to Previous Position (Page 3)");
 }
 
 - (void)testEmptyFolderDisablesBothSwitchbackCommands
@@ -5131,6 +5159,375 @@
 	return [self.directory stringByAppendingPathComponent:volume];
 }
 
+- (NSString *)portraitVolume:(NSString *)name count:(int)count
+{
+	NSString *folder = [self.directory stringByAppendingPathComponent:[@"Series" stringByAppendingPathComponent:name]];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]);
+	NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+		pixelsWide:900 pixelsHigh:1280 bitsPerSample:8 samplesPerPixel:1 hasAlpha:NO
+		isPlanar:NO colorSpaceName:NSCalibratedWhiteColorSpace bytesPerRow:0 bitsPerPixel:0];
+	memset(image.bitmapData, 140, image.bytesPerPlane);
+	NSData *jpeg = [image representationUsingType:NSBitmapImageFileTypeJPEG properties:@{}];
+	for (int index = 1; index <= count; ++index) {
+		NSString *path = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%03d.jpg", index]];
+		XCTAssertTrue([jpeg writeToFile:path atomically:YES]);
+	}
+	return folder;
+}
+
+- (void)testReadingContinuesAcrossMixedFoldersRegardlessOfOpeningPreference
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *a = [self portraitVolume:@"01" count:4], *b = [self portraitVolume:@"02" count:37];
+	[self addImage:@"Series/02/extra/one.png" width:600];
+	[self addImage:@"Series/02/bonus/one.png" width:600];
+	[self open:a expectedPages:4];
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	[self.preferences setBool:NO forKey:COOpenImageFoldersAsBooksKey];
+	[self navigate:NSLeftArrowFunctionKey flags:0 path:b count:37];
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"001.jpg");
+	[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"003.jpg");
+	[self.viewer goToFirst];
+	[self.viewer waitForInFlightLoad];
+	[self navigate:NSRightArrowFunctionKey flags:0 path:a count:4];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self open:b expectedPages:39];
+	[self assertCenteredShelfIndex:0];
+	XCTAssertEqual(self.viewer.readingSequence.loader.listedFolders.count, 2U);
+}
+
+- (void)testSelectedJPEGUsesTheSameSpreadThresholdFromFinderAndShelf
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	NSString *root = [self portraitVolume:@"01" count:4];
+	NSString *first = [root stringByAppendingPathComponent:@"001.jpg"];
+	[self loadBook:^{ [self.viewer openBookAtPath:first page:nil last:NO]; } expectedPages:4];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item.lastPathComponent, @"002.jpg");
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:4];
+	[self assertCenteredShelfIndex:0];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:root count:4];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self.viewer setValue:@700 forKey:@"singleSetting"];
+	[self loadBook:^{ [self.viewer openBookAtPath:first page:nil last:NO]; } expectedPages:4];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:4];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:root count:4];
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, first);
+}
+
+- (void)testReadingSkipsAFolderOfDocumentsButNamingItOpensItsItems
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *first = [self imageVolume:@"01"];
+	NSString *documents = [self portraitVolume:@"02" count:0];
+	NSString *pdf = [documents stringByAppendingPathComponent:@"notes.pdf"];
+	XCTAssertTrue([NSFileManager.defaultManager copyItemAtPath:[[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"pdf"]
+		toPath:pdf error:nil]);
+	NSString *next = [self copyBook:@"Series/03.cbz"];
+	[self open:first];
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	[self navigate:NSLeftArrowFunctionKey flags:0 path:next loads:2];
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self navigate:NSRightArrowFunctionKey flags:0 path:first loads:2];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertFalse([[[self.preferences arrayForKey:@"RecentItems"] valueForKey:@"temppath"] containsObject:documents]);
+
+	NSMenuItem *named = [NSMenuItem new];
+	named.representedObject = documents;
+	[self loadBook:^{ [self.viewer openFromSameDir:named]; } expectedPages:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, documents);
+	[self assertCenteredShelfIndex:0];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].openPath, pdf);
+	[self navigate:NSCarriageReturnCharacter flags:0 path:pdf count:3];
+	XCTAssertEqual(self.viewer.readingSequence.loader.mode, COImageLoaderModePDF);
+	[self open:documents expectedPages:1];
+	[self assertCenteredShelfIndex:0];
+}
+
+- (void)testReadingStaysAtTheSameSpreadWhenNoOtherFolderHasPages
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.viewer setValue:@(COLoopContinueReading) forKey:@"loopCheck"];
+	[self addImage:@"Series/01/nested/page.png" width:600];
+	NSString *only = [self portraitVolume:@"02" count:2];
+	[self portraitVolume:@"03" count:0];
+	[self copyBook:@"Series/03/notes.cbz"];
+	[self open:only expectedPages:2];
+	COReadingSequence *sequence = self.viewer.readingSequence;
+	NSArray *history = [self.preferences arrayForKey:@"RecentItems"];
+	NSImage *spread = self.canvas.image;
+	for (NSNumber *key in @[@(NSLeftArrowFunctionKey), @(NSRightArrowFunctionKey)]) {
+		[self navigate:key.intValue flags:0 path:only loads:2];
+		XCTAssertFalse(self.viewer.isOpeningBook);
+		XCTAssertEqual(self.viewer.readingSequence, sequence);
+		XCTAssertEqual(self.canvas.image, spread);
+		XCTAssertTrue(self.viewer.hasSecondImage);
+		XCTAssertNil(self.viewer.openingFailure);
+		XCTAssertEqualObjects([self.preferences arrayForKey:@"RecentItems"], history);
+	}
+}
+
+- (void)testFolderItemsCommandSelectsTheCurrentImageOrItsDirectAncestor
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	NSString *root = [self imageVolume:@"01"];
+	NSString *nested = [self addImage:@"Series/01/Extra/Pages/001.png" width:600];
+	NSString *archive = [self copyBook:@"Series/01/book.cbz"];
+	[self open:root];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self loadBook:^{ [self invokeNavigationItem:COViewerShowFolderItems]; } expectedPages:5];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, root);
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item.lastPathComponent, @"2.png");
+	XCTAssertNil([self.viewer commandForAction:COViewerShowFolderItems grid:nil]);
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	[self open:root expectedPages:4];
+	int index = (int)[self.viewer.readingSequence.items indexOfObject:nested];
+	[self.viewer goTo:index array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self loadBook:^{ [self invokeNavigationItem:COViewerShowFolderItems]; } expectedPages:5];
+	[self assertCenteredShelfIndex:4];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item.lastPathComponent, @"Extra");
+	XCTAssertFalse(self.viewer.readingSequence.recursive);
+	[self.viewer goTo:3 array:nil];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:archive count:3];
+	XCTAssertNil([self.viewer commandForAction:COViewerShowFolderItems grid:nil]);
+	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:5];
+	[self assertCenteredShelfIndex:3];
+}
+
+- (ReadingThumbnails *)installClosedGrid
+{
+	ReadingThumbnails *grid = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
+	grid.showFullGrid = YES;
+	grid.visibleWindow.closesPanel = YES;
+	grid.visibleWindow.orderedOut = YES;
+	[grid setPageKey:[PreferenceController defaultKeyArray]];
+	[self.viewer setValue:grid forKey:@"thumController"];
+	return grid;
+}
+
+- (void)testChoosingImagesByNameDoesNotReopenTheGridAtTheNextVolume
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.preferences setBool:YES forKey:@"ShowThumbnailWhenOpen"];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *a = [self portraitVolume:@"01" count:2];
+	NSString *b = [self portraitVolume:@"02" count:2];
+	[self addImage:@"Series/02/notes/01.png" width:600];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[self openPhoto:[a stringByAppendingPathComponent:@"001.jpg"] expectedPages:2];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self navigate:NSLeftArrowFunctionKey flags:0 path:b count:2];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertFalse(grid.isVisible);
+	XCTAssertEqual(grid.showCount, 0U);
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	XCTAssertTrue(grid.cell.paired);
+	grid.filled = [self expectationWithDescription:@"Previous volume pages"];
+	[self loadBook:^{ [grid action:[self navigationKey:NSUpArrowFunctionKey flags:0]]; } expectedPages:2];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, a);
+	XCTAssertTrue(grid.isVisible);
+	XCTAssertTrue(grid.cell.paired);
+	XCTAssertEqualObjects(grid.cell.position.item.lastPathComponent, @"001.jpg");
+	[grid action:[self navigationKey:'t' flags:0]];
+	XCTAssertFalse(grid.isVisible);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testHorizontalBrowsingUsesTheDocumentGridAndReturnsToTheRow
+{
+	[self enableSiblingKeys];
+	NSString *a = [self imageVolume:@"01"];
+	NSString *document = [self copyBook:@"Series/02.cbz"];
+	NSString *b = [self imageVolume:@"03"];
+	[self open:a];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	grid.filled = [self expectationWithDescription:@"Document pages in the grid"];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:document count:3];
+	XCTAssertTrue(grid.isVisible);
+	XCTAssertEqualObjects(grid.cell.position.sequence.root, document);
+	grid.filled = nil;
+	[self loadBook:^{ [grid action:[self navigationKey:NSDownArrowFunctionKey flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	XCTAssertFalse(grid.isVisible);
+	[self assertCenteredShelfIndex:0];
+	grid = [self installClosedGrid];
+	grid.filled = [self expectationWithDescription:@"Browse document again"];
+	[self navigate:NSUpArrowFunctionKey flags:0 path:document count:3];
+	[grid action:[self navigationKey:'t' flags:0]];
+	XCTAssertFalse(grid.isVisible);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:b count:3];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertFalse(grid.isVisible);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testItemGridSurvivesADocumentAndClosingCancelsANamedDestination
+{
+	[self enableSiblingKeys];
+	NSString *a = [self imageVolume:@"01"];
+	NSString *document = [self copyBook:@"Series/02.cbz"];
+	NSString *b = [self imageVolume:@"03"];
+	[self.preferences setBool:YES forKey:@"ShowThumbnailWhenOpen"];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	grid.filled = [self expectationWithDescription:@"Initial folder items"];
+	[self open:a];
+	XCTAssertTrue(grid.isVisible);
+	XCTAssertTrue(self.viewer.isBookShelf);
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.preferences setBool:NO forKey:@"ShowThumbnailWhenOpen"];
+	for (NSString *path in @[document, b]) {
+		grid.filled = [self expectationWithDescription:@"Next grid"];
+		[self loadBook:^{ [grid action:[self navigationKey:NSDownArrowFunctionKey flags:0]]; }];
+		XCTAssertTrue(grid.isVisible);
+		XCTAssertEqualObjects(grid.cell.position.sequence.root, path);
+	}
+	XCTAssertTrue(self.viewer.isBookShelf);
+	grid.filled = nil;
+	NSMenuItem *named = [NSMenuItem new];
+	named.representedObject = a;
+	NSDictionary *pending = [self holdCompletion:^{ [self.viewer openFromSameDir:named]; }];
+	[grid action:[self navigationKey:'t' flags:0]];
+	XCTAssertFalse(self.viewer.isOpeningBook);
+	[self.viewer openPageLoadDidFinish:pending];
+	XCTAssertFalse(grid.isVisible);
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testRecursiveReadingSurvivesAnArchiveAndAChangeToTheOpeningSettings
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	NSString *a = [self imageVolume:@"01"];
+	NSString *archive = [self copyBook:@"Series/02.cbz"];
+	NSString *first = [self addImage:@"Series/03/Chapter/1.png" width:600];
+	NSString *b = first.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+	[self addImage:@"Series/03/Chapter/2.png" width:600];
+	[self copyBook:@"Series/03/Chapter/supplement.cbz"];
+	[self open:a];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:archive count:3];
+	NSDictionary *pending = [self holdCompletionForKey:NSDownArrowFunctionKey];
+	[self.viewer setValue:@NO forKey:@"readSubFolder"];
+	[self.preferences setBool:NO forKey:COOpenImageFoldersAsBooksKey];
+	[self.viewer openPageLoadDidFinish:pending];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertTrue(self.viewer.readingSequence.recursive);
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	XCTAssertEqual(self.viewer.pageCount, 2);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, first);
+	[self navigate:NSUpArrowFunctionKey flags:0 path:archive count:3];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:b count:2];
+	XCTAssertTrue(self.viewer.readingSequence.recursive);
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	[self.viewer addBookmark];
+	[self closeBook];
+	[self loadBook:^{ [self.viewer openTheLastPage:nil]; } expectedPages:2];
+	XCTAssertTrue(self.viewer.readingSequence.recursive);
+	XCTAssertEqual(self.viewer.nowPage, 2);
+	XCTAssertTrue([self.viewer isBookmarkedPage:2]);
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self open:b expectedPages:1];
+	[self assertCenteredShelfIndex:0];
+	XCTAssertTrue([self.viewer displayedPositionAtIndex:COShelfCenter].folder);
+}
+
+- (void)testDirectImageReadingIgnoresLegacyForcedSingleAndRemembersAnExplicitChoice
+{
+	NSString *folder = [self portraitVolume:@"01" count:4];
+	NSString *first = [folder stringByAppendingPathComponent:@"001.jpg"];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.preferences setObject:@{@"legacy":@{@"temppath":folder, @"alias":[self.viewer aliasDataFromPath:folder],
+		@"photoSequence":@YES, @"directoryRecursive":@NO, @"readMode":@3}} forKey:@"BookSettings"];
+	[self openPhoto:first expectedPages:4];
+	XCTAssertEqual(self.viewer.readMode, 1);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self.viewer changeReadMode:3];
+	[self.viewer waitForInFlightLoad];
+	[self open:self.book];
+	[self openPhoto:first expectedPages:4];
+	XCTAssertEqual(self.viewer.readMode, 3);
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self.viewer deleteSettings:nil];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.readMode, 0);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+}
+
+- (void)testItemGridStartsARealSpreadAtTheSelectedJPEG
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	NSString *root = [self portraitVolume:@"01" count:4];
+	[self copyBook:@"Series/01/Extra.cbz"];
+	[self open:root expectedPages:5];
+	ReadingThumbnails *grid = [self showFolderGridWithRows:1 columns:3];
+	grid.filled = nil;
+	grid.visibleWindow.closesPanel = YES;
+	COThumbnailCell *second = [grid.grid cellAtRow:0 column:1];
+	XCTAssertEqualObjects(second.position.item.lastPathComponent, @"002.jpg");
+	[self loadBook:^{ [grid action:[self navigationKey:second.positionKey flags:0]]; } expectedPages:4];
+	XCTAssertFalse(grid.isVisible);
+	XCTAssertEqual(grid.visibleWindow.closeCount, 1U);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"002.jpg");
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item.lastPathComponent, @"003.jpg");
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testNamedMixedFolderOpensTheFirstSpreadEvenWhenNewFoldersOpenInAGrid
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	NSString *a = [self portraitVolume:@"01" count:4];
+	NSString *b = [self portraitVolume:@"02" count:4];
+	[self addImage:@"Series/02/bonus/image.png" width:600];
+	[self copyBook:@"Series/02/notes.cbz"];
+	[self openPhoto:[a stringByAppendingPathComponent:@"004.jpg"] expectedPages:4];
+	[self.preferences setBool:YES forKey:@"ShowThumbnailWhenOpen"];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	NSMenuItem *item = [NSMenuItem new];
+	item.representedObject = b;
+	[self loadBook:^{ [self.viewer openFromSameDir:item]; } expectedPages:4];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, b);
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertFalse(grid.isVisible);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"001.jpg");
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item.lastPathComponent, @"002.jpg");
+	[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"003.jpg");
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item.lastPathComponent, @"004.jpg");
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
 - (void)testImageFolderLoopOpensTheNextVolumeWithoutAnExtraSelection
 {
 	[self enableSiblingKeys];
@@ -5167,6 +5564,9 @@
 	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
 	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
 	[self navigate:NSLeftArrowFunctionKey flags:0 path:b count:3];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertEqual(self.viewer.nowPage, 1);
+	[self open:b];
 	[self assertCenteredShelfIndex:0];
 	[self navigate:NSCarriageReturnCharacter flags:0 path:b count:3];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
@@ -5297,9 +5697,11 @@
 	NSString *volume = [self imageVolume:@"01"];
 	for (int page = 3; page <= 7; page++)
 		[self addImage:[NSString stringWithFormat:@"Series/01/%d.png", page] width:600];
+	[self addImage:@"Series/01/Extras/001.png" width:600];
+	[self copyBook:@"Series/01/supplement.cbz"];
 	for (NSNumber *enabled in @[@YES, @NO]) {
 		[self.preferences setBool:enabled.boolValue forKey:COOpenImageFoldersAsBooksKey];
-		[self open:volume expectedPages:8];
+		[self open:volume expectedPages:enabled.boolValue ? 8 : 10];
 		XCTAssertEqual(self.viewer.readingSequence.loader.isImageFolderBook, enabled.boolValue);
 		COParentListing *listing = self.viewer.parentListing;
 		NSOperation *read = [NSBlockOperation new];
@@ -5396,7 +5798,7 @@
 	XCTAssertEqual(self.viewer.nowPage, 5);
 }
 
-- (void)testImageFolderIsReevaluatedOnReopenWithoutLosingItsPageOrShelfSelection
+- (void)testAddingAnArchiveKeepsTheImagePagesAndShelfSelectionIndependent
 {
 	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
 	[self.preferences setInteger:2 forKey:@"ReadMode"];
@@ -5406,11 +5808,16 @@
 	[self.viewer waitForInFlightLoad];
 	NSString *extra = [self copyBook:@"Series/01/extra.cbz"];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	[self open:root];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+	[self.preferences setBool:NO forKey:COOpenImageFoldersAsBooksKey];
 	[self open:root expectedPages:4];
 	[self assertCenteredShelfIndex:0];
 	[self.viewer goTo:1 array:nil];
 	[self assertCenteredShelfIndex:1];
 	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:extra error:nil]);
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
 	[self open:root];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
 	XCTAssertEqual(self.viewer.nowPage, 3);
@@ -5622,7 +6029,7 @@
 	XCTAssertEqual([self.viewer.image2 size].width, 660);
 }
 
-- (void)testLooseImagesOpenOnAShelfAndReadOneAtATimeEvenInSpreadMode
+- (void)testLooseImagesOpenAtTheSelectionAndRespectManualPairing
 {
 	[self enableSiblingKeys];
 	[self.preferences setInteger:0 forKey:@"ReadMode"];
@@ -5642,17 +6049,21 @@
 	[self navigate:NSCarriageReturnCharacter flags:0 path:root count:4];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
 	XCTAssertEqual([self.viewer.image1 size].width, 602);
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqual([self.viewer.image2 size].width, 603);
 	[self.viewer switchBindWithPage:2];
 	[self.viewer keyAction:[self navigationKey:'R' flags:NSEventModifierFlagShift]];
 	[self.viewer changeReadMode:0];
-	XCTAssertEqual(self.viewer.readMode, 2);
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.readMode, 0);
 	[self.viewer keyAction:[self navigationKey:'r' flags:0]];
-	XCTAssertEqual(self.viewer.readMode, 3);
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(self.viewer.readMode, 1);
 	XCTAssertFalse(self.viewer.hasSecondImage);
 	[self.viewer keyAction:[self navigationKey:NSRightArrowFunctionKey flags:0]];
 	[self.viewer waitForInFlightLoad];
 	XCTAssertEqual([self.viewer.image1 size].width, 603);
-	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqual([self.viewer.image2 size].width, 604);
 	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:4];
 	XCTAssertTrue(self.viewer.isBookShelf);
 	[self waitForShelf];
@@ -5660,7 +6071,7 @@
 	[self navigate:NSDownArrowFunctionKey flags:NSEventModifierFlagCommand path:root count:4];
 	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
 	XCTAssertEqual([self.viewer.image1 size].width, 603);
-	XCTAssertFalse(self.viewer.hasSecondImage);
+	XCTAssertEqual([self.viewer.image2 size].width, 604);
 }
 
 - (void)testDirectImageAndGridClickSkipArchivesPDFsAndSubfolders
@@ -5769,7 +6180,9 @@
 	XCTAssertEqual(thumb.visibleWindow.closeCount, 1U);
 	[thumb setImageLoader:self.viewer.readingSequence.loader];
 	[self fillBookmarks:thumb action:^{ [thumb setImageCells:NO]; }];
-	for (COThumbnailCell *cell in thumb.grid.cells) XCTAssertFalse(cell.paired);
+	NSUInteger pairs = 0;
+	for (COThumbnailCell *cell in thumb.grid.cells) if (cell.paired) ++pairs;
+	XCTAssertEqual(pairs, 3U);
 	NSMenuItem *toggle = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Switch Single/Bind", @"")
 		action:@selector(contextAction:) keyEquivalent:@""];
 	toggle.tag = 11;
@@ -8344,7 +8757,7 @@
 {
 	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	NSString *root = [self imageFolderWithWidths:@[@601,@602,@603,@604,@605,@606,@607,@608]];
-	GatedImageLoader *loader = [self interceptLoader:[[GatedImageLoader alloc] initForPhotosInDirectory:root readSubFolder:NO controller:nil]];
+	GatedImageLoader *loader = [self interceptLoader:[[GatedImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil folderContent:COFolderPagesFromImage]];
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:8];
 	XCTestExpectation *started = [self expectationWithDescription:@"page four is still on disk"];
 	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
@@ -8373,7 +8786,7 @@
 {
 	[self.preferences setInteger:2 forKey:@"ReadMode"];
 	NSString *root = [self imageFolderWithWidths:@[@601,@602,@603,@604,@605,@606,@607,@608]];
-	GatedImageLoader *loader = [self interceptLoader:[[GatedImageLoader alloc] initForPhotosInDirectory:root readSubFolder:NO controller:nil]];
+	GatedImageLoader *loader = [self interceptLoader:[[GatedImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil folderContent:COFolderPagesFromImage]];
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:8];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	[self.viewer setValue:thumb forKey:@"thumController"];
@@ -10075,6 +10488,7 @@
 	[self addImage:@"Mix/02.png" width:610];
 	[self openRecursivePhotos:folder expectedPages:3];
 	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
 	[self.viewer addBookmark];
 	[self open:leaf expectedPages:2];
 	[self navigate:NSUpArrowFunctionKey flags:NSEventModifierFlagCommand path:folder count:2];

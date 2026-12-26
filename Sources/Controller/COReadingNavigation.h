@@ -1,6 +1,23 @@
 #import <Foundation/Foundation.h>
+#import "COImageLoader.h"
 
-@class COImageLoader, COImageSource, COReadingSequence, COReadingPosition, COThumbnailPage;
+@class COReadingSequence, COReadingPosition, COThumbnailPage;
+
+typedef NS_ENUM(NSInteger, COOpenPurpose) {
+	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore
+};
+
+// Capture the requested sequence and its presentation before disk access.
+// A page grid and an item grid are both thumbnails, but follow different lists.
+@interface COOpenIntent : NSObject
+@property (nonatomic, readonly) COOpenPurpose purpose;
+@property (nonatomic, readonly) COFolderContent content;
+@property (nonatomic, readonly) BOOL recursive, grid;
++ (instancetype)open:(COOpenPurpose)purpose content:(COFolderContent)content recursive:(BOOL)recursive grid:(BOOL)grid;
+- (BOOL)shouldListEmptyFolder:(COImageLoader *)loader;
+- (BOOL)browsesDocument:(COImageLoader *)loader;
+- (BOOL)showsGridForLoader:(COImageLoader *)loader;
+@end
 
 // Persisted key bindings use these action numbers.
 typedef NS_ENUM(NSInteger, COSiblingAction) {
@@ -80,13 +97,14 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 // disk attempt still has its own serial so a late result cannot win a retry.
 @interface COSiblingMove : NSObject
 @property (nonatomic, readonly) COReadingSequence *source;
+@property (nonatomic, readonly) COOpenIntent *intent;
 @property (nonatomic, readonly) COInputSurface surface;
 @property (nonatomic, readonly) COSiblingAction action;
 @property (nonatomic, readonly) COSiblingStart start;
 @property (nonatomic, readonly) BOOL crossing;
 @property (nonatomic, readonly) BOOL scrollToEnd;
 @property (nonatomic, weak) NSOperation *preparation;
-- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface
+- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
 				  action:(COSiblingAction)action start:(COSiblingStart)start crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll;
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order;
 @end

@@ -91,6 +91,9 @@ static BOOL COIsListableFile(COFileKind kind)
 }
 
 @implementation COImageLoader
+{
+	COFolderContent _folderContent;
+}
 @synthesize readSubFolder;
 
 + (NSArray<NSString *> *)openableFileExtensions
@@ -119,12 +122,12 @@ static BOOL COIsListableFile(COFileKind kind)
 }
 
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
-	photosOnly:(BOOL)photosOnly previewOperation:(NSOperation *)operation
+	folderContent:(COFolderContent)content previewOperation:(NSOperation *)operation
 {
 	if (!(self = [super init])) return nil;
 	controller = ctr;
 	_requests = [[COImageRequests alloc] initWithLoader:self];
-	_isPhotoSequence = photosOnly;
+	_folderContent = content;
 	readSubFolder = boo;
 	mode = COImageLoaderModeError;
 	filePath = [path copy];
@@ -152,31 +155,19 @@ static BOOL COIsListableFile(COFileKind kind)
 }
 
 - (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
-		openImageFoldersAsBooks:(BOOL)openBooks
+			  folderContent:(COFolderContent)content
 {
-	if (!(self = [self initWithPath:path readSubFolder:recursive controller:owner])) return nil;
-	// Use the entire direct listing, never the bounded sample shown in the parent.
-	if (openBooks && self.isBookShelf && !self.listedFolders.count) {
-		for (NSString *item in contentPathArray)
-			if (![COImageLoader isPhotoPath:item]) return self;
-		_isImageFolderBook = YES;
-	}
-	return self;
+	return [self initWithPath:path displayPath:path readSubFolder:recursive controller:owner folderContent:content previewOperation:nil];
 }
 
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation
 {
-	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil photosOnly:NO previewOperation:operation];
-}
-
-- (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
-{
-	return [self initWithPath:path displayPath:path readSubFolder:recursive controller:owner photosOnly:YES previewOperation:nil];
+	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil folderContent:COFolderItems previewOperation:operation];
 }
 
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr
 {
-	return [self initWithPath:path displayPath:dispPath readSubFolder:boo controller:ctr photosOnly:NO previewOperation:nil];
+	return [self initWithPath:path displayPath:dispPath readSubFolder:boo controller:ctr folderContent:COFolderItems previewOperation:nil];
 }
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr
@@ -246,14 +237,34 @@ static BOOL COIsListableFile(COFileKind kind)
 	return [self.listedFolders containsObject:path] || [COImageLoader isBookPath:path];
 }
 
+- (BOOL)listsFolderItems
+{
+	return mode == COImageLoaderModeDirectory && _folderContent == COFolderItems;
+}
+
 - (BOOL)isBookShelf
 {
-	return mode == COImageLoaderModeDirectory && !_isPhotoSequence && !_isImageFolderBook && self.realItemCount > 0;
+	return self.listsFolderItems && self.realItemCount > 0;
+}
+
+- (BOOL)usesImagePages
+{
+	return mode == COImageLoaderModeDirectory && _folderContent != COFolderItems;
+}
+
+- (BOOL)isPhotoSequence
+{
+	return mode == COImageLoaderModeDirectory && _folderContent == COFolderPagesFromImage;
+}
+
+- (BOOL)isImageFolderBook
+{
+	return mode == COImageLoaderModeDirectory && _folderContent == COFolderPages;
 }
 
 - (BOOL)supportsSpreads
 {
-	return _isImageFolderBook || mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
+	return self.usesImagePages || mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
 }
 
 - (int)coverPageCountAtIndex:(int)index
@@ -316,7 +327,7 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)canSortByDate
 {
-	return (mode == COImageLoaderModeDirectory && !_isImageFolderBook) || mode == COImageLoaderModeSavedSearch;
+	return (mode == COImageLoaderModeDirectory && !self.isImageFolderBook) || mode == COImageLoaderModeSavedSearch;
 }
 
 // Fresh loaders already have natural order. Restoring saved order, including
@@ -885,7 +896,8 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 - (NSError *)collectFilesInDirectory:(NSString *)directory
 {
 	NSURL *root = [NSURL fileURLWithPath:directory isDirectory:YES];
-	NSDirectoryEnumerationOptions options = _isPhotoSequence ? NSDirectoryEnumerationSkipsPackageDescendants : 0;
+	BOOL imagesOnly = self.usesImagePages;
+	NSDirectoryEnumerationOptions options = imagesOnly ? NSDirectoryEnumerationSkipsPackageDescendants : 0;
 	if (!readSubFolder) options |= NSDirectoryEnumerationSkipsSubdirectoryDescendants;
 	NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey];
 	__block NSError *failure = nil;
@@ -902,16 +914,16 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 		if (!info) return error ?: COReadError(NSFileReadUnknownError, entry.path);
 		COFileKind kind = COEntryKind(entry.path, info);
 		if (kind == COFileDirectory) {
-			if (_isPhotoSequence && [entry.lastPathComponent hasPrefix:@"."]) [files skipDescendants];
+			if (imagesOnly && [entry.lastPathComponent hasPrefix:@"."]) [files skipDescendants];
 			continue;
 		}
-		if (_isPhotoSequence ? kind != COFilePhoto : !COIsListableFile(kind)) continue;
+		if (imagesOnly ? kind != COFilePhoto : !COIsListableFile(kind)) continue;
 		// NSURL may resolve a prefix such as /var to /private/var. Keep
 		// the same root spelling as the shelf and its saved positions.
 		NSString *relative = entry.lastPathComponent;
 		NSUInteger depth = files.level;
 		if (depth > 1) {
-			if (_isPhotoSequence) _hasSubfolderContent = YES;
+			if (imagesOnly) _hasSubfolderContent = YES;
 			NSArray *components = entry.pathComponents;
 			relative = [NSString pathWithComponents:[components subarrayWithRange:NSMakeRange(components.count - depth, depth)]];
 		}
@@ -1074,7 +1086,7 @@ static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
 			NSString *label = [displayPath stringByAppendingPathComponent:name];
 			if (!path) return error ?: COReadError(NSFileReadCorruptFileError, label);
 			COImageLoader *child = [[[COImageLoader alloc] initWithPath:path displayPath:label
-				readSubFolder:NO controller:controller photosOnly:NO previewOperation:previewOperation] autorelease];
+				readSubFolder:NO controller:controller folderContent:COFolderItems previewOperation:previewOperation] autorelease];
 			if (!child || child.loadError) return child.loadError ?: COReadError(NSFileReadCorruptFileError, label);
 			[child setInTempDir:YES];
 			if (child->protectedContents) protectedContents = YES;
@@ -1106,8 +1118,8 @@ static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
 	COFileKind kind = COFileKindForPath(filePath);
 	if (S_ISDIR(file.st_mode)) {
 		mode = COImageLoaderModeDirectory;
-		error = _isPhotoSequence ? [self collectFilesInDirectory:filePath] : [self collectShelf];
-	} else if (_isPhotoSequence || !S_ISREG(file.st_mode)) {
+		error = self.usesImagePages ? [self collectFilesInDirectory:filePath] : [self collectShelf];
+	} else if (_folderContent == COFolderPagesFromImage || !S_ISREG(file.st_mode)) {
 		return COReadError(NSFileReadInvalidFileNameError, displayPath);
 	} else if (kind == COFileSavedSearch) {
 		mode = COImageLoaderModeSavedSearch;

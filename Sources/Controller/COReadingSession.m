@@ -90,7 +90,7 @@
 	_range = range;
 	_order = shuffled && !sequence.listing ? sequence.items : nil;
 	_items = [sequence.items subarrayWithRange:range];
-	if (sequence.loader.isImageFolderBook) {
+	if (sequence.loader.usesImagePages) {
 		NSMutableArray *identities = [NSMutableArray arrayWithCapacity:range.length];
 		for (NSString *path in _items) [identities addObject:COBookFileIdentity(path) ?: NSNull.null];
 		_imageIdentities = identities;
@@ -117,7 +117,7 @@
 - (BOOL)matchesModeOfLoader:(COImageLoader *)loader
 {
 	return loader && loader.mode == _mode && COReadingKindForLoader(loader) == _kind &&
-		(loader.mode != COImageLoaderModeDirectory || loader.readSubFolder == _recursive);
+		(loader.mode != COImageLoaderModeDirectory || (loader.readSubFolder == _recursive && loader.isPhotoSequence == _photoSequence));
 }
 
 // Some page names include the enclosing book's path. Only a move or rename

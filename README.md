@@ -36,7 +36,9 @@ Edit key and mouse assignments directly in “Settings → Input”. On first la
 
 ### Folders and thumbnails
 
-Image-only folders open as books by default. Like archives and PDFs, they support two-page spreads in both the reader and the thumbnail grid (`T`). To browse the images in a horizontal row, turn off “Settings → General → Open image-only folders as books”.
+By default, you can read the images in a folder as pages, even when that folder also contains subfolders, archives, or PDFs. Turn past the last page to keep reading in the next book when the corresponding Loop option is enabled. Opening an image starts at that image and respects your spread settings.
+
+To choose an item first, select “Settings → General → When opening a folder → Browse Items”. While reading, choose “Go → Show Items in This Folder” to reach an archive or subfolder alongside the images.
 
 In the parent folder, each subfolder still occupies one slot with a preview of up to six images. Choose folder slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
 

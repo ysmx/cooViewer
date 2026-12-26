@@ -56,7 +56,7 @@
 		COImageRequests *requests = _sequence.loader.requests;
 		// Cached folder pages can change independently. Validate hits on the
 		// worker before considering a composite made from these two originals.
-		if (_sequence.loader.isImageFolderBook) {
+		if (_sequence.loader.usesImagePages) {
 			for (NSUInteger i = 0; i < pages.count; i++) {
 				if ([[COImageSource versionOfImage:pages[i]] isEqual:COFileVersion(_sequence.items[_index + i])]) continue;
 				[pages removeObjectsInRange:NSMakeRange(i, pages.count - i)];

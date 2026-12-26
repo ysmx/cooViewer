@@ -6,6 +6,30 @@
 
 @implementation ReadingNavigationTests
 
+- (void)testOnlyOpeningOrNamingAnEmptyDirectoryFallsBackToItsItems
+{
+	NSFileManager *files = NSFileManager.defaultManager;
+	NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+	XCTAssertTrue([files createDirectoryAtPath:path withIntermediateDirectories:NO attributes:nil error:nil]);
+	COImageLoader *empty = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil folderContent:COFolderPages];
+	NSOperation *cancel = [NSBlockOperation new];
+	[cancel cancel];
+	COImageLoader *cancelled = [[COImageLoader alloc] initForParentPreview:path operation:cancel];
+	XCTAssertTrue([files removeItemAtPath:path error:nil]);
+	COImageLoader *missing = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil folderContent:COFolderPages];
+	XCTAssertEqual(empty.loadState, COImageLoadEmpty);
+	XCTAssertEqual(cancelled.loadState, COImageLoadCancelled);
+	XCTAssertEqual(missing.loadState, COImageLoadFailed);
+	for (COOpenPurpose purpose = COOpenNew; purpose <= COOpenRestore; ++purpose) {
+		COOpenIntent *read = [COOpenIntent open:purpose content:COFolderPages recursive:NO grid:NO];
+		XCTAssertEqual([read shouldListEmptyFolder:empty], purpose == COOpenNew || purpose == COOpenNamedSibling);
+		XCTAssertFalse([read shouldListEmptyFolder:cancelled]);
+		XCTAssertFalse([read shouldListEmptyFolder:missing]);
+		COOpenIntent *selected = [COOpenIntent open:purpose content:COFolderPagesFromImage recursive:NO grid:NO];
+		XCTAssertFalse([selected shouldListEmptyFolder:empty]);
+	}
+}
+
 - (void)testEveryRangeAdvancesPastTheItemsItConsumedAndOnlyAppliesLoopAtAnEdge
 {
 	// Includes both partial grids and 5 x 3 grids of paired pages.
@@ -64,11 +88,13 @@
 	COSiblingOrder *order = [[COSiblingOrder alloc] initWithPaths:@[@"C", @"B", @"A"] currentPath:@"B"];
 	COSiblingOrder *updated = [[COSiblingOrder alloc] initWithPaths:@[@"D", @"C", @"B", @"A"] currentPath:@"B"];
 	for (NSNumber *forward in @[@YES, @NO]) {
-		COSiblingMove *move = [[COSiblingMove alloc] initFrom:nil surface:COInputReader
+		COOpenIntent *read = [COOpenIntent open:COOpenSequential content:COFolderPages recursive:YES grid:NO];
+		COSiblingMove *move = [[COSiblingMove alloc] initFrom:nil surface:COInputReader intent:read
 			action:forward.boolValue ? COViewerNextFolder : COViewerPreviousFolder
 			start:COSiblingFirstPage crossing:YES scrollToEnd:NO];
 		XCTAssertEqualObjects([move takeNextCandidateInOrder:order], forward.boolValue ? @"A" : @"C");
 		XCTAssertEqualObjects([move takeNextCandidateInOrder:updated], forward.boolValue ? @"C" : @"A");
+		XCTAssertEqual(move.intent, read);
 		XCTAssertNil([move takeNextCandidateInOrder:updated]);
 	}
 }

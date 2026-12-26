@@ -14,6 +14,7 @@
 @property (nonatomic, readonly) NSArray<NSString *> *items;
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(COImageLoader *)archive;
 - (COReadingPosition *)positionAtIndex:(int)index;
+- (BOOL)canStartSpreadAtIndex:(int)index;
 - (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second;
 - (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index;
 + (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items

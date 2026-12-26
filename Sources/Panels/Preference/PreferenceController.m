@@ -1343,7 +1343,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[singleSettingTextField setStringValue:[NSString stringWithFormat:@"%i", singleSetting]];
 
 	readSubFolderCheck.state = readSubFolder ? NSControlStateValueOn : NSControlStateValueOff;
-	openImageFoldersAsBooksCheck.state = COOpenImageFoldersAsBooks(defaults) ? NSControlStateValueOn : NSControlStateValueOff;
+	[folderOpenPopUpButton selectItemAtIndex:COStartsReadingFolders(defaults) ? 0 : 1];
 
 	if (loopCheck == 0) {
 		//loop
@@ -1409,7 +1409,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[defaults setBool:openLastFolder forKey:@"OpenLastFolder"];
 
 	[defaults setBool:readSubFolderCheck.state == NSControlStateValueOn forKey:@"ReadSubFolder"];
-	[defaults setBool:openImageFoldersAsBooksCheck.state == NSControlStateValueOn forKey:COOpenImageFoldersAsBooksKey];
+	[defaults setBool:folderOpenPopUpButton.indexOfSelectedItem == 0 forKey:COOpenImageFoldersAsBooksKey];
 
     BOOL useCalayer;
     if ([useCalayerCheck state] == NSControlStateValueOn) {

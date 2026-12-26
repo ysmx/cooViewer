@@ -959,7 +959,9 @@
 /* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
 "4277.title" = "Read nested folders";
 
-"image-folder-books-cell.title" = "Open image-only folders as books";
+"folder-open-label-cell.title" = "When opening a folder";
+"folder-open-read.title" = "Start Reading";
+"folder-open-browse.title" = "Browse Items";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "Reopen the last item on launch";
@@ -1190,6 +1192,8 @@
 "key-nav-56.title" = "Last Book or Folder";
 "mouse-nav-56.title" = "Last Book or Folder";
 "nav-item-57.title" = "Open Selected Item";
+
+"nav-item-71.title" = "Show Items in This Folder";
 "key-nav-57.title" = "Open Selected Item";
 "mouse-nav-57.title" = "Open Selected Item";
 "nav-item-58.title" = "Enclosing Folder";

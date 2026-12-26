@@ -751,8 +751,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	BOOL available = imageLoader && !imageLoader.showsEmptyPlaceholder;
 	sortPopUpButton.enabled = available;
 	sortDescendingButton.enabled = available && !shuffled;
-	[sortPopUpButton.menu itemWithTag:0].title = imageLoader.supportsSpreads ?
-		NSLocalizedString(@"Page Order", @"") : NSLocalizedString(@"Name", @"");
+	[sortPopUpButton.menu itemWithTag:0].title = imageLoader.canSortByDate ?
+		NSLocalizedString(@"Name", @"") : NSLocalizedString(@"Page Order", @"");
 	[sortPopUpButton.menu itemWithTag:2].hidden = !imageLoader.canSortByDate;
 	[sortPopUpButton.menu itemWithTag:3].hidden = !imageLoader.canSortByDate;
 	[sortPopUpButton selectItemWithTag:controller.sortMode];
@@ -1151,6 +1151,8 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		BOOL enabled = self.usesSpreads && controller.readsSpreads && pathArray.count > 1;
 		COThumbnailCell *cell = [matrix cellForContextItem:anItem];
 		enabled = enabled && [self canSelectCell:cell];
+		if (enabled && !cell.paired)
+			enabled = [cell.position.sequence canStartSpreadAtIndex:MIN(cell.position.index, (int)pathArray.count - 2)];
 		if (!enabled) {
 			anItem.title = NSLocalizedString(@"Toggle Spread", @"");
 		} else if (cell.paired) {
