@@ -308,8 +308,14 @@
 	NSMenu *view = [root itemWithTitle:NSLocalizedString(@"View", @"")].submenu;
 	NSMenu *file = [root itemWithTitle:NSLocalizedString(@"File", @"")].submenu;
 	NSMenu *window = [root itemWithTitle:NSLocalizedString(@"Window", @"")].submenu;
-	XCTAssertEqual([view itemWithTitle:NSLocalizedString(@"Fullscreen", @"")].action, @selector(fullscreen:));
-	NSMenuItem *resume = [[file itemAtIndex:[file indexOfItemWithTarget:NSApp.delegate andAction:@selector(openTheLastPage:)]] copy];
+	NSInteger fullscreenIndex = [view indexOfItemWithTarget:NSApp.delegate andAction:@selector(fullscreen:)];
+	XCTAssertNotEqual(fullscreenIndex, -1);
+	NSMenuItem *fullscreen = [[view itemAtIndex:fullscreenIndex] copy];
+	[[Controller new] validateMenuItem:fullscreen];
+	XCTAssertEqualObjects(fullscreen.title, NSLocalizedString(@"Enter Full Screen", @""));
+	NSInteger resumeIndex = [file indexOfItemWithTarget:NSApp.delegate andAction:@selector(openTheLastPage:)];
+	XCTAssertNotEqual(resumeIndex, -1);
+	NSMenuItem *resume = [[file itemAtIndex:resumeIndex] copy];
 	[[Controller new] validateMenuItem:resume];
 	XCTAssertEqualObjects(resume.title, NSLocalizedString(@"Open Previous Item", @""));
 	XCTAssertEqual([window itemWithTitle:NSLocalizedString(@"Minimize", @"")].action, @selector(performMiniaturize:));
