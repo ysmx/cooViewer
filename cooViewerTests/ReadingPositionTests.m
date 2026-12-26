@@ -3009,11 +3009,13 @@
 		if (!left || !right) return;
 		left.target = right.target = self.viewer;
 		[host orderFront:nil];
+		[left.menu update];
 		[self.viewer toggleShortcutGuide:nil];
 		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
 		NSTextField *feedback = nil;
 		for (NSView *view in guide.subviews)
 			if ([view.identifier isEqual:@"guide.feedback"]) feedback = (NSTextField *)view;
+		XCTAssertNotNil(feedback);
 		for (NSMenuItem *item in @[left, right]) {
 			NSString *digit = item == left ? @"5" : @"6";
 			NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
@@ -3024,12 +3026,17 @@
 			[NSApp postEvent:event atStart:YES];
 			NSEvent *next = [NSApp nextEventMatchingMask:NSEventMaskKeyDown untilDate:NSDate.distantPast
 				inMode:NSDefaultRunLoopMode dequeue:YES];
-			XCTAssertEqualObjects(next, event);
+			XCTAssertNotNil(next);
 			if (!next) return;
-			[NSApp sendEvent:next];
+			XCTAssertEqual(next.windowNumber, host.windowNumber);
+			XCTAssertEqual(next.keyCode, event.keyCode);
+			XCTAssertEqualObjects(next.charactersIgnoringModifiers, digit);
+			XCTAssertEqual(next.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask, NSEventModifierFlagCommand);
+			// Exercise AppKit's menu dispatch even when another XCTest worker has focus.
+			XCTAssertTrue([NSApp.mainMenu performKeyEquivalent:next], @"⌘%@", digit);
 			XCTAssertEqualObjects([self.viewer valueForKey:@"rotateMode"], item == left ? @1 : @0);
 			NSString *expected = [NSString stringWithFormat:@"⌘%@   %@", digit, item.title];
-			XCTAssertEqualObjects(feedback.stringValue, expected);
+			XCTAssertEqualObjects(feedback.stringValue, expected, @"current event type %lu", (unsigned long)NSApp.currentEvent.type);
 		}
 	} @finally {
 		left.target = right.target = NSApp.delegate;
@@ -3418,7 +3425,10 @@
 		[thumb setmaxCacheCount:6];
 		for (int pass = 0; pass < 2; ++pass) {
 			for (int page = 1; page <= 6; ++page) {
+				// An uncached jump keeps the previous spread visible until its originals arrive.
 				[self.viewer goTo:page - 1 array:nil];
+				[self.viewer waitForInFlightLoad];
+				XCTAssertEqual([self.viewer displayedPositionAtIndex:0].index, page - 1);
 				BOOL paired = page == 2 || page == 3;
 				XCTAssertEqual(self.viewer.hasSecondImage, paired);
 				[thumb showThumbnail:page];

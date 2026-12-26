@@ -28,11 +28,21 @@ jobs:
             build
 
       - name: Run cooViewerTests
+        id: tests
         run: |
           xcodebuild \
             -project cooViewer.xcodeproj \
             -scheme cooViewerTests \
+            -resultBundlePath "$RUNNER_TEMP/cooViewerTests.xcresult" \
             test
+
+      - name: Show failed test assertions
+        if: failure() && steps.tests.outcome == 'failure'
+        run: |
+          result="$RUNNER_TEMP/cooViewerTests.xcresult"
+          if [[ -d "$result" ]]; then
+            xcrun xcresulttool get test-results summary --path "$result" | jq '.testFailures[]'
+          fi
 
       - name: Test Quick Look providers with synthetic archives
         run: ./script/test_quicklook.sh
