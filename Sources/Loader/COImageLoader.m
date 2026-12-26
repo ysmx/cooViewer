@@ -341,6 +341,19 @@ static BOOL COIsListableFile(COFileKind kind)
 	return descending ? paths.reverseObjectEnumerator.allObjects : paths;
 }
 
++ (void)sortPaths:(NSMutableArray<NSString *> *)paths mode:(int)mode descending:(BOOL)descending
+{
+	if (mode == 1) {
+		for (NSInteger i = (NSInteger)paths.count - 1; i > 0; i--) {
+			[paths exchangeObjectAtIndex:i withObjectAtIndex:arc4random_uniform((uint32_t)(i + 1))];
+		}
+		return;
+	}
+	if (mode == 0) [paths sortUsingSelector:@selector(finderCompareS:)];
+	NSArray *sorted = [self orderedPaths:paths sort:mode descending:descending];
+	if (sorted != paths) [paths setArray:sorted];
+}
+
 - (void)applyInitialSort:(NSInteger)order descending:(BOOL)descending
 {
 	NSArray *sorted = [COImageLoader orderedPaths:contentPathArray sort:self.canSortByDate ? order : 0 descending:descending];

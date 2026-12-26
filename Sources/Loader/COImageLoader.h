@@ -73,6 +73,7 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 - (NSString *)sectionAtIndex:(int)index;
 - (BOOL)canSortByDate;
 + (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths sort:(NSInteger)order descending:(BOOL)descending;
++ (void)sortPaths:(NSMutableArray<NSString *> *)paths mode:(int)mode descending:(BOOL)descending;
 - (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;

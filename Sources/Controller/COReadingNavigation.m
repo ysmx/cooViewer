@@ -1,4 +1,5 @@
 #import "COReadingNavigation.h"
+#import "COBookRecords.h"
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
 #import "COReadingSettings.h"
@@ -322,5 +323,36 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		else [loader applyInitialSort:_unshuffledSortMode descending:_descending];
 	}
 	return self;
+}
+@end
+
+@implementation COFolderGrid
+
+- (instancetype)initWithLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation bookmarks:(NSArray *)bookmarks
+{
+	if (!(self = [super init]) || !loader.isBookShelf) return nil;
+	_readMode = presentation.readMode;
+	_unshuffledSortMode = presentation.unshuffledSortMode;
+	_sortMode = presentation.folderShuffled ? 1 : _unshuffledSortMode;
+	_descending = presentation.descending;
+	_undoManager = [NSUndoManager new];
+	_undoManager.groupsByEvent = NO;
+	_sequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
+	_anchorPage = presentation.anchor + 1;
+	_bookmarks = [bookmarks copy];
+	_revision = [COBookmarkRevision revisionOfRecord:presentation.settings];
+	return self;
+}
+
+- (void)sortBy:(int)mode descending:(BOOL)descending
+{
+	NSString *child = _sequence.items[_anchorPage - 1];
+	COImageLoader *loader = _sequence.loader;
+	[COImageLoader sortPaths:loader.pathArray mode:mode descending:descending];
+	_sequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
+	_anchorPage = (int)[_sequence.items indexOfObject:child] + 1;
+	_sortMode = mode;
+	if (mode != 1) _unshuffledSortMode = mode;
+	_descending = descending;
 }
 @end

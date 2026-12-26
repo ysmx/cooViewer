@@ -1,10 +1,10 @@
 #import <Foundation/Foundation.h>
 #import "COImageLoader.h"
 
-@class COReadingSequence, COReadingPosition, COThumbnailPage;
+@class COReadingSequence, COReadingPosition, COThumbnailPage, COBookmarkRevision;
 
 typedef NS_ENUM(NSInteger, COOpenPurpose) {
-	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore
+	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenFolderGrid
 };
 
 // Capture the requested sequence and its presentation before disk access.
@@ -138,4 +138,19 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 @property (atomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
 				folderShuffle:(NSArray<NSString *> *)names;
+@end
+
+// A folder can be browsed over an open spread. Its item indexes, order and
+// bookmarks belong to the directory, independently of the pages beneath it.
+@interface COFolderGrid : NSObject
+@property (nonatomic, readonly) COReadingSequence *sequence;
+@property (nonatomic, readonly) int anchorPage;
+@property (nonatomic) int readMode;
+@property (nonatomic, readonly) int sortMode, unshuffledSortMode;
+@property (nonatomic, readonly) BOOL descending;
+@property (nonatomic, copy) NSArray<NSDictionary *> *bookmarks;
+@property (nonatomic, strong) COBookmarkRevision *revision;
+@property (nonatomic, readonly) NSUndoManager *undoManager;
+- (instancetype)initWithLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation bookmarks:(NSArray *)bookmarks;
+- (void)sortBy:(int)mode descending:(BOOL)descending;
 @end

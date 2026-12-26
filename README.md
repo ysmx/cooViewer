@@ -38,7 +38,9 @@ Edit key and mouse assignments directly in “Settings → Input”. On first la
 
 By default, you can read the images in a folder as pages, even when that folder also contains subfolders, archives, or PDFs. Turn past the last page to keep reading in the next book when the corresponding Loop option is enabled. Opening an image starts at that image and respects your spread settings.
 
-To choose an item first, select “Settings → General → When opening a folder → Browse Items”. While reading, choose “Go → Show Items in This Folder” to reach an archive or subfolder alongside the images.
+With “Settings → General → When opening a folder → Browse Items”, press `T` to see the images, archives, PDFs, and subfolders together, even if you opened an image directly. Press `T` again or `Esc` to return to your page or spread.
+
+With “Start Reading”, `T` shows page thumbnails. Choose “Go → Show Items in This Folder” to browse the other items in the folder.
 
 In the parent folder, each subfolder still occupies one slot with a preview of up to six images. Choose folder slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
 

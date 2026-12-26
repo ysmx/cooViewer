@@ -5,6 +5,11 @@
 #import "PreferenceController.h"
 #import <Carbon/Carbon.h>
 
+@interface Controller (ThumbnailActivationTesting)
+- (void)orderViewerWindows;
+- (void)applicationDidBecomeActive:(NSNotification *)notification;
+@end
+
 @interface FocusTestWindow : CustomWindow
 @property BOOL focused;
 @end
@@ -14,6 +19,20 @@
 - (BOOL)isKeyWindow { return self.focused; }
 - (void)saveFrameUsingName:(NSWindowFrameAutosaveName)name {}
 - (void)miniaturize:(id)sender {}
+@end
+
+// XCTest may be in the background. Record which window is asked to take input.
+@interface ActivationTestWindow : CustomWindow
+@property BOOL showing;
+@property BOOL requestedKey;
+@end
+
+@implementation ActivationTestWindow
+- (BOOL)isVisible { return self.showing; }
+- (void)orderFrontRegardless { self.showing = YES; }
+- (void)makeMainWindow {}
+- (void)makeKeyAndOrderFront:(id)sender { self.requestedKey = YES; }
+- (void)makeKeyWindow { self.requestedKey = YES; }
 @end
 
 @interface FocusRecordingViewer : Controller
@@ -69,6 +88,26 @@
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
+- (void)testDelayedFileActivationGivesInputToTheAlreadyOpenGrid
+{
+	ActivationTestWindow *reader = [ActivationTestWindow new];
+	ActivationTestWindow *thumbnails = [ActivationTestWindow new];
+	[self.viewer setValue:reader forKey:@"window"];
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	[self.grid setValue:thumbnails forKey:@"panel"];
+	thumbnails.showing = YES;
+	[self.viewer orderViewerWindows];
+	XCTAssertTrue(reader.showing);
+	XCTAssertFalse(reader.requestedKey);
+	XCTAssertTrue(thumbnails.requestedKey);
+
+	thumbnails.showing = NO;
+	thumbnails.requestedKey = NO;
+	[self.viewer orderViewerWindows];
+	XCTAssertTrue(reader.requestedKey);
+	XCTAssertFalse(thumbnails.requestedKey);
+}
+
 - (void)testSortControlsUseLightTextOnTheDarkThumbnailToolbar
 {
 	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];
@@ -90,6 +129,23 @@
 	} @finally {
 		panel.appearance = original;
 	}
+}
+
+- (void)testReactivationReturnsKeysToTheGridOnlyWhenTheReaderTookFocus
+{
+	ActivationTestWindow *thumbnails = [ActivationTestWindow new];
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	[self.grid setValue:thumbnails forKey:@"panel"];
+	thumbnails.showing = YES;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertFalse(thumbnails.requestedKey);
+	self.window.focused = YES;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertTrue(thumbnails.requestedKey);
+	thumbnails.showing = NO;
+	thumbnails.requestedKey = NO;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertFalse(thumbnails.requestedKey);
 }
 
 - (void)testThumbnailSortMenuFitsItsLongestLocalizedTitleBesideDescending

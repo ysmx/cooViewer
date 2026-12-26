@@ -13,8 +13,9 @@
 #import <IOKit/pwr_mgt/IOPMLib.h>
 
 @interface Controller (SortPrivate)
-- (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks;
-- (BOOL)commitBookmarkList:(NSArray *)displayed;
+- (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks loader:(COImageLoader *)loader;
+- (BOOL)commitBookmarkList:(NSArray *)displayed folder:(COFolderGrid *)folder;
+- (NSDictionary *)shelfItemForPosition:(COReadingPosition *)position;
 - (void)useSavedBookOrderDescending:(BOOL)descending;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
 - (void)trashPosition:(COReadingPosition *)position;
@@ -1466,7 +1467,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)revealPosition:(COReadingPosition *)position
 {
-	if (![position belongsTo:readingSequence] || !position.originalPath.length) return;
+	if (!position.originalPath.length || (![position belongsTo:readingSequence] && ![position belongsTo:self.folderGrid.sequence])) return;
 	[[NSWorkspace sharedWorkspace] selectFile:position.originalPath inFileViewerRootedAtPath:@""];
 }
 
@@ -1644,27 +1645,15 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self useSavedBookOrderDescending:descending];
 	sortMode = mode;
 	sortDescending = descending;
+	int order = imageLoader.canSortByDate || mode == 1 ? mode : 0;
+	[COImageLoader sortPaths:completeMutableArray mode:order descending:descending];
 	NSString *title = imageLoader.canSortByDate ? NSLocalizedString(@"Name", @"") : NSLocalizedString(@"Page Order", @"");
-	if ((mode == 2 || mode == 3) && [imageLoader canSortByDate]) {
-		NSFileAttributeKey key = mode == 2 ? NSFileCreationDate : NSFileModificationDate;
-		[completeMutableArray setArray:[ViewerFileSort paths:completeMutableArray sortedByDate:key]];
+	if (order == 2 || order == 3) {
 		title = mode == 2 ? NSLocalizedString(@"Creation Date", @"") : NSLocalizedString(@"Modification Date", @"");
-	} else if (mode == 1) {
-		// Fisher-Yates shuffle
-		for (NSInteger i = (NSInteger)[completeMutableArray count] - 1; i > 0; i--) {
-			NSInteger j = (NSInteger)arc4random_uniform((uint32_t)(i + 1));
-			[completeMutableArray exchangeObjectAtIndex:(NSUInteger)i withObjectAtIndex:(NSUInteger)j];
-		}
-	} else {
-		[completeMutableArray sortUsingSelector:@selector(finderCompareS:)];
 	}
 	NSString *direction = sortDescending ? NSLocalizedString(@"Descending", @"") : NSLocalizedString(@"Ascending", @"");
 	[self setInfoString:mode == 1 ? NSLocalizedString(@"Shuffle", @"") :
 		[NSString stringWithFormat:NSLocalizedString(@"%@ (%@)", @""), title, direction]];
-	if ([self co_sortModeSupportsDescending:sortMode] && sortDescending) {
-		NSArray *reversedArray = [[completeMutableArray reverseObjectEnumerator] allObjects];
-		[completeMutableArray setArray:reversedArray];
-	}
 	if (orderChanged || ![readingSequence.items isEqualToArray:completeMutableArray]) {
 		BOOL bookShuffleChanged = readingSession.bookShuffle || (mode == 1 && imageLoader.supportsSpreads);
 		NSArray *orderedPages = nil;
@@ -1803,6 +1792,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 	[self cancelNavigationFrom:COInputReader];
 	readerLoad.step = COReaderStay;
 	if (self.isBookShelf) [imageView finishShelfMotion];
+	if ([self showFolderThumbnails]) return;
 	[thumController showThumbnail:self.thumbnailAnchorPage];
 }
 
@@ -2223,16 +2213,19 @@ static NSString *COIntervalTitle(double seconds)
 // A deletion can remove several named entries at one position. Keep just
 // those entries and their list indexes, never an entire book or a snapshot
 // of unrelated marks. Sorting changes page numbers, not the item identity.
-- (BOOL)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item action:(NSString *)name
+- (BOOL)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item
+					  action:(NSString *)name folder:(COFolderGrid *)folder
 {
-	NSUndoManager *manager = self.bookmarkUndoManager;
+	NSArray *bookmarks = folder.bookmarks ?: bookmarkArray;
+	COImageLoader *loader = folder.sequence.loader ?: imageLoader;
+	NSUndoManager *manager = folder.undoManager ?: self.bookmarkUndoManager;
 	BOOL replay = manager.isUndoing || manager.isRedoing;
 	NSArray *inverse = nil;
-	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarkArray];
+	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarks];
 	if (marks) {
-		if (indexes.lastIndex >= bookmarkArray.count + marks.count) return NO;
-		if (replay && imageLoader.mode == COImageLoaderModeDirectory) {
-			marks = [self mappedShelfBookmarks:marks];
+		if (indexes.lastIndex >= bookmarks.count + marks.count) return NO;
+		if (replay && loader.mode == COImageLoaderModeDirectory) {
+			marks = [self mappedShelfBookmarks:marks loader:loader];
 		} else if (replay && item) {
 			NSUInteger page = [completeMutableArray indexOfObject:item];
 			if (page == NSNotFound) return NO;
@@ -2247,15 +2240,18 @@ static NSString *COIntervalTitle(double seconds)
 		}
 		[updated insertObjects:marks atIndexes:indexes];
 	} else {
-		if (indexes.lastIndex >= bookmarkArray.count) return NO;
-		inverse = [bookmarkArray objectsAtIndexes:indexes];
+		if (indexes.lastIndex >= bookmarks.count) return NO;
+		inverse = [bookmarks objectsAtIndexes:indexes];
 		[updated removeObjectsAtIndexes:indexes];
 	}
-	if (![self commitBookmarkList:updated.count ? updated : nil]) return NO;
+	if (![self commitBookmarkList:updated.count ? updated : nil folder:folder]) return NO;
 	BOOL begin = manager.groupingLevel == 0;
 	if (begin) [manager beginUndoGrouping];
+	__weak COFolderGrid *owner = folder;
+	BOOL folderEdit = folder != nil;
 	[manager registerUndoWithTarget:self handler:^(Controller *target) {
-		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name];
+		if (folderEdit && (!owner || owner != target.folderGrid)) return;
+		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name folder:owner];
 	}];
 	[manager setActionName:name];
 	if (begin) [manager endUndoGrouping];
@@ -2266,35 +2262,43 @@ static NSString *COIntervalTitle(double seconds)
 
 - (BOOL)removeBookmarkWithPage:(int)page
 {
-	if (imageLoader.showsEmptyPlaceholder) return NO;
-	NSIndexSet *matches = [bookmarkArray indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
+	return [self removeBookmarkWithPage:page folder:nil];
+}
+
+- (BOOL)removeBookmarkWithPage:(int)page folder:(COFolderGrid *)folder
+{
+	COReadingSequence *sequence = folder.sequence ?: readingSequence;
+	if (sequence.loader.showsEmptyPlaceholder) return NO;
+	NSArray *bookmarks = folder.bookmarks ?: bookmarkArray;
+	NSIndexSet *matches = [bookmarks indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
+		if (folder) return [mark[@"page"] intValue] == page && [COReadingSequence bookmark:mark belongsToItems:sequence.items];
 		return [self bookmark:mark matchesPage:page];
 	}];
 	if (!matches.count) return NO;
-	NSString *item = page > 0 && page <= completeMutableArray.count ? completeMutableArray[page - 1] : nil;
-	return [self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"")];
+	NSString *item = [sequence positionAtIndex:page - 1].item;
+	return [self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"") folder:folder];
 }
 
 - (void)addBookmarkWithPage:(int)page
 {
-	if (imageLoader.showsEmptyPlaceholder || page < 1 || page > self.pageCount) return;
-	int bookmarkCount = (int)[bookmarkArray count];
-	NSString *bookmarkCountName = [NSString stringWithFormat:@"bookmark%d",bookmarkCount + 1];
-	NSString *bookmarkNowPageString = [NSString stringWithFormat:@"%d",page];
-	
-	NSDictionary *bookmarkDic = [NSDictionary dictionaryWithObjectsAndKeys:
-		bookmarkCountName, @"name",
-		bookmarkNowPageString, @"page",
-		nil];
-	
-	
-	if (imageLoader.mode == COImageLoaderModeDirectory) {
-		NSDictionary *item = [self shelfItemAtIndex:page - 1];
+	[self addBookmarkWithPage:page folder:nil];
+}
+
+- (void)addBookmarkWithPage:(int)page folder:(COFolderGrid *)folder
+{
+	COReadingSequence *sequence = folder.sequence ?: readingSequence;
+	COReadingPosition *position = [sequence positionAtIndex:page - 1];
+	if (!position) return;
+	NSUInteger count = (folder.bookmarks ?: bookmarkArray).count;
+	NSString *name = position.cover ? position.item.lastPathComponent : [NSString stringWithFormat:@"bookmark%lu", count + 1];
+	NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:@{@"name":name, @"page":@(page).stringValue}];
+	if (sequence.loader.mode == COImageLoaderModeDirectory) {
+		NSDictionary *item = [self shelfItemForPosition:position];
 		if (!item) return;
-		bookmarkDic = @{@"name": [self coverNameAtIndex:page - 1] ?: bookmarkCountName, @"page":bookmarkNowPageString, @"shelfItem":item};
+		mark[@"shelfItem"] = item;
 	}
-	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:bookmarkArray.count] inserting:@[bookmarkDic]
-		item:completeMutableArray[page - 1] action:NSLocalizedString(@"Bookmark Addition", @"")];
+	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:count] inserting:@[mark]
+		item:position.item action:NSLocalizedString(@"Bookmark Addition", @"") folder:folder];
 }
 - (void)trashLeft
 {
