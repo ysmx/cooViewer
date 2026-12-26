@@ -12,6 +12,7 @@
 // inherited NSPanel/NSWindow methods, so the forward declaration alone is
 // enough - no separate #import is needed in ThumbnailController.m either.
 @class ThumbnailPanel;
+@class ShortcutContext;
 @class COThumbnailItem, COThumbnailPage;
 
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
@@ -122,7 +123,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (BOOL)canPerformGridAction:(NSInteger)action;
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)refreshPositionKeys;
-- (NSArray<NSArray<NSString *> *> *)shortcutPositionRows;
+- (void)populateShortcutPositions:(ShortcutContext *)context;
 - (NSUndoManager *)bookmarkUndoManager;
 - (void)refreshBookmarkIndicators;
 -(IBAction)sort:(id)sender;

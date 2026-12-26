@@ -108,9 +108,9 @@ struct ShortcutKey: Hashable {
 		self.init(code, mask)
 	}
 
-	init?(event: NSEvent) {
+	init?(event: NSEvent, surface: InputTriggerKind = .keyboard) {
 		guard let first = event.charactersIgnoringModifiers?.utf16.first else { return nil }
-		let code = InputTrigger.eventCode(first, device: .keyboard, surface: .keyboard)
+		let code = InputTrigger.eventCode(first, device: .keyboard, surface: surface)
 		self.init(code, InputTrigger.keyboardMask(event.modifierFlags, code: code))
 	}
 
@@ -123,24 +123,36 @@ struct ShortcutKey: Hashable {
 		ShortcutKey(UInt16(character.value), 16 | extra)
 	}
 	static let modeKeys = "1234".unicodeScalars.map { command($0) }
+	static let close = command("w")
+	static let filters = command("f", 1)
+	static let undo = command("z")
+	static let redo = command("z", 1)
 	static let menuKeys: [Int32: ShortcutKey] = [
-		41: command("5"), 40: command("6"), 48: command("o", 1), 46: command("w"), 50: command("m")
+		41: command("5"), 40: command("6"), 48: command("o", 1), 46: close, 50: command("m")
 	]
 	private static let applicationKeys = Set(modeKeys).union(menuKeys.values).union([
-		command("o"), command("q"), command(","), command("h"), command("h", 2), command("w", 2), command("f", 1)
+		command("o"), command("q"), command(","), command("h"), command("h", 2), command("w", 2), filters
 	])
 
 	// AppKit may report a shifted equivalent in either case. Compare the
 	// character and modifier mask, never the localized key-cap label.
-	func claimedByMenu(undo: Bool, redo: Bool) -> Bool {
-		guard modifiers & 16 != 0 else { return false }
+	func menuEquivalent(undo: Bool, redo: Bool) -> ShortcutKey? {
+		guard modifiers & 16 != 0 else { return nil }
 		let key = ShortcutKey((65...90).contains(code) ? code + 32 : code, modifiers)
-		if key == Self.command("z") { return undo }
-		if key == Self.command("z", 1) { return redo }
-		return Self.applicationKeys.contains(key)
+		if key == Self.undo { return undo ? key : nil }
+		if key == Self.redo { return redo ? key : nil }
+		return Self.applicationKeys.contains(key) ? key : nil
 	}
 
-	var selectsGridNumber: Bool { modifiers == 0 && (48...57).contains(code) }
+	func claimedByMenu(undo: Bool, redo: Bool) -> Bool {
+		menuEquivalent(undo: undo, redo: redo) != nil
+	}
+
+	// Plain digits always select a grid. The keypad does so only if the
+	// winning binding is absent, including bindings that cannot run here.
+	func selectsGridNumber(hasBinding: Bool) -> Bool {
+		(48...57).contains(code) && (modifiers == 0 || modifiers == 8 && !hasBinding)
+	}
 
 	var handledByOriginalPanel: Bool {
 		[32, 0xF700, 0xF701, 0xF702, 0xF703, 0xF729, 0xF72B, 0xF72C, 0xF72D].contains(code)

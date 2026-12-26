@@ -26,6 +26,17 @@ import XCTest
 		ShortcutMap(arrays: bindings ?? arrays, context: context, catalog: InputCatalog(menu: NSMenu(), domain: .key), physical: physical)
 	}
 
+	private func contextWithPositions(_ rows: [String]) -> ShortcutContext {
+		let c = ShortcutContext()
+		for row in rows {
+			c.beginPositionRow()
+			for (index, key) in row.utf16.enumerated() {
+				c.addPosition(code: UInt16(index), character: key == 32 ? 0 : key, visible: true)
+			}
+		}
+		return c
+	}
+
 	func testGuideUsesTheActiveModeAndDirectionWithoutMirroringScrolling() {
 		let context = ShortcutContext()
 		for (mode, expected) in [[9, 0, 8, 1], [30, 0, 31, 1], [30, 32, 31, 33], [30, 32, 31, 33]].enumerated() {
@@ -80,23 +91,24 @@ import XCTest
 	}
 
 	func testShelfAndGridReserveOnlyVisiblePositionsAndOverrideNumberEntry() {
-		let c = ShortcutContext()
+		var c = contextWithPositions(["jkl"])
 		c.shelf = true
 		c.opensSelection = true
-		c.positions = [["J", "K", "L"]]
 		let rows = map(c).sections.flatMap(\.rows)
 		XCTAssertEqual(rows.filter { $0.keys.contains("L") }.count, 1)
 		XCTAssertNil(rows.first { $0.action == 34 })
 		XCTAssertTrue(rows.contains { $0.action == 57 && $0.keys.contains("↩") && $0.keys.contains("⌅") })
 		XCTAssertFalse(rows.contains { $0.action == 21 || $0.keys.contains("⌘1") })
-		c.positions = [["J", "K", ""]]
+		c = contextWithPositions(["jk "])
+		c.shelf = true
 		XCTAssertTrue(map(c).sections.flatMap(\.rows).contains { $0.action == 34 && $0.keys == ["L"] })
-		c.reservedPositions = ["L"]
+		c.addPosition(code: 37, character: 108, visible: false)
 		XCTAssertFalse(map(c).sections.flatMap(\.rows).contains { $0.keys.contains("L") })
-		c.reservedPositions = []
+		c = contextWithPositions(["u o", "jkl"])
+		c.opensSelection = true
+		c.shelf = true
 		c.grid = true
 		c.mode = 3
-		c.positions = [["U", "", "O"], ["J", "K", "L"]]
 		c.gridActions = IndexSet([0, 1, 8, 9, 18, 57, 58])
 		let grid = map(c)
 		XCTAssertEqual(grid.pairs.map(\.match.action), [9, 0, 8, 1])
@@ -115,10 +127,10 @@ import XCTest
 		XCTAssertFalse(map(c, bindings).hasQuestionShortcut)
 		c.grid = true
 		XCTAssertTrue(map(c, bindings).hasQuestionShortcut)
-		c.positions = [["?", "K"]]
-		XCTAssertFalse(map(c, bindings).hasQuestionShortcut)
+		let grid = contextWithPositions(["?k"])
+		grid.grid = true
+		XCTAssertFalse(map(grid, bindings).hasQuestionShortcut)
 		c.grid = false
-		c.positions = []
 		c.original = true
 		XCTAssertTrue(map(c, bindings).hasQuestionShortcut)
 		bindings["KeyArrayMode3"]!.append(key("?", 31, 1, step: 20))
@@ -402,6 +414,88 @@ import XCTest
 		guide.dismiss()
 	}
 
+	func testGuideFeedbackAndHighlightedRowUseTheSameBinding() throws {
+		let guide = ShortcutGuide(frame: .zero)
+		defer { guide.dismiss() }
+		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+		let context = ShortcutContext()
+		context.titles = [40: "Right", 41: "Left", 0: "Next"]
+		let digits = (0...9).map { key(String($0), 39, step: $0 * 10) }
+		func present(_ extra: [BindingFields] = []) {
+			guide.configure(NSMenu(), arrays: ["KeyArray": digits + extra], previous: nil, standard: arrays)
+			guide.present(in: host, context: context, changes: false)
+		}
+		present()
+		let feedback = try XCTUnwrap(guide.subviews.first { $0.identifier?.rawValue == "guide.feedback" } as? NSTextField)
+		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
+		func activeRows() -> [String] {
+			list.subviews.compactMap { row -> String? in
+				guard row.layer?.backgroundColor != nil else { return nil }
+				return (row.subviews.first as? NSTextField)?.stringValue
+			}
+		}
+		func check(_ text: String, _ flags: NSEvent.ModifierFlags, _ title: String?,
+				   code: UInt16 = 0, file: StaticString = #filePath, line: UInt = #line) throws {
+			let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+				timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+				isARepeat: false, keyCode: code))
+			guide.highlight(event)
+			let label = try XCTUnwrap(ShortcutKey(event: event)).label
+			XCTAssertEqual(feedback.stringValue, title.map { label + "   " + $0 } ?? "", file: file, line: line)
+			XCTAssertEqual(activeRows(), title.map { [$0] } ?? [], file: file, line: line)
+		}
+		try check("5", [], inputString("PercentDigits"))
+		try check("5", .command, "Left")
+		try check("6", .command, "Right")
+		try check("9", .option, nil)
+		try check("1", .command, InputCatalog.modeNames[0])
+		try check("9", .numericPad, nil)
+		present([key("9", 40, 2), key("9", 41, 8)])
+		try check("9", .option, "Right")
+		try check("9", .numericPad, "Left")
+		try check("9", [], inputString("PercentDigits"))
+		context.grid = true
+		context.gridActions = IndexSet([0])
+		present([key("8", 0, 8), key("7", 999, 8), key("6", 40, 8)])
+		// Relayout must not replay the last key as an unrelated grid command.
+		XCTAssertEqual(activeRows(), [])
+		XCTAssertEqual(feedback.stringValue, "")
+		try check("9", [], inputString("GridRange"))
+		try check("9", .option, nil)
+		try check("9", .numericPad, inputString("GridRange"))
+		try check("8", .numericPad, "Next")
+		try check("7", .numericPad, nil)
+		try check("6", .numericPad, nil)
+		context.grid = false
+		context.enteringNumber = true
+		present([key("9", 40, 2)])
+		try check("9", .option, inputString("Digits"))
+		try check("9", .numericPad, inputString("Digits"))
+		try check("5", .command, "Left")
+		try check("\u{8}", [], inputString("DeleteDigit"))
+		context.enteringNumber = false
+		context.redoTitle = "Redo"
+		context.beginPositionRow()
+		context.addPosition(code: 37, character: 108, visible: true)
+		present([key("l", 0), key("x", 40), key("X", 41)])
+		// Identical labels need not have the same character or physical key.
+		try check("x", [], "Right")
+		try check("X", [], "Left")
+		present([key("X", 40)])
+		XCTAssertEqual(activeRows(), [])
+		XCTAssertEqual(feedback.stringValue, "")
+		try check("l", [], inputString("Position"), code: 37)
+		try check("l", [], nil, code: 38)
+		try check("l", .option, nil, code: 37)
+		try check("Z", [.command, .shift], "Redo")
+		try check("F", [.command, .shift], inputString("GuideFilters"))
+		present([key("q", 13, step: 3)])
+		try check("q", [], String(format: inputString("ForwardBy"), "3"))
+		present([key("q", 13, step: 8)])
+		XCTAssertEqual(activeRows(), [])
+		XCTAssertEqual(feedback.stringValue, "")
+	}
+
 	func testGuideFeedbackFollowsTheLastKeyAndClearsOnTimeoutOrDismissal() throws {
 		let guide = ShortcutGuide(frame: .zero)
 		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays)
@@ -429,14 +523,13 @@ import XCTest
 		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays)
 		let reader = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 700))
 		let grid = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 440))
-		let c = ShortcutContext()
-		guide.present(in: reader, context: c, changes: false)
+		guide.present(in: reader, context: ShortcutContext(), changes: false)
 		XCTAssertTrue(reader.bounds.contains(guide.frame))
 		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
 		XCTAssertTrue(list.subviews.contains { $0.identifier?.rawValue == "guide.action.21" })
+		let c = contextWithPositions(["j l"])
 		c.grid = true
 		c.gridActions = IndexSet([0, 1, 8, 9, 18])
-		c.positions = [["J", "", "L"]]
 		guide.present(in: grid, context: c, changes: false)
 		XCTAssertFalse(reader.subviews.contains(guide))
 		XCTAssertTrue(grid.bounds.contains(guide.frame))

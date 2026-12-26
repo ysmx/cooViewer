@@ -797,5 +797,6 @@
 "Move to Bookmark" = "Move to Bookmark";
 "Open" = "Open";
 "Unregister" = "Unregister";
-"Unregister Book" = "Unregister Book";
+"Unregister “%@”?" = "Unregister “%@”?";
+"Delete %ld Bookmarks" = "Delete %ld Bookmarks";
 "Unregistering will delete all of its bookmarks." = "Unregistering will delete all of its bookmarks.";

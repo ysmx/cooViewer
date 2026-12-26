@@ -393,7 +393,8 @@
 "Unregister" = "解除";
 
 /* No comment provided by engineer. */
-"Unregister Book" = "登録解除";
+"Unregister “%@”?" = "「%@」の登録を解除しますか？";
+"Delete %ld Bookmarks" = "%ld件のブックマークを削除";
 
 /* No comment provided by engineer. */
 "Unregistering will delete all of its bookmarks." = "解除に伴い、すべてのブックマークが削除されます。";

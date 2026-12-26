@@ -1,7 +1,68 @@
 #import "BookmarkController.h"
 #import "cooViewer-Swift.h"
 
+// Each edit replaces the book's record. Row indexes are meaningful only
+// within the draft and record that supplied them when the menu opened.
+@interface COBookmarkTarget : NSObject
+@property (nonatomic, readonly) NSString *name;
+@property (nonatomic, readonly) NSIndexSet *rows;
+- (instancetype)initWithDraft:(NSDictionary *)draft name:(NSString *)name rows:(NSIndexSet *)rows;
+- (BOOL)isCurrentInDraft:(NSDictionary *)draft;
+@end
+
+@implementation COBookmarkTarget {
+	__weak NSDictionary *_draft, *_record;
+}
+
+- (instancetype)initWithDraft:(NSDictionary *)draft name:(NSString *)name rows:(NSIndexSet *)rows
+{
+	if ((self = [super init])) {
+		_draft = draft;
+		_record = draft[name];
+		_name = [name copy];
+		_rows = [rows copy];
+	}
+	return self;
+}
+
+- (BOOL)isCurrentInDraft:(NSDictionary *)draft
+{
+	return draft && _draft == draft && _record && _record == draft[_name];
+}
+
+- (void)dealloc
+{
+	[_name release];
+	[_rows release];
+	[super dealloc];
+}
+@end
+
 @interface BookmarkController () <NSTableViewDataSource, NSTableViewDelegate>
+- (COBookmarkTarget *)targetForTable:(NSTableView *)table row:(NSInteger)row;
+@end
+
+@interface COBookmarkTableView : NSTableView
+@end
+
+@implementation COBookmarkTableView
+- (NSMenu *)menuForEvent:(NSEvent *)event
+{
+	NSMenu *menu = [super menuForEvent:event];
+	if (!menu) return nil;
+	NSInteger row = event.type == NSEventTypeRightMouseDown || event.type == NSEventTypeLeftMouseDown ?
+		self.clickedRow : self.selectedRow;
+	COBookmarkTarget *target = [(BookmarkController *)self.delegate targetForTable:self row:row];
+	if (!target) return nil;
+	NSMenu *context = [[menu copy] autorelease];
+	for (NSMenuItem *item in context.itemArray) {
+		if (item.isSeparatorItem) continue;
+		item.representedObject = target;
+		if (item.action == @selector(deleteRow:) && target.rows.count > 1)
+			item.title = [NSString localizedStringWithFormat:NSLocalizedString(@"Delete %ld Bookmarks", @""), (long)target.rows.count];
+	}
+	return context;
+}
 @end
 
 @implementation BookmarkController
@@ -108,6 +169,30 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	return row >= 0 && row < (NSInteger)bookmarks.count ? bookmarks[row] : nil;
 }
 
+- (COBookmarkTarget *)targetForTable:(NSTableView *)table row:(NSInteger)row
+{
+	BOOL marks = table == allBookmarkTableView;
+	NSString *name = [self bookNameAtRow:marks ? allBookNameTableView.selectedRow : row];
+	if (!name) return nil;
+	NSIndexSet *rows = nil;
+	if (marks) {
+		if (![self bookmarkAtRow:row]) return nil;
+		rows = [table isRowSelected:row] ? table.selectedRowIndexes : [NSIndexSet indexSetWithIndex:row];
+	}
+	return [[[COBookmarkTarget alloc] initWithDraft:allBookmark name:name rows:rows] autorelease];
+}
+
+- (COBookmarkTarget *)targetForSender:(id)sender table:(NSTableView *)table
+{
+	if (![sender isKindOfClass:NSMenuItem.class])
+		return [self targetForTable:table row:table.selectedRow];
+	COBookmarkTarget *target = [sender representedObject];
+	if (![target isKindOfClass:COBookmarkTarget.class] || ![target isCurrentInDraft:allBookmark]) return nil;
+	if (table == allBookmarkTableView)
+		return target.rows && [target.name isEqual:[self bookNameAtRow:allBookNameTableView.selectedRow]] ? target : nil;
+	return target.rows ? nil : target;
+}
+
 - (BOOL)runBookmarkPanel
 {
 	[allBookmarkPanel setTarget:self];
@@ -168,31 +253,29 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	}
 }
 
-- (IBAction)deleteBookRow:(id)sender
+- (BOOL)confirmUnregisterBook:(NSString *)name
 {
-	int selectedRow = (int)[allBookNameTableView selectedRow];
-	if (![self bookNameAtRow:selectedRow]) {
-		NSBeep();
-		return;
-	}
-
-	NSString *name = [self bookNameAtRow:selectedRow];
-	NSDictionary *record = [[allBookmark[name] copy] autorelease];
 	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
-	alert.messageText = NSLocalizedString(@"Unregister Book", @"");
+	alert.messageText = [NSString stringWithFormat:NSLocalizedString(@"Unregister “%@”?", @""), name];
 	alert.informativeText = NSLocalizedString(@"Unregistering will delete all of its bookmarks.", @"");
 	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
 	[alert addButtonWithTitle:NSLocalizedString(@"Unregister", @"")];
-	if (alert.runModal != NSAlertSecondButtonReturn || ![name isEqual:[self bookNameAtRow:selectedRow]] ||
-		![record isEqual:allBookmark[name]]) return;
+	return alert.runModal == NSAlertSecondButtonReturn;
+}
 
-	ViewerBookmarkBookListResult *bookListResult = [ViewerBookmarkBookList removingBookNames:bookNameArray books:allBookmark atIndex:selectedRow];
-	[allBookNameTableView deselectAll:nil];
+- (IBAction)deleteBookRow:(id)sender
+{
+	COBookmarkTarget *target = [self targetForSender:sender table:allBookNameTableView];
+	if (!target || ![self confirmUnregisterBook:target.name] || ![target isCurrentInDraft:allBookmark]) return;
+	NSUInteger row = [bookNameArray indexOfObject:target.name];
+	if (row == NSNotFound) return;
+	ViewerBookmarkBookListResult *bookListResult = [ViewerBookmarkBookList removingBookNames:bookNameArray books:allBookmark atIndex:(int)row];
+	if ([allBookNameTableView isRowSelected:row]) [allBookNameTableView deselectAll:nil];
+	[allBookNameTableView beginUpdates];
 	[bookNameArray setArray:bookListResult.names];
 	[allBookmark setDictionary:bookListResult.books];
-
-	[allBookNameTableView reloadData];
-	[allBookmarkTableView reloadData];
+	[allBookNameTableView removeRowsAtIndexes:[NSIndexSet indexSetWithIndex:row] withAnimation:NSTableViewAnimationEffectNone];
+	[allBookNameTableView endUpdates];
 }
 
 #pragma mark -
@@ -205,13 +288,14 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 
 - (IBAction)deleteRow:(id)sender
 {
-	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
-	NSIndexSet *selectedRows = allBookmarkTableView.selectedRowIndexes;
-	if (!name || !selectedRows.count) return;
-	NSArray *bookmarks = allBookmark[name][@"bookmarks"];
-	[self setBookmarks:[ViewerBookmarkList bookmarksByRemovingBookmarks:bookmarks atIndices:co_numbersFromIndexSet(selectedRows)]
-		forBookNamed:name];
-	[allBookmarkTableView reloadData];
+	COBookmarkTarget *target = [self targetForSender:sender table:allBookmarkTableView];
+	if (!target) return;
+	NSArray *bookmarks = allBookmark[target.name][@"bookmarks"];
+	[allBookmarkTableView beginUpdates];
+	[self setBookmarks:[ViewerBookmarkList bookmarksByRemovingBookmarks:bookmarks atIndices:co_numbersFromIndexSet(target.rows)]
+		forBookNamed:target.name];
+	[allBookmarkTableView removeRowsAtIndexes:target.rows withAnimation:NSTableViewAnimationEffectNone];
+	[allBookmarkTableView endUpdates];
 }
 
 // New bookmarks no longer take a manually-entered page number up front --
@@ -276,16 +360,22 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
-	if (anItem.action == @selector(deleteRow:)) return [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
-	if (anItem.action == @selector(deleteBookRow:) || anItem.action == @selector(openInFinder:)) return self.selectedBook != nil;
+	if (anItem.action == @selector(deleteRow:)) return [self targetForSender:anItem table:allBookmarkTableView] != nil;
+	if (anItem.action == @selector(deleteBookRow:) || anItem.action == @selector(openInFinder:))
+		return [self targetForSender:anItem table:allBookNameTableView] != nil;
 	return NO;
+}
+
+- (void)revealBookAtPath:(NSString *)path
+{
+	if (path.isAbsolutePath) [[NSWorkspace sharedWorkspace] selectFile:path inFileViewerRootedAtPath:@""];
+	else NSBeep();
 }
 
 - (IBAction)openInFinder:(id)sender
 {
-	NSString *path = [controller pathForBookEntry:[self selectedBook]];
-	if (path.isAbsolutePath) [[NSWorkspace sharedWorkspace] selectFile:path inFileViewerRootedAtPath:@""];
-	else NSBeep();
+	COBookmarkTarget *target = [self targetForSender:sender table:allBookNameTableView];
+	if (target) [self revealBookAtPath:[controller pathForBookEntry:allBookmark[target.name]]];
 }
 
 - (IBAction)openInSelf:(id)sender

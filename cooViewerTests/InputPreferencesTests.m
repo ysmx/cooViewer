@@ -107,7 +107,13 @@
 
 - (void)open:(NSString *)identifier
 {
-	[self click:identifier];
+	// Dispatch from the requested control before spinning the run loop. A
+	// panel left open by another action must not satisfy this expectation.
+	XCTAssertNil(self.sheet, @"Opening %@ with %@ already attached", identifier, self.sheet.title);
+	NSButton *button = [self control:identifier];
+	XCTAssertTrue(button.enabled, @"%@", identifier);
+	if (!button.enabled || self.sheet) return;
+	XCTAssertTrue([button sendAction:button.action to:button.target], @"%@", identifier);
 	[self waitFor:^BOOL{ return self.sheet.visible; }];
 	XCTAssertEqual(self.sheet.sheetParent, self.pane.window);
 	XCTAssertTrue(self.sheet.worksWhenModal);
@@ -145,8 +151,9 @@
 {
 	NSSegmentedControl *control = [self control:identifier];
 	control.selectedSegment = index;
-	[control sendAction:control.action to:control.target];
+	XCTAssertTrue([control sendAction:control.action to:control.target], @"%@", identifier);
 	[self.pane layoutSubtreeIfNeeded];
+	XCTAssertEqual(control.selectedSegment, index, @"%@", identifier);
 }
 
 - (void)chooseAction:(NSInteger)tag
@@ -156,14 +163,36 @@
 	[popup sendAction:popup.action to:popup.target];
 }
 
+// A modal loop can unwind before its first turn. Cancel both callbacks
+// on exit so the next panel cannot receive this panel's test interaction.
+- (void)runModal:(void (^)(void))present timeout:(NSTimeInterval)seconds interact:(void (^)(NSWindow *))interact
+{
+	__block BOOL entered = NO;
+	NSTimer *action = [NSTimer timerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
+		entered = YES;
+		interact(NSApp.modalWindow);
+	}];
+	NSTimer *timeout = [NSTimer timerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) {
+		XCTFail(@"Modal window did not close: %@", NSApp.modalWindow);
+		[NSApp abortModal];
+	}];
+	[NSRunLoop.currentRunLoop addTimer:action forMode:NSModalPanelRunLoopMode];
+	[NSRunLoop.currentRunLoop addTimer:timeout forMode:NSModalPanelRunLoopMode];
+	@try {
+		present();
+	} @finally {
+		[action invalidate];
+		[timeout invalidate];
+	}
+	XCTAssertTrue(entered);
+}
+
 - (void)modal:(void (^)(void))body save:(BOOL)save
 {
 	self.settings.bindingWrites = 0;
-	__block BOOL entered = NO;
-	[NSRunLoop.currentRunLoop performInModes:@[NSModalPanelRunLoopMode] block:^{
-		entered = YES;
+	[self runModal:^{ [self.preferences preferences]; } timeout:12 interact:^(NSWindow *panel) {
 		self.pane = [self.preferences valueForKey:@"inputView"];
-		XCTAssertEqual(NSApp.modalWindow, self.pane.window);
+		XCTAssertEqual(panel, self.pane.window);
 		@try {
 			[self select:@"devices" segment:0];
 			[self select:@"modes" segment:0];
@@ -178,14 +207,6 @@
 			else [self.preferences sheetCancel:nil];
 		}
 	}];
-	NSTimer *timeout = [NSTimer timerWithTimeInterval:12 repeats:NO block:^(NSTimer *timer) {
-		XCTFail(@"Preferences did not close");
-		[NSApp abortModal];
-	}];
-	[NSRunLoop.currentRunLoop addTimer:timeout forMode:NSModalPanelRunLoopMode];
-	[self.preferences preferences];
-	[timeout invalidate];
-	XCTAssertTrue(entered);
 }
 
 - (void)testOpeningAndSwitchingPanesWaitsForExplicitTextInput
@@ -514,10 +535,9 @@
 	XCTAssertNotNil(choice);
 	if (!choice) return;
 	XCTAssertEqual(self.settings.bindingWrites, 0U);
-	__block BOOL entered = NO;
-	[NSRunLoop.currentRunLoop performInModes:@[NSModalPanelRunLoopMode] block:^{
-		entered = YES;
-		NSWindow *panel = NSApp.modalWindow;
+	[self runModal:^{
+		[choice presentWithMenu:self.preferences.keyActions defaults:self.settings];
+	} timeout:3 interact:^(NSWindow *panel) {
 		XCTAssertEqualObjects(panel.identifier, @"shortcutMigration");
 		// The XCTest host stays in the background. AppKit installs the default
 		// button's Return equivalent in its key-window callback.
@@ -540,14 +560,6 @@
 		XCTAssertEqual(self.settings.bindingWrites, 0U);
 		body(panel);
 	}];
-	NSTimer *timeout = [NSTimer timerWithTimeInterval:3 repeats:NO block:^(NSTimer *timer) {
-		XCTFail(@"Shortcut choice did not close");
-		[NSApp abortModal];
-	}];
-	[NSRunLoop.currentRunLoop addTimer:timeout forMode:NSModalPanelRunLoopMode];
-	[choice presentWithMenu:self.preferences.keyActions defaults:self.settings];
-	[timeout invalidate];
-	XCTAssertTrue(entered);
 }
 
 - (void)runLaunchChoice:(void (^)(NSWindow *panel))body
@@ -1352,7 +1364,9 @@
 	[self modal:^{
 		[self select:@"modes" segment:3];
 		[self open:@"binding.0.122.0"];
-		XCTAssertTrue([self.sheet.title containsString:NSLocalizedString(@"Input.Divided", @"")]);
+		XCTAssertEqualObjects([[self control:@"recorded"] stringValue], @"Z");
+		XCTAssertEqual([[self control:@"action"] selectedTag], 0);
+		XCTAssertTrue([self.sheet.title containsString:NSLocalizedString(@"Input.Divided", @"")], @"%@", self.sheet.title);
 		XCTAssertTrue([[[self control:@"note"] stringValue] containsString:NSLocalizedString(@"Input.KeyScope", @"")]);
 		XCTAssertTrue([[self control:@"remove"] isHidden]);
 		[self chooseAction:31];

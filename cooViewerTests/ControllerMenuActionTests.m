@@ -12,6 +12,7 @@
 #import "Controller.h"
 #import "PreferenceController.h"
 #import "AccessoryView.h"
+#import "MenuTestSupport.h"
 
 @interface PreferenceController (ReadingSettingsTests)
 - (void)co_loadReadingSettings;
@@ -95,6 +96,7 @@
 
 @interface MenuWindowStub : NSObject
 @property (nonatomic) BOOL inBackground;
+@property (nonatomic, getter=isFullScreen) BOOL fullScreen;
 @end
 @implementation MenuWindowStub
 - (BOOL)isVisible { return YES; }
@@ -220,42 +222,47 @@
 {
 	NSMenu *root = NSApp.mainMenu;
 	NSMenu *app = root.itemArray.firstObject.submenu;
-	NSInteger preferences = [app indexOfItemWithTarget:NSApp.delegate andAction:@selector(preferences:)];
-	XCTAssertNotEqual(preferences, -1);
-	NSMenuItem *settings = [app itemAtIndex:preferences];
+	NSMenuItem *settings = COTestMenuItem(app, NSApp.delegate, @selector(preferences:));
+	XCTAssertNotNil(settings);
 	XCTAssertEqualObjects(settings.keyEquivalent, @",");
 	XCTAssertEqual(settings.keyEquivalentModifierMask, NSEventModifierFlagCommand);
-	XCTAssertTrue([app itemAtIndex:preferences + 1].isSeparatorItem);
-	XCTAssertNotEqual([NSApp.helpMenu indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)], -1);
+	NSInteger preferences = [app indexOfItem:settings];
+	XCTAssertTrue(preferences >= 0 && preferences + 1 < app.numberOfItems && [app itemAtIndex:preferences + 1].isSeparatorItem);
+	XCTAssertNotNil(COTestMenuItem(NSApp.helpMenu, NSApp.delegate, @selector(toggleShortcutGuide:)));
 	XCTAssertEqual((id)NSApp.helpMenu.delegate, (id)NSApp.delegate);
-	NSInteger viewIndex = [root indexOfItemWithTitle:NSLocalizedString(@"View", @"")];
+	NSMenu *view = COTestViewerMenu(42);
+	NSMenu *image = COTestViewerMenu(16);
+	NSMenu *browse = COTestViewerMenu(19);
+	NSMenu *go = COTestViewerMenu(COViewerForwardOnePage);
+	NSMenu *bookmarks = COTestViewerMenu(COViewerNextBookmark);
+	XCTAssertNotNil(view);
+	XCTAssertNotNil(image);
+	XCTAssertNotNil(browse);
+	XCTAssertNotNil(go);
+	XCTAssertNotNil(bookmarks);
+	if (!view || !image || !browse || !go || !bookmarks) return;
+	// Order is a separate layout assertion, never how we find a command.
+	NSInteger viewIndex = [root indexOfItemWithSubmenu:view];
 	XCTAssertGreaterThan(viewIndex, 0);
-	NSMenu *view = [root itemAtIndex:viewIndex].submenu;
-	NSMenu *image = [root itemAtIndex:viewIndex + 1].submenu;
-	NSMenu *browse = [root itemAtIndex:viewIndex + 2].submenu;
-	NSMenu *go = [root itemAtIndex:viewIndex + 3].submenu;
-	NSMenu *bookmarks = [root itemAtIndex:viewIndex + 4].submenu;
-	XCTAssertEqualObjects(image.title, NSLocalizedString(@"Image", @""));
-	XCTAssertEqualObjects(browse.title, NSLocalizedString(@"Browse", @""));
-	XCTAssertNil([root itemWithTitle:@"設定"]);
-	XCTAssertNil([root itemWithTitle:@"Setting"]);
+	XCTAssertEqual([root indexOfItemWithSubmenu:image], viewIndex + 1);
+	XCTAssertEqual([root indexOfItemWithSubmenu:browse], viewIndex + 2);
+	XCTAssertEqual([root indexOfItemWithSubmenu:go], viewIndex + 3);
+	XCTAssertEqual([root indexOfItemWithSubmenu:bookmarks], viewIndex + 4);
 	NSMutableArray *tags = [NSMutableArray array];
 	for (NSMenuItem *item in go.itemArray) {
 		if (item.isSeparatorItem || item.submenu) continue;
 		XCTAssertEqual(item.action, @selector(performViewerMenuAction:));
-		XCTAssertNotNil(item.target);
+		XCTAssertEqual(item.target, NSApp.delegate);
 		[tags addObject:@(item.tag)];
 	}
 	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
 	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
 	XCTAssertEqualObjects(bookmarks.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
-	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Place Checkpoint", @""));
-	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switch Back to Checkpoint", @""));
-	XCTAssertEqualObjects([view itemWithTag:42].title, NSLocalizedString(@"ChangeViewMode", @""));
-	for (NSString *name in @[@"Fit to Screen", @"Fit to Screen Width", @"No Scale"]) {
-		XCTAssertNotNil([view itemWithTitle:NSLocalizedString(name, @"")]);
-	}
+	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreen:)));
+	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreenWidth:)));
+	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(noScale:)));
+	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreenWidthDivide:)));
 	for (NSNumber *tag in @[@18, @42, @12, @20])
 		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	for (NSNumber *tag in @[@15, @16, @34])
@@ -273,8 +280,8 @@
 
 - (void)testNavigationMenuPrefersAvailableVerticalArrows
 {
-	NSMenu *root = NSApp.mainMenu;
-	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 3].submenu;
+	NSMenu *go = COTestViewerMenu(COViewerForwardOnePage);
+	XCTAssertNotNil(go);
 	MenuViewerStub *viewer = [MenuViewerStub new];
 	MenuWindowStub *window = [MenuWindowStub new];
 	[viewer setValue:window forKey:@"window"];
@@ -304,21 +311,35 @@
 
 - (void)testShortcutTargetsExistInTheLoadedLocalizedMenu
 {
-	NSMenu *root = NSApp.mainMenu;
-	NSMenu *view = [root itemWithTitle:NSLocalizedString(@"View", @"")].submenu;
-	NSMenu *file = [root itemWithTitle:NSLocalizedString(@"File", @"")].submenu;
-	NSMenu *window = [root itemWithTitle:NSLocalizedString(@"Window", @"")].submenu;
-	NSInteger fullscreenIndex = [view indexOfItemWithTarget:NSApp.delegate andAction:@selector(fullscreen:)];
-	XCTAssertNotEqual(fullscreenIndex, -1);
-	NSMenuItem *fullscreen = [[view itemAtIndex:fullscreenIndex] copy];
-	[[Controller new] validateMenuItem:fullscreen];
+	NSMenu *view = COTestViewerMenu(42);
+	NSMenu *file = COTestMainMenuItem(@selector(open:)).menu;
+	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fullscreen:)));
+	XCTAssertNotNil(COTestMenuItem(file, NSApp.delegate, @selector(openTheLastPage:)));
+	XCTAssertNotNil(COTestMenuItem(NSApp.windowsMenu, nil, @selector(performMiniaturize:)));
+}
+
+- (void)testMenuTitlesFollowTheViewerStateIndependentlyOfTheRunningApp
+{
+	Controller *viewer = [Controller new];
+	MenuWindowStub *window = [MenuWindowStub new];
+	[viewer setValue:window forKey:@"window"];
+	NSMenuItem *fullscreen = [COTestMainMenuItem(@selector(fullscreen:)) copy];
+	NSMenuItem *resume = [COTestMainMenuItem(@selector(openTheLastPage:)) copy];
+	NSMenuItem *back = [[COTestViewerMenu(COViewerSwitchback) itemWithTag:COViewerSwitchback] copy];
+	window.fullScreen = YES;
+	[viewer setValue:@"/A.zip" forKey:@"currentBookPath"];
+	[viewer validateMenuItem:fullscreen];
+	[viewer validateMenuItem:resume];
+	XCTAssertEqualObjects(fullscreen.title, NSLocalizedString(@"Exit Full Screen", @""));
+	XCTAssertEqualObjects(resume.title, NSLocalizedString(@"Open the last page", @""));
+	window.fullScreen = NO;
+	[viewer setValue:nil forKey:@"currentBookPath"];
+	[viewer validateMenuItem:fullscreen];
+	[viewer validateMenuItem:resume];
+	[viewer validateMenuItem:back];
 	XCTAssertEqualObjects(fullscreen.title, NSLocalizedString(@"Enter Full Screen", @""));
-	NSInteger resumeIndex = [file indexOfItemWithTarget:NSApp.delegate andAction:@selector(openTheLastPage:)];
-	XCTAssertNotEqual(resumeIndex, -1);
-	NSMenuItem *resume = [[file itemAtIndex:resumeIndex] copy];
-	[[Controller new] validateMenuItem:resume];
 	XCTAssertEqualObjects(resume.title, NSLocalizedString(@"Open Previous Item", @""));
-	XCTAssertEqual([window itemWithTitle:NSLocalizedString(@"Minimize", @"")].action, @selector(performMiniaturize:));
+	XCTAssertEqualObjects(back.title, NSLocalizedString(@"Switch Back to Checkpoint", @""));
 }
 
 - (void)testBookmarkMenuRefreshPreservesCommandsAndUpdatesTitle
@@ -402,19 +423,24 @@
 	XCTAssertEqual(start.keyEquivalentModifierMask, NSEventModifierFlagCommand | NSEventModifierFlagShift);
 }
 
-- (void)testSlideshowMenuShowsCurrentInterval
+static NSMenuItem *intervalItem(NSMenu *menu, id target, NSNumber *seconds)
 {
-	NSMenu *browse = [NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Browse", @"")].submenu;
-	NSMenu *menu = [browse itemWithTitle:NSLocalizedString(@"Slide Interval", @"")].submenu;
-	XCTAssertNotNil(menu);
-	[menu update];
-	NSMenuItem *preset = [menu itemAtIndex:[menu indexOfItemWithRepresentedObject:@5]];
-	XCTAssertTrue(preset.enabled);
-	XCTAssertEqual(preset.action, @selector(changeSlideshowInterval:));
-	NSMenuItem *standard = [menu itemAtIndex:[menu indexOfItemWithTarget:preset.target andAction:preset.action]];
-	XCTAssertEqual(standard.state, NSControlStateValueOn);
-	XCTAssertGreaterThan(standard.title.length, 0U);
-	XCTAssertEqual(menu.itemArray.lastObject.action, @selector(customSlideshowInterval:));
+	for (NSMenuItem *item in menu.itemArray) {
+		if (item.target != target || item.action != @selector(changeSlideshowInterval:)) continue;
+		if (seconds ? [item.representedObject isEqual:seconds] : !item.representedObject) return item;
+	}
+	return nil;
+}
+
+- (void)testSlideshowMenuConnectsIntervalCommandsInBrowse
+{
+	NSMenu *menu = [(id)NSApp.delegate valueForKey:@"intervalMenu"];
+	XCTAssertEqual(menu.supermenu, COTestViewerMenu(19));
+	XCTAssertNotNil(intervalItem(menu, NSApp.delegate, nil));
+	XCTAssertNotNil(intervalItem(menu, NSApp.delegate, @5));
+	NSMenuItem *custom = COTestMenuItem(menu, NSApp.delegate, @selector(customSlideshowInterval:));
+	XCTAssertNotNil(custom);
+	XCTAssertEqual(menu.itemArray.lastObject, custom);
 }
 
 - (void)testSlideshowUsesSafeIntervalForMissingOrZeroPreferences
@@ -461,10 +487,14 @@
 	[viewer setValue:settings forKey:@"defaults"];
 	NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Slideshow"];
 	[viewer installSlideshowIntervalsInMenu:menu];
-	NSMenuItem *standard = [menu itemAtIndex:[menu indexOfItemWithTarget:viewer andAction:@selector(changeSlideshowInterval:)]];
-	NSMenuItem *preset = [menu itemAtIndex:[menu indexOfItemWithRepresentedObject:@5]];
-	XCTAssertTrue([viewer validateMenuItem:standard]);
+	NSMenuItem *standard = intervalItem(menu, viewer, nil);
+	NSMenuItem *preset = intervalItem(menu, viewer, @5);
+	[menu update];
+	XCTAssertTrue(standard.enabled);
+	XCTAssertTrue(preset.enabled);
+	XCTAssertGreaterThan(standard.title.length, 0U);
 	XCTAssertEqual(standard.state, NSControlStateValueOn);
+	XCTAssertEqual(preset.state, NSControlStateValueOff);
 	XCTAssertEqual(viewer.slideshowInterval, 10.5);
 	[viewer changeSlideshowInterval:preset];
 	XCTAssertFalse(viewer.isSlideshowRunning);

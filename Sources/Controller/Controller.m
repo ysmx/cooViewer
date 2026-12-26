@@ -3203,30 +3203,23 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)populateReaderPositions:(ShortcutContext *)context
 {
-	NSMutableArray *keys = [NSMutableArray array];
+	[context beginPositionRow];
 	if (self.isBookShelf) {
-		NSMutableArray *reserved = [NSMutableArray array];
 		int span = self.shelfColumns / 2;
 		for (int n = -span; n <= span; n++) {
 			COShelfSlot slot = COShelfSlotForOffset(n);
-			unichar key = [self positionKeyForShelfSlot:slot];
-			NSString *label = key ? [NSString stringWithCharacters:&key length:1].uppercaseString : @"";
 			// Empty positions consume the same physical keys until a cover arrives.
-			if ([imageView visibleShelfIndexForSlot:slot] < 0) {
-				if (key) [reserved addObject:label];
-				label = @"";
-			}
-			[keys addObject:label];
+			[context addPositionCode:COShelfKeyCode(slot) character:[self positionKeyForShelfSlot:slot]
+				visible:[imageView visibleShelfIndexForSlot:slot] >= 0];
 		}
-		context.reservedPositions = reserved;
 	} else {
-		for (int i = 0; i <= (secondImage ? 1 : 0); ++i) {
+		int last = secondImage ? 1 : 0;
+		for (int n = 0; n <= last; ++n) {
+			int i = self.readFromLeft ? n : last - n;
 			unichar key = [self positionKeyForDisplayedImageAtIndex:i];
-			if (key) [keys insertObject:[NSString stringWithCharacters:&key length:1].uppercaseString
-				atIndex:self.readFromLeft ? keys.count : 0];
+			if (key) [context addPositionCode:COShelfKeyCode([imageView slotForSpreadImage:i]) character:key visible:YES];
 		}
 	}
-	context.positions = @[keys];
 }
 
 - (ShortcutContext *)shortcutContextForWindow:(NSWindow *)host
@@ -3267,7 +3260,7 @@ static NSString *COShortBookTitle(NSString *name)
 		context.opensSelection = [available containsIndex:COViewerOpenSelectedItem];
 		if (context.grid) {
 			context.gridActions = available;
-			context.positions = thumController.shortcutPositionRows;
+			[thumController populateShortcutPositions:context];
 			titles[@18] = NSLocalizedString(@"Close Thumbnails", @"");
 		} else {
 			if (!context.enteringNumber) [self populateReaderPositions:context];

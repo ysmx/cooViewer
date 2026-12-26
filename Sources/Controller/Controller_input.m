@@ -455,7 +455,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	return key;
 }
 
-static unsigned short COShelfKeyCode(COShelfSlot slot)
+unsigned short COShelfKeyCode(COShelfSlot slot)
 {
 	switch (slot) {
 		case COShelfFarLeft: return kVK_ANSI_H;

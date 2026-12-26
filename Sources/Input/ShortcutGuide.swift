@@ -11,7 +11,7 @@ private final class GuideRowView: NSView {
 	let row: ShortcutRow
 	private let title: NSTextField
 	private let keys: [NSTextField]
-	var highlighted: String? { didSet { if oldValue != highlighted { updateColors() } } }
+	var highlighted: Int? { didSet { if oldValue != highlighted { updateColors() } } }
 	override var isFlipped: Bool { true }
 
 	init(_ row: ShortcutRow) {
@@ -42,8 +42,8 @@ private final class GuideRowView: NSView {
 		let active = highlighted != nil
 		layer?.backgroundColor = active ? NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor : nil
 		title.textColor = active ? .white : NSColor(white: 0.92, alpha: 1)
-		for key in keys {
-			let lit = key.stringValue == highlighted
+		for (index, key) in keys.enumerated() {
+			let lit = index == highlighted
 			key.layer?.backgroundColor = lit ? NSColor.controlAccentColor.cgColor : NSColor(white: 1, alpha: 0.11).cgColor
 			key.textColor = lit ? .white : NSColor(white: 0.95, alpha: 1)
 		}
@@ -60,7 +60,7 @@ private final class GuideRowView: NSView {
 			keyHeight = CGFloat(row.positionRows.count) * 22 - 3
 			var index = 0
 			for (r, line) in row.positionRows.enumerated() {
-				for (c, key) in line.enumerated() where !key.isEmpty {
+				for (c, key) in line.enumerated() where key != nil {
 					keys[index].frame = NSRect(x: width - 6 - maxUsed + CGFloat(c) * (w + 3),
 											   y: CGFloat(r * 22), width: w, height: 19)
 					index += 1
@@ -100,21 +100,28 @@ private final class GuideList: NSView {
 	override var isFlipped: Bool { true }
 	var rows: [GuideRowView] = []
 	var diagrams: [ShortcutCluster] = []
-	var pairs: [ShortcutPair] = []
+	private var pairs: [ShortcutPair] = []
+	private var legends: [String] = []
 	private var directions: [NSTextField] = []
 
-	func highlight(_ key: String?) {
-		let pair = pairs.first { $0.letter.label == key || $0.arrow.label == key }
-		for diagram in diagrams { diagram.highlighted = pair?.index }
+	// Return the title of the very same item that was highlighted.
+	@discardableResult func highlight(_ target: ShortcutMap.Target?) -> String? {
+		let pair: Int?
+		if case .pair(let match) = target { pair = pairs.firstIndex(of: match) }
+		else { pair = nil }
+		for diagram in diagrams { diagram.highlighted = pair.map { pairs[$0].index } }
 		for (i, direction) in directions.enumerated() {
-			direction.textColor = pairs[i].index == pair?.index ? .controlAccentColor : .labelColor
+			direction.textColor = i == pair ? .controlAccentColor : .labelColor
 		}
+		var title = pair.map { legends[$0] }
 		for view in rows {
-			if let key, view.row.keys.contains(key) { view.highlighted = key }
-			else if let key, key.count == 1 && key.first?.isNumber == true && view.row.keys == ["0–9"] {
-				view.highlighted = "0–9"
+			if case .command(let command, let cap) = target, view.row.command == command,
+			   let index = view.row.caps.firstIndex(of: cap) {
+				view.highlighted = index
+				title = view.row.title
 			} else { view.highlighted = nil }
 		}
+		return title
 	}
 
 	private func reset() {
@@ -123,6 +130,7 @@ private final class GuideList: NSView {
 		diagrams.removeAll()
 		directions.removeAll()
 		pairs = []
+		legends = []
 	}
 
 	private func rule(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
@@ -134,6 +142,7 @@ private final class GuideList: NSView {
 
 	private func layoutDiagrams(_ map: ShortcutMap, width: CGFloat) -> CGFloat {
 		pairs = map.pairs
+		legends = map.legends
 		guard !pairs.isEmpty else { return 0 }
 		let wide = width >= 516
 		let start = wide ? 7 : floor((width - 188) / 2)
@@ -142,7 +151,8 @@ private final class GuideList: NSView {
 			diagram.frame = NSRect(x: start + CGFloat(i * 106), y: 7, width: 82, height: 51)
 			diagram.hover = { [weak self] index in
 				guard let self else { return }
-				self.highlight(self.pairs.first { $0.index == index }?.letter.label)
+				let pair = self.pairs.first { $0.index == index }
+				self.highlight(pair.map(ShortcutMap.Target.pair))
 			}
 			addSubview(diagram)
 			diagrams.append(diagram)
@@ -323,7 +333,7 @@ extension ShortcutChanges {
 	private var dragStart: NSPoint?
 	private var fraction: NSPoint?
 	private var lastWidth: CGFloat = 0
-	private var activeKey: String?
+	private var activeTarget: ShortcutMap.Target?
 	@objc private(set) var showingChanges = false
 	@objc var visible: Bool { superview != nil }
 	@objc var canToggleWithQuestionMark: Bool { map?.hasQuestionShortcut == true }
@@ -427,7 +437,6 @@ extension ShortcutChanges {
 	}
 
 	fileprivate func detach() {
-		pendingReset?.cancel()
 		clearHighlight()
 		(window as? ShortcutReferenceWindow)?.modes.removeFromSuperview()
 		map = nil
@@ -459,7 +468,7 @@ extension ShortcutChanges {
 		if rebuild || contentWidth != lastWidth {
 			if showingChanges, let comparison { list.changes(comparison, width: contentWidth) }
 			else { list.show(map, width: contentWidth) }
-			list.highlight(activeKey)
+			if let activeTarget, list.highlight(activeTarget) == nil { clearHighlight() }
 			lastWidth = contentWidth
 		}
 		let height: CGFloat
@@ -553,16 +562,13 @@ extension ShortcutChanges {
 	override func mouseUp(with event: NSEvent) { dragStart = nil }
 
 	@objc func highlight(_ event: NSEvent) {
-		guard visible, !showingChanges, let key = ShortcutKey(event: event), let map else { return }
-		let label = key.label
-		let pair = map.pairs.firstIndex(where: { $0.contains(key) })
-		let action = pair.map { map.legends[$0] } ?? list.rows.first {
-			$0.row.keys.contains(label) || ($0.row.keys == ["0–9"] && (48...57).contains(key.code))
-		}?.row.title
-		guard let action else { return }
-		activeKey = label
-		feedback.stringValue = label + "   " + action
-		list.highlight(label)
+		guard visible, !showingChanges else { return }
+		guard let hit = map?.target(for: event), let action = list.highlight(hit.target) else {
+			clearHighlight()
+			return
+		}
+		activeTarget = hit.target
+		feedback.stringValue = hit.key.label + "   " + action
 		pendingReset?.cancel()
 		let reset = DispatchWorkItem { [weak self] in self?.clearHighlight() }
 		pendingReset = reset
@@ -570,8 +576,9 @@ extension ShortcutChanges {
 	}
 
 	private func clearHighlight() {
+		pendingReset?.cancel()
 		pendingReset = nil
-		activeKey = nil
+		activeTarget = nil
 		feedback.stringValue = ""
 		list.highlight(nil)
 	}

@@ -81,6 +81,8 @@ static inline COShelfSlot COShelfSlotForOffset(int offset)
 	return offset < 0 ? -2 * offset - 1 : 2 * offset;
 }
 
+unsigned short COShelfKeyCode(COShelfSlot slot);
+
 static const NSSize COPageBarPreviewSize = {200, 200};
 
 @interface Controller : NSObject

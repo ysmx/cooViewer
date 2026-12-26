@@ -183,6 +183,11 @@ import AppKit
 		InputTrigger.eventCode(code, device: .keyboard, surface: surface)
 	}
 
+	@objc(selectsGridNumber:modifier:hasBinding:)
+	static func selectsGridNumber(_ code: UInt16, modifier: Int32, hasBinding: Bool) -> Bool {
+		ShortcutKey(code, modifier).selectsGridNumber(hasBinding: hasBinding)
+	}
+
 	@objc(keyboardMask:code:)
 	static func keyboardMask(_ flags: UInt, code: UInt16) -> Int32 {
 		InputTrigger.keyboardMask(NSEvent.ModifierFlags(rawValue: flags), code: code)
