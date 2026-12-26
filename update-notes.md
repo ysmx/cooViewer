@@ -1,5 +1,17 @@
 # cooViewer 更新履歴
 
+## 1.8.1
+
+### 修正
+
+- ブックマークの編集画面で、右クリックした行とは別の行が削除される問題を修正しました。複数の行をまとめて削除するときは、メニューで件数を確認できます。
+- 「Finder に表示」や「登録を解除…」で、右クリックした本とは別の本が対象になる問題も修正しました。登録解除の確認画面には、本の名前が表示されます。
+- 「キーボード操作」（`?`）で、押したキーに対応する操作が正しく強調表示されるようになりました。
+
+[操作ガイド](https://github.com/ysmx/cooViewer/blob/v1.8.1/docs/usage.md) · [キーボード操作とマウス操作](https://github.com/ysmx/cooViewer/blob/v1.8.1/docs/keybindings.md)
+
+[動作環境・対応フォーマット・インストール方法](https://github.com/ysmx/cooViewer/blob/master/README.ja.md)
+
 ## 1.8.0
 
 ### 新機能
