@@ -3,7 +3,7 @@ import AppKit
 @objc final class InputPreferencesView: NSView, NSSearchFieldDelegate {
 	private var editor: InputBindingEditor!
 	private var factory: BindingArrays = [:]
-	private var previous: BindingArrays?
+	private var transition: ShortcutMigrationPanel?
 	private var cancelRemote: (() -> Void)?
 	private var keys: InputCatalog!
 	private var mouse: InputCatalog!
@@ -55,7 +55,6 @@ import AppKit
 		reset.target = self
 		reset.action = #selector(confirmReset(_:))
 		restore.identifier = .init("restore")
-		restore.title = inputString("RestorePrevious")
 		restore.bezelStyle = .rounded
 		restore.controlSize = .small
 		restore.target = self
@@ -77,9 +76,9 @@ import AppKit
 			name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
 	}
 
-	@objc func start(_ factory: BindingArrays, previous: BindingArrays?) {
+	@objc func start(_ factory: BindingArrays, defaults: UserDefaults) {
 		self.factory = factory
-		self.previous = previous
+		editor.loadHistory(defaults, factory: factory)
 		selectPane(devices)
 	}
 
@@ -91,6 +90,8 @@ import AppKit
 	}
 
 	@objc func finish() {
+		if let transition { transition.sheetParent?.endSheet(transition, returnCode: .cancel) }
+		transition = nil
 		sheet?.dismiss()
 		sheet = nil
 		list.clear(columns: [])
@@ -130,11 +131,16 @@ import AppKit
 			legend.stringValue = inputString("ReverseLegend") + (selectedLayer == .base ? "" : "     ● " + scope)
 		}
 		reset.title = inputString(device == .keyboard ? "ResetShortcuts" : "ResetAssignments")
-		restore.isHidden = device != .keyboard || previous == nil
-		needsLayout = true
-		layoutSubtreeIfNeeded()
+		updateRestore()
 		rebuild()
 		list.restore(anchor)
+	}
+
+	private func updateRestore() {
+		restore.title = inputString(editor.history?.usingPrevious == true ? "ApplyUpdate" : "RestorePrevious")
+		restore.isHidden = device != .keyboard || editor.history == nil
+		needsLayout = true
+		layoutSubtreeIfNeeded()
 	}
 
 	override func layout() {
@@ -388,7 +394,24 @@ import AppKit
 	@objc private func confirmReset(_ sender: NSButton) {
 		guard let parent = window, parent.attachedSheet == nil else { return }
 		let restoring = sender === restore
-		guard let bindings = restoring ? previous : factory else { return }
+		if restoring, let history = editor.history, history.usingPrevious {
+			guard let plan = editor.migrationPlan(factory: factory) else {
+				let alert = NSAlert()
+				alert.messageText = inputString("UpdateUnavailable")
+				alert.beginSheetModal(for: parent)
+				return
+			}
+			let panel = ShortcutMigrationPanel(plan: plan, catalog: keys, inSettings: true)
+			transition = panel
+			parent.beginSheet(panel) { [weak self, weak panel] response in
+				guard let self, let panel, self.transition === panel else { return }
+				self.transition = nil
+				guard response == .OK else { return }
+				self.editor.apply(plan, decision: panel.decision)
+				self.refreshKeyboard()
+			}
+			return
+		}
 		let alert = NSAlert()
 		let name = devices.label(forSegment: devices.selectedSegment) ?? ""
 		alert.messageText = restoring ? inputString("RestoreConfirm") : device == .keyboard ? inputString("ResetShortcutsConfirm")
@@ -399,10 +422,16 @@ import AppKit
 		(alert.window as? NSPanel)?.worksWhenModal = true
 		alert.beginSheetModal(for: parent) { [weak self] response in
 			guard response == .alertFirstButtonReturn, let self else { return }
-			self.editor.reset(self.device, defaults: bindings)
-			self.rebuild()
-			self.list.restore(nil)
+			if restoring { self.editor.restoreKeyboard() }
+			else { self.editor.reset(self.device, defaults: self.factory) }
+			self.refreshKeyboard()
 		}
+	}
+
+	private func refreshKeyboard() {
+		updateRestore()
+		rebuild()
+		list.restore(nil)
 	}
 
 	@objc var recordingRemote: Bool { sheet?.recordingRemote == true }

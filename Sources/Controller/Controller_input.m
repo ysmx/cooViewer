@@ -449,7 +449,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	NSArray *mode = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	for (NSArray *bindings in @[mode ?: @[], keyArray ?: @[]]) {
 		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key modifier:0 bindings:bindings
-			readFromLeft:self.readFromLeft];
+			readFromLeft:self.readFromLeft surface:InputTriggerKindKeyboard];
 		if (binding && !(self.isBookShelf && key == 'l' && binding.action == 34)) return 0;
 	}
 	return key;
@@ -576,7 +576,7 @@ static unsigned short COShelfKeyCode(COShelfSlot slot)
 		default:break;
 	}
 	ViewerActionResolution *resolution = [ViewerActionResolver resolveKeyActionWithCharacter:character
-		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft]];
+		modifier:cMod bindings:bindings ?: @[] readFromLeft:[self readFromLeft] surface:InputTriggerKindKeyboard];
 	if (!resolution) return NO;
 	if (!resolution.executable) return YES;
 	if (repeating && COIgnoresKeyRepeat(resolution.action)) return YES;

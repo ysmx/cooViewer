@@ -95,6 +95,8 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	COBookRecords *bookRecords;
 	COBookmarkRevision *bookmarkRevision;
 	COPositionKeyboard *positionKeyboard;
+	ShortcutReferenceWindow *shortcutReferenceWindow;
+	ShortcutMigration *shortcutMigration;
 	BOOL shortcutRefreshPending;
 }
 - (COBookRecords *)bookRecords;
@@ -107,7 +109,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
 - (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate;
 - (void)applyLayoutSettings;
-- (void)offerShortcutChanges;
+- (void)loadKeyboardBindings;
 - (void)configureShortcutGuide;
 - (COReadingSettings)readingSettingsForCurrentBook;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
@@ -294,7 +296,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)bringViewerToFront
 {
-	if (!pendingViewerActivation || window == nil) {
+	if (!pendingViewerActivation || window == nil || NSApp.modalWindow) {
 		return;
 	}
 	if ([window isFullScreen] && [window hidesOnDeactivate]) {
@@ -336,9 +338,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 // Older settings stored a single skip distance. Supply it at read time so
 // opening the app never rewrites a customized binding or an Apple Remote.
-static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
+static NSMutableArray *COCommonKeys(NSArray *rows, NSUserDefaults *settings)
 {
-	NSMutableArray *bindings = [[settings arrayForKey:@"KeyArray"] mutableCopy];
+	NSMutableArray *bindings = [rows mutableCopy];
 	for (NSUInteger i = 0; i < bindings.count; ++i) {
 		NSDictionary *row = bindings[i];
 		int action = [row[@"action"] intValue];
@@ -416,10 +418,8 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	fitScreenMode = 0;
 	rotateMode=0;
 	
-	[PreferenceController installMissingKeyArraysInDefaults:defaults];
-	keyArray = [COCommonKeys(defaults) retain];
-	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
-	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
+	shortcutMigration = [[PreferenceController installMissingKeyArraysInDefaults:defaults] retain];
+	[self loadKeyboardBindings];
 	
 	if (![defaults arrayForKey:@"MouseArray"]) [PreferenceController setDefaultMouseArray];
 	if (![defaults arrayForKey:@"MouseArrayMode2"]) [PreferenceController setDefaultMouseArrayMode2];
@@ -591,7 +591,6 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	
 	
 	NSString *oldVersion = [defaults stringForKey:@"Version"];
-	NSString *nowVersion = [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleVersion"];
 #pragma mark only under 1.2b14
 	if ([@"1.2b14" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
 		NSColor *color = COStoredColor(defaults, @"PageBarBGColor", nil);
@@ -645,11 +644,6 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 		[mouseArray addObjectsFromArray:multiTouchMouseArray];
 		[defaults setObject:mouseArray forKey:@"MouseArray"];
 	}
-#pragma mark set Version
-	// Keep the source version available if the shortcut backup could not be saved.
-	if ([ShortcutMigration isComplete:defaults] && [nowVersion versionCompare:oldVersion] == NSOrderedDescending) {
-		[defaults setObject:[[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleVersion"] forKey:@"Version"];
-	}
 	[self setupRemoteControl];
 	
 	[imageView setPreferences];
@@ -676,7 +670,17 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
-{		
+{
+	// All menu titles are now localized. Resolve the choice before resuming a book.
+	if (shortcutMigration) {
+		[shortcutMigration presentWithMenu:prefController.keyActions defaults:defaults];
+		[shortcutMigration release];
+		shortcutMigration = nil;
+		[self loadKeyboardBindings];
+	}
+	NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+	if ([ShortcutMigration isComplete:defaults] && [version versionCompare:[defaults stringForKey:@"Version"]] == NSOrderedDescending)
+		[defaults setObject:version forKey:@"Version"];
 	[self applyInputBindings];
 	
 	if ([defaults boolForKey:@"OpenLastFolder"] == YES) {
@@ -1853,7 +1857,6 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	if (bookmarks) [self setInfoString:loadInfo[@"bookmark"][@"name"]];
 	if ([thumController isVisible] || (!jump && !bookmarks && !selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"]))
 		[thumController showThumbnail:self.thumbnailAnchorPage prepared:incoming.grid];
-	[self offerShortcutChanges];
 	[self refreshShortcutGuide];
 	[self co_updateSecondaryDisplayCoverWindows];
 }
@@ -2012,6 +2015,8 @@ static NSMutableArray *COCommonKeys(NSUserDefaults *settings)
 	[readingAnchor release];
 	[positionKeyboard release];
 	[shortcutGuide dismiss];
+	[shortcutMigration release];
+	[shortcutReferenceWindow release];
 	[shortcutGuide release];
 	[bookmarkUndoManager release];
 	[bookRecords release];
@@ -3173,6 +3178,14 @@ static NSString *COShortBookTitle(NSString *name)
 	return host == window || host == fullImagePanel || host == thumController.thumbnailWindow ? host : nil;
 }
 
+- (BOOL)canShowShortcutReference
+{
+	NSWindow *key = NSApp.keyWindow;
+	if (!prefController.keyActions || NSApp.modalWindow || key.attachedSheet ||
+		[key.firstResponder isKindOfClass:NSTextView.class]) return NO;
+	return shortcutReferenceWindow.isVisible || (!imageLoader && !currentBookPath && (!key || key == window));
+}
+
 - (NSDictionary *)shortcutBindings
 {
 	return @{@"KeyArray":keyArray ?: @[], @"KeyArrayMode2":keyArrayMode2 ?: @[], @"KeyArrayMode3":keyArrayMode3 ?: @[]};
@@ -3182,7 +3195,9 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	if (!shortcutGuide) return;
 	[shortcutGuide configure:prefController.keyActions arrays:self.shortcutBindings
-		previous:[ShortcutMigration previousKeyboard:defaults] standard:PreferenceController.defaultKeyArray];
+		previous:[ShortcutMigration previousKeyboard:defaults] standard:PreferenceController.defaultKeyboardBindings];
+	if (shortcutReferenceWindow.isVisible)
+		[shortcutReferenceWindow updateWithReadFromLeft:(COReadingDefaults(defaults).readMode & 1)];
 	[self refreshShortcutGuide];
 }
 
@@ -3276,15 +3291,19 @@ static NSString *COShortBookTitle(NSString *name)
 	return context;
 }
 
+- (void)prepareShortcutGuide
+{
+	if (shortcutGuide) return;
+	shortcutGuide = [[ShortcutGuide alloc] initWithFrame:NSZeroRect];
+	[self configureShortcutGuide];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutMenuAction:)
+		name:NSMenuWillSendActionNotification object:nil];
+}
+
 - (void)presentShortcutGuide:(NSWindow *)host changes:(BOOL)changes
 {
 	if (!host.contentView || !prefController.keyActions) return;
-	if (!shortcutGuide) {
-		shortcutGuide = [[ShortcutGuide alloc] initWithFrame:NSZeroRect];
-		[self configureShortcutGuide];
-		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutMenuAction:)
-			name:NSMenuWillSendActionNotification object:nil];
-	}
+	[self prepareShortcutGuide];
 	[shortcutGuide presentIn:host.contentView context:[self shortcutContextForWindow:host] changes:changes];
 }
 
@@ -3313,27 +3332,28 @@ static NSString *COShortBookTitle(NSString *name)
 	});
 }
 
-- (void)offerShortcutChanges
-{
-	if (!currentBookPath || ![ShortcutMigration changesPending:defaults]) return;
-	NSWindow *host = [self shortcutHost];
-	if (!host || !host.visible || openPageLoadPending) return;
-	[self presentShortcutGuide:host changes:YES];
-	if (shortcutGuide.showingChanges) [ShortcutMigration dismissChanges:defaults];
-}
-
 - (void)shortcutFocusChanged:(NSNotification *)notification
 {
 	if (notification.object != window && notification.object != thumController.thumbnailWindow &&
 		notification.object != fullImagePanel) return;
-	[self offerShortcutChanges];
 	[self refreshShortcutGuide];
 }
 
 - (IBAction)toggleShortcutGuide:(id)sender
 {
-	if (shortcutGuide.visible) [shortcutGuide dismiss];
-	else [self presentShortcutGuide:[self shortcutHost] changes:NO];
+	if (shortcutGuide.visible) {
+		[shortcutGuide dismiss];
+		return;
+	}
+	NSWindow *host = [self shortcutHost];
+	if (host) {
+		[self presentShortcutGuide:host changes:NO];
+	} else if ([self canShowShortcutReference]) {
+		[self prepareShortcutGuide];
+		if (!shortcutReferenceWindow) shortcutReferenceWindow = [[ShortcutReferenceWindow alloc] initWithGuide:shortcutGuide];
+		[shortcutReferenceWindow updateWithReadFromLeft:(COReadingDefaults(defaults).readMode & 1)];
+		[shortcutReferenceWindow makeKeyAndOrderFront:nil];
+	}
 }
 
 - (void)menuWillOpen:(NSMenu *)menu
@@ -3348,12 +3368,17 @@ static NSString *COShortBookTitle(NSString *name)
 	if (menu != NSApp.helpMenu) return;
 	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
 	NSWindow *host = [self shortcutHost];
-	if (!host || index < 0) return;
+	if (index < 0) return;
 	// Only show the equivalent while tracking. A permanent menu equivalent
 	// would also match text fields, the capture sheet and customized profiles.
 	NSMenuItem *item = [menu itemAtIndex:index];
-	ShortcutContext *context = [self shortcutContextForWindow:host];
-	BOOL available = [ShortcutGuide canUseQuestionMark:context arrays:self.shortcutBindings event:nil];
+	BOOL available = NO;
+	if (host) {
+		available = [ShortcutGuide canUseQuestionMark:[self shortcutContextForWindow:host] arrays:self.shortcutBindings event:nil];
+	} else if ([self canShowShortcutReference]) {
+		available = shortcutReferenceWindow.isVisible ? shortcutGuide.canToggleWithQuestionMark :
+			[self canStartWithoutWindow] && [ShortcutGuide canUseQuestionMark:nil arrays:self.shortcutBindings event:nil];
+	}
 	item.keyEquivalentModifierMask = 0;
 	item.keyEquivalent = available ? @"?" : @"";
 }
@@ -3378,7 +3403,7 @@ static NSString *COShortBookTitle(NSString *name)
 		if (!event.isARepeat) [shortcutGuide dismiss];
 		return YES;
 	}
-	if ([text isEqual:@"?"] && !(event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))) {
+	if ([text isEqual:@"?"]) {
 		NSWindow *host = [self shortcutHost];
 		if (!host) return NO;
 		// Dispatch a saved question-mark shortcut (or a physical position) first.
@@ -3394,17 +3419,23 @@ static NSString *COShortBookTitle(NSString *name)
 	return NO;
 }
 
-- (void)setPreferences
+- (void)loadKeyboardBindings
 {
 	[keyArray release];
 	[keyArrayMode2 release];
 	[keyArrayMode3 release];
+	NSDictionary *bindings = [ShortcutMigration activeBindings:defaults];
+	keyArray = [COCommonKeys(bindings[@"KeyArray"], defaults) retain];
+	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:bindings[@"KeyArrayMode2"] ?: @[]];
+	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:bindings[@"KeyArrayMode3"] ?: @[]];
+}
+
+- (void)setPreferences
+{
+	[self loadKeyboardBindings];
 	[mouseArray release];
 	[mouseArrayMode2 release];
 	[mouseArrayMode3 release];
-	keyArray = [COCommonKeys(defaults) retain];
-	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
-	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
 	mouseArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArray"]];
 	mouseArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode2"]];
 	mouseArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode3"]];
@@ -3641,13 +3672,20 @@ static NSString *COShortBookTitle(NSString *name)
 // delegate even before the menu has been opened and its shortcuts displayed.
 - (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
 {
-	if (menu != bookmarkMenuItem || ![self canStartWithoutWindow] || event.window ||
+	if ((menu != bookmarkMenuItem && menu != NSApp.helpMenu) || ![self canStartWithoutWindow] || event.window ||
 		event.type != NSEventTypeKeyDown || event.isARepeat || !event.charactersIgnoringModifiers.length) return NO;
+	if (menu == NSApp.helpMenu) {
+		if (![event.charactersIgnoringModifiers isEqual:@"?"] || ![self canShowShortcutReference] ||
+			![ShortcutGuide canUseQuestionMark:nil arrays:self.shortcutBindings event:event]) return NO;
+		*target = self;
+		*action = @selector(toggleShortcutGuide:);
+		return YES;
+	}
 	unichar code = [ViewerActionResolver keyboardCode:[event.charactersIgnoringModifiers characterAtIndex:0]
 		surface:InputTriggerKindKeyboard];
 	ViewerActionResolution *match = [ViewerActionResolver resolveKeyActionWithCharacter:code
 		modifier:[ViewerActionResolver keyboardMask:event.modifierFlags code:code] bindings:keyArray ?: @[]
-		readFromLeft:(COReadingDefaults(defaults).readMode & 1)];
+		readFromLeft:(COReadingDefaults(defaults).readMode & 1) surface:InputTriggerKindKeyboard];
 	if (!match.executable) return NO;
 	COViewerCommand *command = [self commandForAction:match.action grid:nil];
 	if (command.surface != COInputApplication) return NO;
@@ -3728,7 +3766,7 @@ static NSString *COShortBookTitle(NSString *name)
 	BOOL grid = self.thumbnailMenuActive;
 	if (anItem.action == @selector(toggleShortcutGuide:)) {
 		anItem.state = shortcutGuide.visible ? NSControlStateValueOn : NSControlStateValueOff;
-		return [self shortcutHost] != nil;
+		return [self shortcutHost] != nil || [self canShowShortcutReference];
 	}
 	if (anItem.action == @selector(goBookmark:)) {
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;

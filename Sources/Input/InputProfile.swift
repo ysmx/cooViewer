@@ -48,7 +48,7 @@ struct BindingGroup: Hashable {
 }
 
 struct InputProfile {
-	private let initial: BindingArrays
+	let initial: BindingArrays
 	private var rows: [String: [BindingEntry]] = [:]
 
 	init(_ arrays: BindingArrays) {
@@ -89,7 +89,8 @@ extension InputProfile {
 				guard let entry = candidates.first(where: { query.matchesScroll($0.fields) }) else { return false }
 				result = .matchedExecutable(entry, 41)
 			} else {
-				result = query.resolve(candidates, readFromLeft: readFromLeft, fixed: { $0 }, fields: \.fields)
+				result = query.resolve(candidates, context: .init(readFromLeft: readFromLeft, surface: kind),
+									   fixed: { $0 }, fields: \.fields)
 			}
 			return result.entry != nil
 		}
@@ -170,8 +171,37 @@ extension InputProfile {
 	}
 }
 
+// The selected standard and the edits to it travel with the unsaved rows.
+// Reset, restore and reapply can be composed before the same Settings OK.
 struct Draft {
 	var profile: InputProfile
+	let initial: Keymap.Revision
+	private(set) var selected: Keymap.Revision
+
+	init(_ profile: InputProfile, saved: Keymap.Revision? = nil) {
+		self.profile = profile
+		initial = saved ?? Keymap.Revision(Keymap(profile.initial), edits: [], history: nil)
+		selected = initial
+	}
+
+	var changedSelection: Bool {
+		initial.history?.usingPrevious != selected.history?.usingPrevious || initial.edits != selected.edits
+	}
+
+	var hasChanges: Bool { changedSelection || profile.hasChanges }
+
+	var revision: Keymap.Revision {
+		let active = Keymap(profile.arrays)
+		let edits = selected.edits.union(active.edits(from: selected.active))
+		return Keymap.Revision(active, edits: edits, history: selected.history)
+	}
+
+	mutating func select(_ map: Keymap, edits: Keymap.Edits, usingPrevious: Bool) {
+		var history = initial.history
+		history?.usingPrevious = usingPrevious
+		selected = Keymap.Revision(map, edits: edits, history: history)
+		profile.reset(.keyboard, defaults: map.bindings)
+	}
 }
 
 enum CaptureState { case idle, listening(InputDevice) }
@@ -180,13 +210,32 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 @objc final class InputBindingEditor: NSObject {
 	private(set) var session: InputEditSession = .idle
 
-	var profile: InputProfile? {
+	private var draft: Draft? {
 		guard case .editing(let draft, _) = session else { return nil }
-		return draft.profile
+		return draft
 	}
 
+	var profile: InputProfile? { draft?.profile }
+	var history: Keymap.History? { draft?.selected.history }
+
 	@objc func begin(_ arrays: BindingArrays) {
-		session = .editing(Draft(profile: InputProfile(arrays)), .idle)
+		session = .editing(Draft(InputProfile(arrays)), .idle)
+	}
+
+	func loadHistory(_ defaults: UserDefaults, factory: BindingArrays = [:]) {
+		guard case .editing(let draft, let state) = session else { return }
+		let saved = KeymapStore(defaults).snapshot(for: draft.profile.initial, factory: factory)
+		session = .editing(Draft(draft.profile, saved: saved), state)
+	}
+
+	func migrationPlan(factory: BindingArrays) -> Keymap.Merge? {
+		guard let draft, let history else { return nil }
+		return history.plan(for: draft.profile.arrays, factory: factory, explicit: draft.revision.edits)
+	}
+
+	func apply(_ plan: Keymap.Merge, decision: Keymap.Decision) {
+		let selected = plan.selection(for: decision)
+		editDraft { $0.select(selected.active, edits: selected.edits, usingPrevious: false) }
 	}
 
 	@objc func capture(_ device: InputDevice) {
@@ -198,14 +247,13 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 	}
 
 	@objc func cancel() { session = .idle }
-	@objc var hasChanges: Bool { profile?.hasChanges ?? false }
 
-	@objc func commit(to defaults: UserDefaults) {
-		guard let profile else { return }
-		let changes = profile.changes
-		ShortcutMigration.willSave(changes, to: defaults)
-		for (key, fields) in changes { defaults.set(fields, forKey: key) }
-		session = .idle
+	@objc var hasChanges: Bool { draft?.hasChanges == true }
+
+	@discardableResult @objc func commit(to defaults: UserDefaults) -> Bool {
+		guard let draft, KeymapStore(defaults).commit(draft) else { return false }
+		cancel()
+		return true
 	}
 
 	@objc func groups(_ device: InputDevice, layer: Int32) -> [[BindingFields]] {
@@ -228,11 +276,15 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 		}
 	}
 
-	private func update<T>(_ operation: (inout InputProfile) -> T) -> T? {
+	@discardableResult private func editDraft<T>(_ operation: (inout Draft) -> T) -> T? {
 		guard case .editing(var draft, let state) = session else { return nil }
-		let result = operation(&draft.profile)
+		let result = operation(&draft)
 		session = .editing(draft, state)
 		return result
+	}
+
+	private func update<T>(_ operation: (inout InputProfile) -> T) -> T? {
+		editDraft { operation(&$0.profile) }
 	}
 
 	@objc func edit(_ id: UUID, changes: BindingFields) -> Bool {
@@ -255,6 +307,16 @@ enum InputEditSession { case idle, editing(Draft, CaptureState) }
 	}
 
 	@objc func reset(_ device: InputDevice, defaults: BindingArrays) {
-		_ = update { $0.reset(device, defaults: defaults) }
+		if device == .keyboard {
+			editDraft { $0.select(Keymap(defaults), edits: [], usingPrevious: false) }
+		} else {
+			_ = update { $0.reset(device, defaults: defaults) }
+		}
+	}
+
+	func restoreKeyboard() {
+		guard let history else { return }
+		let original = Keymap(history.original)
+		editDraft { $0.select(original, edits: original.edits(from: history.legacy.keymap), usingPrevious: true) }
 	}
 }

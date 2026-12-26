@@ -3,7 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #import "Controller.h"
 #import "COColorPopUpButton.h"
-@class InputBindingEditor, InputPreferencesView;
+@class InputBindingEditor, InputPreferencesView, ShortcutMigration;
 #import "CustomWindow.h"
 #import "AccessorySettingView.h"
 
@@ -124,6 +124,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
     IBOutlet NSButton *useCalayerCheck;
 }
++ (NSDictionary *)defaultKeyboardBindings;
 + (NSArray*)defaultKeyArray;
 + (NSDictionary *)defaultFullscreenKeyBinding;
 + (NSArray*)defaultKeyArrayMode2;
@@ -132,7 +133,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 + (NSArray*)defaultMouseArrayMode2;
 + (NSArray*)defaultMouseArrayMode3;
 
-+ (void)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings;
++ (ShortcutMigration *)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings;
 + (void)setDefaultMouseArray;
 + (void)setDefaultMouseArrayMode2;
 + (void)setDefaultMouseArrayMode3;

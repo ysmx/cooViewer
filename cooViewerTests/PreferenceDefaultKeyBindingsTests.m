@@ -118,7 +118,12 @@
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
 	for (int launch = 0; launch < 2; launch++) {
-		[PreferenceController installMissingKeyArraysInDefaults:settings];
+		XCTAssertNil([PreferenceController installMissingKeyArraysInDefaults:settings]);
+		NSDictionary *record = [settings dictionaryForKey:@"KeyboardTransition18"];
+		XCTAssertEqualObjects(record[@"standard"], @"1.8");
+		XCTAssertEqualObjects(record[@"edits"], @[]);
+		XCTAssertNil(record[@"original"]);
+		[settings setObject:@"1.8.0" forKey:@"Version"];
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], [PreferenceController defaultKeyArray]);
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode2"], [PreferenceController defaultKeyArrayMode2]);
 		XCTAssertEqualObjects([settings arrayForKey:@"KeyArrayMode3"], [PreferenceController defaultKeyArrayMode3]);
@@ -141,7 +146,9 @@
 		[settings setObject:@[] forKey:empty];
 		NSString *missing = [empty isEqual:@"KeyArrayMode2"] ? @"KeyArrayMode3" : @"KeyArrayMode2";
 		for (int launch = 0; launch < 2; launch++) {
-			[PreferenceController installMissingKeyArraysInDefaults:settings];
+			XCTAssertNil([PreferenceController installMissingKeyArraysInDefaults:settings]);
+			[settings setObject:@"1.8.0" forKey:@"Version"];
+			XCTAssertNil([settings dictionaryForKey:@"KeyboardTransition18"][@"original"]);
 			XCTAssertEqualObjects([settings arrayForKey:@"KeyArray"], saved);
 			XCTAssertEqualObjects([settings arrayForKey:empty], @[]);
 			NSArray *keys = [[settings arrayForKey:missing] valueForKey:@"key"];

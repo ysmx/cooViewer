@@ -89,7 +89,7 @@
 		}
 		
 		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
-			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft]];
+			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft] surface:InputTriggerKindFullImagePanel];
 		if (!binding) {
 			[super keyDown:event];
 			return;

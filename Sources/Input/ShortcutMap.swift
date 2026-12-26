@@ -16,24 +16,6 @@ extension ShortcutKey {
 	}
 }
 
-struct ShortcutMatch: Equatable {
-	let action: Int32
-	let value: Double?
-	let reverses: Bool
-
-	init(_ action: Int32, value: Double? = nil, reverses: Bool = false) {
-		self.action = action
-		self.value = value
-		self.reverses = reverses
-	}
-
-	init(fields: BindingFields, readFromLeft: Bool) {
-		let spec = ActionSpec(domain: .key, fields: fields)
-		self.init(spec.resolved(fields, readFromLeft: readFromLeft), value: spec.parameter?.effective(fields["value"]),
-				  reverses: spec.supportsDirectionReverse && (fields["switchAction"] as? NSNumber)?.boolValue == true)
-	}
-}
-
 struct ShortcutPair: Equatable {
 	let index: Int
 	let letter: ShortcutKey
@@ -58,11 +40,11 @@ struct ShortcutPair: Equatable {
 		}
 	}
 
-	static func pairs(profile: InputProfile, mode: ViewerMode) -> [ShortcutPair] {
-		pairs(physical: physicalKeys()) { key in
+	static func pairs(profile: InputProfile, mode: ViewerMode, physical: [UInt16] = physicalKeys()) -> [ShortcutPair] {
+		pairs(physical: physical) { key in
 			let lookup = BindingLookup(domain: .key, code: Int32(key.code), modifier: key.modifiers)
-			guard case .matchedExecutable(let entry, _) = profile.resolve(lookup, kind: .keyboard, mode: mode) else { return nil }
-			return ShortcutMatch(fields: entry.fields, readFromLeft: false)
+			guard case .matchedExecutable(let entry, let action) = profile.resolve(lookup, kind: .keyboard, mode: mode) else { return nil }
+			return ShortcutMatch(fields: entry.fields, action: action)
 		}
 	}
 }
@@ -169,49 +151,110 @@ struct ShortcutSection: Equatable {
 	let rows: [ShortcutRow]
 }
 
-// Compare the saved common shortcuts with the new defaults. The active
-// window's zoom, reading direction and later edits must not change this page.
+// Compare what will actually run, independently of the open book. Filtering
+// applies to a whole row so an unchanged half of a pair stays visible.
 struct ShortcutChanges {
 	let previousTitle: String
-	let rows: [(title: String, previous: String, standard: String)]
+	typealias Row = (title: String, previous: String, standard: String)
+	let rows: [Row]
 
-	init(previous: BindingArrays?, standard: [BindingFields], catalog: InputCatalog) {
-		let source = previous?[BindingDomain.key.defaultsKey(.base)]
-		previousTitle = source == nil ? ShortcutMigration.reference.version : inputString("PreviousLayout")
+	init(previous: BindingArrays?, standard: BindingArrays, catalog: InputCatalog,
+		 choices: Keymap.Edits? = nil, customizations: Keymap.Edits = []) {
+		let source = previous.map(Keymap.init) ?? ShortcutMigration.reference.keymap
+		previousTitle = previous == nil ? ShortcutMigration.reference.version : inputString("PreviousLayout")
+		let target = Keymap(standard)
+		let oldBase = source.actions(in: .base), newBase = target.actions(in: .base)
 
-		func byAction(_ bindings: [BindingFields]) -> [Int32: [ShortcutKey]] {
-			let matches = ShortcutMap.resolved(bindings, context: ShortcutContext())
-			return Dictionary(grouping: matches, by: { $0.1.action }).mapValues {
-				$0.map(\.0).sorted { ($0.displayRank, $0.code, $0.modifiers) < ($1.displayRank, $1.code, $1.modifiers) }
-			}
+		func sorted(_ keys: [ShortcutKey]) -> [ShortcutKey] {
+			keys.sorted { ($0.displayRank, $0.code, $0.modifiers) < ($1.displayRank, $1.code, $1.modifiers) }
 		}
-		let old = byAction(source ?? ShortcutMigration.reference.bindings)
-		let new = byAction(standard)
+		func byAction(_ bindings: Keymap.Actions) -> [Int32: [ShortcutKey]] {
+			Dictionary(grouping: bindings.keys, by: { bindings[$0]!.action }).mapValues(sorted)
+		}
 		func labels(_ actions: [Int32], in keys: [Int32: [ShortcutKey]]) -> String {
 			let columns = actions.map { keys[$0, default: []].map(\.label) }
-			// Keep each next/previous pair together, even in a narrow reader.
 			if columns.count == 2, !columns[0].isEmpty, columns[0].count == columns[1].count {
 				return zip(columns[0], columns[1]).map { $0 + " / " + $1 }.joined(separator: "\n")
 			}
 			return columns.map { $0.isEmpty ? "—" : $0.joined(separator: "  ") }.joined(separator: " / ")
 		}
 
+		let old = byAction(oldBase), new = byAction(newBase)
 		var groups: [(String, [Int32])] = [
 			(catalog.displayName(53), [53]), (catalog.displayName(54), [54]),
 			(catalog.displayName(10), [10]), (inputString("ChangeMarks"), [6, 7]),
-			(catalog.displayName(11), [11]), (inputString("ChangeSides"), [16, 15])
+			(catalog.displayName(11), [11]), (inputString("ChangeSides"), [16, 15]),
+			(catalog.displayName(42), [42])
 		]
-		// Include any other keys the reader can no longer use for an old action.
 		let featured = Set(groups.flatMap(\.1))
 		for action in InputSection.all.flatMap(\.keys) where !featured.contains(action) {
-			if let keys = old[action], !Set(keys).isSubset(of: new[action] ?? []) {
-				groups.append((catalog.displayName(action), [action]))
+			let removed = !Set(old[action] ?? []).isSubset(of: new[action] ?? [])
+			let added = Set(new[action] ?? []).subtracting(old[action] ?? [])
+			let restored = added.contains { customizations.contains(Keymap.Slot(.base, $0)) }
+			if removed || restored { groups.append((catalog.displayName(action), [action])) }
+		}
+		var result: [Row] = []
+		for (title, actions) in groups {
+			let changed = actions.flatMap { Set(old[$0] ?? []).symmetricDifference(new[$0] ?? []) }
+			guard changed.contains(where: { choices?.contains(Keymap.Slot(.base, $0)) != true }) else { continue }
+			var before = old, after = new
+			if choices != nil, actions.count == 1, let action = actions.first {
+				let a = Set(old[action] ?? []), b = Set(new[action] ?? [])
+				if !a.isSubset(of: b) && !b.isSubset(of: a) {
+					before[action]?.removeAll { b.contains($0) }
+					after[action]?.removeAll { a.contains($0) }
+				}
+			}
+			result.append((title, labels(actions, in: before), labels(actions, in: after)))
+		}
+
+		// A key with a changed amount, direction or local override needs its
+		// own row. Group modes sharing the same effects, including mode 3.
+		struct Detail: Hashable {
+			let key: ShortcutKey
+			let before: ShortcutMatch?
+			let after: ShortcutMatch?
+		}
+		var details: [Detail] = [], scopes = [Detail: [ViewerMode]]()
+		for layer in BindingLayer.allCases {
+			let from = layer == .base ? oldBase : source.actions(in: layer)
+			let to = layer == .base ? newBase : target.actions(in: layer)
+			let modes = ViewerMode.allCases.filter { BindingLayer.resolve(for: .keyboard, viewerMode: $0) == layer }
+			for key in sorted(Array(Set(from.keys).union(to.keys))) {
+				let slot = Keymap.Slot(layer, key)
+				guard from[key] != to[key], choices?.contains(slot) != true else { continue }
+				if from[key] == oldBase[key] && to[key] == newBase[key] {
+					// A change of action already appears above. A change of amount or
+					// direction belongs to every mode inheriting the common binding.
+					guard from[key]?.action == to[key]?.action else { continue }
+				} else {
+					// The diagram already explains new WASD defaults. The migration
+					// summary only expands modes affected by a personal assignment.
+					if choices != nil && !customizations.contains(slot) &&
+						!customizations.contains(Keymap.Slot(.base, key)) { continue }
+				}
+				let detail = Detail(key: key, before: from[key], after: to[key])
+				if scopes[detail] == nil { details.append(detail) }
+				scopes[detail, default: []] += modes
 			}
 		}
-		rows = groups.compactMap { title, actions in
-			let before = labels(actions, in: old), after = labels(actions, in: new)
-			return before == after ? nil : (title, before, after)
+		func actionName(_ match: ShortcutMatch?) -> String {
+			guard let match else { return "—" }
+			return catalog.displayName(match.action, value: match.value) + (match.reverses ? " ⇄" : "")
 		}
+		for detail in details {
+			let modes = scopes[detail, default: []]
+			let excluded = ViewerMode.allCases.filter { !modes.contains($0) }
+			let scope: String
+			if excluded.isEmpty { scope = inputString("AllModes") }
+			else if excluded.count == 1, let mode = excluded.first {
+				scope = String(format: inputString("ExceptMode"), InputCatalog.modeNames[Int(mode.rawValue)])
+			} else {
+				scope = modes.map { InputCatalog.modeNames[Int($0.rawValue)] }.joined(separator: " / ")
+			}
+			result.append((detail.key.label + "   " + scope, actionName(detail.before), actionName(detail.after)))
+		}
+		rows = result
 	}
 }
 
@@ -232,31 +275,28 @@ struct ShortcutMap: Equatable {
 		}
 		let layer = BindingLayer.resolve(for: context.grid ? .thumbnail : .keyboard,
 			viewerMode: ViewerMode(rawValue: context.mode) ?? .fitScreen)
-		return layer == .base ? base : (arrays[BindingDomain.key.defaultsKey(layer)] ?? []) + base
+		return Keymap.ordered(arrays, layer: layer)
 	}
 
 	// The first match wins, including unknown or inactive commands. A disabled
 	// override must not let a lower-priority binding appear in the reference.
 	static func resolved(_ bindings: [BindingFields], context c: ShortcutContext) -> [(ShortcutKey, ShortcutMatch)] {
-		var seen = Set<ShortcutKey>()
 		var result: [(ShortcutKey, ShortcutMatch)] = []
 		let positions = Set(c.positions.joined().map { $0.uppercased() }).union(c.reservedPositions)
-		for fields in bindings {
-			guard let key = ShortcutKey(.decode(fields, domain: .key)), seen.insert(key).inserted else { continue }
-			guard ActionSpec(domain: .key, fields: fields).executable else { continue }
-			let match = ShortcutMatch(fields: fields, readFromLeft: c.readFromLeft)
-			if key.code == 27 || key.code == 8 && !c.original { continue }
+		let context = Keymap.Context(readFromLeft: c.readFromLeft, surface: c.original ? .fullImagePanel : c.grid ? .thumbnail : .keyboard,
+									 undo: c.undoTitle != nil, redo: c.redoTitle != nil)
+		for entry in Keymap.effective(bindings, context: context) {
+			let key = entry.key, match = entry.match
 			if key.modifiers == 0 && positions.contains(key.label) { continue }
 			if c.opensSelection && [3, 13].contains(key.code) && [0, 8].contains(key.modifiers) { continue }
 			if c.grid {
-				if key.selectsGridNumber || !c.gridActions.contains(Int(match.action)) { continue }
+				if !c.gridActions.contains(Int(match.action)) { continue }
 			} else if c.original {
 				if key.handledByOriginalPanel || ![0, 1, 30, 31, 32, 33, 46].contains(match.action) { continue }
 			} else {
 				if c.enteringNumber && ((48...57).contains(key.code) || key.code == 127) { continue }
 				if c.unavailable.contains(Int(match.action)) { continue }
 			}
-			if key.claimedByMenu(undo: c.undoTitle != nil, redo: c.redoTitle != nil) { continue }
 			let action = c.aliases[NSNumber(value: match.action)]?.int32Value ?? match.action
 			result.append((key, action == match.action ? match : ShortcutMatch(action)))
 		}

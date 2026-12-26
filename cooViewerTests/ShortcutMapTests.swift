@@ -55,7 +55,7 @@ import XCTest
 		let qwertz = ShortcutPair.pairs(physical: [122, 113, 115, 100]) { code in
 			guard let binding = ViewerActionResolver.resolveKeyAction(character: code.code, modifier: 0,
 																	 bindings: self.arrays["KeyArray"]!, readFromLeft: false) else { return nil }
-			return ShortcutMatch(fields: binding.binding, readFromLeft: false)
+			return ShortcutMatch(fields: binding.binding, action: binding.action)
 		}
 		XCTAssertEqual(qwertz.map(\.index), [2, 3])
 	}
@@ -160,6 +160,58 @@ import XCTest
 		XCTAssertEqual(actions()["D"], 33)
 	}
 
+
+	func testKeymapEditorReaderMenuAndGuideAgreeAcrossAllModes() throws {
+		var data = arrays
+		data["KeyArray"]! += [key("\u{1b}", 6), key("\u{8}", 6), key("o", 6, 16), key("b", 6),
+							  key("v", 11), key("n", 6, 4), key("j", 6, 4)]
+		data["KeyArrayMode2"]! += [key("b", 999), key("b", 6), key("j", 7, 4)]
+		data["KeyArrayMode3"]! += [key("b", 7, reverse: true), key("v", 6, reverse: true)]
+		let profile = InputProfile(data)
+		for mode in ViewerMode.allCases {
+			let context = ShortcutContext()
+			context.mode = mode.rawValue
+			let rows = ShortcutMap.bindings(data, context: context)
+			let layer = BindingLayer.resolve(for: .keyboard, viewerMode: mode)
+			for left in [false, true] {
+				context.readFromLeft = left
+				let guide = Dictionary(uniqueKeysWithValues: ShortcutMap.resolved(rows, context: context))
+				if !left { XCTAssertEqual(Keymap(data).actions(in: layer), guide) }
+				for key in Set(rows.compactMap(ShortcutKey.init(binding:))) {
+					let reader = ViewerActionResolver.resolveKeyAction(character: key.code, modifier: key.modifiers,
+																	  bindings: rows, readFromLeft: left)
+					let query = BindingLookup(domain: .key, code: Int32(key.code), modifier: key.modifiers)
+					let editor = profile.resolve(query, kind: .keyboard, mode: mode, readFromLeft: left)
+					if case .matchedExecutable(_, let action) = editor {
+						XCTAssertEqual(reader?.action, action)
+						XCTAssertEqual(guide[key]?.action, action)
+					} else {
+						XCTAssertNotEqual(reader?.executable, true)
+						XCTAssertNil(guide[key])
+					}
+				}
+				for action in Set(guide.values.map(\.action)) {
+					let menu = try XCTUnwrap(ViewerActionResolver.menuBinding(action: action, bindings: rows, readFromLeft: left))
+					let key = try XCTUnwrap(ShortcutKey(binding: menu))
+					XCTAssertEqual(guide[key]?.action, action)
+				}
+			}
+		}
+	}
+
+	func testSurfaceSpecificKeysDoNotLeakIntoOtherMenusOrSettings() {
+		let rows = [key("\u{8}", 0), key("\u{1b}", 0), key("3", 0), key("i", 0)]
+		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 8, modifier: 0, bindings: rows, readFromLeft: false))
+		XCTAssertEqual(ViewerActionResolver.resolveKeyAction(character: 8, modifier: 0, bindings: rows, readFromLeft: false,
+															 surface: .fullImagePanel)?.action, 0)
+		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 51, modifier: 0, bindings: rows, readFromLeft: false,
+														   surface: .thumbnail))
+		for grid in [false, true] {
+			let menu = ViewerActionResolver.menuBinding(action: 0, bindings: rows, readFromLeft: false, grid: grid)
+			XCTAssertEqual(menu?["key"] as? String, grid ? "i" : "3")
+		}
+	}
+
 	func testMenuGuideAndCustomBindingsAgreeOnReservedKeysAndGridDigits() {
 		let c = ShortcutContext()
 		let bindings = [key("o", 4, 16), key("F", 4, 17), key("z", 4, 16), key("1", 4), key("1", 4, 2)]
@@ -180,16 +232,66 @@ import XCTest
 		XCTAssertNil(ViewerActionResolver.resolveKeyAction(character: 111, modifier: 16, bindings: bindings, readFromLeft: false))
 	}
 
+	func testDiscardingAnExtraShortcutKeepsTheRemainingKeyInTheComparison() throws {
+		let old = [key("t", 18), key("v", 18)]
+		let standard = [key("t", 18), key("v", 42)]
+		let catalog = InputCatalog(menu: NSMenu(), domain: .key)
+		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": standard], catalog: catalog, choices: [])
+		let thumbnails = try XCTUnwrap(comparison.rows.first { $0.title == catalog.displayName(18) })
+		XCTAssertTrue(thumbnails.previous.contains("V"))
+		XCTAssertTrue(thumbnails.previous.contains("T"))
+		XCTAssertEqual(thumbnails.standard, "T")
+	}
+
+
+	func testKeepingACommonCustomizationDoesNotCreateAnExtraRowForAnUnrelatedDefault() {
+		let old = [key("n", 0, 4), key("z", 0)]
+		let next = old + [key("a", 0)]
+		let catalog = InputCatalog(menu: NSMenu(), domain: .key)
+		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": next], catalog: catalog,
+										 choices: [], customizations: [Keymap.Slot(.base, ShortcutKey(110, 4))])
+		XCTAssertTrue(comparison.rows.isEmpty)
+		let without = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": [key("a", 0), key("z", 0)]],
+									  catalog: catalog, choices: [], customizations: [Keymap.Slot(.base, ShortcutKey(110, 4))])
+		XCTAssertEqual(without.rows.first?.previous, "⌃N")
+	}
+
+	func testComparisonIncludesAllModesInheritingAChangedDistance() throws {
+		let catalog = InputCatalog(menu: NSMenu(), domain: .key)
+		var old: BindingArrays = ["KeyArray": [key("j", 13, 4, step: 9)]]
+		var next: BindingArrays = ["KeyArray": [key("j", 13, 4, step: 10)]]
+		func detail() throws -> String {
+			let comparison = ShortcutChanges(previous: old, standard: next, catalog: catalog, choices: [],
+											 customizations: [Keymap.Slot(.base, ShortcutKey(106, 4))])
+			XCTAssertEqual(comparison.rows.count, 1)
+			return try XCTUnwrap(comparison.rows.first?.title)
+		}
+		XCTAssertEqual(try detail(), "⌃J   " + inputString("AllModes"))
+		old["KeyArrayMode3"] = [key("j", 13, 4, step: 19)]
+		next["KeyArrayMode3"] = old["KeyArrayMode3"]
+		XCTAssertEqual(try detail(), "⌃J   " + inputString("Base") + " / " + inputString("Width"))
+	}
+
+	func testComparisonAlwaysShowsBothHalvesOfABookmarkPair() throws {
+		let old = [key("c", 6), key("B", 7, 1)]
+		let standard = [key("b", 6), key("B", 7, 1)]
+		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": standard],
+										 catalog: InputCatalog(menu: NSMenu(), domain: .key), choices: [])
+		let pair = try XCTUnwrap(comparison.rows.first { $0.title == inputString("ChangeMarks") })
+		XCTAssertEqual(pair.previous, "C / ⇧B")
+		XCTAssertEqual(pair.standard, "B / ⇧B")
+	}
+
 	func testChangesCompareOldBindingsWithFactoryKeysEvenAfterEditing() throws {
 		let old = [key("c", 6), key("d", 7), key("\u{f701}", 6), key("\u{f700}", 7),
 				   key("d", 9, 4), key("\u{f700}", 9, 4), key("c", 6), key("a", 10)]
 		let standard = [key("c", 53, 2), key("c", 54), key("b", 6), key("B", 7, 1), key("b", 10, 2),
 						key("w", 9), key("\u{f700}", 9), key("x", 54, 100)]
-		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: standard, catalog: InputCatalog(menu: NSMenu(), domain: .key))
+		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": standard], catalog: InputCatalog(menu: NSMenu(), domain: .key))
 		XCTAssertEqual(comparison.rows.first { $0.standard == "⌥C" }?.previous, "—")
 		XCTAssertEqual(comparison.rows.first { $0.standard == "C" }?.previous, "—")
 		let guide = ShortcutGuide(frame: .zero)
-		guide.configure(NSMenu(), arrays: ["KeyArray": [key("j", 54)]], previous: ["KeyArray": old], standard: standard)
+		guide.configure(NSMenu(), arrays: ["KeyArray": [key("j", 54)]], previous: ["KeyArray": old], standard: ["KeyArray": standard])
 		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 		guide.present(in: host, context: ShortcutContext(), changes: true)
 		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
@@ -214,7 +316,7 @@ import XCTest
 
 	func testGuideFeedbackFollowsTheLastKeyAndClearsOnTimeoutOrDismissal() throws {
 		let guide = ShortcutGuide(frame: .zero)
-		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays["KeyArray"]!)
+		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays)
 		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 		guide.present(in: host, context: ShortcutContext(), changes: false)
 		let feedback = try XCTUnwrap(guide.subviews.first { $0.identifier?.rawValue == "guide.feedback" } as? NSTextField)
@@ -236,7 +338,7 @@ import XCTest
 
 	func testOpenGuideFollowsTheActiveSurfaceAndFitsANarrowReader() throws {
 		let guide = ShortcutGuide(frame: .zero)
-		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays["KeyArray"]!)
+		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays)
 		let reader = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 700))
 		let grid = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 440))
 		let c = ShortcutContext()

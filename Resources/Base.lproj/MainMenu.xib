@@ -532,7 +532,7 @@
                 <menuItem title="Help" id="help-item">
                     <menu key="submenu" title="Help" systemMenu="help" id="help-menu">
                         <items>
-                            <menuItem title="Keyboard Shortcuts" id="shortcut-guide">
+                            <menuItem title="Keyboard Controls" id="shortcut-guide">
                                 <connections>
                                     <action selector="toggleShortcutGuide:" target="484" id="shortcut-guide-action"/>
                                 </connections>

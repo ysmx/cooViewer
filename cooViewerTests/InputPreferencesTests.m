@@ -7,6 +7,10 @@
 - (BOOL)shouldReceiveRemoteInput;
 @end
 
+@protocol ShortcutChoiceTesting
+- (void)presentWithMenu:(NSMenu *)menu defaults:(NSUserDefaults *)defaults;
+@end
+
 @protocol InputEventRecording
 - (BOOL)consume:(NSEvent *)event;
 @end
@@ -40,7 +44,10 @@
 	self.original = [self.preferences valueForKey:@"defaults"];
 	self.suite = NSUUID.UUID.UUIDString;
 	self.settings = [[InputTestDefaults alloc] initWithSuiteName:self.suite];
-	[self.settings setPersistentDomain:self.original.dictionaryRepresentation forName:self.suite];
+	NSMutableDictionary *fixture = self.original.dictionaryRepresentation.mutableCopy;
+	[fixture removeObjectsForKeys:@[@"KeyboardTransition18", @"PendingKeyboardTransition18", @"KeyboardBeforeNavigationShortcuts",
+									@"DidCheckNavigationShortcuts", @"ShowNavigationShortcutChanges"]];
+	[self.settings setPersistentDomain:fixture forName:self.suite];
 	[self.preferences setValue:self.settings forKey:@"defaults"];
 	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
 	self.previousTab = input.tabView.selectedTabViewItem;
@@ -117,7 +124,7 @@
 {
 	return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0
 		windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key
-		isARepeat:NO keyCode:[key isEqualToString:@"\e"] ? 53 : 0];
+		isARepeat:NO keyCode:[key isEqualToString:@"\e"] ? 53 : [key isEqualToString:@"\r"] ? 36 : 0];
 }
 
 - (void)setNumber:(NSString *)number
@@ -487,24 +494,375 @@
 	XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], (@[remote, backspace]));
 }
 
-- (void)testMigratedKeyboardRestoresOnlyAfterSavingSettings
+- (NSDictionary *)loadLegacyKeyboardWithAdditions:(NSArray *)additions
 {
-	// Factory keyboard rows from v1.7.9, before the editor sorts the common table.
 	NSURL *file = [[NSBundle bundleForClass:self.class] URLForResource:@"Keyboard-1.7.9" withExtension:@"json"];
-	XCTAssertNotNil(file);
-	if (!file) return;
-	NSDictionary *legacy = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:file] options:0 error:nil];
+	NSMutableDictionary *legacy = [[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:file] options:0 error:nil] mutableCopy];
 	XCTAssertEqual(legacy.count, 3U);
+	legacy[@"KeyArray"] = [legacy[@"KeyArray"] arrayByAddingObjectsFromArray:additions];
 	for (NSString *key in legacy) [self.settings setObject:legacy[key] forKey:key];
 	[self.settings setObject:@"1.7.9" forKey:@"Version"];
-	for (NSString *key in @[@"DidCheckNavigationShortcuts", @"ShowNavigationShortcutChanges", @"KeyboardBeforeNavigationShortcuts"])
-		[self.settings removeObjectForKey:key];
-	[PreferenceController installMissingKeyArraysInDefaults:self.settings];
-	XCTAssertEqualObjects([self.settings dictionaryForKey:@"KeyboardBeforeNavigationShortcuts"], legacy);
+	for (NSString *key in @[@"DidCheckNavigationShortcuts", @"ShowNavigationShortcutChanges", @"KeyboardBeforeNavigationShortcuts",
+		@"KeyboardTransition18", @"PendingKeyboardTransition18"]) [self.settings removeObjectForKey:key];
+	return legacy;
+}
+
+- (void)presentLaunchChoice:(void (^)(NSWindow *panel))body
+{
+	self.settings.bindingWrites = 0;
+	id<ShortcutChoiceTesting> choice = (id)[PreferenceController installMissingKeyArraysInDefaults:self.settings];
+	XCTAssertNotNil(choice);
+	if (!choice) return;
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+	__block BOOL entered = NO;
+	[NSRunLoop.currentRunLoop performInModes:@[NSModalPanelRunLoopMode] block:^{
+		entered = YES;
+		NSWindow *panel = NSApp.modalWindow;
+		XCTAssertEqualObjects(panel.identifier, @"shortcutMigration");
+		// The XCTest host stays in the background. AppKit installs the default
+		// button's Return equivalent in its key-window callback.
+		if (!panel.isKeyWindow) [panel becomeKeyWindow];
+		NSButton *apply = (id)[self find:@"migration.apply" in:panel.contentView];
+		NSButton *keep = (id)[self find:@"migration.keep" in:panel.contentView];
+		XCTAssertEqual(panel.defaultButtonCell, apply.cell);
+		XCTAssertEqualObjects(apply.keyEquivalent, @"\r");
+		XCTAssertNil(keep);
+		XCTAssertEqualObjects(apply.title, NSLocalizedString(@"Input.Migrate", @""));
+		XCTAssertEqualWithAccuracy(NSMidX(apply.frame), NSMidX(panel.contentView.bounds), 0.5);
+		NSButton *box = (id)[self find:@"migration.carry" in:panel.contentView];
+		NSView *group = (id)[self find:@"migration.customizations" in:panel.contentView];
+		XCTAssertEqual(box.superview, group);
+		if (box) {
+			XCTAssertTrue(NSContainsRect(group.bounds, box.frame));
+			XCTAssertLessThan(NSMinX(box.frame), 20);
+		}
+		XCTAssertTrue(NSContainsRect(panel.contentView.bounds, apply.frame));
+		XCTAssertEqual(self.settings.bindingWrites, 0U);
+		body(panel);
+	}];
+	NSTimer *timeout = [NSTimer timerWithTimeInterval:3 repeats:NO block:^(NSTimer *timer) {
+		XCTFail(@"Shortcut choice did not close");
+		[NSApp abortModal];
+	}];
+	[NSRunLoop.currentRunLoop addTimer:timeout forMode:NSModalPanelRunLoopMode];
+	[choice presentWithMenu:self.preferences.keyActions defaults:self.settings];
+	[timeout invalidate];
+	XCTAssertTrue(entered);
+}
+
+- (void)runLaunchChoice:(void (^)(NSWindow *panel))body
+{
+	[self presentLaunchChoice:body];
+	XCTAssertNil([PreferenceController installMissingKeyArraysInDefaults:self.settings]);
+}
+
+- (void)restorePreviousKeyboardInSettings
+{
+	[self modal:^{
+		[self open:@"restore"];
+		[self.pane.window endSheet:self.sheet returnCode:NSAlertFirstButtonReturn];
+		[self waitFor:^BOOL{ return self.sheet == nil; }];
+	} save:YES];
+}
+
+- (NSDictionary *)loadMultipleConflicts
+{
+	NSArray *extras = @[@{@"key":@"n", @"modifier":@4, @"action":@0}, @{@"key":@"p", @"modifier":@4, @"action":@1},
+						@{@"key":@"v", @"modifier":@0, @"action":@18}];
+	NSMutableDictionary *legacy = [[self loadLegacyKeyboardWithAdditions:extras] mutableCopy];
+	NSMutableArray *keys = [legacy[@"KeyArray"] mutableCopy];
+	[keys filterUsingPredicate:[NSPredicate predicateWithFormat:@"key != 'w'"]];
+	[keys addObject:@{@"key":@"w", @"modifier":@0, @"action":@54}];
+	[self.settings setObject:keys forKey:@"KeyArray"];
+	legacy[@"KeyArray"] = keys;
+	return legacy;
+}
+
+- (void)assertOnlyNewDefaults
+{
+	NSDictionary *factory = PreferenceController.defaultKeyboardBindings;
+	NSPredicate *keyboard = [NSPredicate predicateWithFormat:@"modifier != 100"];
+	for (NSString *key in factory) {
+		XCTAssertEqualObjects([[self.settings arrayForKey:key] filteredArrayUsingPredicate:keyboard],
+		                      [factory[key] filteredArrayUsingPredicate:keyboard], @"%@", key);
+	}
+}
+
+- (void)testCarryOffUsesFactoryForAllModesAndRetainsTheOriginalBackup
+{
+	NSDictionary *legacy = [self loadMultipleConflicts];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		NSButton *box = (id)[self find:@"migration.carry" in:panel.contentView];
+		NSButton *v = (id)[self find:@"migration.option.0.1" in:panel.contentView];
+		NSButton *w = (id)[self find:@"migration.option.1.0" in:panel.contentView];
+		XCTAssertEqual(box.state, NSControlStateValueOn);
+		XCTAssertTrue(v && w && !v.hiddenOrHasHiddenAncestor && !w.hiddenOrHasHiddenAncestor);
+		XCTAssertTrue([v isDescendantOf:box.superview]);
+		XCTAssertTrue([w isDescendantOf:box.superview]);
+		NSRect vBounds = [box.superview convertRect:v.bounds fromView:v];
+		NSRect wBounds = [box.superview convertRect:w.bounds fromView:w];
+		XCTAssertGreaterThan(NSMinY(vBounds), NSMaxY(box.frame));
+		XCTAssertGreaterThan(NSMinY(wBounds), NSMaxY(vBounds));
+		XCTAssertTrue(NSContainsRect(box.superview.bounds, wBounds));
+		NSButton *wNew = (id)[self find:@"migration.option.1.1" in:panel.contentView];
+		NSRect wNewBounds = [box.superview convertRect:wNew.bounds fromView:wNew];
+		XCTAssertEqualWithAccuracy(NSMinX(vBounds), NSMinX(wNewBounds), 0.5);
+		XCTAssertLessThan(NSMaxX(wBounds), NSMinX(wNewBounds));
+		XCTAssertEqualWithAccuracy(NSMidY(wBounds), NSMidY(wNewBounds), 0.5);
+		XCTAssertEqual([v hitTest:NSMakePoint(NSMidX(v.frame), NSMidY(v.frame))], v);
+		NSRect before = [panel convertRectToScreen:[box convertRect:box.bounds toView:nil]];
+		[v performClick:nil];
+		[box performClick:nil];
+		XCTAssertEqual(box.state, NSControlStateValueOff);
+		XCTAssertTrue(v.hiddenOrHasHiddenAncestor && w.hiddenOrHasHiddenAncestor);
+		XCTAssertLessThan(NSHeight(box.superview.bounds), NSMinY(vBounds));
+		NSRect after = [panel convertRectToScreen:[box convertRect:box.bounds toView:nil]];
+		XCTAssertEqualWithAccuracy(NSMidY(before), NSMidY(after), 1);
+		[box performClick:nil];
+		XCTAssertFalse(v.hiddenOrHasHiddenAncestor);
+		XCTAssertEqual(v.state, NSControlStateValueOn);
+		XCTAssertEqual(w.state, NSControlStateValueOn);
+		[box performClick:nil];
+		XCTAssertEqual(self.settings.bindingWrites, 0U);
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	[self assertOnlyNewDefaults];
+	XCTAssertEqualObjects([self.settings dictionaryForKey:@"KeyboardTransition18"][@"original"], legacy);
+	[self restorePreviousKeyboardInSettings];
+	for (NSString *key in legacy)
+		XCTAssertEqualObjects([self.settings arrayForKey:key], legacy[key]);
+}
+
+- (void)collectVisibleLabels:(NSView *)view into:(NSMutableArray *)labels
+{
+	if (view.hiddenOrHasHiddenAncestor) return;
+	if ([view isKindOfClass:NSTextField.class]) [labels addObject:[(NSTextField *)view stringValue]];
+	for (NSView *child in view.subviews) [self collectVisibleLabels:child into:labels];
+}
+
+- (void)testDroppingWidthOnlyCustomizationShowsKeyAndScopeBeforeApplying
+{
+	NSDictionary *legacy = [self loadLegacyKeyboardWithAdditions:@[]];
+	NSDictionary *entry = @{@"key":@"j", @"modifier":@4, @"action":@13, @"value":@19};
+	[self.settings setObject:[legacy[@"KeyArrayMode2"] arrayByAddingObject:entry] forKey:@"KeyArrayMode2"];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		NSButton *box = (id)[self find:@"migration.carry" in:panel.contentView];
+		XCTAssertEqual(box.state, NSControlStateValueOn);
+		NSMutableArray *before = [NSMutableArray array], *after = [NSMutableArray array];
+		[self collectVisibleLabels:panel.contentView into:before];
+		[box performClick:nil];
+		[self collectVisibleLabels:panel.contentView into:after];
+		XCTAssertFalse([[before componentsJoinedByString:@" "] containsString:@"⌃J"]);
+		XCTAssertTrue([[after componentsJoinedByString:@" "] containsString:@"⌃J"]);
+		XCTAssertTrue([[after componentsJoinedByString:@" "] containsString:NSLocalizedString(@"Input.Width", @"")]);
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	XCTAssertFalse([[self.settings arrayForKey:@"KeyArrayMode2"] containsObject:entry]);
+	[self restorePreviousKeyboardInSettings];
+	XCTAssertTrue([[self.settings arrayForKey:@"KeyArrayMode2"] containsObject:entry]);
+}
+
+- (void)testLaunchEscapeLeavesThePanelAndDraftIntactUntilConfirmed
+{
+	for (NSInteger scenario = 0; scenario < 3; scenario++) {
+		BOOL customized = scenario != 0, conflicts = scenario == 2;
+		NSArray *extras = customized ? @[@{@"key":@"n", @"modifier":@4, @"action":@0}] : @[];
+		NSDictionary *legacy = conflicts ? [self loadMultipleConflicts] : [self loadLegacyKeyboardWithAdditions:extras];
+		__block BOOL confirmed = NO;
+		__block NSTimer *confirmation;
+		[self runLaunchChoice:^(NSWindow *panel) {
+			NSButton *box = (id)[self find:@"migration.carry" in:panel.contentView];
+			NSButton *standard = (id)[self find:@"migration.option.0.1" in:panel.contentView];
+			NSButton *current = (id)[self find:@"migration.option.1.0" in:panel.contentView];
+			XCTAssertEqual(box != nil, customized);
+			XCTAssertEqual(standard != nil, conflicts);
+			if (conflicts) [standard performClick:nil];
+			else if (customized) [box performClick:nil];
+
+			NSEvent *escape = [self key:@"\e" flags:0 window:panel];
+			XCTAssertTrue([panel performKeyEquivalent:escape]);
+			[panel sendEvent:escape];
+			[panel cancelOperation:nil];
+			// Give AppKit a chance to unwind the modal loop before pressing Return.
+			confirmation = [NSTimer timerWithTimeInterval:0.03 repeats:NO block:^(NSTimer *timer) {
+				XCTAssertEqual(NSApp.modalWindow, panel);
+				XCTAssertTrue(panel.visible);
+				XCTAssertEqual(self.settings.bindingWrites, 0U);
+				XCTAssertNil([self.settings objectForKey:@"KeyboardTransition18"]);
+				XCTAssertNil([self.settings objectForKey:@"PendingKeyboardTransition18"]);
+				XCTAssertFalse([self.settings boolForKey:@"DidCheckNavigationShortcuts"]);
+				if (customized) XCTAssertEqual(box.state, conflicts ? NSControlStateValueOn : NSControlStateValueOff);
+				if (conflicts) {
+					XCTAssertEqual(standard.state, NSControlStateValueOn);
+					XCTAssertEqual(current.state, NSControlStateValueOn);
+				}
+				confirmed = YES;
+				if (customized && !conflicts) [(NSButton *)[self find:@"migration.apply" in:panel.contentView] performClick:nil];
+				else XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+			}];
+			[NSRunLoop.currentRunLoop addTimer:confirmation forMode:NSModalPanelRunLoopMode];
+		}];
+		[confirmation invalidate];
+		XCTAssertTrue(confirmed, @"Esc dismissed the launch panel in scenario %ld", (long)scenario);
+		if (!confirmed) continue;
+		NSDictionary *history = [self.settings dictionaryForKey:@"KeyboardTransition18"];
+		XCTAssertEqualObjects(history[@"original"], legacy);
+		XCTAssertEqualObjects(history[@"usingPrevious"], @NO);
+		if (conflicts) {
+			NSArray *keys = [self.settings arrayForKey:@"KeyArray"];
+			XCTAssertFalse(([keys containsObject:@{@"key":@"v", @"modifier":@0, @"action":@18}]));
+			XCTAssertTrue(([keys containsObject:@{@"key":@"w", @"modifier":@0, @"action":@54}]));
+			XCTAssertTrue([keys containsObject:extras.firstObject]);
+		} else {
+			[self assertOnlyNewDefaults];
+		}
+	}
+}
+
+- (void)testInterruptedLaunchLeavesTheMigrationAvailableOnNextLaunch
+{
+	for (NSNumber *response in @[@(NSModalResponseCancel), @(NSModalResponseAbort)]) {
+		NSDictionary *legacy = [self loadMultipleConflicts];
+		[self presentLaunchChoice:^(NSWindow *panel) {
+			[(NSButton *)[self find:@"migration.carry" in:panel.contentView] performClick:nil];
+			[NSApp stopModalWithCode:response.integerValue];
+		}];
+		XCTAssertEqual(self.settings.bindingWrites, 0U);
+		XCTAssertNil([self.settings objectForKey:@"KeyboardTransition18"]);
+		XCTAssertNil([self.settings objectForKey:@"PendingKeyboardTransition18"]);
+		XCTAssertFalse([self.settings boolForKey:@"DidCheckNavigationShortcuts"]);
+		for (NSString *key in legacy) XCTAssertEqualObjects([self.settings arrayForKey:key], legacy[key]);
+		XCTAssertNotNil([PreferenceController installMissingKeyArraysInDefaults:self.settings]);
+	}
+}
+
+- (void)testReapplyWithoutCustomizationsIsADraftUntilSettingsAreSaved
+{
+	NSDictionary *legacy = [self loadLegacyKeyboardWithAdditions:@[@{@"key":@"n", @"modifier":@4, @"action":@0}]];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	[self restorePreviousKeyboardInSettings];
+	for (NSNumber *save in @[@NO, @YES]) {
+		[self modal:^{
+			[self open:@"restore"];
+			[self click:@"migration.carry"];
+			[self end:@"migration.apply"];
+		} save:save.boolValue];
+		if (!save.boolValue) {
+			for (NSString *key in legacy) XCTAssertEqualObjects([self.settings arrayForKey:key], legacy[key]);
+		}
+	}
+	[self assertOnlyNewDefaults];
+}
+
+- (void)testCarryToggleRestoresSelectedIndividualOverrides
+{
+	[self loadMultipleConflicts];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		NSButton *box = (id)[self find:@"migration.carry" in:panel.contentView];
+		[(NSButton *)[self find:@"migration.option.1.1" in:panel.contentView] performClick:nil];
+		[box performClick:nil];
+		[box performClick:nil];
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	NSArray *keys = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertTrue(([keys containsObject:@{@"key":@"v", @"modifier":@0, @"action":@18}]));
+	XCTAssertTrue(([keys containsObject:@{@"key":@"n", @"modifier":@4, @"action":@0}]));
+	XCTAssertTrue(([keys containsObject:@{@"key":@"p", @"modifier":@4, @"action":@1}]));
+	for (NSString *key in @[@"KeyArray", @"KeyArrayMode2", @"KeyArrayMode3"]) {
+		NSPredicate *letter = [NSPredicate predicateWithFormat:@"key == 'w' AND modifier == 0"];
+		NSArray *entries = [[self.settings arrayForKey:key] filteredArrayUsingPredicate:letter];
+		XCTAssertEqual(entries.count, 1U);
+		XCTAssertEqual([entries.firstObject[@"action"] intValue], [key isEqual:@"KeyArray"] ? 9 : 30);
+	}
+}
+
+- (void)testReturnCarriesNonconflictingShortcutsAndOnlyReplacesExplicitConflicts
+{
+	NSArray *added = @[@{@"key":@"n",@"modifier":@4,@"action":@0}, @{@"key":@"p",@"modifier":@4,@"action":@1}];
+	NSDictionary *custom = @{@"key":@"v",@"modifier":@0,@"action":@18};
+	for (int scenario = 0; scenario < 3; scenario++) {
+		BOOL collision = scenario > 0, useStandard = scenario == 2;
+		NSArray *extras = collision ? [added arrayByAddingObject:custom] : added;
+		NSDictionary *legacy = [self loadLegacyKeyboardWithAdditions:extras];
+		[self runLaunchChoice:^(NSWindow *panel) {
+			NSButton *current = (id)[self find:@"migration.option.0.0" in:panel.contentView];
+			NSButton *standard = (id)[self find:@"migration.option.0.1" in:panel.contentView];
+			XCTAssertEqual(current != nil, collision);
+			XCTAssertNil([self find:@"migration.option.1.0" in:panel.contentView]);
+			if (collision) {
+				XCTAssertEqual(current.state, NSControlStateValueOn);
+				XCTAssertEqual(standard.state, NSControlStateValueOff);
+				if (useStandard) {
+					[standard performClick:nil];
+					XCTAssertEqual(current.state, NSControlStateValueOff);
+					XCTAssertEqual(standard.state, NSControlStateValueOn);
+				}
+			}
+			XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+		}];
+		NSArray *updated = [self.settings arrayForKey:@"KeyArray"];
+		for (NSDictionary *extra in added) XCTAssertTrue([updated containsObject:extra]);
+		XCTAssertEqual([updated containsObject:custom], collision && !useStandard);
+		for (NSDictionary *row in updated) {
+			if ([row[@"key"] isEqual:@"v"]) XCTAssertEqual([row[@"action"] intValue], collision && !useStandard ? 18 : 42);
+		}
+		XCTAssertTrue([[updated valueForKey:@"key"] containsObject:@"w"]);
+		XCTAssertEqualObjects([self.settings dictionaryForKey:@"KeyboardTransition18"][@"original"], legacy);
+	}
+}
+
+- (void)testSettingsEscapeCancelsReapplicationAndApplyRemainsADraftUntilOK
+{
+	NSDictionary *custom = @{@"key":@"v",@"modifier":@0,@"action":@18};
+	NSDictionary *legacy = [self loadLegacyKeyboardWithAdditions:@[custom]];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	[self restorePreviousKeyboardInSettings];
+	for (NSString *key in legacy) XCTAssertEqualObjects([self.settings arrayForKey:key], legacy[key]);
+	for (NSNumber *save in @[@NO, @YES]) {
+		[self modal:^{
+			NSButton *restore = [self control:@"restore"];
+			XCTAssertEqualObjects(restore.title, NSLocalizedString(@"Input.ApplyUpdate", @""));
+			for (NSString *choice in @[@"escape", @"migration.keep", @"migration.apply"]) {
+				[self open:@"restore"];
+				NSButton *current = [self control:@"migration.option.0.0"];
+				XCTAssertEqual(current.state, NSControlStateValueOn);
+				if ([choice isEqual:@"escape"]) {
+					[self click:@"migration.option.0.1"];
+					XCTAssertTrue([self.sheet performKeyEquivalent:[self key:@"\e" flags:0 window:self.sheet]]);
+					[self waitFor:^BOOL{ return self.sheet == nil; }];
+				} else {
+					[self end:choice];
+				}
+				BOOL applied = [choice isEqual:@"migration.apply"];
+				XCTAssertEqualObjects(restore.title, NSLocalizedString(applied ? @"Input.RestorePrevious" : @"Input.ApplyUpdate", @""));
+				XCTAssertEqual([self find:@"binding.0.99.2" in:self.pane] != nil, applied);
+				XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], legacy[@"KeyArray"]);
+			}
+		} save:save.boolValue];
+		if (!save.boolValue) XCTAssertEqualObjects([self.settings arrayForKey:@"KeyArray"], legacy[@"KeyArray"]);
+	}
+	NSArray *now = [self.settings arrayForKey:@"KeyArray"];
+	XCTAssertNotEqualObjects(now, legacy[@"KeyArray"]);
+	XCTAssertTrue([now containsObject:custom]);
+	XCTAssertNil([PreferenceController installMissingKeyArraysInDefaults:self.settings]);
+}
+
+- (void)testMigratedKeyboardRestoresOnlyAfterSavingSettings
+{
+	NSDictionary *legacy = [self loadLegacyKeyboardWithAdditions:@[]];
+	[self runLaunchChoice:^(NSWindow *panel) {
+		XCTAssertNil([self find:@"migration.option.0.0" in:panel.contentView]);
+		XCTAssertTrue([panel performKeyEquivalent:[self key:@"\r" flags:0 window:panel]]);
+	}];
+	XCTAssertEqualObjects([self.settings dictionaryForKey:@"KeyboardTransition18"][@"original"], legacy);
 	NSArray *current = [self.settings arrayForKey:@"KeyArray"];
 	XCTAssertNotEqualObjects(current, legacy[@"KeyArray"]);
 	for (NSNumber *save in @[@NO, @YES]) {
-		XCTAssertTrue([self.settings boolForKey:@"ShowNavigationShortcutChanges"]);
+		XCTAssertFalse([self.settings boolForKey:@"ShowNavigationShortcutChanges"]);
 		[self modal:^{
 			NSButton *restore = [self control:@"restore"];
 			XCTAssertFalse(restore.hidden);

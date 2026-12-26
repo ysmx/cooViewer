@@ -245,7 +245,7 @@
 	unichar key = [keyboard characterForCode:code];
 	if (!key || [NSCharacterSet.decimalDigitCharacterSet characterIsMember:key]) return 0;
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:key
-		modifier:0 bindings:keyArray ?: @[] readFromLeft:controller.readFromLeft];
+		modifier:0 bindings:keyArray ?: @[] readFromLeft:controller.readFromLeft surface:InputTriggerKindThumbnail];
 	// Default reader display shortcuts yield to a grid position. A navigation
 	// command on the same letter must still win, including on non-US layouts.
 	if (!binding || (key == 'p' && binding.action == 12) ||
@@ -1356,7 +1356,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		return;
 	}
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
-		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft]];
+		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft] surface:InputTriggerKindThumbnail];
 	// AppKit marks keypad digits even with no modifier key held. Preserve
 	// their number entry unless the user assigned that keypad key separately.
 	if (!binding && cMod == COKeyModifierNumeric && character >= '0' && character <= '9') {

@@ -3,7 +3,7 @@
 "19.title" = "Window";
 "help-item.title" = "Help";
 "help-menu.title" = "Help";
-"shortcut-guide.title" = "Keyboard Shortcuts";
+"shortcut-guide.title" = "Keyboard Controls";
 
 /* Class = "NSWindow"; title = "Viewer"; ObjectID = "21"; */
 "21.title" = "Viewer";

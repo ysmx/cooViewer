@@ -68,33 +68,26 @@ import AppKit
 	/// +[PreferenceController defaultKeyArray] and edited via the
 	/// Preferences input table). Returns the first matching binding
 	/// (with its action code already mirrored, if applicable), or nil.
-	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
+	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool,
+									   surface: InputTriggerKind = .keyboard) -> ViewerActionResolution? {
 		let lookup = BindingLookup(domain: .key, code: Int32(character), modifier: modifier)
-		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft))
+		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft, surface: surface))
 	}
 
 	static func mirror(_ action: Int32, domain: BindingDomain) -> Int32? {
 		(domain == .key ? keyMirrorPairs : mouseMirrorPairs)[action]
 	}
 
-	// A mode override, even a no-op, hides later assignments to the same shortcut.
-	private static func keyboardLookup(_ binding: BindingFields) -> BindingLookup? {
-		guard let code = (binding["key"] as? String)?.utf16.first else { return nil }
-		let modifier = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
-		guard modifier != 100 else { return nil }
-		return BindingLookup(domain: .key, code: Int32(code), modifier: modifier)
-	}
-
 	// The original-size window shares directional scrolling with Actual Size,
 	// but keeps common page shortcuts and its own Space and arrow handling.
 	@objc(originalImageBindings:actualSize:)
 	static func originalImageBindings(_ base: [BindingFields], actualSize: [BindingFields]) -> [BindingFields] {
-		var seen = Set<BindingLookup>()
+		var seen = Set<ShortcutKey>()
 		let scroll = actualSize.filter { binding in
-			guard let lookup = keyboardLookup(binding), seen.insert(lookup).inserted,
+			guard let key = ShortcutKey(binding: binding), seen.insert(key).inserted,
 				  (30...33).contains(ActionSpec(domain: .key, fields: binding).code) else { return false }
-			guard case .matchedExecutable(let common, let action) = lookup.resolve(base, readFromLeft: false) else { return true }
-			let key = ShortcutKey(UInt16(lookup.code), lookup.modifier)
+			let lookup = BindingLookup(domain: .key, code: Int32(key.code), modifier: key.modifiers)
+			guard case .matchedExecutable(let common, let action) = lookup.resolve(base, readFromLeft: false, surface: .fullImagePanel) else { return true }
 			return !key.keepsCommonActionInOriginalPanel(action, reverses: (common["switchAction"] as? NSNumber)?.boolValue == true)
 		}
 		return scroll + base
@@ -116,15 +109,11 @@ import AppKit
 	/// Mode bindings precede the base bindings. Only the first use of a key can win.
 	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool,
 								  canUndo: Bool = false, canRedo: Bool = false, grid: Bool = false) -> [String: Any]? {
-		var seen = Set<BindingLookup>()
-		var fallback: [String: Any]?
-		for binding in bindings {
-			guard let lookup = keyboardLookup(binding), (binding["key"] as? String)?.utf16.count == 1,
-				  seen.insert(lookup).inserted else { continue }
-			let key = ShortcutKey(UInt16(lookup.code), lookup.modifier)
-			guard !key.claimedByMenu(undo: canUndo, redo: canRedo), !(grid && key.selectsGridNumber),
-				  ActionSpec(domain: .key, fields: binding).resolved(binding, readFromLeft: readFromLeft) == action else { continue }
-			switch (action, lookup.code, lookup.modifier) {
+		let context = Keymap.Context(readFromLeft: readFromLeft, surface: grid ? .thumbnail : .keyboard, undo: canUndo, redo: canRedo)
+		var selected: BindingFields?
+		Keymap.visit(bindings, context: context) { entry in
+			guard entry.action == action, (entry.fields["key"] as? String)?.utf16.count == 1 else { return false }
+			switch (action, entry.key.code, entry.key.modifiers) {
 			case (0...1, 32, _),
 				 (2...3, 0xF702...0xF703, 1),         // Shift — move one page
 				 (4...5, 0xF702...0xF703, _), (21, 13, _),
@@ -132,11 +121,14 @@ import AppKit
 				 (35, 0xF701, 1), (36, 0xF700, 1),     // Shift — subfolders
 				 (55, 0xF700, 2), (56, 0xF701, 2),     // Option — first / last
 				 (57, 0xF701, 16), (58, 0xF700, 16):   // Command — open / parent
-				return binding
-			default: if fallback == nil { fallback = binding }
+				selected = entry.fields
+				return true
+			default:
+				if selected == nil { selected = entry.fields }
+				return false
 			}
 		}
-		return fallback
+		return selected
 	}
 
 	/// Same as `resolveKeyAction`, for mouse-binding dictionaries (each with

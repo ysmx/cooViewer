@@ -426,17 +426,25 @@ static NSArray *COScrollKeys(BOOL horizontal)
 	return COWithNavigationLetters(COScrollKeys(YES));
 }
 
-+ (void)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings
++ (NSDictionary *)defaultKeyboardBindings
 {
-	[ShortcutMigration migrate:settings factory:@{@"KeyArray": self.defaultKeyArray,
-		@"KeyArrayMode2": self.defaultKeyArrayMode2, @"KeyArrayMode3": self.defaultKeyArrayMode3}];
+	return @{@"KeyArray": self.defaultKeyArray, @"KeyArrayMode2": self.defaultKeyArrayMode2,
+			 @"KeyArrayMode3": self.defaultKeyArrayMode3};
+}
+
++ (ShortcutMigration *)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings
+{
+	NSDictionary *factory = self.defaultKeyboardBindings;
+	ShortcutMigration *choice = [ShortcutMigration prepare:settings factory:factory];
 	// A missing zoom table must not shadow letters from a saved common layout.
 	BOOL newLayout = [settings arrayForKey:@"KeyArray"] == nil;
-	if (newLayout) [settings setObject:[self defaultKeyArray] forKey:@"KeyArray"];
+	if (newLayout) [settings setObject:factory[@"KeyArray"] forKey:@"KeyArray"];
 	if (![settings arrayForKey:@"KeyArrayMode2"])
-		[settings setObject:newLayout ? [self defaultKeyArrayMode2] : COScrollKeys(NO) forKey:@"KeyArrayMode2"];
+		[settings setObject:newLayout ? factory[@"KeyArrayMode2"] : COScrollKeys(NO) forKey:@"KeyArrayMode2"];
 	if (![settings arrayForKey:@"KeyArrayMode3"])
-		[settings setObject:newLayout ? [self defaultKeyArrayMode3] : COScrollKeys(YES) forKey:@"KeyArrayMode3"];
+		[settings setObject:newLayout ? factory[@"KeyArrayMode3"] : COScrollKeys(YES) forKey:@"KeyArrayMode3"];
+	if (!choice) [ShortcutMigration adoptInstalledBindings:settings factory:factory];
+	return choice;
 }
 
 + (NSArray*)defaultMouseArray
@@ -1242,10 +1250,10 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		@"MouseArrayMode2": [PreferenceController defaultMouseArrayMode2],
 		@"MouseArrayMode3": [PreferenceController defaultMouseArrayMode3]
 	};
-	NSMutableDictionary *arrays = [NSMutableDictionary dictionary];
-	for (NSString *key in factory) arrays[key] = [defaults arrayForKey:key] ?: @[];
+	NSMutableDictionary *arrays = [NSMutableDictionary dictionaryWithDictionary:[ShortcutMigration activeBindings:defaults]];
+	for (NSString *key in factory) if (!arrays[key]) arrays[key] = [defaults arrayForKey:key] ?: @[];
 	[inputEditor begin:arrays];
-	[inputView start:factory previous:[ShortcutMigration previousKeyboard:defaults]];
+	[inputView start:factory defaults:defaults];
 }
 
 - (BOOL)isRecordingRemote
@@ -1522,7 +1530,11 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	}
 
 	[self co_saveGeneralSettings];
-	if (inputEditor.hasChanges) [inputEditor commitTo:defaults];
+	if (inputEditor.hasChanges && ![inputEditor commitTo:defaults]) {
+		NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+		alert.messageText = NSLocalizedString(@"Input.SaveFailed", @"");
+		[alert runModal];
+	}
 	[inputEditor cancel];
 	[self co_savePageNumberSettings];
 	[self co_savePageBarSettings];

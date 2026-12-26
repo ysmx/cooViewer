@@ -3,7 +3,7 @@ import AppKit
 typealias BindingFields = [String: Any]
 
 enum BindingLayer: Int32, CaseIterable { case base, mode2, mode3 }
-enum ViewerMode: Int32 { case fitScreen, fitWidth, actualSize, dividedWidth }
+enum ViewerMode: Int32, CaseIterable { case fitScreen, fitWidth, actualSize, dividedWidth }
 @objc enum InputTriggerKind: Int {
 	case keyboard, remote, click, drag, directionalDrag, dragScroll, multiTouch, thumbnail, fullImagePanel
 }
@@ -97,6 +97,15 @@ struct ShortcutKey: Hashable {
 	init(_ code: UInt16, _ modifiers: Int32 = 0) {
 		self.code = code
 		self.modifiers = modifiers
+	}
+
+	// Use the same wire values as BindingLookup.matches, including old rows
+	// that omitted the modifier. Remote buttons share the storage only.
+	init?(binding: BindingFields) {
+		guard let code = (binding["key"] as? String)?.utf16.first else { return nil }
+		let mask = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
+		guard mask != 100 else { return nil }
+		self.init(code, mask)
 	}
 
 	init?(event: NSEvent) {
@@ -203,20 +212,26 @@ struct BindingLookup: Hashable {
 			(fields["action"] as? NSNumber)?.int32Value == 41 && matches(fields)
 	}
 
-	func resolve<Entry>(_ entries: [Entry], readFromLeft: Bool, fixed: (BindingEntry) -> Entry,
-						fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
-		if let click = fixedClick { return .matchedExecutable(fixed(click), click.spec.code) }
-		if domain == .key, let character = UInt16(exactly: code),
-		   ShortcutKey(character, modifier).claimedByMenu(undo: false, redo: false) { return .noMatch }
-		guard let entry = entries.first(where: { matches(fields($0)) }) else { return .noMatch }
-		let binding = fields(entry)
-		let spec = ActionSpec(domain: domain, fields: binding)
+	// A single lookup and a full-keymap walk both resolve the winning row
+	// here. A non-executable first match must still shadow later bindings.
+	func result<Entry>(_ entry: Entry, fields: BindingFields, context: Keymap.Context) -> BindingResult<Entry> {
+		if domain == .key, modifier != 100 {
+			guard let code = UInt16(exactly: code), context.permits(ShortcutKey(code, modifier)) else { return .noMatch }
+		}
+		let spec = ActionSpec(domain: domain, fields: fields)
 		guard spec.executable else { return .matchedNoOp(entry) }
-		return .matchedExecutable(entry, spec.resolved(binding, readFromLeft: readFromLeft))
+		return .matchedExecutable(entry, spec.resolved(fields, readFromLeft: context.readFromLeft))
 	}
 
-	func resolve(_ entries: [BindingFields], readFromLeft: Bool) -> BindingResult<BindingFields> {
-		resolve(entries, readFromLeft: readFromLeft, fixed: \.fields, fields: \.self)
+	func resolve<Entry>(_ entries: [Entry], context: Keymap.Context, fixed: (BindingEntry) -> Entry,
+						fields: (Entry) -> BindingFields) -> BindingResult<Entry> {
+		if let click = fixedClick { return .matchedExecutable(fixed(click), click.spec.code) }
+		guard let entry = entries.first(where: { matches(fields($0)) }) else { return .noMatch }
+		return result(entry, fields: fields(entry), context: context)
+	}
+
+	func resolve(_ entries: [BindingFields], readFromLeft: Bool, surface: InputTriggerKind = .keyboard) -> BindingResult<BindingFields> {
+		resolve(entries, context: .init(readFromLeft: readFromLeft, surface: surface), fixed: \.fields, fields: \.self)
 	}
 
 	static func search(kind: InputTriggerKind, mode: ViewerMode, modifier: Int32,

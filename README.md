@@ -40,9 +40,9 @@ In **Settings → Appearance → Layout**, choose the number of slots in the fol
 - `E`, `⌘↓`, or `Return` opens the center item on the shelf. `Q` or `⌘↑` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
-Press `?` while browsing to see the shortcuts for the current view. You can keep reading with the guide open. Edit bindings in **Settings → Input**.
+Press `?` or choose **Help → Keyboard Controls** to see the key assignments for each display mode, even with no file open. While reading, the guide shows the keys available in the current view. Customize key assignments in **Settings → Input**.
 
-Previous default layouts update automatically. Customized layouts stay intact. After an automatic update, choose **Keyboard → Restore Previous…** to get your old shortcuts back. See [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md).
+On first launch after updating, press `Return` to use the new key assignments with your existing customizations. For each conflicting key, your current action stays selected unless you choose the new default. To use all new defaults, clear **Keep existing customizations**. You can restore your previous key assignments in **Settings → Input → Keyboard**. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
 
 ### macOS integration
 
@@ -92,7 +92,7 @@ Support for some image and RAW formats varies by macOS version.
 ## Related documentation
 
 - [User guide (Japanese)](docs/usage.md)
-- [Keyboard shortcuts and mouse controls (Japanese)](docs/keybindings.md)
+- [Keyboard and mouse controls (Japanese)](docs/keybindings.md)
 - [Changelog (Japanese)](update-notes.md)
 - [Manual for the original version by coo (Japanese)](https://coo-ona.github.io/cooViewer/manual.html)
 

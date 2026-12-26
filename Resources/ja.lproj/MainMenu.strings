@@ -38,7 +38,7 @@
 "129.title" = "設定…";
 "help-item.title" = "ヘルプ";
 "help-menu.title" = "ヘルプ";
-"shortcut-guide.title" = "キーボードショートカット";
+"shortcut-guide.title" = "キーボード操作";
 
 /* Class = "NSMenu"; title = "Services"; ObjectID = "130"; */
 "130.title" = "サービス";

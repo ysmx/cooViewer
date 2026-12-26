@@ -31,6 +31,7 @@
 - (void)changeFitMode:(int)mode message:(NSString *)message;
 - (NSImage *)co_screenCacheEntryForPage:(int)page;
 - (NSWindow *)shortcutHost;
+- (void)configureShortcutGuide;
 - (NSNumber *)savedPageForCurrentBook;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (BOOL)confirmResumeAtPage:(int)page kind:(COReadingKind)kind;
@@ -2497,22 +2498,204 @@
 	return nil;
 }
 
-- (void)testShortcutChangesWaitForTheFirstVisibleReaderAndAppearOnce
+- (void)testHelpShowsSavedShortcutsByDisplayModeWithoutOpeningABook
+{
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:@[@{@"key":@"k", @"modifier":@0, @"action":@18}] forKey:@"keyArray"];
+	[self.viewer setValue:@[@{@"key":@"u", @"modifier":@0, @"action":@18}] forKey:@"keyArrayMode2"];
+	[self.viewer setValue:@[@{@"key":@"i", @"modifier":@0, @"action":@18}] forKey:@"keyArrayMode3"];
+	[self.viewer setValue:@2 forKey:@"fitScreenMode"];
+	NSMenu *help = NSApp.helpMenu;
+	NSInteger index = [help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)];
+	NSMenuItem *item = [help itemAtIndex:index];
+	XCTAssertEqualObjects(item.title, NSLocalizedString(@"Input.Guide", @""));
+	id previousTarget = item.target;
+	NSWindow *reference = nil;
+	@try {
+		item.target = self.viewer;
+		[help update];
+		XCTAssertTrue(item.enabled);
+		[help performActionForItemAtIndex:index];
+		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		reference = guide.window;
+		XCTAssertTrue(reference.visible);
+		XCTAssertEqualObjects(reference.title, item.title);
+		if (!reference) return;
+		XCTAssertNil(self.viewer.readingSequence);
+		XCTAssertNil([self.viewer valueForKey:@"currentBookPath"]);
+		XCTAssertTrue([self.viewer validateMenuItem:item]);
+		XCTAssertEqual(item.state, NSControlStateValueOn);
+		XCTAssertTrue(reference.styleMask & NSWindowStyleMaskClosable);
+		XCTAssertFalse(reference.restorable);
+		NSSegmentedControl *modes = nil;
+		NSButton *change = nil;
+		for (NSView *view in guide.subviews) {
+			if ([view isKindOfClass:NSSegmentedControl.class]) modes = (NSSegmentedControl *)view;
+			if ([view.identifier isEqual:@"guide.changes"]) change = (NSButton *)view;
+		}
+		XCTAssertEqual(modes.segmentCount, 4);
+		XCTAssertEqual(modes.selectedSegment, 0);
+		[reference setContentSize:reference.contentMinSize];
+		XCTAssertTrue(NSEqualRects(guide.frame, reference.contentView.bounds));
+		XCTAssertTrue(NSContainsRect(guide.bounds, modes.frame));
+		XCTAssertGreaterThanOrEqual(modes.frame.size.width, modes.intrinsicContentSize.width);
+		for (NSInteger mode = 0; mode < 4; ++mode) {
+			modes.selectedSegment = mode;
+			[modes sendAction:modes.action to:modes.target];
+			NSArray *labels = nil;
+			for (NSView *row in self.shortcutGuideList.subviews) {
+				if ([row.identifier isEqual:@"guide.action.18"]) labels = [row.subviews valueForKey:@"stringValue"];
+			}
+			XCTAssertTrue([labels containsObject:@"K"]);
+			XCTAssertEqual([labels containsObject:@"U"], mode == 1);
+			XCTAssertEqual([labels containsObject:@"I"], mode >= 2);
+			XCTAssertFalse([labels containsObject:@"T"]);
+		}
+		XCTAssertEqualObjects([self.viewer valueForKey:@"fitScreenMode"], @2);
+		[change performClick:nil];
+		XCTAssertTrue(modes.hidden);
+		[change performClick:nil];
+		XCTAssertFalse(modes.hidden);
+		XCTAssertEqual(modes.selectedSegment, 3);
+		[reference performClose:nil];
+		XCTAssertFalse(reference.visible);
+		XCTAssertNil(guide.superview);
+		XCTAssertTrue([self.viewer validateMenuItem:item]);
+		XCTAssertEqual(item.state, NSControlStateValueOff);
+		[self.viewer toggleShortcutGuide:item];
+		XCTAssertTrue(guide.window.visible);
+		[self.viewer toggleShortcutGuide:item];
+		XCTAssertFalse(reference.visible);
+		XCTAssertNil(guide.superview);
+	} @finally {
+		[reference close];
+		item.target = previousTarget;
+		[help update];
+	}
+}
+
+- (void)testWindowlessQuestionMarkRespectsCustomBindingsAndModalInput
+{
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:PreferenceController.defaultKeyArray forKey:@"keyArray"];
+	NSMenu *help = NSApp.helpMenu;
+	NSMenuItem *item = [help itemAtIndex:[help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)]];
+	id previousTarget = item.target;
+	id previousDelegate = help.delegate;
+	NSEvent *question = [self navigationKey:'?' flags:NSEventModifierFlagShift];
+	@try {
+		item.target = self.viewer;
+		help.delegate = self.viewer;
+		XCTAssertNil(NSApp.keyWindow);
+		[NSApp sendEvent:question];
+		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		NSWindow *reference = guide.window;
+		XCTAssertTrue(reference.visible);
+		[self.viewer menuWillOpen:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"?");
+		[self.viewer menuDidClose:help];
+		[reference keyDown:[self navigationKey:'?' flags:NSEventModifierFlagShift repeating:YES]];
+		XCTAssertTrue(reference.visible);
+		[reference keyDown:question];
+		XCTAssertNil(guide.window);
+		XCTAssertFalse([help performKeyEquivalent:[self navigationKey:'?' flags:NSEventModifierFlagShift repeating:YES]]);
+		XCTAssertFalse([help performKeyEquivalent:[self navigationKey:'?' flags:NSEventModifierFlagControl]]);
+		NSPanel *settings = [NSPanel new];
+		NSSearchField *field = [[NSSearchField alloc] initWithFrame:NSMakeRect(0, 0, 200, 24)];
+		settings.contentView = field;
+		NSModalSession session = [NSApp beginModalSessionForWindow:settings];
+		@try {
+			[settings makeFirstResponder:field];
+			XCTAssertFalse([self.viewer validateMenuItem:item]);
+			XCTAssertFalse([help performKeyEquivalent:question]);
+		} @finally {
+			[NSApp endModalSession:session];
+			[settings orderOut:nil];
+		}
+		[self.viewer setValue:@[@{@"key":@"?", @"modifier":@1, @"action":@18}] forKey:@"keyArray"];
+		[self.viewer configureShortcutGuide];
+		[self.viewer menuWillOpen:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"");
+		[self.viewer menuDidClose:help];
+		XCTAssertFalse([help performKeyEquivalent:question]);
+		XCTAssertNil(guide.window);
+		XCTAssertTrue([self.viewer validateMenuItem:item]);
+		[self.viewer toggleShortcutGuide:item];
+		XCTAssertTrue(guide.window.visible);
+		[guide.window keyDown:question];
+		XCTAssertTrue(guide.window.visible);
+		[self.viewer setValue:PreferenceController.defaultKeyArray forKey:@"keyArray"];
+		[self.viewer configureShortcutGuide];
+		[self.viewer menuWillOpen:help];
+		XCTAssertEqualObjects(item.keyEquivalent, @"?");
+		[self.viewer menuDidClose:help];
+		[guide.window keyDown:[self navigationKey:27 flags:0]];
+		XCTAssertNil(guide.window);
+	} @finally {
+		[[[self.viewer valueForKey:@"shortcutGuide"] window] close];
+		[self.viewer menuDidClose:help];
+		item.target = previousTarget;
+		help.delegate = previousDelegate;
+		[help update];
+	}
+}
+
+- (void)testShortcutReferenceFollowsTheFirstReaderWithoutLeavingASecondWindow
+{
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:PreferenceController.defaultKeyArray forKey:@"keyArray"];
+	[self.viewer toggleShortcutGuide:nil];
+	NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+	NSWindow *reference = guide.window;
+	XCTAssertTrue(reference.visible);
+	NSWindow *host = [self makeShortcutWindow];
+	@try {
+		[self open:self.book];
+		[self.viewer refreshShortcutGuide];
+		XCTestExpectation *refresh = [self expectationWithDescription:@"Reader takes over the open guide"];
+		dispatch_async(dispatch_get_main_queue(), ^{
+			XCTAssertFalse(reference.visible);
+			XCTAssertEqual(guide.superview, host.contentView);
+			XCTAssertTrue(NSContainsRect(host.contentView.bounds, guide.frame));
+			for (NSView *view in guide.subviews) {
+				XCTAssertFalse([view isKindOfClass:NSSegmentedControl.class]);
+				if ([view.identifier isEqual:@"guide.close"]) XCTAssertFalse(view.hidden);
+			}
+			[refresh fulfill];
+		});
+		[self waitForExpectationsWithTimeout:2 handler:nil];
+		[host close];
+		self.viewer.testShortcutHost = nil;
+		XCTAssertNil(guide.superview);
+		[self.viewer toggleShortcutGuide:nil];
+		XCTAssertTrue(guide.window.visible);
+		XCTAssertNotEqual(guide.window, host);
+	} @finally {
+		[reference close];
+		host.delegate = nil;
+		[host close];
+		[self.viewer setValue:nil forKey:@"window"];
+	}
+}
+
+- (void)testTheFirstReaderDoesNotRepeatTheLaunchChoiceAndCanStillShowChanges
 {
 	NSURL *file = [[NSBundle bundleForClass:self.class] URLForResource:@"Keyboard-1.7.9" withExtension:@"json"];
 	XCTAssertNotNil(file);
 	if (!file) return;
 	NSDictionary *legacy = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:file] options:0 error:nil];
-	for (NSString *key in legacy) [self.preferences setObject:legacy[key] forKey:key];
-	[self.preferences setObject:@"1.7.9" forKey:@"Version"];
-	[PreferenceController installMissingKeyArraysInDefaults:self.preferences];
-	XCTAssertTrue([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
+	[self.preferences setObject:legacy forKey:@"KeyboardBeforeNavigationShortcuts"];
+	[self.preferences setBool:YES forKey:@"DidCheckNavigationShortcuts"];
 	[self open:self.book];
-	XCTAssertTrue([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
 	NSWindow *host = [self makeShortcutWindow];
 	@try {
 		[self open:self.other];
+		XCTAssertNil([[self.viewer valueForKey:@"shortcutGuide"] superview]);
+		[self.viewer toggleShortcutGuide:nil];
 		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		for (NSView *view in guide.subviews) {
+			if ([view.identifier isEqual:@"guide.changes"]) [(NSButton *)view performClick:nil];
+		}
 		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
 		XCTAssertEqual(guide.superview, host.contentView);
 		NSMutableArray *labels = [NSMutableArray array];

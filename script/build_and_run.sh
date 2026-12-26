@@ -3,7 +3,7 @@ set -euo pipefail
 
 MODE="${1:-run}"
 APP_NAME="cooViewer"
-BUNDLE_ID="jp.coo.cooViewer.beta"
+BUNDLE_ID="jp.coo.cooViewer"
 PROJECT="cooViewer.xcodeproj"
 SCHEME="cooViewer"
 CONFIGURATION="Release"

@@ -198,13 +198,19 @@ private final class GuideList: NSView {
 
 	func changes(_ comparison: ShortcutChanges, width: CGFloat) {
 		reset()
+		comparison.populate(self, width: width, compact: false)
+	}
+}
+
+extension ShortcutChanges {
+	@MainActor func populate(_ view: NSView, width: CGFloat, compact: Bool) {
 		let wide = width > 373
 		let oldWidth: CGFloat = wide ? 96 : 68
 		let newWidth: CGFloat = wide ? 106 : 86
 		let first = width - oldWidth - newWidth - 25
 		var y: CGFloat = 4
-		let header = (inputString("ChangeHeading"), comparison.previousTitle, inputString("NewLayout"))
-		for (i, row) in ([header] + comparison.rows).enumerated() {
+		let header = (inputString("ChangeHeading"), previousTitle, inputString(compact ? "AfterUpdate" : "NewLayout"))
+		for (i, row) in ([header] + rows).enumerated() {
 			let title = NSTextField(wrappingLabelWithString: row.0)
 			title.font = .systemFont(ofSize: i == 0 ? 11 : 13, weight: i == 0 ? .semibold : .regular)
 			let previous = NSTextField(wrappingLabelWithString: row.1)
@@ -216,29 +222,89 @@ private final class GuideList: NSView {
 			arrow.textColor = .secondaryLabelColor
 			if i == 0 { title.textColor = .secondaryLabelColor; current.textColor = .secondaryLabelColor }
 			let fields = [(title, first - 5), (previous, oldWidth), (arrow, CGFloat(25)), (current, newWidth)]
-			var x: CGFloat = 5, h: CGFloat = i == 0 ? 30 : 38
+			var x: CGFloat = 5, h: CGFloat = compact ? 27 : (i == 0 ? 30 : 38)
 			for (field, w) in fields {
 				if field !== title { field.alignment = .center }
 				if field.stringValue == "—" { field.setAccessibilityLabel(inputString("Unassigned")) }
 				let bounds = NSRect(x: 0, y: 0, width: w, height: 1000)
 				let height = ceil(field.cell?.cellSize(forBounds: bounds).height ?? 17)
 				field.frame = NSRect(x: x, y: 0, width: w, height: height)
-				h = max(h, height + 10)
+				h = max(h, height + (compact ? 6 : 10))
 				x += w
 			}
 			for (field, _) in fields {
 				field.frame.origin.y = y + floor((h - field.frame.height) / 2)
-				addSubview(field)
+				view.addSubview(field)
 			}
 			y += h
-			if i < comparison.rows.count { rule(x: 5, y: y, width: width - 10, height: 1) }
+			if i < rows.count && (!compact || i == 0) {
+				let rule = NSBox(frame: NSRect(x: 5, y: y, width: width - 10, height: 1))
+				rule.boxType = .separator
+				view.addSubview(rule)
+			}
 		}
-		setFrameSize(NSSize(width: width, height: y + 6))
+		view.setFrameSize(NSSize(width: width, height: y + 6))
 	}
 }
 
-// Lives in the existing content view. It never becomes key or first responder,
-// including when attached to the original-size panel, which closes on blur.
+// With no reader the guide describes the saved bindings, including commands
+// that need a book. Changing this window's mode never changes the reader.
+@objc final class ShortcutReferenceWindow: NSWindow {
+	private let guide: ShortcutGuide
+	private let context = ShortcutContext()
+	fileprivate let modes = NSSegmentedControl(labels: InputCatalog.modeNames, trackingMode: .selectOne,
+											 target: nil, action: nil)
+
+	@objc init(guide: ShortcutGuide) {
+		self.guide = guide
+		let available = NSScreen.main?.visibleFrame.size ?? NSSize(width: 660, height: 760)
+		let size = NSSize(width: min(660, available.width), height: min(690, max(240, available.height - 64)))
+		super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable],
+				   backing: .buffered, defer: false)
+		title = inputString("Guide")
+		appearance = guide.appearance
+		isReleasedWhenClosed = false
+		isRestorable = false
+		modes.identifier = .init("guide.modes")
+		modes.setAccessibilityLabel(inputString("DisplayMode"))
+		modes.controlSize = .small
+		modes.selectedSegment = 0
+		modes.target = self
+		modes.action = #selector(selectMode)
+		contentMinSize = NSSize(width: max(400, modes.intrinsicContentSize.width + 40), height: 240)
+		context.preview = true
+		center()
+	}
+
+	@objc func update(readFromLeft: Bool) {
+		context.readFromLeft = readFromLeft
+		selectMode()
+	}
+
+	@objc private func selectMode() {
+		guard let contentView else { return }
+		context.mode = Int32(modes.selectedSegment)
+		guide.present(in: contentView, context: context, changes: guide.showingChanges)
+	}
+
+	override func cancelOperation(_ sender: Any?) { performClose(sender) }
+
+	override func keyDown(with event: NSEvent) {
+		if event.charactersIgnoringModifiers == "\u{1b}" || (ShortcutGuide.isQuestionMark(event) && guide.canToggleWithQuestionMark) {
+			if !event.isARepeat { performClose(nil) }
+			return
+		}
+		super.keyDown(with: event)
+	}
+
+	override func close() {
+		if guide.window === self { guide.detach() }
+		super.close()
+	}
+}
+
+// In a reader the guide never becomes key or first responder, including
+// when attached to the original-size panel, which closes on blur.
 @objc final class ShortcutGuide: NSView {
 	private let title = guideLabel("", size: 14, weight: .semibold)
 	private let feedback = guideLabel("", size: 12, weight: .medium)
@@ -259,6 +325,7 @@ private final class GuideList: NSView {
 	private var activeKey: String?
 	@objc private(set) var showingChanges = false
 	@objc var visible: Bool { superview != nil }
+	@objc var canToggleWithQuestionMark: Bool { map?.hasQuestionShortcut == true }
 	override var isFlipped: Bool { true }
 
 	override init(frame: NSRect) {
@@ -268,8 +335,6 @@ private final class GuideList: NSView {
 		autoresizingMask = [.width, .height]
 		appearance = NSAppearance(named: .darkAqua)
 		wantsLayer = true
-		layer?.cornerRadius = 14
-		layer?.borderWidth = 1
 		layer?.borderColor = NSColor(white: 1, alpha: 0.2).cgColor
 		layer?.backgroundColor = NSColor(white: 0.115, alpha: 0.98).cgColor
 		shadow = NSShadow()
@@ -309,11 +374,17 @@ private final class GuideList: NSView {
 
 	required init?(coder: NSCoder) { fatalError() }
 
-	@objc static func canUseQuestionMark(_ context: ShortcutContext, arrays: BindingArrays, event: NSEvent?) -> Bool {
-		ShortcutMap.canUseQuestionMark(ShortcutMap.bindings(arrays, context: context), context: context, event: event)
+	fileprivate static func isQuestionMark(_ event: NSEvent) -> Bool {
+		event.charactersIgnoringModifiers == "?" && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
 	}
 
-	@objc func configure(_ menu: NSMenu, arrays: BindingArrays, previous: BindingArrays?, standard: [BindingFields]) {
+	@objc static func canUseQuestionMark(_ context: ShortcutContext?, arrays: BindingArrays, event: NSEvent?) -> Bool {
+		if let event, !isQuestionMark(event) { return false }
+		let context = context ?? ShortcutContext()
+		return ShortcutMap.canUseQuestionMark(ShortcutMap.bindings(arrays, context: context), context: context, event: event)
+	}
+
+	@objc func configure(_ menu: NSMenu, arrays: BindingArrays, previous: BindingArrays?, standard: BindingArrays) {
 		catalog = InputCatalog(menu: menu, domain: .key)
 		comparison = ShortcutChanges(previous: previous, standard: standard, catalog: catalog)
 		self.arrays = arrays
@@ -322,6 +393,7 @@ private final class GuideList: NSView {
 
 	@objc func present(in host: NSView, context: ShortcutContext, changes: Bool) {
 		let newHost = host !== superview
+		if newHost, let reference = window as? ShortcutReferenceWindow { reference.close() }
 		let newMap = ShortcutMap(arrays: arrays, context: context, catalog: catalog, physical: physical)
 		if !newHost && newMap == map && changes == showingChanges { return }
 		let reset = newHost || changes != showingChanges || map?.shelf != newMap.shelf
@@ -331,13 +403,24 @@ private final class GuideList: NSView {
 		if newHost {
 			removeFromSuperview()
 			host.addSubview(self, positioned: .above, relativeTo: nil)
+			let reference = host.window as? ShortcutReferenceWindow
+			if let reference { addSubview(reference.modes) }
+			close.isHidden = reference != nil
+			layer?.cornerRadius = reference == nil ? 14 : 0
+			layer?.borderWidth = reference == nil ? 1 : 0
 		}
 		relayout(reset: reset, rebuild: true)
 	}
 
 	@objc func dismiss() {
+		if let reference = window as? ShortcutReferenceWindow { reference.close() }
+		else { detach() }
+	}
+
+	fileprivate func detach() {
 		pendingReset?.cancel()
 		clearHighlight()
+		(window as? ShortcutReferenceWindow)?.modes.removeFromSuperview()
 		map = nil
 		removeFromSuperview()
 		showingChanges = false
@@ -355,8 +438,9 @@ private final class GuideList: NSView {
 	private func relayout(reset: Bool, rebuild: Bool) {
 		guard let host = superview, let map else { return }
 		let size = host.bounds.size
+		let reference = host.window as? ShortcutReferenceWindow
 		let inset: CGFloat = size.width > 580 ? 24 : 8
-		let width = min(showingChanges ? 502 : 638, max(1, size.width - inset * 2))
+		let width = reference == nil ? min(showingChanges ? 502 : 638, max(1, size.width - inset * 2)) : size.width
 		let viewport = max(1, width - 28)
 		let contentWidth = max(showingChanges ? 270 : 210, viewport)
 		let savedY = scroll.contentView.bounds.minY
@@ -366,18 +450,27 @@ private final class GuideList: NSView {
 			list.highlight(activeKey)
 			lastWidth = contentWidth
 		}
-		let maxHeight = size.height - (size.height > 500 ? 114 : 16)
-		let fullHeight = list.frame.height + 86
-		let height = min(max(96, maxHeight), showingChanges ? fullHeight : min(fullHeight, 524))
-		var origin = NSPoint(x: size.width - width - inset, y: (size.height - height) / 2)
-		if let fraction {
-			origin = NSPoint(x: fraction.x * (size.width - width), y: fraction.y * (size.height - height))
+		let height: CGFloat
+		if let reference {
+			height = size.height
+			frame = host.bounds
+			reference.modes.isHidden = showingChanges
+			reference.modes.frame = NSRect(x: 18, y: 10, width: width - 36, height: 24)
+		} else {
+			let maxHeight = size.height - (size.height > 500 ? 114 : 16)
+			let fullHeight = list.frame.height + 86
+			height = min(max(96, maxHeight), showingChanges ? fullHeight : min(fullHeight, 524))
+			var origin = NSPoint(x: size.width - width - inset, y: (size.height - height) / 2)
+			if let fraction {
+				origin = NSPoint(x: fraction.x * (size.width - width), y: fraction.y * (size.height - height))
+			}
+			frame = NSRect(origin: origin, size: NSSize(width: width, height: height)).integral
 		}
-		frame = NSRect(origin: origin, size: NSSize(width: width, height: height)).integral
+		title.isHidden = reference != nil && !showingChanges
 		title.stringValue = inputString(showingChanges ? "Changes" : "Guide")
 		title.frame = NSRect(x: 20, y: 14, width: max(0, min(width - 58, title.intrinsicContentSize.width + 4)), height: 20)
 		feedback.frame = NSRect(x: title.frame.maxX + 4, y: 15, width: max(0, width - title.frame.maxX - 51), height: 19)
-		feedback.isHidden = showingChanges
+		feedback.isHidden = showingChanges || reference != nil
 		close.frame = NSRect(x: width - 40, y: 9, width: 29, height: 27)
 		scroll.hasHorizontalScroller = contentWidth > viewport
 		scroll.frame = NSRect(x: 14, y: 44, width: viewport, height: max(1, height - 86))
@@ -425,6 +518,7 @@ private final class GuideList: NSView {
 	}
 
 	override func mouseDown(with event: NSEvent) {
+		guard !(window is ShortcutReferenceWindow) else { return }
 		dragStart = NSPoint(x: event.locationInWindow.x - frame.minX, y: event.locationInWindow.y - frame.minY)
 	}
 
