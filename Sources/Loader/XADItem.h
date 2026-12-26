@@ -1,22 +1,13 @@
-//
-//  XADItem.h
-//  cooViewer
-//
-//  Created by coo on 08/01/20.
-//  Copyright 2008 coo. All rights reserved.
-//
-
-#import <Cocoa/Cocoa.h>
+#import <Foundation/Foundation.h>
 #import <XADMaster/XADArchive.h>
 
+@interface XADItem : NSObject
 
-@interface XADItem : NSObject {
+- (instancetype)initWithArchive:(XADArchive *)source index:(int)entry;
+@property (nonatomic, readonly) NSString *path;
+@property (nonatomic, readonly) BOOL encrypted;
+@property (nonatomic, readonly) BOOL empty;
+- (NSData *)data;
+- (BOOL)extractToPath:(NSString *)destination error:(NSError **)error;
 
-	NSString *path;
-	XADArchive *archive;
-	int index;
-}
-- (id)initWithArchive:(XADArchive *)source index:(int)entry;
--(NSString*)path;
--(NSData*)data;
 @end

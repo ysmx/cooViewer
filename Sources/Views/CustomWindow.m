@@ -48,20 +48,21 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 	}
 }
 
-- (void)refreshMenuBarVisibility
+- (void)updatePresentationForVisibleViewer:(BOOL)visible
 {
-	// Re-applies the correct menu-bar state for our fullscreen window.
-	// Called after any menu-triggered action (sort, shuffle) that may block
-	// the main thread and prevent macOS from auto-hiding the menu bar.
-	// We intentionally skip the isKeyWindow check because the background
-	// lookaheadAndCompose thread detach can briefly disturb window focus state.
-	if (fullscreen) {
-		if (hideMenuBar) {
-			[NSMenu setMenuBarVisible:NO];
-		} else {
-			[NSMenu setMenuBarVisible:YES];
-		}
-	}
+	// The viewer and its panels share one presentation. Let AppKit reveal the
+	// menu bar at the top edge without changing the foreground application.
+	BOOL automatic = visible && fullscreen && hideMenuBar;
+	if (automatic == managesMenuBar) return;
+	managesMenuBar = automatic;
+	NSApplicationPresentationOptions current = NSApp.presentationOptions;
+	const NSApplicationPresentationOptions mask = NSApplicationPresentationAutoHideMenuBar |
+		NSApplicationPresentationHideMenuBar | NSApplicationPresentationAutoHideDock | NSApplicationPresentationHideDock;
+	if (automatic) savedMenuAndDockOptions = current & mask;
+	NSApplicationPresentationOptions desired = automatic
+		? NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock
+		: savedMenuAndDockOptions;
+	if ((current & mask) != desired) NSApp.presentationOptions = (current & ~mask) | desired;
 }
 
 - (NSRect)fullscreenFrame
@@ -149,10 +150,10 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 		hasWindowedFrame = YES;
 	}
 	fullscreen = b;
+	resizable = YES;
+	[self updatePresentationForVisibleViewer:self.isVisible && !self.isMiniaturized];
+	[self updateWindowStyleForFullscreen];
 	if (!fullscreen) {
-		resizable = YES;
-		[self updateWindowStyleForFullscreen];
-		[NSMenu setMenuBarVisible:YES];
 		if (!hasWindowedFrame) {
 			[self setFrameUsingName:@"NormalWindow"];
 			windowedFrame = [self frame];
@@ -164,10 +165,8 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 		[self saveFrameUsingName:@"NormalWindow"];
 		[self setHidesOnDeactivate:NO];
 	} else {
-		[self updateWindowStyleForFullscreen];
 		[self setFrame:[self fullscreenFrame] display:YES];
 		[self setHidesOnDeactivate:YES];
-		[self setHideMenuBar:hideMenuBar];
 		resizable = NO;
 	}
 }
@@ -190,18 +189,7 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 - (void)setHideMenuBar:(BOOL)b
 {
 	hideMenuBar = b;
-	if (fullscreen) {
-		resizable = YES;
-		if (!hideMenuBar) {
-			[NSMenu setMenuBarVisible:YES];
-			[self setFrame:[self fullscreenFrame] display:YES];
-		} else {
-			if ([self isKeyWindow]) [NSMenu setMenuBarVisible:NO];
-			[self setFrame:[self fullscreenFrame] display:YES];
-		}
-		resizable = NO;
-		[self updateTrackingRect];
-	}
+	[self updatePresentationForVisibleViewer:self.isVisible && !self.isMiniaturized];
 }
 
 
@@ -263,7 +251,12 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 
 - (void)performClose:(id)sender
 {
-	[NSMenu setMenuBarVisible:YES];
+	[self close];
+}
+
+- (void)close
+{
+	[self updatePresentationForVisibleViewer:NO];
 	[super close];
 }
 
@@ -279,62 +272,15 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 
 - (void)performMiniaturize:(id)sender
 {
-	[NSMenu setMenuBarVisible:YES];
+	[self updatePresentationForVisibleViewer:NO];
 	if (fullscreen) [self miniaturize:sender];
 	else [super performMiniaturize:sender];
 }
 
 - (void)deminiaturize:(id)sender
 {
-	[NSMenu setMenuBarVisible:YES];
 	[super deminiaturize:sender];
-	if (self.isKeyWindow) [self refreshMenuBarVisibility];
-}
-
-- (void)makeKeyAndOrderFront:(id)sender
-{
-	if (fullscreen) {
-		if (![NSMenu menuBarVisible]) {
-			[self makeKeyWindow];
-		} else {
-			[self orderFront:self];
-			[self makeKeyWindow];
-			if (hideMenuBar) [NSMenu setMenuBarVisible:NO];
-		}
-		if (hideMenuBar == NO) [NSMenu setMenuBarVisible:YES];
-	} else {
-		[super makeKeyAndOrderFront:sender];
-	}
-}
-
-- (void)mouseEntered:(NSEvent *)theEvent
-{
-	if (fullscreen && [self isKeyWindow]) {
-		if (hideMenuBar) [NSMenu setMenuBarVisible:NO];
-	}
-}
-
-
-- (void)mouseExited:(NSEvent *)theEvent
-{
-	if (fullscreen && [self isKeyWindow]) {
-		//[NSMenu setMenuBarVisible:YES];
-		NSRect fullscreenRect = [[NSScreen mainScreen] frame];
-		NSRect newRect = NSOffsetRect(fullscreenRect, 0, -10);
-		if (NSPointInRect([theEvent locationInWindow],newRect)) {
-			if (hideMenuBar) [NSMenu setMenuBarVisible:NO];
-		} else {
-			[NSMenu setMenuBarVisible:YES];
-		}
-	}
-}
-
--(void)updateTrackingRect
-{
-	if (!fullscreen) return;
-	NSRect fullscreenRect = [[NSScreen mainScreen] frame];
-	NSRect newRect = NSOffsetRect(fullscreenRect, 0, -10);
-	[[self contentView] addTrackingRect:newRect owner:self userData:NULL assumeInside:YES];
+	[self updatePresentationForVisibleViewer:self.isVisible && !self.isMiniaturized];
 }
 
 
@@ -363,11 +309,7 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 {
 	[super becomeKeyWindow];
 	[self refreshCursorAutoHide];
-	if (fullscreen && hideMenuBar) {
-		[NSMenu setMenuBarVisible:NO];
-	} else {
-		[NSMenu setMenuBarVisible:YES];
-	}
+	[self updatePresentationForVisibleViewer:YES];
 }
 
 - (void)dealloc

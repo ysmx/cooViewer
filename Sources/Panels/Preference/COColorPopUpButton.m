@@ -1,215 +1,141 @@
 #import "COColorPopUpButton.h"
 #import <math.h>
 
+@interface COColorPopUpButton () <NSColorChanging, NSWindowDelegate>
+@end
 
 @implementation COColorPopUpButton
 - (BOOL)co_color:(NSColor *)color matchesPresetColor:(NSColor *)presetColor
 {
 	if (!color || !presetColor) return NO;
-	
+
 	NSColorSpace *colorSpace = [NSColorSpace genericRGBColorSpace];
 	NSColor *rgbColor = [color colorUsingColorSpace:colorSpace];
 	NSColor *rgbPresetColor = [presetColor colorUsingColorSpace:colorSpace];
-	if (!rgbColor || !rgbPresetColor) return [color isEqualTo:presetColor];
-	
+	if (!rgbColor || !rgbPresetColor) return [color isEqual:presetColor];
+
 	CGFloat red, green, blue, alpha;
 	CGFloat presetRed, presetGreen, presetBlue, presetAlpha;
 	[rgbColor getRed:&red green:&green blue:&blue alpha:&alpha];
 	[rgbPresetColor getRed:&presetRed green:&presetGreen blue:&presetBlue alpha:&presetAlpha];
-	
+
 	return (fabs(red-presetRed) < 0.001 &&
 			fabs(green-presetGreen) < 0.001 &&
 			fabs(blue-presetBlue) < 0.001 &&
 			fabs(alpha-presetAlpha) < 0.001);
 }
 
-// Shared by the non-Clear branch of -co_configureMenuItems, -setCurrentColor:, and
-// -changeColor:, which all drew this same gray-framed, solid-filled 12x12 swatch inline.
-// The Clear item's swatch is drawn separately below since it's a genuinely different
-// shape (a diagonal strike, not a fill).
-- (NSImage*)co_swatchImageForColor:(NSColor*)color
+static NSImage *COColorSwatch(NSColor *color)
 {
-	NSImage *image = [[[NSImage alloc] initWithSize:NSMakeSize(12,12)] autorelease];
-	[image lockFocus];
-	[[NSColor grayColor] set];
-	NSFrameRect(NSMakeRect(0,0,12,12));
-	[color set];
-	NSRectFill(NSMakeRect(1,1,10,10));
-	[image unlockFocus];
-	return image;
+	return [NSImage imageWithSize:NSMakeSize(12, 12) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+		[NSColor.grayColor set];
+		NSFrameRect(bounds);
+		if ([color isEqual:NSColor.clearColor]) {
+			[NSBezierPath strokeLineFromPoint:NSMakePoint(0, 0) toPoint:NSMakePoint(12, 12)];
+			[NSBezierPath strokeLineFromPoint:NSMakePoint(12, 0) toPoint:NSMakePoint(0, 12)];
+		} else {
+			[color setFill];
+			NSRectFill(NSInsetRect(bounds, 1, 1));
+		}
+		return YES;
+	}];
+}
+
+- (void)co_addItem:(NSString *)identifier title:(NSString *)title color:(NSColor *)color
+{
+	NSMenuItem *item = [self.menu addItemWithTitle:title action:@selector(co_chooseColor:) keyEquivalent:@""];
+	item.identifier = identifier;
+	item.target = self;
+	item.representedObject = color;
+	if (color) item.image = COColorSwatch(color);
 }
 
 - (void)co_configureMenuItems
 {
-	NSImage *image;
-	NSMenuItem *item;
-	NSColor *frameColor = [NSColor grayColor];
-	NSColor *fillColor;
-
-	[[NSColorPanel sharedColorPanel] setShowsAlpha:YES];
-
 	[self removeAllItems];
-	[self addItemWithTitle:@"White"];
-	[self addItemWithTitle:@"White_0.5"];
-	[self addItemWithTitle:@"LightGray"];
-	[self addItemWithTitle:@"Gray"];
-	[self addItemWithTitle:@"DarkGray"];
-	[self addItemWithTitle:@"Black"];
-	[self addItemWithTitle:@"Black_0.8"];
-	[self addItemWithTitle:@"Blue"];
-	[self addItemWithTitle:@"Cyan"];
-	[self addItemWithTitle:@"Green"];
-	[self addItemWithTitle:@"Magenta"];
-	[self addItemWithTitle:@"Orange"];
-	[self addItemWithTitle:@"Purple"];
-	[self addItemWithTitle:@"Red"];
-	[self addItemWithTitle:@"Yellow"];
-	[self addItemWithTitle:@"Clear"];
-	[self addItemWithTitle:@"Other..."];
-
-	NSArray *itemArray = [self itemArray];
-	int i;
-	for (i=0;i<[itemArray count];i++) {
-		item = (NSMenuItem*)[self itemAtIndex:i];
-		NSString *title = [item title];
-
-		if ([title isEqualToString:@"Other..."]) {
-			[item setAction:@selector(selectItem:)];
-			[item setTarget:self];
-			return;
-		} else if ([title isEqualToString:@"White"]) {
-			fillColor = [NSColor whiteColor];
-		} else if ([title isEqualToString:@"White_0.5"]) {
-			fillColor = [[NSColor whiteColor] colorWithAlphaComponent:0.5];
-		} else if ([title isEqualToString:@"LightGray"]) {
-			fillColor = [NSColor lightGrayColor];
-		} else if ([title isEqualToString:@"Gray"]) {
-			fillColor = [NSColor grayColor];
-		} else if ([title isEqualToString:@"DarkGray"]) {
-			fillColor = [NSColor darkGrayColor];
-		} else if ([title isEqualToString:@"Black"]) {
-			fillColor = [NSColor blackColor];
-		} else if ([title isEqualToString:@"Black_0.8"]) {
-			fillColor = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-		} else if ([title isEqualToString:@"Blue"]) {
-			fillColor = [NSColor blueColor];
-		} else if ([title isEqualToString:@"Cyan"]) {
-			fillColor = [NSColor cyanColor];
-		} else if ([title isEqualToString:@"Green"]) {
-			fillColor = [NSColor greenColor];
-		} else if ([title isEqualToString:@"Magenta"]) {
-			fillColor = [NSColor magentaColor];
-		} else if ([title isEqualToString:@"Orange"]) {
-			fillColor = [NSColor orangeColor];
-		} else if ([title isEqualToString:@"Purple"]) {
-			fillColor = [NSColor purpleColor];
-		} else if ([title isEqualToString:@"Red"]) {
-			fillColor = [NSColor redColor];
-		} else if ([title isEqualToString:@"Yellow"]) {
-			fillColor = [NSColor yellowColor];
-		}
-		if ([title isEqualToString:@"Clear"]) {
-			fillColor = [NSColor clearColor];
-			NSBezierPath *path = [[NSBezierPath alloc] init];
-			[path moveToPoint:NSMakePoint(0,0)];
-			[path lineToPoint:NSMakePoint(12,12)];
-			[path moveToPoint:NSMakePoint(12,0)];
-			[path lineToPoint:NSMakePoint(0,12)];
-			image = [[NSImage alloc] initWithSize:NSMakeSize(12,12)];
-			[image lockFocus];
-			[frameColor set];
-			NSFrameRect(NSMakeRect(0,0,12,12));
-			[path stroke];
-			[image unlockFocus];
-			[item setImage:image];
-			[item setAction:@selector(selectItem:)];
-			[item setTarget:self];
-			[item setRepresentedObject:fillColor];
-			[image release];
-			[path release];
-		} else {
-			image = [self co_swatchImageForColor:fillColor];
-			[item setImage:image];
-			[item setAction:@selector(selectItem:)];
-			[item setTarget:self];
-			[item setRepresentedObject:fillColor];
-		}
-	}
+	[self co_addItem:@"white" title:NSLocalizedString(@"White", @"") color:NSColor.whiteColor];
+	[self co_addItem:@"white50" title:NSLocalizedString(@"White 50%", @"") color:[NSColor.whiteColor colorWithAlphaComponent:0.5]];
+	[self co_addItem:@"lightGray" title:NSLocalizedString(@"Light Gray", @"") color:NSColor.lightGrayColor];
+	[self co_addItem:@"gray" title:NSLocalizedString(@"Gray", @"") color:NSColor.grayColor];
+	[self co_addItem:@"darkGray" title:NSLocalizedString(@"Dark Gray", @"") color:NSColor.darkGrayColor];
+	[self co_addItem:@"black" title:NSLocalizedString(@"Black", @"") color:NSColor.blackColor];
+	[self co_addItem:@"black80" title:NSLocalizedString(@"Black 80%", @"") color:[NSColor.blackColor colorWithAlphaComponent:0.8]];
+	[self co_addItem:@"blue" title:NSLocalizedString(@"Blue", @"") color:NSColor.blueColor];
+	[self co_addItem:@"cyan" title:NSLocalizedString(@"Cyan", @"") color:NSColor.cyanColor];
+	[self co_addItem:@"green" title:NSLocalizedString(@"Green", @"") color:NSColor.greenColor];
+	[self co_addItem:@"magenta" title:NSLocalizedString(@"Magenta", @"") color:NSColor.magentaColor];
+	[self co_addItem:@"orange" title:NSLocalizedString(@"Orange", @"") color:NSColor.orangeColor];
+	[self co_addItem:@"purple" title:NSLocalizedString(@"Purple", @"") color:NSColor.purpleColor];
+	[self co_addItem:@"red" title:NSLocalizedString(@"Red", @"") color:NSColor.redColor];
+	[self co_addItem:@"yellow" title:NSLocalizedString(@"Yellow", @"") color:NSColor.yellowColor];
+	[self co_addItem:@"clear" title:NSLocalizedString(@"Clear", @"Transparent color") color:NSColor.clearColor];
+	[self co_addItem:@"other" title:NSLocalizedString(@"Other…", @"") color:nil];
 }
 
-- (id)initWithFrame:(NSRect)buttonFrame pullsDown:(BOOL)flag
+- (instancetype)initWithFrame:(NSRect)frame pullsDown:(BOOL)flag
 {
-	self = [super initWithFrame:buttonFrame pullsDown:flag];
-	if (self) {
-		[self co_configureMenuItems];
-	}
+	self = [super initWithFrame:frame pullsDown:flag];
+	if (self) [self co_configureMenuItems];
 	return self;
 }
 
-- (void)windowDidResignKey:(NSNotification *)aNotification
+- (void)awakeFromNib
 {
-	[[aNotification object] orderOut:self];
-	[self changeColor:[aNotification object]];
+	[super awakeFromNib];
+	[self co_configureMenuItems];
 }
 
-- (void)setCurrentColor:(NSColor*)aColor
+- (void)dealloc
 {
-	[currentColor autorelease];
-	currentColor = [aColor retain];
-	
-	NSArray *itemArray = [self itemArray];
-	int i;
-	for (i=0;i<[itemArray count];i++) {
-		NSMenuItem *item = [self itemAtIndex:i];
-		if ([self co_color:aColor matchesPresetColor:[item representedObject]]) {
-			[self selectItemAtIndex:i];
-			item = (NSMenuItem*)[self lastItem];
-			[item setImage:nil];
+	[_currentColor release];
+	[super dealloc];
+}
+
+- (void)setCurrentColor:(NSColor *)color
+{
+	[color retain];
+	[_currentColor release];
+	_currentColor = color;
+
+	for (NSMenuItem *item in self.itemArray) {
+		if ([self co_color:color matchesPresetColor:item.representedObject]) {
+			self.lastItem.image = nil;
+			[self selectItem:item];
 			return;
 		}
 	}
-	
-	NSMenuItem *item = [self lastItem];
-	NSImage *image = [self co_swatchImageForColor:currentColor];
-	[item setImage:image];
-	[self selectItemAtIndex:[self numberOfItems]-1];
+	self.lastItem.image = color ? COColorSwatch(color) : nil;
+	[self selectItem:self.lastItem];
 }
 
-- (NSColor*)currentColor
+- (void)co_chooseColor:(NSMenuItem *)item
 {
-	return currentColor;
-}
-- (void)changeColor:(id)sender
-{
-	[currentColor autorelease];
-	currentColor = [[sender color] retain];
-	
-	NSMenuItem *item = [self lastItem];
-	NSImage *image = [self co_swatchImageForColor:currentColor];
-	[item setImage:image];
-	[self selectItemAtIndex:[self numberOfItems]-1];
-
-	[[self target] performSelector:[self action] withObject:self];
-}
-
-- (void)selectItem:(id)sender
-{
-	if (sender == [self lastItem]) {
-		NSColorPanel *panel = [NSColorPanel sharedColorPanel];
-		[panel setColor:currentColor];
-		[panel setLevel:NSMainMenuWindowLevel];
-		[panel setContinuous:NO];
-		[panel setDelegate:(id)self];
-		[panel makeKeyAndOrderFront:self];
-	} else {
-		[self setCurrentColor:[sender representedObject]];
-		[[self target] performSelector:[self action] withObject:self];
+	if (item.representedObject) {
+		self.currentColor = item.representedObject;
+		if (self.action) [self sendAction:self.action to:self.target];
+		return;
 	}
+	NSColorPanel *panel = NSColorPanel.sharedColorPanel;
+	panel.showsAlpha = YES;
+	if (_currentColor) panel.color = _currentColor;
+	panel.level = NSMainMenuWindowLevel;
+	panel.continuous = NO;
+	panel.delegate = self;
+	[panel makeKeyAndOrderFront:self];
 }
 
--(void)awakeFromNib
+- (void)windowDidResignKey:(NSNotification *)notification
 {
-	[self co_configureMenuItems];
+	NSColorPanel *panel = notification.object;
+	panel.delegate = nil;
+	[panel orderOut:self];
+	[self changeColor:panel];
+}
+
+- (void)changeColor:(NSColorPanel *)sender
+{
+	self.currentColor = sender.color;
+	if (self.action) [self sendAction:self.action to:self.target];
 }
 
 @end

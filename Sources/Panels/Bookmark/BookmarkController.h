@@ -4,7 +4,7 @@
 #import "Controller.h"
 #import "BookmarkPanel.h"
 
-@interface BookmarkController : NSObject
+@interface BookmarkController : NSObject <NSMenuItemValidation>
 {
 	IBOutlet Controller *controller;
 
@@ -24,7 +24,6 @@
 	NSMutableDictionary *allBookmark;
 	NSMutableArray *bookNameArray;
 
-	NSMutableDictionary *completeAll;
 }
 
 - (void)setSplitViewPosition:(NSSplitView *)splitView position:(NSString *)position;

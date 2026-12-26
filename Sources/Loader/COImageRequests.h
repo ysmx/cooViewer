@@ -21,11 +21,16 @@ FOUNDATION_EXPORT NSImage *COImageForRendering(NSImage *image);
 @end
 
 @interface COImageSource : NSObject
++ (void)attachVersion:(NSArray *)version toImage:(NSImage *)image;
++ (NSArray *)versionOfImage:(NSImage *)image;
++ (void)attachCoverVersions:(NSArray<NSArray *> *)versions toImage:(NSImage *)image;
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path;
 + (instancetype)folderCover:(NSImage *)image path:(NSString *)path version:(NSArray *)version;
 @property (nonatomic, readonly) NSImage *image;
+@property (nonatomic, readonly) BOOL emptyBook;
 @property (nonatomic, readonly) NSString *coverPath;
 @property (nonatomic, readonly) NSArray *version, *coverVersion;
+@property (nonatomic, readonly) NSArray<NSArray *> *coverVersions;
 @property (nonatomic, readonly) NSSize originalSize;
 @end
 

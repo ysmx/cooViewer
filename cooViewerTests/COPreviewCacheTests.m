@@ -26,10 +26,10 @@
 @end
 
 @implementation COCountingPreviewLoader
-- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath
+- (NSImage *)originalForItem:(NSString *)item coverPath:(NSString **)coverPath emptyBook:(BOOL *)emptyBook
 {
 	self.reads++;
-	return [super originalForItem:item coverPath:coverPath];
+	return [super originalForItem:item coverPath:coverPath emptyBook:emptyBook];
 }
 @end
 
@@ -41,6 +41,13 @@
 @end
 
 @implementation COPreviewCacheTests
+
+- (void)setCache:(COPreviewCache *)cache
+{
+	if (cache == _cache) return;
+	[_cache invalidate];
+	_cache = cache;
+}
 
 - (void)setUp
 {
@@ -220,6 +227,38 @@
 	COImageSource *missing = [loader.requests previewForItem:path pixels:pixels priority:COReadPreview owner:nil];
 	XCTAssertNil(missing.image);
 	XCTAssertEqual(loader.reads, 1);
+}
+
+- (void)testLegacyArchiveCoverRecountsPagesWithoutDiscardingPhotoPreviews
+{
+	NSString *book = [self copyFixture:@"sample.zip" to:@"shelf/Book.CbZ"];
+	NSString *photo = [self copyFixture:@"01.png" to:@"shelf/Photo.PNG"];
+	NSString *folder = book.stringByDeletingLastPathComponent;
+	NSData *bitmap = [NSData dataWithContentsOfFile:photo];
+	// A legacy cover could count a metadata entry as a page or skip a book
+	// entirely and show the next photo as the folder cover.
+	for (NSString *item in @[book, photo, folder]) {
+		NSArray *key = @[@(COImageLoaderModeDirectory), item, item, @2048.0, @2048.0, @YES];
+		NSArray *candidates = [item isEqual:folder] ? @[COFileVersion(book), COFileVersion(photo)] : @[];
+		NSDictionary *record = @{@"png":bitmap, @"width":@64, @"height":@64, @"candidates":candidates,
+			@"version":COFileVersion(item), @"pages":[item isEqual:book] ? @4 : @0};
+		[self.cache storeForKey:key generation:self.cache.generation cost:bitmap.length produce:^NSDictionary *{ return record; }];
+	}
+	XCTAssertGreaterThan(self.size, 0);
+	for (int pass = 0; pass < 2; pass++) {
+		self.cache = [self newCache];
+		COCountingPreviewLoader *shelf = [self open:folder];
+		XCTAssertNotNil([shelf.requests shelfCoverForItem:photo priority:COReadSelected owner:nil].image);
+		XCTAssertEqual(shelf.reads, 0);
+		XCTAssertNotNil([shelf.requests shelfCoverForItem:book priority:COReadSelected owner:nil].image);
+		XCTAssertEqual([shelf coverPageCountForItem:book], 3);
+		XCTAssertEqual(shelf.reads, pass == 0 ? 1 : 0);
+		COCountingPreviewLoader *parent = [self open:folder.stringByDeletingLastPathComponent];
+		COImageSource *cover = [parent.requests shelfCoverForItem:folder priority:COReadSelected owner:nil];
+		XCTAssertEqualObjects(cover.coverPath, book);
+		XCTAssertEqual(parent.reads, pass == 0 ? 1 : 0);
+		XCTAssertGreaterThan(self.size, 0);
+	}
 }
 
 - (void)testBookTotalsAndDifferentPagesSurviveReopeningPDFAndArchive
@@ -563,6 +602,52 @@
 	XCTAssertEqual(self.size, 0);
 	XCTAssertNotNil([loader thumbnailForItem:path pixels:NSMakeSize(32, 32) originalSize:NULL coverPath:NULL]);
 	XCTAssertGreaterThan(self.size, 0);
+}
+
+- (void)testDiscardedStoreCannotReopenOrRemoveItsReplacement
+{
+	COPreviewCache *old = self.cache;
+	NSObject *before = old.generation;
+	[old storeForKey:@[@"kept"] generation:before cost:1 produce:^NSDictionary *{ return @{@"a": @1}; }];
+	XCTAssertGreaterThan(self.size, 0);
+	XCTestExpectation *started = [self expectationWithDescription:@"late encoder"];
+	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
+	[old storeForKey:@[@"late"] generation:before cost:1 produce:^NSDictionary *{
+		[started fulfill];
+		XCTAssertEqual(dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)), 0);
+		return @{@"a": @2};
+	}];
+	[self waitForExpectations:@[started] timeout:3];
+	[old invalidate];
+	dispatch_semaphore_signal(resume);
+	XCTAssertNil(old.generation);
+	old.enabled = YES;
+	XCTAssertNil(old.generation);
+	XCTAssertLessThan(self.size, 0);
+	self.cache = [self newCache];
+	XCTAssertTrue(self.cache.isEnabled);
+	XCTestExpectation *rejected = [self expectationWithDescription:@"discarded clear"];
+	[old clearWithCompletion:^(BOOL success) { XCTAssertFalse(success); [rejected fulfill]; }];
+	[self waitForExpectations:@[rejected] timeout:3];
+	XCTAssertNotNil([self.cache recordForKey:@[@"kept"] generation:self.cache.generation]);
+	XCTAssertNil([self.cache recordForKey:@[@"late"] generation:self.cache.generation]);
+}
+
+- (void)testClearCannotUnlinkASubstitutedSymlinkAfterAnEarlierCorruptRead
+{
+	NSURL *file = [self.root URLByAppendingPathComponent:@"Previews-v1.sqlite"];
+	NSURL *other = [self.root URLByAppendingPathComponent:@"other-file"];
+	NSFileManager *files = NSFileManager.defaultManager;
+	XCTAssertTrue([files createDirectoryAtURL:self.root withIntermediateDirectories:YES attributes:nil error:nil]);
+	XCTAssertTrue([@"invalid database" writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+	XCTAssertLessThan(self.size, 0);
+	XCTAssertTrue([files moveItemAtURL:file toURL:other error:nil]);
+	XCTAssertTrue([files createSymbolicLinkAtURL:file withDestinationURL:other error:nil]);
+	XCTestExpectation *rejected = [self expectationWithDescription:@"preserve link"];
+	[self.cache clearWithCompletion:^(BOOL success) { XCTAssertFalse(success); [rejected fulfill]; }];
+	[self waitForExpectations:@[rejected] timeout:3];
+	XCTAssertNotNil([files destinationOfSymbolicLinkAtPath:file.path error:nil]);
+	XCTAssertEqualObjects([NSString stringWithContentsOfURL:other encoding:NSUTF8StringEncoding error:nil], @"invalid database");
 }
 
 - (void)testLimitKeepsTheRecentlyUsedEntries

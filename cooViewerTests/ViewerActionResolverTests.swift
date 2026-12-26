@@ -28,6 +28,27 @@ final class ViewerActionResolverTests: XCTestCase {
 		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 0, bindings: scroll, readFromLeft: false)?["key"] as? String, "z")
 	}
 
+	func testOnePageShortcutsPreferShiftArrowsAndRespectModeOverrides() {
+		let left = "\u{F702}", right = "\u{F703}"
+		let base = [
+			keyBinding(key: "Z", modifier: 1, action: 2, switchAction: true),
+			keyBinding(key: "X", modifier: 1, action: 3, switchAction: true),
+			keyBinding(key: left, modifier: 1, action: 2, switchAction: true),
+			keyBinding(key: right, modifier: 1, action: 3, switchAction: true)
+		]
+		for fromLeft in [false, true] {
+			for action: Int32 in [2, 3] {
+				let useLeft = (action == 2) != fromLeft
+				let arrow = useLeft ? left : right
+				let binding = ViewerActionResolver.menuBinding(action: action, bindings: base, readFromLeft: fromLeft)
+				XCTAssertEqual(binding?["key"] as? String, arrow)
+				let overridden = [keyBinding(key: arrow, modifier: 1, action: 27)] + base
+				let fallback = ViewerActionResolver.menuBinding(action: action, bindings: overridden, readFromLeft: fromLeft)
+				XCTAssertEqual(fallback?["key"] as? String, useLeft ? "Z" : "X")
+			}
+		}
+	}
+
 	func testFirstPageShortcutMirrorsWithReadingDirection() {
 		let bindings = [
 			keyBinding(key: "x", modifier: 2, action: 5, switchAction: true),
@@ -102,9 +123,35 @@ final class ViewerActionResolverTests: XCTestCase {
 
 	// MARK: - Mouse resolution
 
+	func testStandardContextClicksPrecedeMissingAndConflictingAssignments() {
+		for (button, modifier): (Int32, Int32) in [(1, 0), (0, 4)] {
+			let old = mouseBinding(button: button, modifier: modifier, action: 6, switchAction: true)
+			for rows in [[], [old], [old, old]] {
+				for fromLeft in [false, true] {
+					let result = ViewerActionResolver.resolveMouseAction(button: button, modifier: modifier,
+																	  bindings: rows, readFromLeft: fromLeft)
+					XCTAssertEqual(result?.action, 59)
+					XCTAssertEqual(result?.executable, true)
+				}
+			}
+		}
+	}
+
+	func testOnlyUnmodifiedSecondaryAndControlPrimaryClicksAreReserved() {
+		for button: Int32 in 0...3 {
+			for modifier: Int32 in 0...7 {
+				let fixed = (button == 1 && modifier == 0) || (button == 0 && modifier == 4)
+				let row = mouseBinding(button: button, modifier: modifier, action: 7)
+				let result = ViewerActionResolver.resolveMouseAction(button: button, modifier: modifier,
+																	  bindings: [row], readFromLeft: false)
+				XCTAssertEqual(result?.action, fixed ? 59 : 7)
+			}
+		}
+	}
+
 	func testMatchingButtonAndModifierReturnsBoundAction() {
-		let bindings = [mouseBinding(button: 1, action: 5)]
-		let resolution = ViewerActionResolver.resolveMouseAction(button: 1, modifier: 0, bindings: bindings, readFromLeft: false)
+		let bindings = [mouseBinding(button: 1, modifier: 2, action: 5)]
+		let resolution = ViewerActionResolver.resolveMouseAction(button: 1, modifier: 2, bindings: bindings, readFromLeft: false)
 		XCTAssertEqual(resolution?.action, 5)
 	}
 
@@ -115,8 +162,8 @@ final class ViewerActionResolverTests: XCTestCase {
 	}
 
 	func testMouseSwitchActionMirrorsWhenReadingFromLeft() {
-		let bindings = [mouseBinding(button: 1, action: 6, switchAction: true)]
-		let resolution = ViewerActionResolver.resolveMouseAction(button: 1, modifier: 0, bindings: bindings, readFromLeft: true)
+		let bindings = [mouseBinding(button: 2, action: 6, switchAction: true)]
+		let resolution = ViewerActionResolver.resolveMouseAction(button: 2, modifier: 0, bindings: bindings, readFromLeft: true)
 		XCTAssertEqual(resolution?.action, 7)
 	}
 
@@ -129,8 +176,8 @@ final class ViewerActionResolverTests: XCTestCase {
 		let keyResolution = ViewerActionResolver.resolveKeyAction(character: unichar(UnicodeScalar("n").value), modifier: 0, bindings: keyBindings, readFromLeft: true)
 		XCTAssertEqual(keyResolution?.action, 44, "key mirror table does not cover action 44")
 
-		let mouseBindings = [mouseBinding(button: 1, action: 44, switchAction: true)]
-		let mouseResolution = ViewerActionResolver.resolveMouseAction(button: 1, modifier: 0, bindings: mouseBindings, readFromLeft: true)
+		let mouseBindings = [mouseBinding(button: 2, action: 44, switchAction: true)]
+		let mouseResolution = ViewerActionResolver.resolveMouseAction(button: 2, modifier: 0, bindings: mouseBindings, readFromLeft: true)
 		XCTAssertEqual(mouseResolution?.action, 45, "mouse mirror table does cover action 44")
 	}
 }

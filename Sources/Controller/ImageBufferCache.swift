@@ -12,7 +12,8 @@
 
 import AppKit
 
-@objc final class ImageBufferCache: NSObject {
+// All access to entries is locked. The cache only retains the images and never mutates them.
+@objc final class ImageBufferCache: NSObject, @unchecked Sendable {
 
 	// Even a hit updates the LRU order.
 	private let lock = NSLock()
@@ -27,21 +28,23 @@ import AppKit
 		}
 	}
 
-	@objc func insert(_ image: NSImage, forKey key: String) {
+	@objc func insert(_ image: NSImage, forKey key: String, capacity: Int = .max) {
 		lock.withLock {
 			if let index = entries.firstIndex(where: { $0.key == key }) {
 				entries.remove(at: index)
 			}
 			entries.append((key: key, image: image))
+			trimLocked(to: capacity)
 		}
 	}
 
 	@objc func trim(toCapacity capacity: Int) {
-		lock.withLock {
-			while entries.count > capacity {
-				entries.removeFirst()
-			}
-		}
+		lock.withLock { trimLocked(to: capacity) }
+	}
+
+	private func trimLocked(to capacity: Int) {
+		let excess = entries.count - max(0, capacity)
+		if excess > 0 { entries.removeFirst(excess) }
 	}
 
 	@objc func removeAll() {

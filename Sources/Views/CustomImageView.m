@@ -15,19 +15,47 @@ typedef struct {
 	CFTimeInterval hold;
 } COShelfMotion;
 
+@interface COShelfButton : NSAccessibilityElement <NSAccessibilityButton>
+@property (nonatomic, weak) CustomImageView *view;
+@property (nonatomic, weak) COReadingSequence *sequence;
+@property (nonatomic) int index;
+@end
+
 @interface CustomImageView ()
 {
 	id shelfClock;
 	COShelfMotion shelfMotion;
-	BOOL showMovingShelfTitle;
+	BOOL showShelfTitle;
 	CGFloat shelfPosition, shelfEmphasis;
-	unichar movingShelfKeys[COMaxShelfColumns];
+	unichar shelfKeys[COMaxShelfColumns];
 	NSMutableDictionary<NSNumber *, NSImage *> *departingCovers;
 	NSMutableDictionary<NSNumber *, COShelfSlideLayer *> *shelfLayers;
+	NSDictionary<NSNumber *, COShelfButton *> *shelfButtons;
 }
 - (NSRect)shelfRectAtIndex:(int)index;
 - (CGFloat)shelfCenter;
-- (void)layoutMovingShelf;
+- (void)layoutShelfLayers;
+- (void)closeLoupe;
+- (NSRect)visibleShelfRectAtIndex:(int)index;
+- (COReadingPosition *)positionForShelfButton:(COShelfButton *)button;
+- (BOOL)openShelfButton:(COShelfButton *)button;
+@end
+
+@implementation COShelfButton
+- (id)accessibilityParent { return _view; }
+- (NSRect)accessibilityFrame
+{
+	CustomImageView *view = _view;
+	if (!view || !_sequence) return NSZeroRect;
+	return NSAccessibilityFrameInView(view, [view visibleShelfRectAtIndex:_index]);
+}
+- (NSString *)accessibilityLabel
+{
+	COReadingPosition *position = [_sequence positionAtIndex:_index];
+	return position ? COCoverAccessibilityLabel(position.item.lastPathComponent, position.folder, position.cover) : nil;
+}
+- (BOOL)isAccessibilityEnabled { return [_view positionForShelfButton:self].openPath.length > 0; }
+- (BOOL)accessibilityPerformPress { return [_view openShelfButton:self]; }
 @end
 
 @interface CustomImageView(private)
@@ -52,18 +80,29 @@ typedef struct {
 }
 - (void)dealloc
 {
+	[NSNotificationCenter.defaultCenter removeObserver:self];
+	[self clearShelfLayers];
+	[self closeLoupe];
 	[pressedPosition release];
+	[_image release];
+	[dragScrollDic release];
+	[urlRectArray release];
+	[filters release];
+	[crossCursor release];
 	[super dealloc];
 }
 - (void)setTarget:(id)tar
 {
-	[self finishShelfMotion];
+	if (target != tar) [self clearShelfLayers];
 	target = tar;
 }
 
 - (void)viewWillMoveToWindow:(NSWindow *)newWindow
 {
-	if (newWindow != self.window) [self finishShelfMotion];
+	if (newWindow != self.window) {
+		[self clearShelfLayers];
+		[self closeLoupe];
+	}
 	[super viewWillMoveToWindow:newWindow];
 }
 
@@ -117,7 +156,7 @@ typedef struct {
 	lensSize=(int)[defaults integerForKey:@"LoupeSize"];
 	lensRate=[defaults floatForKey:@"LoupeRate"];
 	
-	[self refreshMovingShelfKeys];
+	[self refreshShelfKeys];
 	[self display];
 }
 -(void)setUseCalayer:(BOOL)use
@@ -201,8 +240,10 @@ typedef struct {
 	// Preserve even an empty hit across a slide or a change of book.
 	if (event.type == NSEventTypeLeftMouseUp || event.type == NSEventTypeRightMouseUp ||
 		event.type == NSEventTypeOtherMouseUp) return pressedPosition;
-	if (target.isBookShelf)
-		return [target positionAtIndex:[self shelfIndexAtPoint:[self convertPoint:event.locationInWindow fromView:nil]]];
+	if (target.isBookShelf) {
+		int index = [self shelfIndexAtPoint:[self convertPoint:event.locationInWindow fromView:nil]];
+		return [[target positionAtIndex:index] positionForImage:[self shelfImageAtIndex:index]];
+	}
 	return [target displayedPositionAtIndex:[self displayedImageIndexAtWindowPoint:event.locationInWindow]];
 }
 
@@ -255,44 +296,33 @@ typedef struct {
 
 -(void)mouseDown:(NSEvent *)event
 {
-	if (event.buttonNumber != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle)
+	int button = [ViewerActionResolver mouseButton:event];
+	BOOL contextClick = [ViewerActionResolver isContextMenuClick:event];
+	if (button != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle || contextClick)
 		[self cancelPointerInteraction];
-	pressedButton = event.buttonNumber;
+	pressedButton = button;
 	pointerPhase = COPointerPressed;
 	time = [event timestamp];
 	cursorMoved = NSMakePoint(0,0);
 	oldPoint=[event locationInWindow];
 	
-	int button = (int)[event buttonNumber];
-	if (button != 0 || event.clickCount == 1) {
+	if (button != 0 || event.clickCount == 1 || contextClick) {
 		pressedPosition = [[self positionForEvent:event] retain];
 		pendingDoubleClickRestorePage = target.isBookShelf ? pressedPosition.index : [target restorePageForCurrentDisplay];
 	}
 	
-	unsigned int cMod = 100;
-	if (([event modifierFlags] & NSEventModifierFlagShift))
-		cMod += 1;
-	if (([event modifierFlags] & NSEventModifierFlagOption))
-		cMod += 2;
-	if (([event modifierFlags] & NSEventModifierFlagControl))
-		cMod += 4;
+	unsigned int cMod = 100 + [ViewerActionResolver mouseMask:event];
 	
-	NSArray *array =[dragScrollDic objectForKey:[NSString stringWithFormat:@"%i",fitScreenMode]];
-	NSEnumerator *enu = [array objectEnumerator];
-	id object;
-	while (object = [enu nextObject]) {
-		if (button == [[object objectForKey:@"button"] intValue] && cMod == [[object objectForKey:@"modifier"] intValue]){
-			pointerPhase = COPointerScrollArmed;
-			if (!lensWindow && ![accessoryView isMouseInPageBar]) {
-				[[NSCursor closedHandCursor] set];
-			} 
-		}
+	NSArray *array = dragScrollDic[@(fitScreenMode).stringValue];
+	if ([ViewerActionResolver armsScroll:array ?: @[] button:button modifier:cMod mode:fitScreenMode]) {
+		pointerPhase = COPointerScrollArmed;
+		if (!lensWindow && ![accessoryView isMouseInPageBar]) [[NSCursor closedHandCursor] set];
 	}
 }
 
 - (void)mouseDragged:(NSEvent *)event
 {	
-	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
 	if (pointerPhase == COPointerScrollArmed || pointerPhase == COPointerScrolling) {
 		pointerPhase = COPointerScrolling;
 		[self dragScroll:event];
@@ -305,7 +335,7 @@ typedef struct {
 
 -(void)mouseUp:(NSEvent *)event
 {	
-	if (pointerPhase == COPointerIdle || event.buttonNumber != pressedButton) return;
+	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
 	COPointerPhase phase = pointerPhase;
 	pointerPhase = COPointerIdle;
 	if (phase == COPointerScrollArmed || phase == COPointerScrolling)
@@ -319,6 +349,10 @@ typedef struct {
 	if (gestureCode >= 0) {
 		[target gestureAction:event moved:gestureCode];
 		[self cancelPointerInteraction];
+	} else if ([ViewerActionResolver isContextMenuClick:event]) {
+		// Resolve after drag detection, before page bar, link and double-click actions.
+		[target mouseAction:event];
+		[self cancelPointerInteraction];
 	} else {
 		if (NSPointInRect([event locationInWindow], [accessoryView pageBarRect])){
 			if ([target indicator] && ![lensWindow isVisible]) {
@@ -330,7 +364,7 @@ typedef struct {
 			}
 			[self cancelPointerInteraction];
 		} else {
-			if ([event buttonNumber]==0) {
+			if (pressedButton == 0) {
 				NSURL *url = [self urlWithPoint:[event locationInWindow]];
 				if (url!=nil) {
 					[self cancelPointerInteraction];
@@ -356,14 +390,6 @@ typedef struct {
 -(void)rightMouseDown:(NSEvent *)event
 {
 	[self mouseDown:event];
-	/*
-	rightClick = YES;
-	time = [event timestamp];
-	cursorMoved = NSMakePoint(0,0);
-	oldPoint=[event locationInWindow];
-	
-	[super rightMouseDown:event];
-	*/
 }
 
 - (void)rightMouseDragged:(NSEvent *)theEvent
@@ -708,36 +734,29 @@ typedef struct {
 {
 	return _image;
 }
-/*
- -(void)display
- {
-	 [self displayRect:[self visibleRect]];
- }
- */
 
--(void)setImage:(NSImage *)image
-{		
-	[urlRectArray removeAllObjects];
-	images = NO;
-	[_image autorelease];
-	_image = [image retain];
-    if (image == nil) {
-        [super setImage:_image];
-        return;
-    }
-    [self imageDisplay];
+- (void)setImage:(NSImage *)image
+{
+	[self setImage:image spread:NO];
 }
 
--(void)setImages:(NSImage *)image
+- (void)setImages:(NSImage *)image
 {
-	images = YES;
-	[_image autorelease];
-	_image = [image retain];
-    if (image == nil) {
-        [super setImage:_image];
-        return;
-    }
-    [self imageDisplay];
+	[self setImage:image spread:YES];
+}
+
+- (void)setImage:(NSImage *)image spread:(BOOL)spread
+{
+	[urlRectArray removeAllObjects];
+	images = spread;
+	if (_image != image) {
+		[_image release];
+		_image = [image retain];
+	}
+	if (image) [self imageDisplay];
+	else [super setImage:nil];
+	if (self.window && shelfButtons && !self.isShelfMoving)
+		NSAccessibilityPostNotification(self, NSAccessibilityLayoutChangedNotification);
 }
 
 -(void)imageDisplay
@@ -803,6 +822,13 @@ typedef struct {
 {
 	// Text and moving caption bitmaps must agree on the last pixel.
 	return round(self.shelfColumnWidth * 0.87);
+}
+
+- (NSSize)shelfCoverBounds
+{
+	CGFloat height = NSHeight(self.bounds);
+	CGFloat available = height - COCoverLabelSpace(self.shelfLabelWidth, YES) - 8;
+	return NSMakeSize(self.shelfColumnWidth * 0.948, MIN(height * 0.76, MAX(0, available)));
 }
 
 // All books share one continuously varying center in reading order. The
@@ -876,22 +902,51 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	shelfMotion = next;
 }
 
-- (void)finishShelfMotion
+// A view display link follows its window, but its requested range is ours.
+// Keep the same timeline when crossing between fixed and variable rate screens.
+- (void)shelfScreenDidChange:(NSNotification *)notification API_AVAILABLE(macos(14.0))
+{
+	float peak = MIN(120, self.window.screen.maximumFramesPerSecond);
+	CADisplayLink *link = shelfClock;
+	link.preferredFrameRateRange = peak > 0 ? CAFrameRateRangeMake(MIN(60, peak), peak, peak) : CAFrameRateRangeDefault;
+}
+
+- (void)stopShelfClock
 {
 	if (!shelfClock) return;
+	[NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidChangeScreenNotification object:self.window];
 	[shelfClock invalidate];
 	[shelfClock release];
 	shelfClock = nil;
-	showMovingShelfTitle = NO;
+	[departingCovers release];
+	departingCovers = nil;
+}
+
+// The clock owns only the trajectory and trailing covers. Visible layers
+// belong to the folder, including the first and last frames of a slide.
+- (void)clearShelfLayers
+{
+	[self stopShelfClock];
+	[shelfButtons release];
+	shelfButtons = nil;
+	showShelfTitle = NO;
+	if (!shelfLayers) return;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	for (CALayer *tile in shelfLayers.allValues) [tile removeFromSuperlayer];
 	[CATransaction commit];
 	[shelfLayers release];
 	shelfLayers = nil;
-	[departingCovers release];
-	departingCovers = nil;
-	self.needsDisplay = YES;
+}
+
+- (void)finishShelfMotion
+{
+	if (!shelfClock) return;
+	[self stopShelfClock];
+	[self layoutShelfLayers];
+	if (self.window && shelfButtons) NSAccessibilityPostNotification(self, NSAccessibilityLayoutChangedNotification);
+	[target refreshShortcutGuide];
+	[target openPendingSiblingIfReady];
 }
 
 - (void)updateShelfAtTime:(CFTimeInterval)now
@@ -905,7 +960,7 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	shelfPosition = COShelfPosition(shelfMotion, now, NULL);
 	if (fabs(shelfPosition - shelfMotion.destination) * self.shelfPitch * MAX(1, self.window.backingScaleFactor) < 0.5)
 		shelfPosition = shelfMotion.destination;
-	[self layoutMovingShelf];
+	[self layoutShelfLayers];
 }
 
 - (void)tickShelf:(id)sender
@@ -944,27 +999,30 @@ static CGFloat COShelfEmphasis(COShelfMotion motion, CFTimeInterval now)
 	if (!moving) {
 		shelfPosition = previous;
 		shelfEmphasis = 1;
-		shelfLayers = [NSMutableDictionary new];
 		departingCovers = [NSMutableDictionary new];
 		if (@available(macOS 14.0, *)) {
 			CADisplayLink *link = [self displayLinkWithTarget:self selector:@selector(tickShelf:)];
 			shelfClock = [link retain];
+			if (self.window) {
+				[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shelfScreenDidChange:)
+					name:NSWindowDidChangeScreenNotification object:self.window];
+				[self shelfScreenDidChange:nil];
+			}
 			[link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 		} else {
 			NSTimer *clock = [NSTimer timerWithTimeInterval:1.0/60 target:self selector:@selector(tickShelf:) userInfo:nil repeats:YES];
 			shelfClock = [clock retain];
 			[NSRunLoop.mainRunLoop addTimer:clock forMode:NSRunLoopCommonModes];
 		}
-		[self refreshMovingShelfKeys];
+		[self refreshShelfKeys];
 	}
 	// One more cover is visible at the trailing edge until it leaves the view.
 	if (image) departingCovers[@(exiting)] = image;
 	for (NSNumber *item in departingCovers.allKeys) {
 		if (abs(item.intValue - center) > radius + 2) [departingCovers removeObjectForKey:item];
 	}
-	// Only the first step replaces a still frame. Later key events change
-	// the trajectory without moving the layers between display refreshes.
-	if (!moving) [self layoutMovingShelf];
+	// Later key events only retarget the next display refresh.
+	if (!moving) [self layoutShelfLayers];
 }
 
 - (CGFloat)shelfCenter
@@ -1013,34 +1071,30 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		size.width, size.height);
 }
 
-// Geometry and hit testing never create a bitmap. Both renderers request
-// the same center-sized artwork, even while the cover is in a side slot.
+// Geometry and hit testing never create a bitmap. Keep the center-sized
+// artwork even while the cover is in a side slot.
 - (NSRect)shelfRectAtIndex:(int)index image:(NSImage *)image artwork:(COShelfArtwork *)artwork
 {
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
-	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil };
+	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil, .itemCount = folder.itemCount };
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
-	CGFloat height = NSHeight(self.bounds);
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;
-	CGFloat maxHeight = MIN(height * 0.76, MAX(0, height - label - 4));
+	NSSize bounds = self.shelfCoverBounds;
 	CGFloat offset = (index - self.shelfCenter) * (target.readFromLeft ? 1 : -1);
-	CGFloat scale = MIN(self.shelfColumnWidth * 0.948 / size.width, maxHeight / size.height);
-	NSSize center = NSMakeSize(floor(size.width * scale), floor(size.height * scale));
+	NSSize center = COShelfFittedSize(size, bounds, 1);
 	if (artwork && center.width > 0 && center.height > 0) {
 		CGFloat density = MAX(1, self.window.backingScaleFactor);
 		if (folder) {
 			artwork->bitmap = [folder shelfImageAtSize:center scale:density fallback:image
 				readFromLeft:target.readFromLeft interpolation:self.imageInterpolation];
-		} else if ([image isKindOfClass:COPDFImage.class]) {
-			CGFloat limit = MIN(density, 1600 / MAX(center.width, center.height));
+		} else {
+			CGFloat limit = COShelfBitmapScale(center, density);
 			NSSize pixels = NSMakeSize(ceil(center.width * limit), ceil(center.height * limit));
-			CGImageRef cover = [target shelfPDFCoverForImage:image pixels:pixels interpolation:self.imageInterpolation];
-			// Preserve vector detail on a large, stationary Retina display.
-			if (self.isShelfMoving || limit == density) artwork->bitmap = cover;
+			artwork->bitmap = [target shelfBitmapForImage:image pixelBounds:pixels interpolation:self.imageInterpolation];
 		}
 	}
-	NSSize side = NSMakeSize(floor(size.width * scale * 0.685), floor(size.height * scale * 0.685));
+	NSSize side = COShelfFittedSize(size, bounds, 0.685);
 	CGFloat bottom = NSMinY(self.bounds) + label;
 	if (!self.isShelfMoving) return COShelfRestingRect([self shelfAnchorAtOffset:offset], offset == 0 ? center : side, bottom);
 
@@ -1048,8 +1102,16 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	NSRect a = COShelfRestingRect([self shelfAnchorAtOffset:left], left == 0 ? center : side, bottom);
 	NSRect b = COShelfRestingRect([self shelfAnchorAtOffset:right], right == 0 ? center : side, bottom);
 	CGFloat x = NSMidX(a) + (NSMidX(b) - NSMidX(a)) * (offset - left);
+	if (fabs(offset) >= 1) {
+		// Keep the sample grid fixed during translation. Snapping a zooming
+		// cover would make its center wobble as its width changes.
+		CGFloat density = MAX(1, self.window.backingScaleFactor);
+		a.origin.x = round((x - side.width / 2) * density) / density;
+		return a;
+	}
 	// The horizontal path stays fixed when rapid repeats soften the zoom.
 	CGFloat weight = shelfEmphasis * MAX(0, 1 - fabs(offset));
+	if (artwork && weight > 0) artwork->foldRenderEdge = MIN(center.width, center.height);
 	CGFloat w = side.width + (center.width - side.width) * weight;
 	CGFloat h = side.height + (center.height - side.height) * weight;
 	NSPoint anchor = [self shelfAnchorAtOffset:0];
@@ -1080,11 +1142,129 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	return NSMakeRect(anchor.x - self.shelfLabelWidth / 2, anchor.y - 12, self.shelfLabelWidth, 24);
 }
 
+#pragma mark Accessibility
+
+- (BOOL)isAccessibilityElement
+{
+	return target.isBookShelf || super.isAccessibilityElement;
+}
+
+- (NSAccessibilityRole)accessibilityRole
+{
+	return target.isBookShelf ? NSAccessibilityGroupRole : super.accessibilityRole;
+}
+
+- (NSString *)accessibilityLabel
+{
+	if (target.isBookShelf) return target.readingSequence.root.lastPathComponent;
+	return COPageAccessibilityLabel([target displayedPositionAtIndex:0], [target displayedPositionAtIndex:1])
+		?: super.accessibilityLabel;
+}
+
+// Buttons follow the actual cover during a slide, including the outgoing
+// cover. An unloaded selection has a caption but no clickable bitmap yet.
+- (NSRect)visibleShelfRectAtIndex:(int)index
+{
+	if (!target.isBookShelf) return NSZeroRect;
+	int center = target.co_firstImagePageIndex;
+	NSRect rect = NSZeroRect;
+	if (self.isShelfMoving) {
+		CALayer *tile = shelfLayers[@(index)];
+		CALayer *shown = tile.presentationLayer ?: tile;
+		if (shown.contents && !shown.hidden && shown.opacity > 0) rect = shown.frame;
+	} else if (abs(index - center) <= target.shelfColumns / 2) {
+		rect = [self shelfRectAtIndex:index];
+	}
+	if (NSIsEmptyRect(rect) && index == center && (!self.isShelfMoving || showShelfTitle)) rect = self.shelfTitleRect;
+	return NSIntersectionRect(rect, self.bounds);
+}
+
+- (COReadingPosition *)positionForShelfButton:(COShelfButton *)button
+{
+	// Reloading the same folder or changing its order creates a new sequence.
+	if (!button.sequence || button.sequence != target.readingSequence || shelfButtons[@(button.index)] != button ||
+		NSIsEmptyRect([self visibleShelfRectAtIndex:button.index])) return nil;
+	return [[target positionAtIndex:button.index] positionForImage:[self shelfImageAtIndex:button.index]];
+}
+
+- (BOOL)openShelfButton:(COShelfButton *)button
+{
+	COReadingPosition *position = [self positionForShelfButton:button];
+	return position.openPath && [target openPosition:position restorePage:position.index];
+}
+
+- (NSArray *)accessibilityChildren
+{
+	if (!target.isBookShelf) return super.accessibilityChildren;
+	COReadingSequence *sequence = target.readingSequence;
+	int center = target.co_firstImagePageIndex;
+	int radius = target.shelfColumns / 2;
+	int first = (int)floor(self.shelfCenter) - radius, last = (int)ceil(self.shelfCenter) + radius;
+	NSMutableDictionary *visible = [NSMutableDictionary dictionary];
+	NSMutableArray *children = [NSMutableArray array];
+	for (int index = MAX(0, MIN(first, center)); index <= MAX(last, center) && index < sequence.items.count; ++index) {
+		if (NSIsEmptyRect([self visibleShelfRectAtIndex:index])) continue;
+		COShelfButton *button = shelfButtons[@(index)];
+		if (button.sequence != sequence) {
+			button = [[[COShelfButton alloc] init] autorelease];
+			button.view = self;
+			button.sequence = sequence;
+			button.index = index;
+			button.accessibilityRole = NSAccessibilityButtonRole;
+		}
+		button.accessibilitySelected = index == center;
+		unichar key = 0;
+		for (int slot = 0; slot < target.shelfColumns; ++slot) {
+			if ([self visibleShelfIndexForSlot:slot] == index) {
+				key = [target positionKeyForShelfSlot:slot];
+				break;
+			}
+		}
+		button.accessibilityHelp = COPositionKeyHelp(key);
+		visible[@(index)] = button;
+		[children addObject:button];
+	}
+	[shelfButtons release];
+	shelfButtons = [visible copy];
+	return children;
+}
+
+- (NSArray *)accessibilityVisibleChildren
+{
+	return target.isBookShelf ? self.accessibilityChildren : super.accessibilityVisibleChildren;
+}
+
+- (NSArray *)accessibilityChildrenInNavigationOrder
+{
+	return target.isBookShelf ? self.accessibilityChildren : super.accessibilityChildrenInNavigationOrder;
+}
+
+- (NSArray *)accessibilitySelectedChildren
+{
+	if (!target.isBookShelf) return super.accessibilitySelectedChildren;
+	for (COShelfButton *button in self.accessibilityChildren)
+		if (button.isAccessibilitySelected) return @[button];
+	return @[];
+}
+
+- (id)accessibilityHitTest:(NSPoint)point
+{
+	if (!target.isBookShelf) return [super accessibilityHitTest:point];
+	for (COShelfButton *button in self.accessibilityChildren)
+		if (NSPointInRect(point, button.accessibilityFrame)) return button;
+	return self;
+}
+
+#pragma mark Shelf drawing
+
 - (void)drawSelectedShelfTitle
 {
 	// A filename is only a temporary cue while a photo is loading.
-	NSString *title = [target positionAtIndex:target.co_firstImagePageIndex].item.lastPathComponent;
-	CODrawCaption(title, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
+	COReadingPosition *position = [target positionAtIndex:target.co_firstImagePageIndex];
+	NSString *title = position.item.lastPathComponent;
+	NSNumber *count = position.folder ?
+		[target folderPreviewAtIndex:target.co_firstImagePageIndex inView:self].itemCount : nil;
+	CODrawCaption(title, count, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
 		[self.coverInk colorWithAlphaComponent:0.65], YES);
 }
 
@@ -1113,24 +1293,30 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 }
 
 // Resolving the shortcut table is independent of the animation frame.
-- (void)refreshMovingShelfKeys
+- (void)refreshShelfKeys
 {
-	if (!self.isShelfMoving) return;
-	BOOL show = target.showsPositionKeys;
+	if (!target.isBookShelf) return;
 	for (int slot = 0; slot < COMaxShelfColumns; ++slot)
-		movingShelfKeys[slot] = show ? [target positionKeyForShelfSlot:slot] : 0;
+		shelfKeys[slot] = [target positionKeyForShelfSlot:slot];
 }
 
-- (void)layoutMovingShelf
+- (void)layoutShelfLayers
 {
 	if (!self.layer) return;
+	if (!shelfLayers) shelfLayers = [NSMutableDictionary new];
+	BOOL moving = self.isShelfMoving;
+	if (!moving) {
+		[self refreshShelfKeys];
+		fRect = sRect = NSZeroRect;
+	}
 	CGFloat position = self.shelfCenter;
 	int radius = target.shelfColumns / 2;
 	int first = (int)floor(position) - radius, last = (int)ceil(position) + radius;
 	int nearest = (int)round(position);
 	CGFloat travel = fabs(position - nearest);
 	int direction = target.readFromLeft ? 1 : -1;
-	const unichar *keys = movingShelfKeys;
+	const unichar *keys = shelfKeys;
+	CGFloat density = MAX(1, self.window.backingScaleFactor);
 	NSColor *ink = self.coverInk;
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
@@ -1142,16 +1328,23 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	}
 	for (int index = first; index <= last; ++index) {
 		NSImage *image = [self shelfImageAtIndex:index];
-		if (!image) continue;
-		COShelfArtwork artwork;
-		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
-		if (NSIsEmptyRect(rect)) continue;
+		COShelfArtwork artwork = {0};
+		NSRect rect = image ? [self shelfRectAtIndex:index image:image artwork:&artwork] : NSZeroRect;
 		COShelfSlideLayer *tile = shelfLayers[@(index)];
+		if (NSIsEmptyRect(rect)) {
+			[tile removeFromSuperlayer];
+			[shelfLayers removeObjectForKey:@(index)];
+			continue;
+		}
+		if (!moving && index == nearest) fRect = rect;
 		if (!tile) {
 			tile = [COShelfSlideLayer layer];
-			tile.contentsScale = MAX(1, self.window.backingScaleFactor);
 			shelfLayers[@(index)] = tile;
-			[self.layer addSublayer:tile];
+		}
+		if (tile.superlayer != self.layer) [self.layer addSublayer:tile];
+		if (tile.contentsScale != density) {
+			tile.contentsScale = density;
+			tile.contents = nil;
 		}
 		CGFloat distance = fabs(index - position);
 		tile.opacity = MIN(1, radius + 1 - distance);
@@ -1168,23 +1361,25 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 			ink:ink selected:index == nearest];
 	}
 	[CATransaction commit];
-	if (!shelfLayers.count) {
+	if (moving && !shelfLayers.count) {
 		[self finishShelfMotion];
 		return;
 	}
-	BOOL showTitle = [self needsTitleInMovingShelf];
-	if (showTitle != showMovingShelfTitle) {
-		showMovingShelfTitle = showTitle;
+	BOOL showTitle = moving ? [self needsTitleInMovingShelf] : !shelfLayers[@(nearest)];
+	if (showTitle != showShelfTitle) {
+		showShelfTitle = showTitle;
 		[self setNeedsDisplayInRect:self.shelfTitleRect];
 	}
 }
 
 - (void)drawShelf
 {
-	if (self.isShelfMoving) {
-		if (showMovingShelfTitle) [self drawSelectedShelfTitle];
+	if (self.layer) {
+		if (!self.isShelfMoving) [self layoutShelfLayers];
+		if (showShelfTitle) [self drawSelectedShelfTitle];
 		return;
 	}
+	// An unbacked view has no layer tree to composite the covers.
 	fRect = NSZeroRect;
 	sRect = NSZeroRect;
 	for (int slot = 0; slot < target.shelfColumns; ++slot) {
@@ -1194,8 +1389,8 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 			if (slot == COShelfCenter) [self drawSelectedShelfTitle];
 			continue;
 		}
-		unichar key = target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:slot] : 0;
-		COShelfArtwork artwork;
+		unichar key = [target positionKeyForDisplayedImageAtIndex:slot];
+		COShelfArtwork artwork = {0};
 		NSRect rect = [self shelfRectAtIndex:index image:image artwork:&artwork];
 		if (slot == COShelfCenter) fRect = rect;
 		CODrawShelfCover(image, artwork, [target coverPageCountAtIndex:index], rect,
@@ -1206,7 +1401,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (void)drawPage:(NSImage *)image atIndex:(int)index inRect:(NSRect)rect
 {
 	NSString *name = [target coverNameAtIndex:index];
-	unichar key = name && target.showsPositionKeys ? [target positionKeyForDisplayedImageAtIndex:index - target.co_firstImagePageIndex] : 0;
+	unichar key = name ? [target positionKeyForDisplayedImageAtIndex:index - target.co_firstImagePageIndex] : 0;
 	COFolderPreview *folder = name ? [target folderPreviewAtIndex:index inView:self] : nil;
 	CODrawPageOrCover(image, folder, name ? [target coverPageCountAtIndex:index] : 0, rect, name, key,
 		name ? self.coverInk : nil, target.readFromLeft, rotateMode);
@@ -1426,11 +1621,10 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 {
     NSMutableDictionary *infodic = [NSMutableDictionary dictionary];
     
-    NSRect fullscreenRect,leftRect,rightRect;
+    NSRect fullscreenRect,leftRect;
     ViewerSpreadScreenSplit *screenSplit = [ViewerSpreadScreenSplit assignForContentViewFrame:[[[self window] contentView] frame] rotateMode:rotateMode];
     fullscreenRect = screenSplit.fullscreenRect;
     leftRect = screenSplit.leftRect;
-    rightRect = screenSplit.rightRect;
 
     
     int widthValue01 = [image1 size].width;
@@ -1664,19 +1858,26 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	return lensWindow != nil;
 }
 
+- (void)closeLoupe
+{
+	if (!lensWindow) return;
+	[lensWindow.parentWindow removeChildWindow:lensWindow];
+	[lensWindow close];
+	[lensWindow release];
+	lensWindow = nil;
+}
+
 -(void)setLoupe
 {
 	if (lensWindow) {
-		[[self window] removeChildWindow:lensWindow];
-		[lensWindow close];
-		lensWindow = nil;
+		[self closeLoupe];
 		[self resetCursorRects];
 	} else {
 		lensWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,lensSize,lensSize)
 												 styleMask:NSWindowStyleMaskBorderless
 												   backing:NSBackingStoreBuffered
 													 defer:NO];
-		[lensWindow setReleasedWhenClosed:YES];
+		[lensWindow setReleasedWhenClosed:NO];
 		[lensWindow setBackgroundColor:[NSColor clearColor]];
 		[lensWindow setOpaque:NO];
 		[lensWindow setIgnoresMouseEvents:YES];
@@ -1691,38 +1892,16 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 		[lensWindow orderFront:self];
 		[self drawLoupe];
 	}
+	[target refreshShortcutGuide];
 }
--(void)setLoupeRate
+- (void)setLoupeRate
 {
-	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-	if (lensRate != [defaults floatForKey:@"LoupeRate"] && lensWindow) {
-		lensRate = [defaults floatForKey:@"LoupeRate"];
-		
-		[self drawLoupe];
-        /*
-		NSMutableDictionary* attr = [NSMutableDictionary dictionary];
-		[attr setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
-		[attr setObject:[NSColor darkGrayColor] forKey:NSBackgroundColorAttributeName];
-		
-		NSAttributedString *string;
-		if (lensRate == 1) {
-			string = [[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" Original "] attributes:attr] autorelease];
-		} else {
-			string = [[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@" x%1.2f ",lensRate] attributes:attr] autorelease];
-		}
-		
-		NSView *winContentView = [lensWindow contentView];
-		[winContentView lockFocus];
-		[string drawAtPoint:NSMakePoint(1,1)];
-		[winContentView unlockFocus];
-		
-		[winContentView displayIfNeeded];
-		[lensWindow displayIfNeeded];
-        */
-	} else {
-		lensRate = [defaults floatForKey:@"LoupeRate"];
-	}
+	float rate = [NSUserDefaults.standardUserDefaults floatForKey:@"LoupeRate"];
+	if (lensRate == rate) return;
+	lensRate = rate;
+	if (lensWindow) [self drawLoupe];
 }
+
 -(BOOL)loupeIsVisible
 {
 	return [lensWindow isVisible];

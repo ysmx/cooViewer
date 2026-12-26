@@ -30,7 +30,11 @@ for ext in ['cbz','zip','cbr','rar']:
     make('fallback.'+ext, [('1.png', b'not an image'), ('2.png', red)])
     # Truncate a real format header, rather than only testing random text.
     (out/('broken.'+ext)).write_bytes((out/('normal.'+ext)).read_bytes()[:12])
+make_zip('case.CbZ', [('page10.PNG', blue), ('page2.PnG', red), ('__MACOSX/._page2.PnG', b'metadata')])
 make_zip('changed.cbz', [('1.png', red)])
+make_zip('replacement.cbz', normal)
+make_zip('bad-page.cbz', [('1.png', red), ('2.png', b'broken image')])
+make_zip('no-cover.cbz', [(f'{i}.png', b'broken image') for i in range(1,9)] + [('9.png', blue)])
 with zipfile.ZipFile(out/'symlink.cbz', 'w') as z:
     link = zipfile.ZipInfo('1.png'); link.create_system = 3
     link.external_attr = (0o120777 << 16)

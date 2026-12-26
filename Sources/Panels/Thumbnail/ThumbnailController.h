@@ -17,7 +17,7 @@
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
 typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackward };
 
-@interface ThumbnailController : NSObject
+@interface ThumbnailController : NSObject <NSMenuItemValidation, COThumbnailCellActions>
 {
 	BOOL bookmarkMode;
 	int nowBookmarkPage;
@@ -28,15 +28,17 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	COGridFill fillState;
 	COGridMove pendingMove;
 	int gridStart;
+	NSMutableArray<NSNumber *> *spreadStarts;
+	int gridsToSkip;
 	int cellCount;
 	BOOL hasDisplayedGrid;
 	BOOL bookNameNeedsUpdate;
 	NSMutableArray<COThumbnailItem *> *pendingItems;
 	COReadingPosition *gridPosition;
+	BOOL gridEndsAtAnchor;
 	int bookmarkGridCount;
 	NSDictionary<NSNumber *, COThumbnailCell *> *positionCells;
 	NSInteger firstSlot, currentSlot;
-	BOOL mangaMode;
 	
     IBOutlet Controller *controller;
     IBOutlet ThumbnailMatrix *matrix;
@@ -44,7 +46,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 	NSMutableArray *pathArray;
 	int now;
-	int sortMode;
     IBOutlet NSPopUpButton *sortPopUpButton;
 	NSButton *sortDescendingButton;
     IBOutlet NSTextField *stateTextField;
@@ -63,6 +64,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	COThumbnailPage *barPage;
 	NSUInteger gridGeneration;
 	NSDictionary<NSString *, COThumbnailPage *> *preparedPages;
+	NSDictionary<NSString *, COThumbnailPage *> *incomingPages;
 	int maxCacheCount;
 	
 	float wheelSensitivity;
@@ -77,6 +79,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 
+@property (nonatomic, readonly) BOOL bookmarksOnly;
 -(void)showBookmarkThumbnail;
 - (void)setBookmarkImageCellsAroundPage:(int)page;
 -(void)setBookmarkImageCellWithInfo:(id)infoDic;
@@ -85,7 +88,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(BOOL)isVisible;
 - (NSWindow *)thumbnailWindow;
-- (BOOL)isViewerFullScreen;
 - (void)panelDidClose;
 - (void)endKeyPress:(NSEvent *)event;
 - (void)endKeyRepeats;
@@ -93,8 +95,11 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (void)applyRows:(int)rows columns:(int)columns;
 
 -(void)showThumbnail:(int)nowPage;
+- (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
+					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
+- (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
+- (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;
--(void)setImageCellsMethod:(NSNumber*)backValue;
 -(void)setImageCellWithInfo:(NSDictionary *)info;
 
 -(void)setImageToCellAtRow:(int)row column:(int)col back:(BOOL)back;
@@ -108,8 +113,18 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)wheelSetting:(float)set;
 
 -(void)setPageKey:(NSArray*)array;
-- (void)updatePositionKeyVisibility;
+- (void)refreshReadingSettings;
+- (void)didChangePairingInRange:(NSRange)pages;
+- (int)gridPage;
+- (COReadingPosition *)selectedOpenPosition;
+- (BOOL)canMoveBetweenSections;
+- (BOOL)awaitingGridRange;
+- (BOOL)canPerformGridAction:(NSInteger)action;
+- (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)refreshPositionKeys;
+- (NSArray<NSArray<NSString *> *> *)shortcutPositionRows;
+- (NSUndoManager *)bookmarkUndoManager;
+- (void)refreshBookmarkIndicators;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;
 -(IBAction)prev:(id)sender;

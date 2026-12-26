@@ -30,6 +30,10 @@ final class ViewerRecentItemsTests: XCTestCase {
 		XCTAssertEqual(result.map { $0["temppath"] as! String }, ["d", "a", "b"])
 	}
 
+	func testZeroCapKeepsNoHistory() {
+		XCTAssertTrue(ViewerRecentItems.updated(items: [entry("a")], removingIndex: nil, newEntry: entry("b"), cap: 0).isEmpty)
+	}
+
 	func testNegativeCapNeverTrims() {
 		let items = [entry("a"), entry("b"), entry("c")]
 		let result = ViewerRecentItems.updated(items: items, removingIndex: nil, newEntry: entry("d"), cap: -1)

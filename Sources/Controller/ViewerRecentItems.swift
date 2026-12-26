@@ -24,6 +24,7 @@ import Foundation
 	/// only the book-close one did; preserved as-is rather than changing
 	/// behavior).
 	@objc static func updated(items: [NSDictionary], removingIndex removeIndex: NSNumber?, newEntry: NSDictionary, cap: Int32) -> [NSDictionary] {
+		guard cap != 0 else { return [] }
 		var result = items
 		if let idx = removeIndex?.intValue, idx >= 0, idx < result.count {
 			result.remove(at: idx)

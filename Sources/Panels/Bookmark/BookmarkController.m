@@ -6,7 +6,7 @@
 
 @implementation BookmarkController
 
-//const int ITEM_DELETE = 1;
+static NSPasteboardType const COBookmarkRowType = @"jp.coo.cooviewer.bookmark-row";
 static const int DIALOG_OK		= 128;
 static const int DIALOG_CANCEL	= 129;
 
@@ -25,8 +25,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 
 -(void)awakeFromNib
 {
-	NSArray *tableRowTypes = [NSArray arrayWithObject:@"row"];
-	[allBookmarkTableView registerForDraggedTypes:tableRowTypes];
+	[allBookmarkTableView registerForDraggedTypes:@[COBookmarkRowType]];
 
 	defaults = [NSUserDefaults standardUserDefaults];
 
@@ -128,11 +127,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	if (currentBookPath) [controller searchFromBookSettings:currentBookPath key:&key];
 	NSDictionary *original = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	allBookmark = [original mutableCopy];
-	bookNameArray = [[NSMutableArray alloc] init];
-	for (NSString *name in original) {
-		if (original[name][@"bookmarks"]) [bookNameArray addObject:name];
-	}
-	[bookNameArray sortUsingSelector:@selector(finderCompareS:)];
+	bookNameArray = [COBookmarkBookNames(original) mutableCopy];
 
 	[allBookNameTableView setDataSource:self];
 	[allBookNameTableView setDelegate:self];
@@ -181,14 +176,15 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 		return;
 	}
 
-	int result = (int)NSRunAlertPanel(NSLocalizedString(@"Unregister Book", @""),
-									   NSLocalizedString(@"Unregistering will delete all of its bookmarks.", @""),
-									   NSLocalizedString(@"Cancel", @""),
-									   NSLocalizedString(@"Unregister", @""),
-									   nil);
-	if (result != NSAlertAlternateReturn && result != NSAlertSecondButtonReturn) {
-		return;
-	}
+	NSString *name = [self bookNameAtRow:selectedRow];
+	NSDictionary *record = [[allBookmark[name] copy] autorelease];
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Unregister Book", @"");
+	alert.informativeText = NSLocalizedString(@"Unregistering will delete all of its bookmarks.", @"");
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Unregister", @"")];
+	if (alert.runModal != NSAlertSecondButtonReturn || ![name isEqual:[self bookNameAtRow:selectedRow]] ||
+		![record isEqual:allBookmark[name]]) return;
 
 	ViewerBookmarkBookListResult *bookListResult = [ViewerBookmarkBookList removingBookNames:bookNameArray books:allBookmark atIndex:selectedRow];
 	[allBookNameTableView deselectAll:nil];
@@ -280,17 +276,10 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
-    if( [[anItem title] isEqualToString:NSLocalizedString(@"Delete this Bookmark", @"")] == YES){
-		return [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
-    } else if ([[anItem title] isEqualToString:NSLocalizedString(@"Unregister...", @"")] == YES) {
-		return [self selectedBook] != nil;
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Show in Finder", @"")] == YES) {
-		return [self selectedBook] != nil;
-	}
+	if (anItem.action == @selector(deleteRow:)) return [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
+	if (anItem.action == @selector(deleteBookRow:) || anItem.action == @selector(openInFinder:)) return self.selectedBook != nil;
 	return NO;
-
 }
-
 
 - (IBAction)openInFinder:(id)sender
 {
@@ -329,7 +318,10 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		[allBookmarkTableView deselectAll:nil];
 		[allBookmarkTableView reloadData];
 
-		BOOL bookSelected = [self selectedBook] != nil;
+		NSDictionary *book = [self selectedBook];
+		NSTableColumn *column = [allBookmarkTableView tableColumnWithIdentifier:@"page"];
+		column.title = book ? COReadingNumberTitle(COReadingKindForRecord(book)) : NSLocalizedString(@"Position", @"");
+		BOOL bookSelected = book != nil;
 		[addAllBookmarkButton setEnabled:bookSelected];
 		[openInSelfButton setEnabled:bookSelected];
 	}
@@ -403,65 +395,41 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 #pragma mark tableDataSource_drag&drop
 
-- (BOOL)tableView:(NSTableView *)tv writeRowsWithIndexes:(NSIndexSet *)rowIndexes toPasteboard:(NSPasteboard *)pboard
+- (id<NSPasteboardWriting>)tableView:(NSTableView *)table pasteboardWriterForRow:(NSInteger)row
 {
-    if (tv == allBookmarkTableView) {
-        NSMutableArray *rows=[NSMutableArray array];
-            [rowIndexes enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
-                [rows addObject:[NSNumber numberWithInteger:idx]];
-            }];
-        
-        [pboard declareTypes:[NSArray arrayWithObject:@"row"] owner:self];
-        [pboard setPropertyList:rows forType:@"row"];
-        return YES;
-    }
-    return NO;
+	if (table != allBookmarkTableView || ![self bookmarkAtRow:row]) return nil;
+	NSPasteboardItem *item = [[[NSPasteboardItem alloc] init] autorelease];
+	[item setPropertyList:@(row) forType:COBookmarkRowType];
+	return item;
 }
 
--(NSDragOperation)tableView:(NSTableView*)tv validateDrop:(id <NSDraggingInfo>)info proposedRow:(NSInteger)row proposedDropOperation:(NSTableViewDropOperation)op
+- (NSDragOperation)tableView:(NSTableView *)table validateDrop:(id<NSDraggingInfo>)info
+				 proposedRow:(NSInteger)row proposedDropOperation:(NSTableViewDropOperation)operation
 {
-	NSPasteboard *pboard=[info draggingPasteboard];
-	
-	if (op == NSTableViewDropAbove && [pboard availableTypeFromArray:[NSArray arrayWithObject:@"row"]] != nil) {
-		return NSDragOperationGeneric;
-	} else {
-		return NSDragOperationNone;
-	}
-}
-#pragma mark -
-// Splices the rows named in pboard's "row" property list out of array and reinserts them
-// starting at row, then reflects the new order in tv's selection. Shared by both drag-drop
-// destinations below, which differ only in where their backing array lives.
--(BOOL)co_reorderArray:(NSMutableArray*)array toRow:(int)row dropOperation:(NSTableViewDropOperation)op pasteboard:(NSPasteboard*)pboard tableView:(NSTableView*)tv
-{
-	if (op != NSTableViewDropAbove || [pboard availableTypeFromArray:[NSArray arrayWithObject:@"row"]] == nil) {
-		return NO;
-	}
-
-	NSArray<NSNumber *> *draggedIndices = [pboard propertyListForType:@"row"];
-	ViewerBookmarkMoveResult *result = [ViewerBookmarkList bookmarksByMovingBookmarks:array atIndices:draggedIndices toRow:row];
-	[array setArray:result.bookmarks];
-
-	[tv reloadData];
-	[tv deselectAll:nil];
-
-	NSUInteger i;
-	for (i = result.selectedRange.location; i < NSMaxRange(result.selectedRange); i++) {
-		[tv selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:[tv allowsMultipleSelection]];
-	}
-
-	return YES;
+	if (table != allBookmarkTableView || info.draggingSource != table || operation != NSTableViewDropAbove ||
+		row < 0 || row > (NSInteger)[self.selectedBook[@"bookmarks"] count]) return NSDragOperationNone;
+	return [info.draggingPasteboard availableTypeFromArray:@[COBookmarkRowType]] ? NSDragOperationMove : NSDragOperationNone;
 }
 
--(BOOL)tableView:(NSTableView*)tv acceptDrop:(id <NSDraggingInfo>)info row:(NSInteger)row dropOperation:(NSTableViewDropOperation)op
+- (BOOL)tableView:(NSTableView *)table acceptDrop:(id<NSDraggingInfo>)info
+			  row:(NSInteger)row dropOperation:(NSTableViewDropOperation)operation
 {
-	NSPasteboard *pboard=[info draggingPasteboard];
-
+	if (![self tableView:table validateDrop:info proposedRow:row proposedDropOperation:operation]) return NO;
 	NSString *name = [self bookNameAtRow:allBookNameTableView.selectedRow];
-	if (tv != allBookmarkTableView || !name) return NO;
-	// The table reads the draft during the reload inside co_reorderArray:.
-	NSMutableArray *bookmarks = [NSMutableArray arrayWithArray:allBookmark[name][@"bookmarks"]];
-	[self setBookmarks:bookmarks forBookNamed:name];
-	return [self co_reorderArray:bookmarks toRow:(int)row dropOperation:op pasteboard:pboard tableView:tv];
+	if (!name) return NO;
+	NSArray *marks = allBookmark[name][@"bookmarks"];
+	NSMutableIndexSet *rows = [NSMutableIndexSet indexSet];
+	for (NSPasteboardItem *item in info.draggingPasteboard.pasteboardItems) {
+		NSNumber *index = [item propertyListForType:COBookmarkRowType];
+		if (![index isKindOfClass:NSNumber.class] || index.unsignedIntegerValue >= marks.count) return NO;
+		[rows addIndex:index.unsignedIntegerValue];
+	}
+	if (!rows.count) return NO;
+	ViewerBookmarkMoveResult *result = [ViewerBookmarkList bookmarksByMovingBookmarks:marks
+		atIndices:co_numbersFromIndexSet(rows) toRow:(int)row];
+	[self setBookmarks:result.bookmarks forBookNamed:name];
+	[table reloadData];
+	[table selectRowIndexes:[NSIndexSet indexSetWithIndexesInRange:result.selectedRange] byExtendingSelection:NO];
+	return YES;
 }
 @end

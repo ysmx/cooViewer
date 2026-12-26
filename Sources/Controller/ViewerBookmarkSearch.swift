@@ -10,23 +10,22 @@ import Foundation
 
 @objc final class ViewerBookmarkSearch: NSObject {
 
-	/// The smallest bookmark page strictly greater than currentEffectivePage,
-	/// or nil if there isn't one.
-	@objc static func nextBookmarkPage(bookmarkPages: [NSNumber], currentEffectivePage: Int32) -> NSNumber? {
-		let sorted = bookmarkPages.map { $0.int32Value }.sorted()
-		for page in sorted where page > currentEffectivePage {
-			return NSNumber(value: page)
+	/// Order candidates in memory first. Checking the identity of a folder
+	/// item may require disk I/O and is only necessary up to the first hit.
+	/// A nil origin starts at the boundary (including wrap to another book).
+	@objc(firstIndexInPages:afterPage:forward:accepting:)
+	static func firstIndex(in pages: [NSNumber], after current: NSNumber?, forward: Bool,
+						   accepting: (Int) -> Bool) -> Int {
+		let origin = current?.intValue
+		let numbers = pages.map(\.intValue)
+		let candidates = numbers.indices.filter { index in
+			let page = numbers[index]
+			guard page > 0 else { return false }
+			guard let origin else { return true }
+			return forward ? page > origin : page < origin
+		}.sorted { a, b in
+			forward ? numbers[a] < numbers[b] : numbers[a] > numbers[b]
 		}
-		return nil
-	}
-
-	/// The largest bookmark page strictly less than currentEffectivePage,
-	/// or nil if there isn't one.
-	@objc static func previousBookmarkPage(bookmarkPages: [NSNumber], currentEffectivePage: Int32) -> NSNumber? {
-		let sorted = bookmarkPages.map { $0.int32Value }.sorted(by: >)
-		for page in sorted where page < currentEffectivePage {
-			return NSNumber(value: page)
-		}
-		return nil
+		return candidates.first(where: accepting) ?? NSNotFound
 	}
 }

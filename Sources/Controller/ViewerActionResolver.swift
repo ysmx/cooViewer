@@ -10,7 +10,7 @@
 //  run the (unchanged, still Objective-C) action-execution switch.
 //
 
-import Foundation
+import AppKit
 
 /// The outcome of a successful resolution: the (possibly mirrored) action
 /// code to execute, plus the raw binding dictionary that matched - callers
@@ -18,6 +18,7 @@ import Foundation
 /// data out of it directly (e.g. skip/scroll/zoom amount under "value").
 @objc final class ViewerActionResolution: NSObject {
 	@objc let action: Int32
+	@objc fileprivate(set) var executable = true
 	@objc let binding: [String: Any]
 
 	@objc init(action: Int32, binding: [String: Any]) {
@@ -64,68 +65,141 @@ import Foundation
 
 	/// `bindings` is the raw array of key-binding dictionaries (each with
 	/// "key"/"modifier"/"action"/"switchAction" entries, as built in
-	/// +[PreferenceController setDefaultKeyArray] and edited via the
+	/// +[PreferenceController defaultKeyArray] and edited via the
 	/// Preferences input table). Returns the first matching binding
 	/// (with its action code already mirrored, if applicable), or nil.
-	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
-		for binding in bindings {
-			let bindingCharacter = (binding["key"] as? String)?.utf16.first ?? 0
-			guard bindingCharacter == character else { continue }
-			let bindingModifier = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
-			guard bindingModifier == modifier else { continue }
-
-			return ViewerActionResolution(action: keyAction(binding, readFromLeft: readFromLeft), binding: binding)
-		}
-		return nil
+	@objc static func resolveKeyAction(character: unichar, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool,
+									   surface: InputTriggerKind = .keyboard) -> ViewerActionResolution? {
+		let lookup = BindingLookup(domain: .key, code: Int32(character), modifier: modifier)
+		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft, surface: surface))
 	}
 
-	private static func keyAction(_ binding: [String: Any], readFromLeft: Bool) -> Int32 {
-		let action = (binding["action"] as? NSNumber)?.int32Value ?? 0
-		if readFromLeft, (binding["switchAction"] as? NSNumber)?.boolValue == true {
-			return keyMirrorPairs[action] ?? action
+	static func mirror(_ action: Int32, domain: BindingDomain) -> Int32? {
+		(domain == .key ? keyMirrorPairs : mouseMirrorPairs)[action]
+	}
+
+	// The original-size window shares directional scrolling with Actual Size,
+	// but keeps common page shortcuts and its own Space and arrow handling.
+	@objc(originalImageBindings:actualSize:)
+	static func originalImageBindings(_ base: [BindingFields], actualSize: [BindingFields]) -> [BindingFields] {
+		var seen = Set<ShortcutKey>()
+		let scroll = actualSize.filter { binding in
+			guard let key = ShortcutKey(binding: binding), seen.insert(key).inserted,
+				  (30...33).contains(ActionSpec(domain: .key, fields: binding).code) else { return false }
+			let lookup = BindingLookup(domain: .key, code: Int32(key.code), modifier: key.modifiers)
+			guard case .matchedExecutable(let common, let action) = lookup.resolve(base, readFromLeft: false, surface: .fullImagePanel) else { return true }
+			return !key.keepsCommonActionInOriginalPanel(action, reverses: (common["switchAction"] as? NSNumber)?.boolValue == true)
 		}
-		return action
+		return scroll + base
+	}
+
+	// Preserve non-nil matches and the original action number for legacy callers.
+	private static func bridge(_ result: BindingResult<BindingFields>) -> ViewerActionResolution? {
+		switch result {
+		case .noMatch: return nil
+		case .matchedExecutable(let fields, let action):
+			return ViewerActionResolution(action: action, binding: fields)
+		case .matchedNoOp(let fields):
+			let resolution = ViewerActionResolution(action: (fields["action"] as? NSNumber)?.int32Value ?? 0, binding: fields)
+			resolution.executable = false
+			return resolution
+		}
 	}
 
 	/// Mode bindings precede the base bindings. Only the first use of a key can win.
-	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> [String: Any]? {
-		var seen = Set<UInt64>()
-		var fallback: [String: Any]?
-		for binding in bindings {
-			guard let key = binding["key"] as? String, key.utf16.count == 1, let code = key.utf16.first else { continue }
-			let modifier = (binding["modifier"] as? NSNumber)?.uint32Value ?? 0
-			guard modifier != 100, seen.insert(UInt64(modifier) << 16 | UInt64(code)).inserted,
-				  keyAction(binding, readFromLeft: readFromLeft) == action else { continue }
-			switch (action, code, modifier) {
-			case (0...1, 32, _), (4...5, 0xF702...0xF703, _), (21, 13, _),
+	@objc static func menuBinding(action: Int32, bindings: [[String: Any]], readFromLeft: Bool,
+								  canUndo: Bool = false, canRedo: Bool = false, grid: Bool = false) -> [String: Any]? {
+		let context = Keymap.Context(readFromLeft: readFromLeft, surface: grid ? .thumbnail : .keyboard, undo: canUndo, redo: canRedo)
+		var selected: BindingFields?
+		Keymap.visit(bindings, context: context) { entry in
+			guard entry.action == action, (entry.fields["key"] as? String)?.utf16.count == 1 else { return false }
+			switch (action, entry.key.code, entry.key.modifiers) {
+			case (0...1, 32, _),
+				 (2...3, 0xF702...0xF703, 1),         // Shift — move one page
+				 (4...5, 0xF702...0xF703, _), (21, 13, _),
 				 (8, 0xF701, 0), (9, 0xF700, 0),       // Next / previous book
 				 (35, 0xF701, 1), (36, 0xF700, 1),     // Shift — subfolders
 				 (55, 0xF700, 2), (56, 0xF701, 2),     // Option — first / last
 				 (57, 0xF701, 16), (58, 0xF700, 16):   // Command — open / parent
-				return binding
-			default: if fallback == nil { fallback = binding }
+				selected = entry.fields
+				return true
+			default:
+				if selected == nil { selected = entry.fields }
+				return false
 			}
 		}
-		return fallback
+		return selected
 	}
 
 	/// Same as `resolveKeyAction`, for mouse-binding dictionaries (each with
 	/// "button"/"modifier"/"action"/"switchAction" entries, as built in
 	/// +[PreferenceController setDefaultMouseArray]).
 	@objc static func resolveMouseAction(button: Int32, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
-		for binding in bindings {
-			let bindingButton = (binding["button"] as? NSNumber)?.int32Value ?? 0
-			guard bindingButton == button else { continue }
-			let bindingModifier = (binding["modifier"] as? NSNumber)?.int32Value ?? 0
-			guard bindingModifier == modifier else { continue }
+		let lookup = BindingLookup(domain: .mouse, code: button, modifier: modifier)
+		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft))
+	}
 
-			var action = (binding["action"] as? NSNumber)?.int32Value ?? 0
-			let switchAction = (binding["switchAction"] as? NSNumber)?.boolValue ?? false
-			if switchAction && readFromLeft, let mirrored = mouseMirrorPairs[action] {
-				action = mirrored
-			}
-			return ViewerActionResolution(action: action, binding: binding)
+	@objc(mouseMask:)
+	static func mouseMask(_ event: NSEvent) -> Int32 {
+		InputTrigger.keyboardMask(event.modifierFlags, code: 0) & 7
+	}
+
+	@objc(clickMask:)
+	static func clickMask(_ event: NSEvent) -> Int32 {
+		let mask = mouseMask(event)
+		return mouseButton(event) == 1 && event.modifierFlags.contains(.command) ? mask | 16 : mask
+	}
+
+	// AppKit gives primary and secondary clicks their own event types.
+	// Only other buttons need their device-specific number.
+	@objc(mouseButton:)
+	static func mouseButton(_ event: NSEvent) -> Int32 {
+		switch event.type {
+		case .leftMouseDown, .leftMouseDragged, .leftMouseUp: return 0
+		case .rightMouseDown, .rightMouseDragged, .rightMouseUp: return 1
+		default: return Int32(event.buttonNumber)
 		}
-		return nil
+	}
+
+	@objc(isContextMenuClick:)
+	static func isContextMenuClick(_ event: NSEvent) -> Bool {
+		BindingLookup(domain: .mouse, code: mouseButton(event), modifier: clickMask(event)).fixedClick != nil
+	}
+
+	@objc(layerForKind:mode:)
+	static func bindingLayer(_ kind: InputTriggerKind, mode: Int32) -> Int32 {
+		BindingLayer.resolve(for: kind, viewerMode: ViewerMode(rawValue: mode) ?? .fitScreen).rawValue
+	}
+
+	@objc(searchKind:mode:modifier:visit:)
+	static func search(_ kind: InputTriggerKind, mode: Int32, modifier: Int32, visit: (Int32, Int32) -> Bool) {
+		BindingLookup.search(kind: kind, mode: ViewerMode(rawValue: mode) ?? .fitScreen, modifier: modifier) {
+			visit($0.rawValue, $1)
+		}
+	}
+
+	@objc(keyboardCode:surface:)
+	static func keyboardCode(_ code: UInt16, surface: InputTriggerKind) -> UInt16 {
+		InputTrigger.eventCode(code, device: .keyboard, surface: surface)
+	}
+
+	@objc(keyboardMask:code:)
+	static func keyboardMask(_ flags: UInt, code: UInt16) -> Int32 {
+		InputTrigger.keyboardMask(NSEvent.ModifierFlags(rawValue: flags), code: code)
+	}
+
+	@objc(isPanelSpace:)
+	static func isPanelSpace(_ code: UInt16) -> Bool { code == 32 }
+
+	@objc(scrollBindings:)
+	static func scrollBindings(_ bindings: [BindingFields]) -> [BindingFields] {
+		bindings.filter { ($0["action"] as? NSNumber)?.int32Value == 41 }
+	}
+
+	@objc(armsScroll:button:modifier:mode:)
+	static func armsScroll(_ candidates: [BindingFields], button: Int32, modifier: Int32, mode: Int32) -> Bool {
+		guard bindingLayer(.dragScroll, mode: mode) != 0 else { return false }
+		let lookup = BindingLookup(domain: .mouse, code: button, modifier: modifier)
+		return candidates.contains(where: lookup.matchesScroll)
 	}
 }

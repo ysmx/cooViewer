@@ -2,6 +2,13 @@
 #import "COReadingPosition.h"
 #import "COImageLoader.h"
 
+// NSOperation completion schedules delivery. Publish the payload through
+// synchronized accessors as well, including when the main thread collects early.
+@interface COReaderLoad ()
+@property (atomic, copy, readwrite) NSArray<NSImage *> *pages;
+@property (atomic, strong, readwrite) NSImage *spread;
+@end
+
 @implementation COReaderLoad {
 	NSInteger _count;
 }
@@ -20,6 +27,15 @@
 	return self;
 }
 
+- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence endingWith:(NSImage *)last
+{
+	if ((self = [self initWithSequence:sequence index:(int)sequence.items.count - 2 initial:@[] count:1 prefetch:YES])) {
+		_pairingEnd = last;
+		self.qualityOfService = NSQualityOfServiceUserInitiated;
+	}
+	return self;
+}
+
 - (void)deferStep:(COReaderStep)step
 {
 	// Width is still unknown. Collapse repeats, and let an opposite key
@@ -27,24 +43,31 @@
 	_step = _step == -step ? COReaderStay : step;
 }
 
+- (void)clearDeferredActions
+{
+	_step = COReaderStay;
+	_pairOnArrival = _scrollToEnd = _showOriginal = NO;
+}
+
 - (void)main
 {
 	@autoreleasepool {
-		NSMutableArray *pages = [_pages mutableCopy];
+		NSMutableArray *pages = [self.pages mutableCopy];
 		COImageRequests *requests = _sequence.loader.requests;
 		while (!self.cancelled && pages.count < _count) {
 			NSString *item = _sequence.items[_index + pages.count];
 			COImageSource *source = [requests sourceForItem:item
-				priority:_prefetch ? COReadAhead : COReadSelected owner:self];
+				priority:_prefetch && !_pairingEnd ? COReadAhead : COReadSelected owner:self];
 			if (self.cancelled) return;
-			if (_exactCount && !source.image) break;
+			if (_pairingEnd && !source.image) return;
 			NSImage *image = source.image ?: [NSImage imageNamed:@"broken"];
 			if (!image) break;
 			[pages addObject:image];
 		}
-		_pages = [pages copy];
-		if (!self.cancelled && _compose && pages.count >= 2) {
-			_spread = _compose(pages[0], pages[1]);
+		self.pages = pages;
+		if (!self.cancelled && _compose && pages.count >= 2 &&
+			[_sequence canCacheSpreadWithFirstImage:pages[0] secondImage:pages[1]]) {
+			self.spread = _compose(pages[0], pages[1]);
 		}
 	}
 }

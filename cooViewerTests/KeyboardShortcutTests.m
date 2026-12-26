@@ -8,11 +8,13 @@
 #import "cooViewer_Prefix.pch"
 
 @interface Controller (KeyboardTesting)
+- (void)applyInputBindings;
+- (void)timeredRemoteButtonEvent:(NSString *)characters repeating:(BOOL)repeating;
 - (void)openPageLoadDidFinish:(NSDictionary *)info;
 @end
 
-@interface PreferenceController (KeyboardTesting)
-- (BOOL)commitInputToBindings:(NSMutableArray *)bindings;
+@protocol KeyboardRecording
++ (NSDictionary *)keyboardFields:(NSEvent *)event;
 @end
 
 @interface ShortcutImageView : CustomImageView
@@ -22,6 +24,13 @@
 @implementation ShortcutImageView
 - (BOOL)prev { return YES; }
 - (void)scrollToLast { self.scrollsToEnd++; }
+@end
+
+@interface ShortcutOriginalView : FullImageView
+@property NSPoint delta;
+@end
+@implementation ShortcutOriginalView
+- (void)imageScroll:(NSPoint)point { self.delta = point; }
 @end
 
 // Record the dispatch while keeping real key handling, including mode overrides.
@@ -42,6 +51,17 @@
 - (void)composeImage { self.composedRange = NSMakeRange([self co_firstImagePageIndex], 2); }
 - (void)setSameFolderMenu {}
 - (void)setOpenRecentMenu {}
+@end
+
+@interface ShortcutGrid : ThumbnailController
+@property NSInteger lastAction;
+@end
+
+@implementation ShortcutGrid
+- (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
+{
+	self.lastAction = action;
+}
 @end
 
 @interface KeyboardShortcutTests : XCTestCase
@@ -85,16 +105,16 @@
 
 - (void)testPreferencesCanRecordAndSaveEveryDefaultKeyboardCombination
 {
-	PreferenceController *preferences = [PreferenceController new];
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
 	for (NSArray *group in self.groups) {
 		NSMutableArray *edited = [NSMutableArray array];
 		for (NSDictionary *binding in group) {
 			if ([binding[@"modifier"] intValue] == 100) continue;
-			[preferences setValue:[@{@"action":binding[@"action"]} mutableCopy] forKey:@"lastInput"];
-			[preferences keyConfigAction:[self eventForBinding:binding]];
-			XCTAssertTrue([preferences commitInputToBindings:edited]);
+			NSDictionary *fields = [recorder keyboardFields:[self eventForBinding:binding]];
+			XCTAssertNotNil(fields);
+			if (fields) [edited addObject:fields];
 		}
 		[settings setObject:edited forKey:@"KeyArray"];
 		NSArray *saved = [settings arrayForKey:@"KeyArray"];
@@ -125,11 +145,11 @@
 - (void)testVerticalDefaultsAndBookNavigationRepeatSuppression
 {
 	NSDictionary *expected = @{@"down arrow":@8, @"up arrow":@9, @"shift+down arrow":@35, @"shift+up arrow":@36,
-		@"option+up arrow":@55, @"option+down arrow":@56, @"command+down arrow":@57, @"command+up arrow":@58, @"delete":@58};
+		@"option+up arrow":@55, @"option+down arrow":@56, @"command+down arrow":@57, @"command+up arrow":@58};
 	NSMutableDictionary *actual = [NSMutableDictionary dictionary];
 	for (NSDictionary *binding in self.groups.firstObject) {
 		NSString *name = binding[@"keyname"];
-		if ([name hasSuffix:@"up arrow"] || [name hasSuffix:@"down arrow"] || [name isEqual:@"delete"]) {
+		if ([name hasSuffix:@"up arrow"] || [name hasSuffix:@"down arrow"]) {
 			actual[name] = binding[@"action"];
 			XCTAssertFalse([binding[@"switchAction"] boolValue]);
 		}
@@ -141,6 +161,139 @@
 	}
 	XCTAssertEqualObjects(actual, expected);
 	XCTAssertEqual(self.viewer.actions.count, 0U);
+}
+
+- (void)testWASDMatchesArrowsInEveryDisplayModeAndReadingDirection
+{
+	NSArray *pairs = @[@[@"w", @"\uF700"], @[@"a", @"\uF702"], @[@"s", @"\uF701"], @[@"d", @"\uF703"]];
+	for (int fit = 0; fit < 4; ++fit) {
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		for (int mode = 0; mode < 4; ++mode) {
+			[self.viewer setValue:@(mode) forKey:@"readMode"];
+			for (NSArray<NSString *> *pair in pairs) {
+				for (NSNumber *flags in @[@0, @(NSEventModifierFlagShift), @(NSEventModifierFlagOption)]) {
+					NSEventModifierFlags mask = flags.unsignedIntegerValue;
+					NSString *letter = mask == NSEventModifierFlagShift ? pair[0].uppercaseString : pair[0];
+					[self.viewer.actions removeAllObjects];
+					[self.viewer keyAction:[self key:pair[1] flags:mask | NSEventModifierFlagNumericPad]];
+					[self.viewer keyAction:[self key:letter flags:mask]];
+					XCTAssertEqual(self.viewer.actions.count, 2U);
+					XCTAssertEqualObjects(self.viewer.actions.firstObject, self.viewer.actions.lastObject,
+						@"%@ flags=%@ fit=%d mode=%d", letter, flags, fit, mode);
+				}
+			}
+			[self.viewer.actions removeAllObjects];
+			for (NSString *letter in @[@"z", @"x"]) [self.viewer keyAction:[self key:letter flags:0]];
+			XCTAssertEqualObjects(self.viewer.actions, (@[@(mode % 2), @(1 - mode % 2)]));
+		}
+	}
+}
+
+- (void)testLeftHandShortcutsRemainAvailableAfterChangingDisplayMode
+{
+	for (int fit = 0; fit < 4; ++fit) {
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		[self.viewer.actions removeAllObjects];
+		for (NSString *key in @[@"q", @"e", @"Q", @"E", @"r", @"R", @"v", @"b", @"B", @"c"])
+			[self.viewer keyAction:[self key:key flags:[key isEqual:key.uppercaseString] ? NSEventModifierFlagShift : 0]];
+		for (NSString *key in @[@"b", @"c"])
+			[self.viewer keyAction:[self key:key flags:NSEventModifierFlagOption]];
+		XCTAssertEqualObjects(self.viewer.actions, (@[@58,@57,@16,@15,@19,@11,@42,@6,@7,@54,@10,@53]));
+	}
+}
+
+- (void)testReadingModeAndSpreadChangesDoNotRepeat
+{
+	for (NSString *key in @[@"r", @"R", @"v"]) {
+		NSEventModifierFlags flags = [key isEqual:@"R"] ? NSEventModifierFlagShift : 0;
+		[self.viewer keyAction:[self key:key flags:flags]];
+		[self.viewer keyAction:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+			timestamp:0 windowNumber:0 context:nil characters:key charactersIgnoringModifiers:key isARepeat:YES keyCode:0]];
+	}
+	XCTAssertEqualObjects(self.viewer.actions, (@[@19, @11, @42]));
+}
+
+- (void)testThumbnailNavigationUsesCommonKeysEvenWhenReaderIsZoomed
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[grid setPageKey:self.groups[0]];
+	[self.viewer setValue:@2 forKey:@"fitScreenMode"];
+	for (int mode = 0; mode < 2; ++mode) {
+		[self.viewer setValue:@(mode) forKey:@"readMode"];
+		NSDictionary *expected = @{@"a":@(mode), @"d":@(1-mode), @"w":@9, @"s":@8, @"q":@58, @"e":@57};
+		for (NSString *key in expected) {
+			grid.lastAction = -1;
+			[grid action:[self key:key flags:0]];
+			XCTAssertEqualObjects(@(grid.lastAction), expected[key], @"%@", key);
+		}
+	}
+}
+
+- (void)testOriginalImageUsesEditableActualSizeScrollKeysAndCommonPageKeys
+{
+	NSRect frame = NSMakeRect(0, 0, 300, 200);
+	FullImagePanel *panel = [[FullImagePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:YES];
+	NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+	ShortcutOriginalView *view = [[ShortcutOriginalView alloc] initWithFrame:frame];
+	scroll.documentView = view;
+	[panel.contentView addSubview:scroll];
+	[panel setTarget:self.viewer];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
+	[self.viewer applyInputBindings];
+	for (NSArray *row in @[@[@"w",@0,@-20], @[@"a",@-20,@0], @[@"s",@0,@20], @[@"d",@20,@0]]) {
+		view.delta = NSZeroPoint;
+		[panel keyDown:[self key:row[0] flags:0]];
+		XCTAssertTrue(NSEqualPoints(view.delta, NSMakePoint([row[1] intValue], [row[2] intValue])), @"%@", row[0]);
+	}
+	XCTAssertEqual(self.viewer.actions.count, 0U);
+	[panel keyDown:[self key:@"z" flags:0]];
+	[panel keyDown:[self key:@"x" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@0, @1]));
+	[self.viewer setValue:@[@{@"key":@"j", @"modifier":@0, @"action":@31, @"value":@37}] forKey:@"keyArrayMode3"];
+	[self.viewer applyInputBindings];
+	[panel keyDown:[self key:@"j" flags:0]];
+	XCTAssertTrue(NSEqualPoints(view.delta, NSMakePoint(0, 37)));
+	[panel keyDown:[self key:@"a" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions.lastObject, @0);
+	XCTAssertEqual(self.viewer.actions.count, 3U);
+	// A mode-only scroll override cannot take a common page key away from the separate window.
+	[self.viewer setValue:@[@{@"key":@"z", @"modifier":@0, @"action":@31, @"value":@27}] forKey:@"keyArrayMode3"];
+	[self.viewer applyInputBindings];
+	view.delta = NSZeroPoint;
+	[panel keyDown:[self key:@"z" flags:0]];
+	XCTAssertTrue(NSEqualPoints(view.delta, NSZeroPoint));
+	XCTAssertEqual(self.viewer.actions.count, 4U);
+}
+
+- (void)testDeleteAndBackspaceAreUnassignedUntilExplicitlyBound
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[grid setPageKey:self.groups[0]];
+	grid.lastAction = -1;
+	for (NSString *key in @[@"\177", @"\b"]) [grid action:[self key:key flags:0]];
+	XCTAssertEqual(grid.lastAction, -1);
+	for (int fit = 0; fit < 4; fit++) {
+		[self.viewer.actions removeAllObjects];
+		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
+		for (NSString *key in @[@"\177", @"\b"]) [self.viewer keyAction:[self key:key flags:0]];
+		XCTAssertEqual(self.viewer.actions.count, 0U, @"fit=%d", fit);
+	}
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
+	NSMutableDictionary *binding = [[recorder keyboardFields:[self key:@"\177" flags:0]] mutableCopy];
+	binding[@"action"] = @(COViewerParentFolder);
+	NSArray *custom = [self.groups[0] arrayByAddingObject:binding];
+	[self.viewer setValue:custom forKey:@"keyArray"];
+	[grid setPageKey:custom];
+	for (NSString *key in @[@"\177", @"\b"]) {
+		[self.viewer keyAction:[self key:key flags:0]];
+		grid.lastAction = -1;
+		[grid action:[self key:key flags:0]];
+		XCTAssertEqual(grid.lastAction, COViewerParentFolder);
+	}
+	XCTAssertEqualObjects(self.viewer.actions, (@[@(COViewerParentFolder), @(COViewerParentFolder)]));
 }
 
 - (void)testHoldingFourthColumnKeysDoesNotToggleReaderControlsAfterOpeningAPage
@@ -191,6 +344,54 @@
 	}
 }
 
+- (void)testOriginalImageKeepsBackspaceSeparateAndReservesSpaceInBothDirections
+{
+	NSRect frame = NSMakeRect(0, 0, 300, 200);
+	FullImagePanel *panel = [[FullImagePanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled
+		backing:NSBackingStoreBuffered defer:YES];
+	NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+	scroll.documentView = [[FullImageView alloc] initWithFrame:scroll.contentView.bounds];
+	[panel.contentView addSubview:scroll];
+	[panel setTarget:self.viewer];
+	[panel setPageKey:@[
+		@{@"key":@"\b", @"modifier":@0, @"action":@0},
+		@{@"key":@"\177", @"modifier":@0, @"action":@1},
+		@{@"key":@" ", @"modifier":@0, @"action":@1},
+		@{@"key":@" ", @"modifier":@1, @"action":@0}
+	]];
+	[panel keyDown:[self key:@"\b" flags:0]];
+	[panel keyDown:[self key:@"\177" flags:0]];
+	[panel keyDown:[self key:@" " flags:0]];
+	[panel keyDown:[self key:@" " flags:NSEventModifierFlagShift]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@0, @1, @0, @1]));
+}
+
+- (void)testThumbnailRemoteMenuUsesBaseAndKeepsItsButtonCode
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setPageKey:@[
+		@{@"key":@"\177", @"modifier":@100, @"action":@1},
+		@{@"key":@"\b", @"modifier":@0, @"action":@5},
+		@{@"key":@"\b", @"modifier":@100, @"action":@4}
+	]];
+	[grid appleRemoteAction:@"\b"];
+	XCTAssertEqual(grid.lastAction, 4);
+	XCTAssertFalse([grid canPerformGridAction:34]);
+}
+
+- (void)testDividedWidthRemoteMenuAndKeyboardBackspaceUseDifferentBindings
+{
+	[self.viewer setValue:@3 forKey:@"fitScreenMode"];
+	[self.viewer setValue:@[
+		@{@"key":@"\b", @"modifier":@100, @"action":@4},
+		@{@"key":@"\177", @"modifier":@100, @"action":@5},
+		@{@"key":@"\177", @"modifier":@0, @"action":@1}
+	] forKey:@"keyArrayMode3"];
+	[self.viewer timeredRemoteButtonEvent:@"\b" repeating:NO];
+	[self.viewer keyAction:[self key:@"\b" flags:0]];
+	XCTAssertEqualObjects(self.viewer.actions, (@[@4, @1]));
+}
+
 - (void)testOriginalImageUsesTheSameReadingDirectionAsTheViewer
 {
 	NSRect frame = NSMakeRect(0, 0, 300, 200);
@@ -214,17 +415,17 @@
 {
 	NSEvent *(^press)(NSString *, NSEventModifierFlags, BOOL) = ^NSEvent *(NSString *key, NSEventModifierFlags flags, BOOL repeat) {
 		return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
-			timestamp:0 windowNumber:0 context:nil characters:flags ? @"∫" : key
+			timestamp:0 windowNumber:0 context:nil characters:flags ? @"ç" : key
 			charactersIgnoringModifiers:key isARepeat:repeat keyCode:0];
 	};
 	for (int mode = 0; mode < 4; mode++) {
 		[self.viewer setValue:@(mode) forKey:@"readMode"];
 		[self.viewer.actions removeAllObjects];
-		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, NO)];
-		[self.viewer keyAction:press(@"b", NSEventModifierFlagOption, YES)];
-		[self.viewer keyAction:press(@"b", 0, NO)];
-		[self.viewer keyAction:press(@"b", 0, YES)];
-		[self.viewer keyAction:press(@"b", 0, NO)];
+		[self.viewer keyAction:press(@"c", NSEventModifierFlagOption, NO)];
+		[self.viewer keyAction:press(@"c", NSEventModifierFlagOption, YES)];
+		[self.viewer keyAction:press(@"c", 0, NO)];
+		[self.viewer keyAction:press(@"c", 0, YES)];
+		[self.viewer keyAction:press(@"c", 0, NO)];
 		[self.viewer keyAction:press(@" ", 0, YES)];
 		XCTAssertEqualObjects(self.viewer.actions, (@[@53, @54, @54, @0]));
 	}
@@ -250,19 +451,22 @@
 	[viewer setValue:[loader itemAtIndex:1] forKey:@"secondImage"];
 	[viewer setValue:@3 forKey:@"loopCheck"];
 	[viewer setNextPageIndex:2];
+	NSString *format = NSLocalizedString(@"Actual Size — %@", @"");
+	NSString *first = [NSString localizedStringWithFormat:format, @"1.pdf"];
+	NSString *second = [NSString localizedStringWithFormat:format, @"2.pdf"];
 	[viewer displayOriginalPageAtIndex:1];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	XCTAssertNotNil(view.image);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 	[viewer nextOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	[viewer prevOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	XCTAssertEqualObjects(panel.title, first);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 	[viewer prevOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 1.pdf");
+	XCTAssertEqualObjects(panel.title, first);
 	[viewer nextOriginal];
-	XCTAssertEqualObjects(panel.title, @"original 2.pdf");
+	XCTAssertEqualObjects(panel.title, second);
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 }
 
@@ -291,7 +495,8 @@
 	XCTAssertEqual(self.viewer.actions.count, 0U);
 	[[ThumbnailController new] action:event];
 	[[FullImagePanel new] keyDown:event];
-	[[PreferenceController new] keyConfigAction:event];
+	Class<KeyboardRecording> recorder = NSClassFromString(@"cooViewer.InputBindingEditor");
+	XCTAssertNil([recorder keyboardFields:event]);
 }
 
 - (void)testPageNumberBeforeTheFirstImageIsReady
@@ -309,8 +514,13 @@
 	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
 	[self.viewer setValue:loader forKey:@"imageLoader"];
 	[self.viewer setValue:loader.pathArray forKey:@"completeMutableArray"];
-	[self.viewer setValue:[NSImage new] forKey:@"firstImage"];
-	[self.viewer setValue:[NSImage new] forKey:@"secondImage"];
+	[self.viewer renewReadingSequence];
+	NSImage *first = [loader itemAtIndex:1 allowPlaceholder:NO];
+	NSImage *second = [loader itemAtIndex:2 allowPlaceholder:NO];
+	XCTAssertNotNil(first);
+	XCTAssertNotNil(second);
+	[self.viewer setValue:first forKey:@"firstImage"];
+	[self.viewer setValue:second forKey:@"secondImage"];
 	[self.viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];
 	[self.viewer setNextPageIndex:3];
 	[self.viewer switchSingle:nil];
@@ -318,6 +528,8 @@
 	[self.viewer switchSingle:nil];
 	XCTAssertTrue(self.viewer.hasSecondImage);
 	XCTAssertTrue(NSEqualRanges(self.viewer.composedRange, NSMakeRange(1, 2)));
+	XCTAssertEqual(self.viewer.image1, first);
+	XCTAssertEqual(self.viewer.image2, second);
 	XCTAssertEqual(self.viewer.nowPage, 2);
 }
 

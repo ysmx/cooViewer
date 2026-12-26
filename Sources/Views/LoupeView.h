@@ -18,7 +18,6 @@
     
     Controller *targetController;
     
-    NSAffineTransform *transform;
     int lensSize;
     int interpolation;
     

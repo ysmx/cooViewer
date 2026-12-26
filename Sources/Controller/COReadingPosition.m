@@ -1,5 +1,6 @@
 #import "COReadingPosition.h"
 #import "COImageLoader.h"
+#import "cooViewer-Swift.h"
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -8,18 +9,28 @@
 - (instancetype)initInSequence:(COReadingSequence *)sequence index:(int)index original:(NSString *)original;
 @end
 
+@interface COOriginalFile ()
+- (instancetype)initWithPath:(NSString *)path expectedVersion:(NSArray *)version;
+@end
+
+@interface COReadingSequence ()
+@property (nonatomic, readonly) NSArray *outerVersion;
+@end
+
 @implementation COReadingSequence {
 	NSString *_outerArchive;
+	NSNumber *_hasMultipleFolders;
 }
 
-- (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(NSString *)archive
+- (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(COImageLoader *)archive
 {
 	if (!(self = [super init]) || !loader) return nil;
 	_loader = loader;
 	_root = loader.filePath;
 	_recursive = loader.readSubFolder;
 	_listing = loader.isBookShelf;
-	_outerArchive = [archive copy];
+	_outerArchive = [archive.filePath copy];
+	_outerVersion = archive.documentVersion;
 	_items = loader.showsEmptyPlaceholder ? @[] : [loader.pathArray copy];
 	return self;
 }
@@ -39,6 +50,14 @@
 	return !(recursive && loader.listedFolders.count);
 }
 
+- (BOOL)hasMultipleFolders
+{
+	// Membership is fixed for a published sequence. A shortcut refresh must
+	// not scan every path again when the selection or a grid cell changes.
+	if (!_hasMultipleFolders) _hasMultipleFolders = @(_loader.hasMultipleFolders);
+	return _hasMultipleFolders.boolValue;
+}
+
 - (COReadingPosition *)positionAtIndex:(int)index
 {
 	if (index < 0 || index >= _items.count || index >= _loader.itemCount ||
@@ -46,9 +65,64 @@
 	return [[COReadingPosition alloc] initInSequence:self index:index
 		original:_outerArchive ?: [_loader itemPathAtIndex:index]];
 }
+
+// A temporary error image can be drawn but cannot stand in for a page
+// in the reusable composite. This test never touches the disk.
+- (BOOL)canCacheSpreadWithFirstImage:(NSImage *)first secondImage:(NSImage *)second
+{
+	NSArray *version = _loader.documentVersion;
+	return _loader.supportsSpreads && [version isEqual:[COImageSource versionOfImage:first]] &&
+		[version isEqual:[COImageSource versionOfImage:second]];
+}
+
+// Explicit pairing changes a saved preference. Only current originals
+// can authorize the edit, including the enclosing book of a nested archive.
+- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second
+{
+	return [self canCacheSpreadWithFirstImage:first secondImage:second] &&
+		[_loader.documentVersion isEqual:COFileVersion(_root)] &&
+		(!_outerArchive || [_outerVersion isEqual:COFileVersion(_outerArchive)]);
+}
+
+static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLookup *lookup)
+{
+	int page = [bookmark[@"page"] intValue];
+	if (page < 1 || page > items.count || [bookmark[@"unresolvedImagePage"] boolValue]) return NO;
+	NSDictionary *identity = bookmark[@"shelfItem"][@"fileIdentity"];
+	return !identity || [identity isEqual:lookup ? [lookup identityAtIndex:page - 1] : COBookFileIdentity(items[page - 1])];
+}
+
++ (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items
+{
+	return COAvailableBookmark(bookmark, items, nil);
+}
+
++ (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
+					afterPage:(NSNumber *)current forward:(BOOL)forward
+{
+	if (!items.count || !marks.count) return nil;
+	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:marks.count];
+	for (NSDictionary *mark in marks) [pages addObject:@([mark[@"page"] intValue])];
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:items];
+	NSInteger index = [ViewerBookmarkSearch firstIndexInPages:pages afterPage:current forward:forward accepting:^BOOL(NSInteger i) {
+		return COAvailableBookmark(marks[i], items, lookup);
+	}];
+	return index == NSNotFound ? nil : marks[index];
+}
+
++ (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items
+{
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:items];
+	NSMutableArray *available = [NSMutableArray arrayWithCapacity:bookmarks.count];
+	for (NSDictionary *bookmark in bookmarks)
+		if (COAvailableBookmark(bookmark, items, lookup)) [available addObject:bookmark];
+	return available;
+}
 @end
 
-@implementation COReadingPosition
+@implementation COReadingPosition {
+	NSArray *_displayedVersion;
+}
 - (instancetype)initInSequence:(COReadingSequence *)sequence index:(int)index original:(NSString *)original
 {
 	if (!(self = [super init])) return nil;
@@ -60,9 +134,30 @@
 	_folder = [loader.listedFolders containsObject:_item];
 	_cover = [loader isCoverAtIndex:index];
 	NSString *path = [loader openablePathAtIndex:index];
-	if (![path isEqual:sequence.root] && (loader.isBookShelf || [[COImageLoader fileTypes] containsObject:path.pathExtension.lowercaseString]))
+	if (![path isEqual:sequence.root] && (loader.isBookShelf || [COImageLoader isBookPath:path]))
 		_openPath = path;
 	return self;
+}
+
+- (COReadingPosition *)positionForImage:(NSImage *)image
+{
+	NSArray *version = [COImageSource versionOfImage:image];
+	if (!version) return self;
+	// A nested book reads an extracted copy, but all file actions refer
+	// to the archive that supplied the extraction.
+	COReadingPosition *shown = [[COReadingPosition alloc] initInSequence:_sequence index:_index original:_originalPath];
+	NSArray *document = _sequence.loader.documentVersion;
+	if (!document || [document isEqual:version]) {
+		shown->_displayedVersion = [_originalPath isEqual:_sequence.root] || !_sequence.loader.isInTempDir
+			? version : _sequence.outerVersion;
+	}
+	return shown;
+}
+
+- (COOriginalFile *)originalForFileAction
+{
+	if (!_displayedVersion) return nil;
+	return [[COOriginalFile alloc] initWithPath:_originalPath expectedVersion:_displayedVersion];
 }
 
 - (BOOL)belongsTo:(COReadingSequence *)sequence
@@ -72,33 +167,93 @@
 }
 @end
 
-// Carbon aliases can follow a replacement at the old path. Only use file
+// An alias can follow a replacement at the old path. Only use file
 // numbers on volumes advertising persistent IDs and guard against ID reuse.
-NSDictionary *COBookFileIdentity(NSString *path)
+static NSDictionary *COIdentity(NSString *path, NSMutableDictionary *volumes)
 {
 	struct stat file;
 	if (!path.length || stat(path.fileSystemRepresentation, &file) != 0 || !file.st_birthtimespec.tv_sec) return nil;
-	NSURL *url = [NSURL fileURLWithPath:path];
-	NSDictionary *volume = [url resourceValuesForKeys:@[NSURLVolumeIsLocalKey, NSURLVolumeSupportsPersistentIDsKey,
-		NSURLVolumeUUIDStringKey] error:NULL];
-	if (![volume[NSURLVolumeIsLocalKey] boolValue] || ![volume[NSURLVolumeSupportsPersistentIDsKey] boolValue] ||
-		!volume[NSURLVolumeUUIDStringKey]) return nil;
-	return @{@"volume": volume[NSURLVolumeUUIDStringKey], @"file": @(file.st_ino),
-		@"created": @(file.st_birthtimespec.tv_sec), @"nanoseconds": @(file.st_birthtimespec.tv_nsec)};
+	NSString *uuid = volumes[@(file.st_dev)];
+	if (!uuid) {
+		NSURL *url = [NSURL fileURLWithPath:path isDirectory:S_ISDIR(file.st_mode)];
+		NSDictionary *volume = [url resourceValuesForKeys:@[NSURLVolumeIsLocalKey, NSURLVolumeSupportsPersistentIDsKey,
+			NSURLVolumeUUIDStringKey] error:NULL];
+		if (![volume[NSURLVolumeIsLocalKey] boolValue] || ![volume[NSURLVolumeSupportsPersistentIDsKey] boolValue]) return nil;
+		uuid = volume[NSURLVolumeUUIDStringKey];
+		if (!uuid) return nil;
+		volumes[@(file.st_dev)] = uuid;
+	}
+	return @{@"volume":uuid, @"file":@(file.st_ino), @"created":@(file.st_birthtimespec.tv_sec),
+		@"nanoseconds":@(file.st_birthtimespec.tv_nsec)};
 }
+
+NSDictionary *COBookFileIdentity(NSString *path)
+{
+	return COIdentity(path, nil);
+}
+
+@implementation COItemLookup {
+	NSArray<NSString *> *_items;
+	NSMutableDictionary *_volumes, *_identities, *_indexes;
+}
+
+- (instancetype)initWithItems:(NSArray<NSString *> *)items
+{
+	if ((self = [super init])) _items = items;
+	return self;
+}
+
+- (NSUInteger)indexOfPath:(NSString *)path
+{
+	if (!path.length) return NSNotFound;
+	if (!_indexes) {
+		_indexes = [NSMutableDictionary dictionaryWithCapacity:_items.count];
+		NSUInteger i = 0;
+		for (NSString *item in _items) {
+			NSString *key = item.precomposedStringWithCanonicalMapping;
+			if (!_indexes[key]) _indexes[key] = @(i);
+			++i;
+		}
+	}
+	NSNumber *index = _indexes[path.precomposedStringWithCanonicalMapping];
+	return index ? index.unsignedIntegerValue : NSNotFound;
+}
+
+- (NSDictionary *)identityAtIndex:(NSUInteger)index
+{
+	if (index >= _items.count) return nil;
+	if (!_volumes) {
+		_volumes = [NSMutableDictionary dictionary];
+		_identities = [NSMutableDictionary dictionary];
+	}
+	NSDictionary *identity = _identities[@(index)];
+	if (!identity) {
+		identity = COIdentity(_items[index], _volumes);
+		if (identity) _identities[@(index)] = identity;
+	}
+	return identity;
+}
+@end
 
 @implementation COOriginalFile {
 	int _descriptor;
+	NSArray *_expectedVersion;
 }
 
 // During a single action an open descriptor pins the file even on volumes
 // without persistent IDs. Compare the entry itself, never a substituted link.
 - (instancetype)initWithPath:(NSString *)path
 {
+	return [self initWithPath:path expectedVersion:nil];
+}
+
+- (instancetype)initWithPath:(NSString *)path expectedVersion:(NSArray *)version
+{
 	if (!(self = [super init])) return nil;
 	_descriptor = -1;
 	if (!path.isAbsolutePath) return nil;
 	_path = [path copy];
+	_expectedVersion = [version copy];
 	_descriptor = open(_path.fileSystemRepresentation, O_EVTONLY | O_CLOEXEC | O_NOFOLLOW);
 	return [self isUnchanged] ? self : nil;
 }
@@ -113,6 +268,7 @@ NSDictionary *COBookFileIdentity(NSString *path)
 	struct stat original, entry;
 	return _descriptor >= 0 && !fstat(_descriptor, &original) && !lstat(_path.fileSystemRepresentation, &entry) &&
 		(S_ISREG(entry.st_mode) || S_ISDIR(entry.st_mode)) &&
-		original.st_dev == entry.st_dev && original.st_ino == entry.st_ino;
+		original.st_dev == entry.st_dev && original.st_ino == entry.st_ino &&
+		(!_expectedVersion || [_expectedVersion isEqual:COFileVersion(_path)]);
 }
 @end

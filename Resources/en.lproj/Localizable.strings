@@ -11,22 +11,16 @@
 "Appearance" = "Appearance";
 
 /* No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode key setting?" = "Are you sure you want to reset the %@ mode key setting?";
+"BackSkip" = "Skip Backward";
 
 /* No comment provided by engineer. */
-"Are you sure you want to reset the %@ mode mouse setting?" = "Are you sure you want to reset the %@ mode mouse setting?";
+"ChangeReadMode" = "Cycle Reading Mode or Direction";
 
 /* No comment provided by engineer. */
-"BackSkip" = "BackSkip";
+"ChangeSortMode" = "Cycle Sort Order";
 
 /* No comment provided by engineer. */
-"ChangeReadMode" = "ChangeReadMode";
-
-/* No comment provided by engineer. */
-"ChangeSortMode" = "ChangeSortMode";
-
-/* No comment provided by engineer. */
-"ChangeViewMode" = "ChangeViewMode";
+"ChangeViewMode" = "Cycle View Modes";
 
 /* No comment provided by engineer. */
 "Close" = "Close";
@@ -44,16 +38,7 @@
 "Descending" = "Descending";
 
 /* No comment provided by engineer. */
-"Delete Settings" = "Delete Settings";
-
-/* No comment provided by engineer. */
-"Delete this Bookmark" = "Delete this Bookmark";
-
-/* No comment provided by engineer. */
 "Do you really want to move %@ to the trash?" = "Do you really want to move %@ to the trash?";
-
-/* No comment provided by engineer. */
-"Do you want to go to %i page?" = "Do you want to go to %i page?";
 
 /* No comment provided by engineer. */
 "DragScroll" = "DragScroll";
@@ -65,54 +50,52 @@
 "Fit to Screen" = "Fit to Screen";
 
 /* No comment provided by engineer. */
-"Fit to Screen Width" = "Fit to Screen Width";
+"Fit to Screen Width" = "Fit to Width";
 
 /* No comment provided by engineer. */
-"Fit to Screen Width(divide)" = "Fit to Screen Width(divide)";
+"Fit to Screen Width(divide)" = "One Side at a Time";
 
 /* No comment provided by engineer. */
-"Fullscreen" = "Toggle Fullscreen / Window";
+"Fullscreen" = "Enter Full Screen";
 
 /* No comment provided by engineer. */
 "General" = "General";
 
 /* No comment provided by engineer. */
-"Go to %" = "Go to %";
+"Go to %" = "Go to Percentage";
 
 /* No comment provided by engineer. */
-"Go to FirstPage" = "Go to FirstPage";
+"Go to FirstPage" = "First";
 
 /* No comment provided by engineer. */
-"Go to LastPage" = "Go to LastPage";
+"Go to LastPage" = "Last";
 
 /* No comment provided by engineer. */
-"Go to Page" = "Go to Page";
-"Remember This Position" = "Remember This Position";
-"Switchback" = "Switchback";
-"Switchback (Page %@)" = "Switchback (Page %@)";
-"Switchback (Pages %@)" = "Switchback (Pages %@)";
-"Switchback (%@, Page %@)" = "Switchback (%@, Page %@)";
-"Switchback (%@, Pages %@)" = "Switchback (%@, Pages %@)";
-"Remembered page %@" = "Remembered page %@";
-"Remembered pages %@" = "Remembered pages %@";
+"Go to Page" = "Go to Number";
+"Place Checkpoint" = "Place Checkpoint";
+"Switch Back to Checkpoint" = "Switch Back to Checkpoint";
+"Switch Back to Previous Position" = "Switch Back to Previous Position";
+"Checkpoint.Placed" = "Checkpoint placed (%@)";
+"Switchback.OtherBook" = "%@, %@";
+"Page %@" = "Page %@";
+"Pages %@" = "Pages %@";
+"Image %@" = "Image %@";
+"Item %@" = "Item %@";
 
 /* No comment provided by engineer. */
-"Go to the last page" = "Go to the last page";
+"HalfNext/PrevPage*" = "Move by One*";
 
 /* No comment provided by engineer. */
-"HalfNext/PrevPage*" = "HalfNext/PrevPage*";
+"HalfNextPage" = "Advance by One";
 
 /* No comment provided by engineer. */
-"HalfNextPage" = "HalfNextPage";
-
-/* No comment provided by engineer. */
-"HalfPreviousPage" = "HalfPreviousPage";
+"HalfPreviousPage" = "Go Back by One";
 
 /* No comment provided by engineer. */
 "Input" = "Input";
 
 /* No comment provided by engineer. */
-"Last/TopPage*" = "Last/TopPage*";
+"Last/TopPage*" = "Last/First*";
 
 /* No comment provided by engineer. */
 "Left to Right" = "Left to Right";
@@ -148,82 +131,76 @@
 "Next Bookmark" = "Next Bookmark";
 
 /* No comment provided by engineer. */
-"Next Folder" = "Next Folder";
+"Next Folder" = "Next Book or Folder";
 
 /* No comment provided by engineer. */
 "Next/PrevBookmark*" = "Next/PrevBookmark*";
 
 /* No comment provided by engineer. */
-"Next/PrevFolder(Archive)*" = "Next/PrevFolder(Archive)*";
+"Next/PrevFolder(Archive)*" = "Next/Previous Book or Folder*";
 
 /* No comment provided by engineer. */
-"Next/PrevPage*" = "Next/PrevPage*";
+"Next/PrevPage*" = "Next/Previous*";
 
 /* No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)*" = "Next/PrevSubFolder(Archive)*";
+"Next/PrevSubFolder(Archive)*" = "Start of Next/Previous Subfolder*";
 
 /* No comment provided by engineer. */
 "NextBookmark" = "NextBookmark";
 
 /* No comment provided by engineer. */
-"NextFolder(Archive)" = "Next Book";
+"NextFolder(Archive)" = "Next Book or Folder";
 
 /* No comment provided by engineer. */
-"NextPage" = "NextPage";
+"NextPage" = "Next";
 
 /* No comment provided by engineer. */
-"NextSubFolder(Archive)" = "Next Subfolder";
+"NextSubFolder(Archive)" = "Start of Next Subfolder";
 
 /* No comment provided by engineer. */
-"No Scale" = "No Scale";
+"No Scale" = "Actual Size";
 
 /* No comment provided by engineer. */
-"Open the last page" = "Open the last page";
+"Open the last page" = "Return to Last Position";
 
 /* No comment provided by engineer. */
 "PageDown" = "PageDown";
 
 /* No comment provided by engineer. */
-"PageDown + NextPage" = "PageDown + NextPage";
+"PageDown + NextPage" = "Scroll Down or Advance";
 
 /* No comment provided by engineer. */
 "PageUp" = "PageUp";
 
 /* No comment provided by engineer. */
-"PageUp + PrevPage" = "PageUp + PrevPage";
+"PageUp + PrevPage" = "Scroll Up or Go Back";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage" = "PageUp/Down + Prev/NextPage";
+"PageUp/Down + Prev/NextPage" = "Scroll or Navigate";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage*" = "PageUp/Down + Prev/NextPage*";
+"PageUp/Down + Prev/NextPage*" = "Scroll or Navigate*";
 
 /* No comment provided by engineer. */
 "Previous Bookmark" = "Previous Bookmark";
 
 /* No comment provided by engineer. */
-"Previous Folder" = "Previous Folder";
+"Previous Folder" = "Previous Book or Folder";
 
 /* No comment provided by engineer. */
 "PreviousBookmark" = "PreviousBookmark";
 
 /* No comment provided by engineer. */
-"PreviousFolder(Archive)" = "Previous Book";
+"PreviousFolder(Archive)" = "Previous Book or Folder";
 
 /* No comment provided by engineer. */
-"PreviousPage" = "PreviousPage";
+"PreviousPage" = "Previous";
 
 /* No comment provided by engineer. */
-"PreviousSubFolder(Archive)" = "Previous Subfolder";
+"PreviousSubFolder(Archive)" = "Start of Previous Subfolder";
 
 /* No comment provided by engineer. */
 "Remove Bookmark" = "Remove Bookmark";
-
-/* No comment provided by engineer. */
-"Reset key setting" = "Reset key setting";
-
-/* No comment provided by engineer. */
-"Reset mouse setting" = "Reset mouse setting";
 
 /* No comment provided by engineer. */
 "Right to Left" = "Right to Left";
@@ -265,9 +242,6 @@
 "Setting of %@ is not found.\nDo you want to use a setting of %@ ?" = "Setting of %1$@ is not found.\nDo you want to use a setting of %2$@ ?";
 
 /* No comment provided by engineer. */
-"Show in Finder" = "Show in Finder";
-
-/* No comment provided by engineer. */
 "Show in Finder(L/R)*" = "Show in Finder(L/R)*";
 
 /* No comment provided by engineer. */
@@ -277,25 +251,25 @@
 "Show in Finder(right)" = "Show in Finder(right)";
 
 /* No comment provided by engineer. */
-"Show Thumbnail" = "Show Thumbnail";
+"Show Thumbnail" = "Show Thumbnails";
 
 /* No comment provided by engineer. */
 "ShowLoupe" = "ShowLoupe";
 
 /* No comment provided by engineer. */
-"ShowNumber" = "ShowNumber";
+"ShowNumber" = "Show Numbers";
 
 /* No comment provided by engineer. */
-"ShowPageBar" = "ShowPageBar";
+"ShowPageBar" = "Show Navigation Bar";
 
 /* No comment provided by engineer. */
 "Shuffle" = "Shuffle";
 
 /* No comment provided by engineer. */
-"Skip" = "Skip";
+"Skip" = "Skip Forward";
 
 /* No comment provided by engineer. */
-"Skip/BackSkip*" = "Skip/BackSkip*";
+"Skip/BackSkip*" = "Skip Forward/Backward*";
 
 /* No comment provided by engineer. */
 "Slideshow" = "Slideshow";
@@ -310,16 +284,16 @@
 "Stop Slideshow" = "Stop Slideshow";
 
 /* No comment provided by engineer. */
-"Switch Single/Bind" = "Switch Single/Bind";
+"Switch Single/Bind" = "Toggle Spread";
 
 /* No comment provided by engineer. */
-"SwitchSingle/Bind" = "SwitchSingle/Bind";
+"SwitchSingle/Bind" = "Toggle Spread";
 
 /* No comment provided by engineer. */
 "unknown" = "unknown";
 
 /* No comment provided by engineer. */
-"View at Original Size" = "View at Original Size";
+"View at Original Size" = "Show at Actual Size";
 
 /* No comment provided by engineer. */
 "ViewOriginal(L/R)*" = "ViewOriginal(L/R)*";
@@ -343,16 +317,16 @@
 "Are you sure you want to delete the setting which file is not found?" = "Are you sure you want to delete the setting which file is not found?";
 
 /* No comment provided by engineer. */
-"Change current folder" = "Change current folder";
+"Change current folder" = "Change Current Folder";
 
 /* No comment provided by engineer. */
-"Disposing of settings" = "Disposing of settings";
+"Disposing of settings" = "Clean Up Settings";
 
 /* No comment provided by engineer. */
-"Disposing of settings was canceled" = "Disposing of settings was canceled";
+"Disposing of settings was canceled" = "Settings cleanup canceled";
 
 /* No comment provided by engineer. */
-"Disposing of settings was completed" = "Disposing of settings was completed";
+"Disposing of settings was completed" = "Settings cleanup complete";
 
 /* No comment provided by engineer. */
 "File" = "File";
@@ -370,7 +344,7 @@
 "The parent folder of current book was changed. Do you want to follow?" = "The parent folder of current book was changed. Do you want to follow?";
 
 /* No comment provided by engineer. */
-"The current opening book was moved. Are you sure you want to change current folder?" = "The current opening book was moved. Are you sure you want to change current folder?";
+"The current opening book was moved. Are you sure you want to change current folder?" = "The open book has moved. Switch to its new folder?";
 
 /* No comment provided by engineer. */
 "Cancel" = "Cancel";
@@ -379,13 +353,13 @@
 "OK" = "OK";
 
 /* No comment provided by engineer. */
-"EnlargeViewMode" = "EnlargeViewMode";
+"EnlargeViewMode" = "Larger View Mode";
 
 /* No comment provided by engineer. */
-"HalfNext/PrevPage**" = "HalfNext/PrevPage**";
+"HalfNext/PrevPage**" = "Move by One**";
 
 /* No comment provided by engineer. */
-"Last/TopPage**" = "Last/TopPage**";
+"Last/TopPage**" = "Last/First**";
 
 /* No comment provided by engineer. */
 "Move to Trash(L/R)**" = "Move to Trash(L/R)**";
@@ -394,19 +368,19 @@
 "Next/PrevBookmark**" = "Next/PrevBookmark**";
 
 /* No comment provided by engineer. */
-"Next/PrevFolder(Archive)**" = "Next/PrevFolder(Archive)**";
+"Next/PrevFolder(Archive)**" = "Next/Previous Book or Folder**";
 
 /* No comment provided by engineer. */
-"Next/PrevPage**" = "Next/PrevPage**";
+"Next/PrevPage**" = "Next/Previous**";
 
 /* No comment provided by engineer. */
-"Next/PrevSubFolder(Archive)**" = "Next/PrevSubFolder(Archive)**";
+"Next/PrevSubFolder(Archive)**" = "Start of Next/Previous Subfolder**";
 
 /* No comment provided by engineer. */
-"PageUp/Down + Prev/NextPage**" = "PageUp/Down + Prev/NextPage**";
+"PageUp/Down + Prev/NextPage**" = "Scroll or Navigate**";
 
 /* No comment provided by engineer. */
-"ReduceViewMode" = "ReduceViewMode";
+"ReduceViewMode" = "Smaller View Mode";
 
 /* No comment provided by engineer. */
 "Rotate(L/R)**" = "Rotate(L/R)**";
@@ -415,7 +389,7 @@
 "Show in Finder(L/R)**" = "Show in Finder(L/R)**";
 
 /* No comment provided by engineer. */
-"Skip/BackSkip**" = "Skip/BackSkip**";
+"Skip/BackSkip**" = "Skip Forward/Backward**";
 
 /* No comment provided by engineer. */
 "ViewOriginal(L/R)**" = "ViewOriginal(L/R)**";
@@ -457,8 +431,8 @@
 "Custom (%@)…" = "Custom (%@)…";
 "Enter a value from 0.1 to 300 seconds." = "Enter a value from 0.1 to 300 seconds.";
 
-"First Folder" = "First Book";
-"Last Folder" = "Last Book";
+"First Folder" = "First Book or Folder";
+"Last Folder" = "Last Book or Folder";
 "Open Selected Item" = "Open Selected Item";
 "Enclosing Folder" = "Enclosing Folder";
 
@@ -481,3 +455,347 @@
 "Folder slots" = "Folder slots";
 "Thumbnail columns" = "Thumbnail columns";
 "Thumbnail rows" = "Thumbnail rows";
+"Image" = "Image";
+"Browse" = "Browse";
+"Sort Order" = "Sort Order";
+"Sort By" = "Sort By";
+"Page Order" = "Page Order";
+"Right to Left (Spread)" = "Right to Left (Spread)";
+"Left to Right (Spread)" = "Left to Right (Spread)";
+"Reading Direction and Spreads" = "Reading Direction and Spreads";
+"Image Direction" = "Image Direction";
+"Layout Direction" = "Layout Direction";
+"Restore Defaults?" = "Restore Defaults?";
+"Restore Defaults" = "Restore Defaults";
+"Reset folder settings" = "Restore the direction and sort order for this folder.";
+"Reset image settings" = "Restore the viewing direction and sort order for images in this folder.";
+"Reset book settings" = "Restore the reading mode and page order for this book and clear individual spread settings.";
+"Cycle Reading Mode" = "Cycle Reading Mode";
+"Reverse Image Direction" = "Reverse Image Direction";
+"Reverse Layout Direction" = "Reverse Layout Direction";
+"Split Spread" = "Show Spread One Side at a Time";
+"Split Image" = "Show Image One Side at a Time";
+"Toggle Spread" = "Toggle Spread";
+"Show This Page Alone" = "Show This Page Alone";
+"Pair with Next Page" = "Pair with Next Page";
+"Pair with Previous Page" = "Pair with Previous Page";
+"Resume Reading" = "Resume Reading";
+"Resume at image %i?" = "Resume at image %i?";
+"Resume at page %i?" = "Resume at page %i?";
+"Resume at item %i?" = "Resume at item %i?";
+"Show Navigation Bar" = "Show Navigation Bar";
+"Hide Navigation Bar" = "Hide Navigation Bar";
+"Show Thumbnails" = "Show Thumbnails";
+"Close Thumbnails" = "Close Thumbnails";
+"Show Loupe" = "Show Loupe";
+"Hide Loupe" = "Hide Loupe";
+"Show Left Image at Actual Size" = "Show Left Image at Actual Size";
+"Show Right Image at Actual Size" = "Show Right Image at Actual Size";
+"Show at Actual Size on Left" = "Show at Actual Size on Left";
+"Show at Actual Size on Right" = "Show at Actual Size on Right";
+"Show Left Neighbor at Actual Size" = "Show Left Neighbor at Actual Size";
+"Show Right Neighbor at Actual Size" = "Show Right Neighbor at Actual Size";
+"Start of Next Subfolder" = "Start of Next Subfolder";
+"Start of This Subfolder" = "Start of This Subfolder";
+"Start of Previous Subfolder" = "Start of Previous Subfolder";
+"Forward to %@" = "Forward to %@";
+"Back to %@" = "Back to %@";
+"Image %i" = "Image %i";
+"Item %i" = "Item %i";
+"Position" = "Position";
+"Next Page" = "Next Page";
+"Previous Page" = "Previous Page";
+"First Page" = "First Page";
+"Last Page" = "Last Page";
+"Page Number" = "Page Number";
+"Go to Page…" = "Go to Page…";
+"Show Page Number" = "Show Page Number";
+"Hide Page Number" = "Hide Page Number";
+"Next Image" = "Next Image";
+"Previous Image" = "Previous Image";
+"First Image" = "First Image";
+"Last Image" = "Last Image";
+"Image Number" = "Image Number";
+"Go to Image…" = "Go to Image…";
+"Show Image Number" = "Show Image Number";
+"Hide Image Number" = "Hide Image Number";
+"Next Item" = "Next Item";
+"Previous Item" = "Previous Item";
+"First Item" = "First Item";
+"Last Item" = "Last Item";
+"Item Number" = "Item Number";
+"Go to Item…" = "Go to Item…";
+"Show Item Number" = "Show Item Number";
+"Hide Item Number" = "Hide Item Number";
+"Next Grid" = "Next Grid";
+"Previous Grid" = "Previous Grid";
+"First Grid" = "First Grid";
+"Last Grid" = "Last Grid";
+"Reading Direction" = "Reading Direction";
+"Show books as spreads" = "Show books as spreads";
+"Defaults Restored" = "Defaults Restored";
+"Open Previous Item" = "Open Previous Item";
+"%@ (%@)" = "%@ (%@)";
+"Enter Full Screen" = "Enter Full Screen";
+"Exit Full Screen" = "Exit Full Screen";
+"Show Filters" = "Show Filters";
+"Hide Filters" = "Hide Filters";
+"Page Order (Ascending)" = "Page Order (Ascending)";
+"Page Order (Descending)" = "Page Order (Descending)";
+"Basic (Fit to Screen)" = "Basic (Fit to Screen)";
+"Add Shortcut…" = "Add Shortcut…";
+"Remove" = "Remove";
+"Navigation" = "Navigation";
+"Hierarchy & Books" = "Hierarchy & Books";
+"File & Other" = "File & Other";
+"Scroll" = "Scroll";
+"Percentage Jumps" = "Percentage Jumps";
+"Apple Remote" = "Apple Remote";
+"Skip Forward %@" = "Skip Forward %@";
+"Skip Backward %@" = "Skip Backward %@";
+"Go to %@%%" = "Go to %@%%";
+/* Input */
+"Input.Keyboard" = "Keyboard";
+"Input.Mouse" = "Mouse & Trackpad";
+"Input.Base" = "Fit to Screen";
+"Input.Width" = "Fit to Width";
+"Input.Actual" = "Actual Size";
+"Input.MouseScope" = "⌘4 shares clicks with ⌘2 and drags and gestures with ⌘3.";
+"Input.KeyScope" = "Shared by Actual Size and One Side at a Time.";
+"Input.Scroll" = "When scrolling is possible";
+"Input.Sensitivity" = "Page turn sensitivity";
+"Input.Reverse" = "⇄ Reverse for left-to-right reading";
+"Input.Pages" = " pages";
+"Input.Times" = "×";
+"Input.Unknown" = "Unknown input";
+"Input.Button" = "Button";
+"Input.Button0" = "Left";
+"Input.Button1" = "Right";
+"Input.Button2" = "Middle";
+"Input.SecondaryClick" = "Right-click";
+"Input.ControlClick" = "⌃Click";
+"Input.Motion0" = "click";
+"Input.Motion1" = "drag";
+"Input.Motion2" = "drag ←";
+"Input.Motion3" = "drag →";
+"Input.Motion4" = "drag ↑";
+"Input.Motion5" = "drag ↓";
+"Input.Gesture1" = "Swipe →";
+"Input.Gesture2" = "Swipe ←";
+"Input.Gesture3" = "Swipe ↑";
+"Input.Gesture4" = "Swipe ↓";
+"Input.Gesture5" = "Pinch in";
+"Input.Gesture6" = "Pinch out";
+"Input.Gesture7" = "Rotate clockwise";
+"Input.Gesture8" = "Rotate counterclockwise";
+"Input.Layer0" = "Common";
+"Input.Layer1" = "Fit to Width";
+"Input.Layer2" = "Actual Size / One Side";
+"Input.Volume up" = "Volume +";
+"Input.Volume down" = "Volume −";
+"Input.Left" = "Left";
+"Input.Right" = "Right";
+"Input.Menu" = "Menu";
+"Input.Play" = "Play";
+"Input.Shadowed" = "Inactive binding. Click to edit or delete.";
+"Input.Add" = "Add binding";
+"Input.Percent" = "Go to Percentage";
+"Input.Inherited" = "Common binding";
+"Input.Reset" = "Reset";
+"Input.Action" = "Choose action";
+"Input.Listening" = "Press a key";
+"Input.Record" = "Enter Key";
+"Input.Conflict" = "Resolve conflict";
+"Input.Keep" = "Keep both (first binding wins)";
+"Input.Replace" = "Replace";
+"Input.Apply" = "Apply";
+"Input.Cancel" = "Cancel";
+"Input.Restore" = "Use Common";
+"Input.Delete" = "Delete";
+"Input.Invalid" = "Choose an action and a compatible input.";
+"Input.Number" = "Enter a valid value for this action.";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のページ / 画面右半分クリック＝前のページ" = "Normal reading, right to left — Left half: Next page / Right half: Previous page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝1ページ進む / 画面右半分クリック＝1ページ戻る" = "Normal reading, right to left — Left half: Forward one page / Right half: Back one page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝最終ページ / 画面右半分クリック＝先頭ページ" = "Normal reading, right to left — Left half: Last page / Right half: First page";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のしおり / 画面右半分クリック＝前のしおり" = "Normal reading, right to left — Left half: Next bookmark / Right half: Previous bookmark";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のフォルダ / 画面右半分クリック＝前のフォルダ" = "Normal reading, right to left — Left half: Next folder / Right half: Previous folder";
+"通常閲覧時・右から左のとき：画面左半分クリック＝指定ページ数進む / 画面右半分クリック＝指定ページ数戻る" = "Normal reading, right to left — Left half: Skip forward / Right half: Skip backward";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左側の原寸表示 / 画面右半分クリック＝右側の原寸表示" = "Normal reading, right to left — Left half: Actual size on left / Right half: Actual size on right";
+"通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ" = "Normal reading, right to left — Left half: Scroll down or advance / Right half: Scroll up or go back";
+"通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ" = "Normal reading, right to left — Left half: Next subfolder / Right half: Previous subfolder";
+"通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転" = "Normal reading, right to left — Left half: Rotate left / Right half: Rotate right";
+"Input.Divided" = "One Side";
+"Input.Shortcuts" = "Assignments by view mode";
+"Input.RemoteButtons" = "Apple Remote Buttons";
+"Input.Search" = "Search actions or keys";
+"Input.SearchInput" = "Search actions or inputs";
+"Input.Jump" = "Go to section";
+"Input.NoMatch" = "No matching actions";
+"Input.Arrows" = "Arrows";
+"Input.Characters" = "Characters";
+"Input.Other" = "Other";
+"Input.Navigation" = "Navigation";
+"Input.Hierarchy" = "Hierarchy";
+"Input.PageSteps" = "Page Steps";
+"Input.Ends" = "First and Last";
+"Input.Continuous" = "Continuous Reading";
+"Input.JumpTo" = "Number and Percentage";
+"Input.RestorePrevious" = "Restore Previous…";
+"Input.RestoreConfirm" = "Restore the key assignments you used before updating to 1.8?";
+"Input.RestoreScope" = "This replaces any customizations made since the update in all view modes.";
+"Input.RestoreKeyboard" = "Restore Previous";
+"Input.Folders" = "Books and Folders";
+"Input.Scrolling" = "Scrolling";
+"Input.Bookmarks" = "Bookmarks";
+"Input.Switchback" = "Switchback";
+"Input.Display" = "View";
+"Input.Image" = "Image";
+"Input.Reading" = "Reading and Sorting";
+"Input.Files" = "Files and Windows";
+"Input.ForwardBy" = "Forward %@ Pages";
+"Input.BackBy" = "Back %@ Pages";
+"Input.AtPercent" = "Go to %@%%";
+"Input.DisplayMode" = "View Modes";
+"Input.ParentPreview" = "Preview Enclosing Folder";
+"Input.HoldCommand" = "Hold ⌘";
+"Input.HoldAlias" = "Hold Command";
+"Input.Fixed" = "Fixed assignment";
+"Input.Unassigned" = "Unassigned";
+"Input.Specific" = "This mode only";
+"Input.SharedWith" = "Shared with %@";
+"Input.ReverseLegend" = "⇄ Reverses with direction";
+"Input.ResetShortcuts" = "Reset Key Assignments…";
+"Input.ResetAssignments" = "Reset Assignments…";
+"Input.ResetShortcutsConfirm" = "Reset key assignments to their defaults?";
+"Input.ResetConfirm" = "Reset %@ assignments?";
+"Input.ResetScope" = "This removes customizations in all view modes.";
+"Input.ActionLabel" = "Action";
+"Input.Amount" = "Value";
+"Input.Key" = "Key";
+"Input.Trigger" = "Input";
+"Input.Common" = "Common";
+"Input.NewTitle" = "Add Binding — %@";
+"Input.EditTitle" = "Edit Binding — %@";
+"Input.OverrideTitle" = "Override Binding — %@";
+"Input.New" = "Add";
+"Input.Edit" = "Change";
+"Input.Override" = "Override";
+"Input.ListenMouse" = "Click or drag here";
+"Input.ListenRemote" = "Press a button";
+"Input.Begin" = "Start Input";
+"Input.Stop" = "Stop";
+"Input.CommonScope" = "Also used in other view modes unless overridden.";
+"Input.ConflictMessage" = "%@ is already assigned to “%@”.";
+"Input.Fallback" = "The common binding for %@ is “%@”.";
+"Input.OriginalFallback" = "In the separate Actual Size window, %@ keeps its common action “%@”.";
+"Input.StillAvailable" = "The common binding for %@ stays active.";
+"Input.Reserved" = "The assignment for %@ can’t be changed.";
+"Input.PercentRange" = "Enter an integer between 0 and 100.";
+
+"Input.Guide" = "Keyboard Controls";
+"Input.Changes" = "Key Changes in %@";
+"Input.ToCurrent" = "Current Controls";
+"Input.ChangeHeading" = "Main Changes";
+"Input.PreviousLayout" = "Before";
+"Input.NewLayout" = "New Defaults";
+"Input.UpdateHeading" = "New Key Assignments";
+"Input.ApplyHeading" = "Key Assignments in 1.8";
+"Input.UpdateMovement" = "The new defaults let you use WASD like the arrow keys.";
+"Input.CarryOver" = "Keep existing customizations";
+"Input.UpdateConflicts" = "Choose an action for each conflicting key.";
+"Input.ExistingCustomizations" = "Existing Customizations";
+"Input.AllModes" = "All view modes";
+"Input.ExceptMode" = "All except %@";
+"Input.OtherModes" = "Other view modes";
+"Input.AfterUpdate" = "After";
+"Input.UpdateRestoreHint" = "Restore your previous assignments anytime in Settings → Input → Keyboard.";
+"Input.UpdateSaveHint" = "Click OK in Settings to save your changes.";
+"Input.UseNew" = "Use New Assignments";
+"Input.Migrate" = "Apply These Assignments";
+"Input.ApplyUpdate" = "Apply 1.8 Changes…";
+"Input.UpdateRetry" = "cooViewer will try to save your selection again the next time it opens.";
+"Input.SaveFailed" = "Couldn’t save the input settings.";
+"Input.UpdateFailed" = "Couldn’t save the key assignments.";
+"Input.UpdateUnavailable" = "The current assignments couldn’t be verified. No changes were applied.";
+"Input.ToggleHint" = "Show/Hide";
+"Input.Position" = "Open by Position";
+"Input.GridRange" = "Go to Grid 1–10";
+"Input.PercentDigits" = "Go to 0–90%";
+"Input.Digits" = "Enter Number";
+"Input.DeleteDigit" = "Delete Last Digit";
+"Input.ConfirmNumber" = "Go to Number";
+"Input.ItemsForward" = "Forward %@ Items";
+"Input.ItemsBack" = "Back %@ Items";
+"Input.ImagesForward" = "Forward %@ Images";
+"Input.ImagesBack" = "Back %@ Images";
+"Input.ChangeMarks" = "Next / Previous Bookmark";
+"Input.ChangeSides" = "Actual Size on Left / Right";
+"Input.CloseOriginal" = "Close Actual Size";
+"Input.CloseViewer" = "Close Viewer";
+"Input.OriginalStart" = "Top Left";
+"Input.OriginalEnd" = "Bottom Right";
+"Input.OriginalUp" = "Screen Up / Previous Image";
+"Input.OriginalDown" = "Screen Down / Next Image";
+"Bookmark Removal" = "Bookmark Removal";
+"Bookmark Addition" = "Bookmark Addition";
+"Input.GuideFilters" = "Toggle Filters";
+
+/* Settings cleanup */
+"Remove settings, bookmarks, and reading positions for deleted books?" = "Remove settings, bookmarks, and reading positions for deleted books?";
+"Records removed: %lu. Deferred: %lu." = "Records removed: %lu. Deferred: %lu.";
+
+/* Appearance */
+"White" = "White";
+"White 50%" = "White 50%";
+"Light Gray" = "Light Gray";
+"Gray" = "Gray";
+"Dark Gray" = "Dark Gray";
+"Black" = "Black";
+"Black 80%" = "Black 80%";
+"Blue" = "Blue";
+"Cyan" = "Cyan";
+"Green" = "Green";
+"Magenta" = "Magenta";
+"Orange" = "Orange";
+"Purple" = "Purple";
+"Red" = "Red";
+"Yellow" = "Yellow";
+"Clear" = "Clear";
+"Other…" = "Other…";
+"%@ · %g pt" = "%@ · %g pt";
+"MB" = "MB";
+
+/* Folder, page and thumbnail accessibility */
+"No Bookmarks" = "No Bookmarks";
+"AX.Folder" = "Folder %@";
+"AX.Book" = "Book %@";
+"AX.Image" = "Image %@";
+"AX.NumberedImage" = "Image %d, %@";
+"AX.PositionKey" = "Press %@ to open";
+"AX.ParentFolder" = "Parent folder %@";
+"AX.ParentBook" = "Enclosing book %@";
+"AX.Bookmark" = "%@, bookmark %@";
+"AX.PageBookmark" = "%@, bookmark on page %d, %@";
+"AX.BookmarksOnly" = "Show bookmarked items only";
+"AX.ShowSpreads" = "Show spreads";
+"AX.NextThumbnails" = "Next thumbnails";
+"AX.PreviousThumbnails" = "Previous thumbnails";
+
+/* Opening and editing */
+"Password" = "Password";
+"File unavailable" = "File unavailable";
+"Actual Size — %@" = "Actual Size — %@";
+"Could not open the link." = "Could not open the link.";
+"Bookmarks changed. Check the updated list." = "Bookmarks changed. Check the updated list.";
+"The original file could not be verified." = "The original file could not be verified.";
+"Reopen the item and check its contents before moving it to the Trash." = "Reopen the item and check its contents before moving it to the Trash.";
+"Could not open “%@”." = "Could not open “%@”.";
+"%@ Check the file and try opening it again." = "%@ Check the file and try opening it again.";
+"The contents could not be read." = "The contents could not be read.";
+
+/* Bookmark editor */
+"Move to Bookmark" = "Move to Bookmark";
+"Open" = "Open";
+"Unregister" = "Unregister";
+"Unregister Book" = "Unregister Book";
+"Unregistering will delete all of its bookmarks." = "Unregistering will delete all of its bookmarks.";

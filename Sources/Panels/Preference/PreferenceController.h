@@ -3,7 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #import "Controller.h"
 #import "COColorPopUpButton.h"
-#import "COTextView.h"
+@class InputBindingEditor, InputPreferencesView, ShortcutMigration;
 #import "CustomWindow.h"
 #import "AccessorySettingView.h"
 
@@ -47,25 +47,16 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 @interface PreferenceController : NSObject
 {
 
-	NSMutableDictionary *lastInput;
-	NSMutableArray *currentKeyArray;
-	NSMutableArray *currentMouseArray;
-
-	NSMutableArray *keyArray;
-	NSMutableArray *keyArrayMode2;
-	NSMutableArray *keyArrayMode3;
-	NSMutableArray *mouseArray;
-	NSMutableArray *mouseArrayMode2;
-	NSMutableArray *mouseArrayMode3;
+	InputBindingEditor *inputEditor;
+	InputPreferencesView *inputView;
+	IBOutlet NSTabViewItem *inputTab;
+	IBOutlet NSMenu *keyActions;
+	IBOutlet NSMenu *mouseActions;
 
 	NSUserDefaults *defaults;
 
-	IBOutlet NSPopUpButton *sortModePopUpButton;
-	NSButton *sortDescendingButton;
+	IBOutlet NSBox *readingBox;
 
-
-	IBOutlet NSButton *changeOpenWithCheck;
-	IBOutlet NSButton *changeCreatorCheck;
 
 	IBOutlet NSButton *hideMenubarCheck;
 	IBOutlet NSButton *showThumbnailCheck;
@@ -79,28 +70,10 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet Controller *controller;
     IBOutlet NSPopUpButton *enlargePopUpButton;
     IBOutlet NSButton *fitOriginalCheck;
-    IBOutlet NSTabView *inputTabView;
-    IBOutlet NSTableView *inputTableView;
     IBOutlet NSPopUpButton *interpolationPopUpButton;
-    IBOutlet NSPanel *keyConfigPanel;
-    IBOutlet NSPopUpButton *keyModePopUpButton;
-    IBOutlet NSPopUpButton *keyPanelPopUpButton;
-	IBOutlet NSButton *keyPanelSwitchActionCheck;
-    IBOutlet NSTextField *keyValueTextField;
     IBOutlet NSPopUpButton *loopPopUpButton;
     IBOutlet NSTextField *loupeSizeTextField;
     IBOutlet NSTextField *loupeRateTextField;
-    IBOutlet NSPanel *mouseConfigPanel;
-    IBOutlet NSPopUpButton *mouseModePopUpButton;
-    IBOutlet NSPopUpButton *mousePanelActionPopUpButton;
-    IBOutlet NSPopUpButton *mousePanelButtonPopUpButton;
-    IBOutlet NSPopUpButton *mousePanelClickPopUpButton;
-    IBOutlet NSButton *mousePanelControlCheck;
-    IBOutlet NSButton *mousePanelOptionCheck;
-    IBOutlet NSButton *mousePanelShiftCheck;
-	IBOutlet NSButton *mousePanelSwitchActionCheck;
-    IBOutlet NSTableView *mouseTableView;
-    IBOutlet NSTextField *mouseValueTextField;
     IBOutlet NSButton *openLastFolderCheck;
     IBOutlet COColorPopUpButton *pageBarBGColor;
     IBOutlet COColorPopUpButton *pageBarBorderColor;
@@ -113,9 +86,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 	IBOutlet NSButton *pageNumAutoHideCheck;
     IBOutlet NSPanel *preferences;
     IBOutlet NSPopUpButton *prevPageActionPopUpButton;
-    IBOutlet NSButtonCell *readLeftButton;
-    IBOutlet NSButtonCell *readRightButton;
-    IBOutlet NSButton *readSingleCheckButton;
     IBOutlet NSButton *readSubFolderCheck;
     IBOutlet NSButton *rememberBookSettingsCheck;
     IBOutlet NSTextField *singleSettingTextField;
@@ -142,7 +112,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet AccessorySettingView *accessorySettingView;
 
 
-    IBOutlet COTextView *keyPanelTextView;
 
     IBOutlet NSPopUpButton *goToLastPopUpButton;
 
@@ -155,27 +124,25 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
     IBOutlet NSButton *useCalayerCheck;
 }
++ (NSDictionary *)defaultKeyboardBindings;
 + (NSArray*)defaultKeyArray;
 + (NSDictionary *)defaultFullscreenKeyBinding;
-+ (BOOL)addDefaultFullscreenKeyBindingIfPossibleToArray:(NSMutableArray *)bindings;
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
-+ (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
-+ (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings;
 + (NSArray*)defaultKeyArrayMode2;
 + (NSArray*)defaultKeyArrayMode3;
 + (NSArray*)defaultMouseArray;
 + (NSArray*)defaultMouseArrayMode2;
 + (NSArray*)defaultMouseArrayMode3;
 
-+ (void)setDefaultKeyArray;
-+ (void)setDefaultKeyArrayMode2;
-+ (void)setDefaultKeyArrayMode3;
++ (ShortcutMigration *)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings;
 + (void)setDefaultMouseArray;
 + (void)setDefaultMouseArrayMode2;
 + (void)setDefaultMouseArrayMode3;
 
 
 - (void)preferences;
+@property (nonatomic, readonly) NSMenu *keyActions;
+- (BOOL)isRecordingRemote;
+- (void)recordRemote:(NSString *)characters;
 
 - (IBAction)showFontPanel:(id)sender;
 
@@ -186,19 +153,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
 - (IBAction)changeFontColor:(id)sender;
 - (IBAction)changeFontBGColor:(id)sender;
-- (IBAction)keyConfig:(id)sender;
-- (IBAction)keyConfigAction:(id)sender;
-- (IBAction)keyConfigDelete:(id)sender;
-- (IBAction)keyPanelCancel:(id)sender;
-- (IBAction)keyPanelOk:(id)sender;
-- (IBAction)keyPanelPopUpButtonAction:(id)sender;
-- (IBAction)mouseConfig:(id)sender;
-- (IBAction)mouseConfigDelete:(id)sender;
-- (IBAction)mousePanelActionPopUpButtonAction:(id)sender;
-- (IBAction)mousePanelCancel:(id)sender;
-- (IBAction)mousePanelOk:(id)sender;
-- (IBAction)selectedKeyMode:(id)sender;
-- (IBAction)selectedMouseMode:(id)sender;
 - (IBAction)setValueToSlider:(id)sender;
 - (IBAction)sheetCancel:(id)sender;
 - (IBAction)sheetOk:(id)sender;
@@ -206,15 +160,11 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 - (IBAction)changeBufferingMode:(id)sender;
 
 
-- (IBAction)keyReset:(id)sender;
-- (IBAction)mouseReset:(id)sender;
 
-- (IBAction)dummyAction:(id)sender;
 
 - (IBAction)disposeSettings:(id)sender;
 - (IBAction)disposeSettingsCancel:(id)sender;
 
-- (void)sheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo;
 
 
 	- (IBAction)setPosition:(id)sender;
@@ -222,6 +172,4 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 	- (IBAction)resetPageBarPositionAndSize:(id)sender;
 	- (IBAction)resetPageNumberAppearance:(id)sender;
 	- (IBAction)resetPageBarAppearance:(id)sender;
-	- (BOOL)inKeyEdit;
-- (void)setKeyCharacters:(NSString*)characters;
 @end

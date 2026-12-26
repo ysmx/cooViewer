@@ -17,10 +17,7 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 {
 	IBOutlet AccessoryWindow *accessoryWindow;
 	IBOutlet AccessoryView *accessoryView;
-	
-	BOOL needFirstScroll;
-	
-	
+
 	BOOL didFirst;
 	NSWindow *lensWindow;
 	int maxEnlargement;
@@ -35,32 +32,19 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	NSRect fRect;
 	NSRect sRect;
 	NSCursor *crossCursor;
-	NSRect lensRect;
-	
-	
-	/*#import <QuartzCore/QuartzCore.h>*/
-	/*OTHER_LDFLAGS -weak_framework QuartzCore*/
+
 	NSImage *_image;
 	NSPoint oldPoint;
 	NSPoint cursorMoved;
-	BOOL rightPage;
 	
-	//id target; 
-	Controller *target;
-	SEL selector;
+	__weak Controller *target;
 	double time;
-	NSTimer *timer;
 	float setting;
-	
 
-	
 	int interpolation;
 	int fitScreenMode;
 	BOOL images;
-	
-	
-	
-	
+
 	NSMutableDictionary *dragScrollDic;
 	
 	COPointerPhase pointerPhase;
@@ -79,7 +63,9 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	int pendingDoubleClickRestorePage;
 }
 
--(void)setScreenFitMode:(int)mode;
+- (void)setPreferences;
+- (void)wheelSetting:(float)value;
+- (void)setScreenFitMode:(int)mode;
 
 -(void)setUseCalayer:(BOOL)use;
 -(void)setInterpolation:(int)index;
@@ -111,7 +97,6 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 
 
 -(void)setDragScroll:(NSArray*)array mode:(int)mode;
-//-(void)setAccessory:(id)ac;
 
 - (BOOL)isLoupeVisible;
 -(void)setLoupe;
@@ -128,6 +113,8 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 -(int)displayedImageIndexAtCurrentMouseLocation;
 - (int)displayedImageIndexAtWindowPoint:(NSPoint)pt;
 - (NSImage *)shelfImageAtIndex:(int)index;
+- (NSSize)shelfCoverBounds;
+- (NSImageInterpolation)imageInterpolation;
 - (NSRect)shelfRectForSlot:(COShelfSlot)slot;
 - (int)visibleShelfIndexForSlot:(COShelfSlot)slot;
 - (COReadingPosition *)positionForEvent:(NSEvent *)event;
@@ -135,8 +122,9 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 - (COShelfSlot)slotForSpreadImage:(int)index;
 @property (nonatomic, readonly) BOOL isShelfMoving;
 - (void)transitionShelfBy:(int)step;
-- (void)refreshMovingShelfKeys;
+- (void)refreshShelfKeys;
 - (void)finishShelfMotion;
+- (void)clearShelfLayers;
 @property (nonatomic, readonly) BOOL reversesSpreadOrder;
 -(void)setSlideshow:(BOOL)b;
 -(void)setInfoString:(NSString*)string;

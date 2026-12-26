@@ -27,11 +27,6 @@
 
 #import "AppleRemote.h"
 
-#import <IOKit/IOKitLib.h>
-#import <IOKit/IOCFPlugIn.h>
-#import <IOKit/hid/IOHIDKeys.h>
-#import <IOKit/IOKitLib.h>
-
 static void IOREInterestCallback(
 								 void *			refcon,
 								 io_service_t	service,
@@ -55,67 +50,40 @@ const char* AppleRemoteDeviceName = "AppleIRController";
 	return AppleRemoteDeviceName;
 }
 
-- (id) initWithDelegate: (id) _remoteControlDelegate {
-	if ((self = [super initWithDelegate: _remoteControlDelegate])) {
-		// A security update in february of 2007 introduced an odd behavior.
-		// Whenever SecureEventInput is activated or deactivated the exclusive access
-		// to the apple remote control device is lost. This leads to very strange behavior where
-		// a press on the Menu button activates FrontRow while your app still gets the event.
-		// A great number of people have complained about this.	
-		//
-		// Finally I found a way to get the state of the SecureEventInput
-		// With that information I regain access to the device each time when the SecureEventInput state
-		// is changing.
-		io_registry_entry_t root = IORegistryGetRootEntry( kIOMasterPortDefault );  
-		if (root != MACH_PORT_NULL) {
-			notifyPort = IONotificationPortCreate( kIOMasterPortDefault );
-			if (notifyPort) {
-				CFRunLoopSourceRef runLoopSource = IONotificationPortGetRunLoopSource(notifyPort);	
-				CFRunLoopRef gRunLoop = CFRunLoopGetCurrent();
-				CFRunLoopAddSource(gRunLoop, runLoopSource, kCFRunLoopDefaultMode);
-				
-				io_registry_entry_t entry = IORegistryEntryFromPath( kIOMasterPortDefault, kIOServicePlane ":/");
-				if (entry != MACH_PORT_NULL) {
-					kern_return_t kr;
-					kr = IOServiceAddInterestNotification(notifyPort,
-														  entry,
-														  kIOBusyInterest, 
-														  &IOREInterestCallback, self, &eventSecureInputNotification );
-					if (kr != KERN_SUCCESS) {				
-						NSLog(@"Error when installing EventSecureInput Notification");
-						IONotificationPortDestroy(notifyPort);
-						notifyPort = NULL;
-					}
-					IOObjectRelease(entry);
-				}				
-			}
-			IOObjectRelease(root);
-		}
-		
-		lastSecureEventInputState = [self retrieveSecureEventInputState];			
+- (void)stopObservingSecureInput {
+	if (eventSecureInputNotification) {
+		IOObjectRelease(eventSecureInputNotification);
+		eventSecureInputNotification = IO_OBJECT_NULL;
 	}
-	return self;
+	if (notifyPort) {
+		// The notification port owns its run loop source.
+		IONotificationPortDestroy(notifyPort);
+		notifyPort = NULL;
+	}
 }
 
-- (void)dealloc
-{
-	IONotificationPortDestroy(notifyPort);
-	notifyPort = NULL;
-	IOObjectRelease (eventSecureInputNotification);
-	eventSecureInputNotification = MACH_PORT_NULL;		
-	
-	[super dealloc];
+- (void)openRemoteControlDevice {
+	[super openRemoteControlDevice];
+	if (notifyPort || ![self isListeningToRemote] || ![self isOpenInExclusiveMode]) return;
+
+	// Secure Event Input changes can revoke exclusive access to the remote.
+	lastSecureEventInputState = [self retrieveSecureEventInputState];
+	io_registry_entry_t entry = IORegistryEntryFromPath(CORemoteMainPort(), kIOServicePlane ":/");
+	if (!entry) return;
+	notifyPort = IONotificationPortCreate(CORemoteMainPort());
+	CFRunLoopSourceRef source = notifyPort ? IONotificationPortGetRunLoopSource(notifyPort) : NULL;
+	if (source && IOServiceAddInterestNotification(notifyPort, entry, kIOBusyInterest,
+		IOREInterestCallback, self, &eventSecureInputNotification) == KERN_SUCCESS && eventSecureInputNotification) {
+		CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+	} else {
+		[self stopObservingSecureInput];
+	}
+	IOObjectRelease(entry);
 }
 
-- (void)finalize
-{
-	IONotificationPortDestroy(notifyPort);	
-	notifyPort = NULL;
-	// Although IOObjectRelease is not documented as thread safe, I was assured at WWDC09 that it is.	
-	IOObjectRelease (eventSecureInputNotification);
-	eventSecureInputNotification = MACH_PORT_NULL;
-	
-	[super finalize];
+- (void)closeRemoteControlDevice:(BOOL)shallSendNotifications {
+	[self stopObservingSecureInput];
+	[super closeRemoteControlDevice:shallSendNotifications];
 }
 
 - (void) setCookieMappingInDictionary: (NSMutableDictionary*) _cookieToButtonMapping	{
@@ -200,74 +168,37 @@ const char* AppleRemoteDeviceName = "AppleIRController";
 // overwritten to handle a special case with old versions of the rb driver
 + (io_object_t) findRemoteDevice
 {
-	CFMutableDictionaryRef hidMatchDictionary = NULL;
-	IOReturn ioReturnValue = kIOReturnSuccess;	
-	io_iterator_t hidObjectIterator = 0;
-	io_object_t	hidDevice = 0;
-	
-	// Set up a matching dictionary to search the I/O Registry by class
-	// name for all HID class devices
-	hidMatchDictionary = IOServiceMatching([self remoteControlDeviceName]);
-	
-	// Now search I/O Registry for matching devices.
-	ioReturnValue = IOServiceGetMatchingServices(kIOMasterPortDefault, hidMatchDictionary, &hidObjectIterator);
-	
-	if ((ioReturnValue == kIOReturnSuccess) && (hidObjectIterator != 0))
-	{
-		io_object_t matchingService = 0, foundService = 0;
-		BOOL finalMatch = NO;
-		
-		while ((matchingService = IOIteratorNext(hidObjectIterator)))
-		{
-			if (!finalMatch)
-			{
-				CFTypeRef className;
-				
-				if (!foundService)
-				{
-					if (IOObjectRetain(matchingService) == kIOReturnSuccess)
-					{
-						foundService = matchingService;
-					}
-				}
-				
-				if ((className = IORegistryEntryCreateCFProperty((io_registry_entry_t)matchingService, CFSTR("IOClass"), kCFAllocatorDefault, 0)))
-				{
-					if ([(NSString *)className isEqual:[NSString stringWithUTF8String:[self remoteControlDeviceName]]])
-					{
-						if (foundService)
-						{
-							IOObjectRelease(foundService);
-							foundService = 0;
-						}
-						
-						if (IOObjectRetain(matchingService) == kIOReturnSuccess)
-						{
-							foundService = matchingService;
-							finalMatch = YES;
-						}
-					}
-					
-					CFRelease(className);
-				}
+	CFMutableDictionaryRef match = IOServiceMatching([self remoteControlDeviceName]);
+	if (!match) return IO_OBJECT_NULL;
+	io_iterator_t iterator = IO_OBJECT_NULL;
+	IOReturn result = IOServiceGetMatchingServices(CORemoteMainPort(), match, &iterator);
+	if (!iterator) return IO_OBJECT_NULL;
+
+	io_object_t found = IO_OBJECT_NULL;
+	if (result == kIOReturnSuccess) {
+		NSString *name = [NSString stringWithUTF8String:[self remoteControlDeviceName]];
+		io_object_t service;
+		while ((service = IOIteratorNext(iterator))) {
+			CFTypeRef className = IORegistryEntryCreateCFProperty(service, CFSTR("IOClass"), kCFAllocatorDefault, 0);
+			BOOL exact = className && CFEqual(className, (CFStringRef)name);
+			if (className) CFRelease(className);
+			if (exact || !found) {
+				if (found) IOObjectRelease(found);
+				found = service;
+				if (exact) break;
+			} else {
+				IOObjectRelease(service);
 			}
-			
-			IOObjectRelease(matchingService);
 		}
-		
-		hidDevice = foundService;
-		
-		// release the iterator
-		IOObjectRelease(hidObjectIterator);
 	}
-	
-	return hidDevice;
+	IOObjectRelease(iterator);
+	return found;
 }
 
 - (BOOL) retrieveSecureEventInputState {
 	BOOL returnValue = NO;
 	
-	io_registry_entry_t root = IORegistryGetRootEntry( kIOMasterPortDefault );  
+	io_registry_entry_t root = IORegistryGetRootEntry(CORemoteMainPort());
 	if (root != MACH_PORT_NULL) {
 		CFArrayRef arrayRef = IORegistryEntrySearchCFProperty(root, kIOServicePlane, CFSTR("IOConsoleUsers"), NULL, kIORegistryIterateRecursively);
 		if (arrayRef != NULL) {
@@ -295,8 +226,6 @@ const char* AppleRemoteDeviceName = "AppleIRController";
 	// close and open the device again
 	[self closeRemoteControlDevice: NO];
 	[self openRemoteControlDevice];
-	
-	lastSecureEventInputState = newState;
 } 
 
 static void IOREInterestCallback(void *			refcon,
@@ -308,7 +237,6 @@ static void IOREInterestCallback(void *			refcon,
 	(void)messageType;
 	(void)messageArgument;
 	
-	// With garbage collection, such a cast is dangerous because the refcon parameter is not strong.  That means that, unless someone has a strong reference somewhere, the AppleRemote may have already been finalized.  But it should be pretty safe in this case, since if the AppleRemote is finalized, the callback is cancelled and should never be invoked.
 	AppleRemote* remote = (AppleRemote*)refcon;
 	
 	[remote dealWithSecureEventInputChange];

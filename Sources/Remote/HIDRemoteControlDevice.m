@@ -31,20 +31,36 @@
 #import <IOKit/IOCFPlugIn.h>
 #import <IOKit/hid/IOHIDKeys.h>
 
-@interface HIDRemoteControlDevice (PrivateMethods) 
-- (NSDictionary*) cookieToButtonMapping;
-- (IOHIDQueueInterface**) queue;
-- (IOHIDDeviceInterface**) hidDeviceInterface;
-- (void) handleEventWithCookieString: (NSString*) cookieString sumOfValues: (SInt32) sumOfValues; 
-- (void) removeNotifcationObserver;
-- (void) remoteControlAvailable:(NSNotification *)notification;
+typedef struct {
+	IOHIDDeviceInterface122 **device;
+	IOHIDQueueInterface **queue;
+	CFRunLoopSourceRef source;
+	BOOL opened;
+	BOOL created;
+	BOOL started;
+} COHIDConnection;
 
-@end
+static void COReleaseHIDConnection(COHIDConnection connection) {
+	if (connection.source) {
+		CFRunLoopSourceInvalidate(connection.source);
+		CFRelease(connection.source);
+	}
+	if (connection.queue) {
+		if (connection.started) (*connection.queue)->stop(connection.queue);
+		if (connection.created) (*connection.queue)->dispose(connection.queue);
+		(*connection.queue)->Release(connection.queue);
+	}
+	if (connection.device) {
+		if (connection.opened) (*connection.device)->close(connection.device);
+		(*connection.device)->Release(connection.device);
+	}
+}
 
-@interface HIDRemoteControlDevice (IOKitMethods) 
-- (IOHIDDeviceInterface**) createInterfaceForDevice: (io_object_t) hidDevice;
-- (BOOL) initializeCookies;
-- (BOOL) openDevice;
+@interface HIDRemoteControlDevice () {
+	COHIDConnection connection;
+	BOOL opening;
+	BOOL waitingForRemote;
+}
 @end
 
 @implementation HIDRemoteControlDevice
@@ -65,57 +81,29 @@
 }
 
 + (io_object_t) findRemoteDevice {
-	CFMutableDictionaryRef hidMatchDictionary = NULL;
-	IOReturn ioReturnValue = kIOReturnSuccess;	
-	io_iterator_t hidObjectIterator = 0;
-	io_object_t	hidDevice = 0;
-	
-	// Set up a matching dictionary to search the I/O Registry by class
-	// name for all HID class devices
-	hidMatchDictionary = IOServiceMatching([self remoteControlDeviceName]);
-	
-	// Now search I/O Registry for matching devices.
-	ioReturnValue = IOServiceGetMatchingServices(kIOMasterPortDefault, hidMatchDictionary, &hidObjectIterator);
-	
-	if (hidObjectIterator != 0) {
-		if (ioReturnValue == kIOReturnSuccess) {
-			hidDevice = IOIteratorNext(hidObjectIterator);
-		}
-		// release the iterator
-		IOObjectRelease(hidObjectIterator);
-	}
-	
-	// Returned value must be released by the caller when it is finished
-	return hidDevice;
+	CFMutableDictionaryRef match = IOServiceMatching([self remoteControlDeviceName]);
+	return match ? IOServiceGetMatchingService(CORemoteMainPort(), match) : IO_OBJECT_NULL;
 }
 
-- (id) initWithDelegate: (id) _remoteControlDelegate {	
-	if ([[self class] isRemoteAvailable] == NO) {
-		[super dealloc];
-		self = nil;
-	} else if ( (self = [super initWithDelegate: _remoteControlDelegate]) ) {
-		openInExclusiveMode = YES;
-		queue = NULL;
-		hidDeviceInterface = NULL;
-		cookieToButtonMapping = [[NSMutableDictionary alloc] init];
-		
-		[self setCookieMappingInDictionary: cookieToButtonMapping];
-
-		NSEnumerator* enumerator = [cookieToButtonMapping objectEnumerator];
-		NSNumber* identifier;
-		supportedButtonEvents = 0;
-		while( (identifier = [enumerator nextObject]) ) {
-			supportedButtonEvents |= [identifier intValue];
-		}		
+- (id) initWithDelegate: (id) _remoteControlDelegate {
+	self = [super initWithDelegate:_remoteControlDelegate];
+	if (!self) return nil;
+	if (![[self class] isRemoteAvailable]) {
+		[self release];
+		return nil;
 	}
-	
+	openInExclusiveMode = YES;
+	cookieToButtonMapping = [[NSMutableDictionary alloc] init];
+	[self setCookieMappingInDictionary:cookieToButtonMapping];
+	for (NSNumber *identifier in [cookieToButtonMapping objectEnumerator]) {
+		supportedButtonEvents |= [identifier intValue];
+	}
 	return self;
 }
 
 - (void) dealloc {
-	[self removeNotifcationObserver];
-	[self stopListening:self];
-	[cookieToButtonMapping release]; cookieToButtonMapping = nil;
+	[self closeRemoteControlDevice:YES];
+	[cookieToButtonMapping release];
 	[super dealloc];
 }
 
@@ -135,7 +123,7 @@
 }
 	
 - (BOOL) isListeningToRemote {
-	return (hidDeviceInterface != NULL && allCookies != NULL && queue != NULL);	
+	return connection.started;
 }
 
 - (void) setListeningToRemote: (BOOL) value {
@@ -161,108 +149,64 @@
 }
 
 - (void) openRemoteControlDevice {
-	io_object_t hidDevice = [[self class] findRemoteDevice];
-	if (hidDevice == 0) return;
-	
-	if ([self createInterfaceForDevice:hidDevice] == NULL) {
-		goto error;
+	if (opening || waitingForRemote || connection.started) return;
+
+	// Publish the connection only after start succeeds. A stop during setup
+	// cancels the attempt without tearing down an IOKit call in progress.
+	opening = YES;
+	COHIDConnection pending = {0};
+	pending.device = [self createDeviceInterface];
+	IOReturn result = kIOReturnNoDevice;
+	if (opening && pending.device) {
+		IOHIDOptionsType mode = [self isOpenInExclusiveMode] ? kIOHIDOptionsTypeSeizeDevice : kIOHIDOptionsTypeNone;
+		result = (*pending.device)->open(pending.device, mode);
+		pending.opened = result == kIOReturnSuccess;
+		if (opening && pending.opened) pending.started = [self startEventQueue:&pending];
 	}
-	
-	if ([self initializeCookies]==NO) {
-		goto error;
+
+	if (opening && pending.started) {
+		connection = pending;
+		CFRunLoopAddSource(CFRunLoopGetCurrent(), connection.source, kCFRunLoopDefaultMode);
+		CFRunLoopAddSource(CFRunLoopGetCurrent(), connection.source, (CFStringRef)NSModalPanelRunLoopMode);
+	} else {
+		COReleaseHIDConnection(pending);
 	}
-	
-	if ([self openDevice]==NO) {
-		goto error;
+	BOOL wait = opening && result == kIOReturnExclusiveAccess;
+	opening = NO;
+	if (wait) {
+		waitingForRemote = YES;
+		[[NSDistributedNotificationCenter defaultCenter] addObserver:self selector:@selector(remoteControlAvailable:)
+			name:FINISHED_USING_REMOTE_CONTROL_NOTIFICATION object:nil];
+		[[self class] sendRequestForRemoteControlNotification];
 	}
-	goto cleanup;
-	
-error:
-	[self stopListening:self];
-	
-cleanup:	
-	IOObjectRelease(hidDevice);	
 }
 
 - (void) closeRemoteControlDevice: (BOOL) shallSendNotifications {
-	BOOL sendNotification = NO;
-	
-	if (eventSource != NULL) {
-		CFRunLoopRemoveSource(CFRunLoopGetCurrent(), eventSource, kCFRunLoopDefaultMode);
-		CFRunLoopRemoveSource(CFRunLoopGetCurrent(), eventSource, (CFStringRef)NSModalPanelRunLoopMode);
-		CFRelease(eventSource);
-		eventSource = NULL;
+	opening = NO;
+	[self cancelRemoteWait];
+	COHIDConnection previous = connection;
+	connection = (COHIDConnection){0};
+	COReleaseHIDConnection(previous);
+	if (previous.started && shallSendNotifications && [self isOpenInExclusiveMode]) {
+		[[self class] sendFinishedNotifcationForAppIdentifier:nil];
 	}
-	if (queue != NULL) {
-		(*queue)->stop(queue);		
-		
-		//dispose of queue
-		(*queue)->dispose(queue);		
-		
-		//release the queue we allocated
-		(*queue)->Release(queue);	
-		
-		queue = NULL;
-		
-		sendNotification = YES;
-	}
-	
-	if (allCookies != nil) {
-		[allCookies autorelease];
-		allCookies = nil;
-	}
-	
-	if (hidDeviceInterface != NULL) {
-		//close the device
-		(*hidDeviceInterface)->close(hidDeviceInterface);
-		
-		//release the interface	
-		(*hidDeviceInterface)->Release(hidDeviceInterface);
-		
-		hidDeviceInterface = NULL;
-	}
-		
-	if (shallSendNotifications && [self isOpenInExclusiveMode] && sendNotification) {
-		[[self class] sendFinishedNotifcationForAppIdentifier: nil];		
-	}		
 }
 
-- (IBAction) startListening: (id) sender {	
+- (IBAction) startListening: (id) sender {
 	(void)sender;
-	
-	if ([self isListeningToRemote]) return;
-
-	[self willChangeValueForKey:@"listeningToRemote"];	
-
+	if (opening || waitingForRemote || connection.started) return;
+	[self willChangeValueForKey:@"listeningToRemote"];
 	[self openRemoteControlDevice];
-	
-	[self didChangeValueForKey:@"listeningToRemote"];				
+	[self didChangeValueForKey:@"listeningToRemote"];
 }
 
 - (IBAction) stopListening: (id) sender {
 	(void)sender;
-
-	if ([self isListeningToRemote]==NO) return;
-	
-	[self willChangeValueForKey:@"listeningToRemote"];
-	
-	[self closeRemoteControlDevice: YES];
-	
-	[self didChangeValueForKey:@"listeningToRemote"];	
+	BOOL listening = [self isListeningToRemote];
+	if (listening) [self willChangeValueForKey:@"listeningToRemote"];
+	[self closeRemoteControlDevice:YES];
+	if (listening) [self didChangeValueForKey:@"listeningToRemote"];
 }
-
-@end
-
-@implementation HIDRemoteControlDevice (PrivateMethods) 
-
-- (IOHIDQueueInterface**) queue {
-	return queue;
-}
-
-- (IOHIDDeviceInterface**) hidDeviceInterface {
-	return hidDeviceInterface;
-}
-
 
 - (NSDictionary*) cookieToButtonMapping {
 	return cookieToButtonMapping;
@@ -333,204 +277,94 @@ cleanup:
 	}
 }
 
-- (void) removeNotifcationObserver {
-	NSDistributedNotificationCenter* defaultCenter = [NSDistributedNotificationCenter defaultCenter];
-	[defaultCenter removeObserver:self name:FINISHED_USING_REMOTE_CONTROL_NOTIFICATION object:nil];
+- (void)cancelRemoteWait {
+	if (!waitingForRemote) return;
+	waitingForRemote = NO;
+	[[NSDistributedNotificationCenter defaultCenter] removeObserver:self
+		name:FINISHED_USING_REMOTE_CONTROL_NOTIFICATION object:nil];
 }
 
-- (void) remoteControlAvailable:(NSNotification *)notification {
+- (void)remoteControlAvailable:(NSNotification *)notification {
 	(void)notification;
-	[self removeNotifcationObserver];
-	[self startListening: self];
+	if (!waitingForRemote) return;
+	[self cancelRemoteWait];
+	[self startListening:self];
 }
 
-@end
+- (void)drainQueue:(IOHIDQueueInterface **)queue {
+	if (!queue || connection.queue != queue) return;
+	NSMutableString *cookieString = [NSMutableString string];
+	SInt32 sumOfValues = 0;
+	AbsoluteTime zeroTime = {0, 0};
+	while (connection.queue == queue) {
+		IOHIDEventStruct event = {0};
+		if ((*queue)->getNextEvent(queue, &event, zeroTime, 0) != kIOReturnSuccess) break;
+		if (event.elementCookie != 5) {
+			sumOfValues += event.value;
+			[cookieString appendFormat:@"%u_", event.elementCookie];
+		}
+		free(event.longValue);
+	}
+	[self handleEventWithCookieString:cookieString sumOfValues:sumOfValues];
+}
 
-/*	Callback method for the device queue
-Will be called for any event of any type (cookie) to which we subscribe
-*/
-static void QueueCallbackFunction(void* target,  IOReturn result, void* refcon, void* sender) {	
-	(void)refcon;
+static void QueueCallbackFunction(void *target, IOReturn result, void *refcon, void *sender) {
 	(void)sender;
-	
-	if (target == NULL) {
-		NSLog(@"QueueCallbackFunction called with invalid target!");
-		return;
+	if (result != kIOReturnSuccess) return;
+	@autoreleasepool {
+		[(HIDRemoteControlDevice *)target drainQueue:refcon];
 	}
-	NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
-	
-	HIDRemoteControlDevice* remote = (HIDRemoteControlDevice*)target;	
-	IOHIDEventStruct event;	
-	AbsoluteTime 	 zeroTime = {0,0};
-	NSMutableString* cookieString = [NSMutableString string];
-	SInt32			 sumOfValues = 0;
-	while (result == kIOReturnSuccess)
-	{
-		result = (*[remote queue])->getNextEvent([remote queue], &event, zeroTime, 0);		
-		if ( result != kIOReturnSuccess )
-			continue;
-	
-		//printf("%u %d %p\n", event.elementCookie, event.value, event.longValue);		
-		
-		if (((int)event.elementCookie)!=5) {
-			sumOfValues+=event.value;
-			[cookieString appendString:[NSString stringWithFormat:@"%u_", event.elementCookie]];
-		}
-	}
-
-	[remote handleEventWithCookieString: cookieString sumOfValues: sumOfValues];
-	
-	[pool release];
 }
 
-@implementation HIDRemoteControlDevice (IOKitMethods)
+- (IOHIDDeviceInterface122 **)createDeviceInterface {
+	io_object_t service = [[self class] findRemoteDevice];
+	if (!service) return NULL;
+	IOCFPlugInInterface **plugin = NULL;
+	SInt32 score = 0;
+	IOReturn result = IOCreatePlugInInterfaceForService(service, kIOHIDDeviceUserClientTypeID,
+		kIOCFPlugInInterfaceID, &plugin, &score);
+	IOObjectRelease(service);
+	if (!plugin) return NULL;
 
-- (IOHIDDeviceInterface**) createInterfaceForDevice: (io_object_t) hidDevice {
-	io_name_t				className;
-	IOCFPlugInInterface**   plugInInterface = NULL;
-	HRESULT					plugInResult = S_OK;
-	SInt32					score = 0;
-	IOReturn				ioReturnValue = kIOReturnSuccess;
-	
-	hidDeviceInterface = NULL;
-	
-	ioReturnValue = IOObjectGetClass(hidDevice, className);
-	
-	if (ioReturnValue != kIOReturnSuccess) {
-		NSLog(@"Error: Failed to get class name.");
-		return NULL;
-	}
-	
-	ioReturnValue = IOCreatePlugInInterfaceForService(hidDevice,
-													  kIOHIDDeviceUserClientTypeID,
-													  kIOCFPlugInInterfaceID,
-													  &plugInInterface,
-													  &score);
-	if (ioReturnValue == kIOReturnSuccess)
-	{
-		//Call a method of the intermediate plug-in to create the device interface
-		plugInResult = (*plugInInterface)->QueryInterface(plugInInterface, CFUUIDGetUUIDBytes(kIOHIDDeviceInterfaceID), (LPVOID) &hidDeviceInterface);
-		
-		if (plugInResult != S_OK) {
-			NSLog(@"Error: Couldn't create HID class device interface");
+	IOHIDDeviceInterface122 **device = NULL;
+	if (result == kIOReturnSuccess) {
+		HRESULT status = (*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIOHIDDeviceInterfaceID122), (LPVOID)&device);
+		if (status != S_OK && device) {
+			(*device)->Release(device);
+			device = NULL;
 		}
-		// Release
-		if (plugInInterface) (*plugInInterface)->Release(plugInInterface);
 	}
-	return hidDeviceInterface;
+	(*plugin)->Release(plugin);
+	return device;
 }
 
-- (BOOL) initializeCookies {
-	IOHIDDeviceInterface122** handle = (IOHIDDeviceInterface122**)hidDeviceInterface;
-	IOHIDElementCookie		cookie;
-	//long					usage;
-	//long					usagePage;
-	id						object;
-	CFArrayRef				elements = nil;
-	NSDictionary*			element;
-	IOReturn success;
-	
-	if (!handle || !(*handle)) return NO;
-	
-	// Copy all elements, since we're grabbing most of the elements
-	// for this device anyway, and thus, it's faster to iterate them
-	// ourselves. When grabbing only one or two elements, a matching
-	// dictionary should be passed in here instead of NULL.
-	
-	success = (*handle)->copyMatchingElements(handle, NULL, &elements);
-	
-	if ( (success == kIOReturnSuccess) && elements ) {		
-		/*
-		cookies = calloc(NUMBER_OF_APPLE_REMOTE_ACTIONS, sizeof(IOHIDElementCookie)); 
-		memset(cookies, 0, sizeof(IOHIDElementCookie) * NUMBER_OF_APPLE_REMOTE_ACTIONS);
-		*/
-		allCookies = [[NSMutableArray alloc] init];
-		
-		NSEnumerator *elementsEnumerator = [(NSArray*)elements objectEnumerator];
-		
-		while ( (element = [elementsEnumerator nextObject]) ) {						
-			//Get cookie
-			object = [element valueForKey: @kIOHIDElementCookieKey ];
-			if (object == nil || ![object isKindOfClass:[NSNumber class]]) continue;
-			if (object == 0 || CFGetTypeID(object) != CFNumberGetTypeID()) continue;
-			cookie = (IOHIDElementCookie) [object longValue];
-			
-			//Get usage
-			object = [element valueForKey: @kIOHIDElementUsageKey ];
-			if (object == nil || ![object isKindOfClass:[NSNumber class]]) continue;			
-			//usage = [object longValue];
-			
-			//Get usage page
-			object = [element valueForKey: @kIOHIDElementUsagePageKey ];
-			if (object == nil || ![object isKindOfClass:[NSNumber class]]) continue;			
-			//usagePage = [object longValue];
-			
-			//It seems wrong to cast a cookie to a 32 bit integer since it is a void*, but in 64 bit it's actually a uint32_t!  So in both 32 and 64 bit it is 32 bit in size.
-			[allCookies addObject: [NSNumber numberWithUnsignedInt:(uint32_t)cookie]];
+- (BOOL)addElementsToQueue:(IOHIDQueueInterface **)queue device:(IOHIDDeviceInterface122 **)device {
+	CFArrayRef elements = NULL;
+	IOReturn result = (*device)->copyMatchingElements(device, NULL, &elements);
+	BOOL added = NO;
+	if (result == kIOReturnSuccess) {
+		// Collections and duplicate elements may be present but cannot be queued.
+		for (NSDictionary *element in (NSArray *)elements) {
+			NSNumber *cookie = element[@kIOHIDElementCookieKey];
+			if (![cookie isKindOfClass:[NSNumber class]] || CFGetTypeID(cookie) != CFNumberGetTypeID()) continue;
+			if (![element[@kIOHIDElementUsageKey] isKindOfClass:[NSNumber class]] ||
+				![element[@kIOHIDElementUsagePageKey] isKindOfClass:[NSNumber class]]) continue;
+			if ((*queue)->addElement(queue, cookie.unsignedIntValue, 0) == kIOReturnSuccess) added = YES;
 		}
-		
-		CFRelease(elements);
-	} else {
-		return NO;
 	}
-	
-	return YES;
+	if (elements) CFRelease(elements);
+	return added;
 }
 
-- (BOOL) openDevice {
-	HRESULT  result;
-	
-	IOHIDOptionsType openMode = kIOHIDOptionsTypeNone;
-	if ([self isOpenInExclusiveMode]) openMode = kIOHIDOptionsTypeSeizeDevice;	
-	IOReturn ioReturnValue = (*hidDeviceInterface)->open(hidDeviceInterface, openMode);	
-	
-	if (ioReturnValue == KERN_SUCCESS) {		
-		queue = (*hidDeviceInterface)->allocQueue(hidDeviceInterface);
-		if (queue) {
-			result = (*queue)->create(queue, 0, 12);	//depth: maximum number of elements in queue before oldest elements in queue begin to be lost.
-			if (result == kIOReturnSuccess) {
-				IOHIDElementCookie cookie;
-				NSEnumerator *allCookiesEnumerator = [allCookies objectEnumerator];
-				
-				while ( (cookie = (IOHIDElementCookie)[[allCookiesEnumerator nextObject] unsignedIntValue]) ) {
-					(*queue)->addElement(queue, cookie, 0);
-				}			
-										  
-				// add callback for async events			
-				ioReturnValue = (*queue)->createAsyncEventSource(queue, &eventSource);			
-				if (ioReturnValue == KERN_SUCCESS) {
-					ioReturnValue = (*queue)->setEventCallout(queue,QueueCallbackFunction, self, NULL);
-					if (ioReturnValue == KERN_SUCCESS) {
-						CFRunLoopAddSource(CFRunLoopGetCurrent(), eventSource, kCFRunLoopDefaultMode);
-						CFRunLoopAddSource(CFRunLoopGetCurrent(), eventSource, (CFStringRef)NSModalPanelRunLoopMode);
-						
-						//start data delivery to queue
-						(*queue)->start(queue);	
-						return YES;
-					} else {
-						NSLog(@"Error when setting event callback");
-					}
-				} else {
-					NSLog(@"Error when creating async event source");
-				}
-			} else {
-				NSLog(@"Error when creating queue");
-			}
-		} else {
-			NSLog(@"Error when opening device");
-		}
-	} else if (ioReturnValue == kIOReturnExclusiveAccess) {
-		// the device is used exclusive by another application
-		
-		// 1. we register for the FINISHED_USING_REMOTE_CONTROL_NOTIFICATION notification
-		NSDistributedNotificationCenter* defaultCenter = [NSDistributedNotificationCenter defaultCenter];
-		[defaultCenter addObserver:self selector:@selector(remoteControlAvailable:) name:FINISHED_USING_REMOTE_CONTROL_NOTIFICATION object:nil];
-		
-		// 2. send a distributed notification that we wanted to use the remote control				
-		[[self class] sendRequestForRemoteControlNotification];
-	}
-	return NO;				
+- (BOOL)startEventQueue:(COHIDConnection *)pending {
+	IOHIDQueueInterface **queue = (*pending->device)->allocQueue(pending->device);
+	pending->queue = queue;
+	if (!queue || !opening) return NO;
+	pending->created = (*queue)->create(queue, 0, 12) == kIOReturnSuccess;
+	if (!pending->created || !opening || ![self addElementsToQueue:queue device:pending->device]) return NO;
+	if (!opening || (*queue)->createAsyncEventSource(queue, &pending->source) != kIOReturnSuccess || !pending->source) return NO;
+	if (!opening || (*queue)->setEventCallout(queue, QueueCallbackFunction, self, queue) != kIOReturnSuccess) return NO;
+	return opening && (*queue)->start(queue) == kIOReturnSuccess;
 }
 
 @end
-

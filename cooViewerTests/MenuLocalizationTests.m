@@ -30,8 +30,8 @@
 - (void)testFullscreenLookupMatchesLocalizedMainMenuItemTitle
 {
 	NSDictionary *expectedTitles = @{
-		@"ja": @"フルスクリーン／ウィンドウ切替",
-		@"en": @"Toggle Fullscreen / Window"
+		@"ja": @"フルスクリーンにする",
+		@"en": @"Enter Full Screen"
 	};
 	for (NSString *localization in expectedTitles) {
 		NSDictionary *localizable = [self stringsNamed:@"Localizable" localization:localization];
@@ -46,15 +46,16 @@
 {
 	// English is in the base nib. Check the actual menus loaded for this test run.
 	BOOL ja = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
-	NSString *remember = ja ? @"ここを覚える" : @"Remember This Position";
-	NSString *back = ja ? @"スイッチバック" : @"Switchback";
-	XCTAssertEqualObjects(NSLocalizedString(@"Remember This Position", @""), remember);
-	XCTAssertEqualObjects(NSLocalizedString(@"Switchback", @""), back);
+	NSString *remember = ja ? @"チェックポイントを置く" : @"Place Checkpoint";
+	NSString *back = ja ? @"チェックポイントにスイッチバック" : @"Switch Back to Checkpoint";
+	XCTAssertEqualObjects(NSLocalizedString(@"Place Checkpoint", @""), remember);
+	XCTAssertEqualObjects(NSLocalizedString(@"Switch Back to Checkpoint", @""), back);
+	XCTAssertEqualObjects(NSLocalizedString(@"Input.Switchback", @""), ja ? @"スイッチバック" : @"Switchback");
 	id preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
-	for (NSString *outlet in @[@"keyPanelPopUpButton", @"mousePanelActionPopUpButton"]) {
-		NSPopUpButton *popup = [preferences valueForKey:outlet];
-		NSMenu *navigation = [popup.menu itemAtIndex:1].submenu;
-		NSInteger tag = [outlet isEqualToString:@"keyPanelPopUpButton"] ? 53 : 65;
+	for (NSString *outlet in @[@"keyActions", @"mouseActions"]) {
+		NSMenu *menu = [preferences valueForKey:outlet];
+		NSMenu *navigation = [menu itemAtIndex:1].submenu;
+		NSInteger tag = [outlet isEqualToString:@"keyActions"] ? 53 : 65;
 		XCTAssertEqualObjects([navigation itemWithTag:tag].title, remember);
 		XCTAssertEqualObjects([navigation itemWithTag:tag + 1].title, back);
 	}

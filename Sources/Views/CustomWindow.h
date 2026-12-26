@@ -13,9 +13,9 @@
 
 	IBOutlet Controller *controller;
 	NSTimer *cursorTimer;
-	NSTrackingRectTag tag;
-	NSRect mouseRect;
 	BOOL hideMenuBar;
+	BOOL managesMenuBar;
+	NSApplicationPresentationOptions savedMenuAndDockOptions;
 	BOOL resizable;
 	NSUInteger windowedStyleMask;
 	NSRect windowedFrame;
@@ -33,10 +33,6 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame);
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)aScreen;
 - (void)keyDown:(NSEvent *)theEvent;
 - (void)flagsChanged:(NSEvent *)theEvent;
-- (void)mouseEntered:(NSEvent *)theEvent;
-- (void)mouseExited:(NSEvent *)theEvent;
-- (void)updateTrackingRect;
 - (void)refreshCursorAutoHide;
-- (void)refreshMenuBarVisibility;
 
 @end

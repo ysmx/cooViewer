@@ -1,15 +1,13 @@
-
-
 #import <Cocoa/Cocoa.h>
 #import <Quartz/Quartz.h>
 
-
-@interface COPDFImageRep : NSPDFImageRep {
-	NSArray *linkList;
-}
+@interface COPDFImageRep : NSPDFImageRep
 
 @property (nonatomic, readonly) NSData *documentData;
--(void)setLinkList:(NSArray*)array;
--(NSArray*)linkListAtPage:(int)p;
+@property (nonatomic, readonly) BOOL encrypted;
+
++ (instancetype)imageRepWithContentsOfFile:(NSString *)filename error:(NSError **)error;
+- (COPDFImageRep *)representationForPage:(NSInteger)page;
+- (NSArray *)linkListAtPage:(NSInteger)page;
 
 @end

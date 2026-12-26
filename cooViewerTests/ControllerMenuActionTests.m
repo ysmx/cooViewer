@@ -11,6 +11,12 @@
 #import <XCTest/XCTest.h>
 #import "Controller.h"
 #import "PreferenceController.h"
+#import "AccessoryView.h"
+
+@interface PreferenceController (ReadingSettingsTests)
+- (void)co_loadReadingSettings;
+- (void)co_saveReadingSettings;
+@end
 
 @interface ControllerMenuActionTracker : NSObject <NSMenuItemValidation>
 @property (nonatomic) BOOL called;
@@ -49,9 +55,42 @@
 
 @interface MenuViewerStub : Controller
 @property BOOL movedBack;
+@property BOOL navigationAvailable;
 @end
 @implementation MenuViewerStub
 - (void)prevPage { self.movedBack = YES; }
+- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid
+{
+	if (!self.navigationAvailable) return [super commandForAction:action grid:grid];
+	return [COViewerCommand action:action surface:COInputReader waiting:NO position:nil];
+}
+@end
+
+@interface ContextClickViewer : Controller
+@property NSUInteger menus, links, jumps, advances;
+@end
+
+@implementation ContextClickViewer
+- (BOOL)indicator { return YES; }
+- (void)goToPar:(float)position { self.jumps++; }
+- (void)openLink:(NSURL *)url { self.links++; }
+- (void)co_performContextMenu { self.menus++; }
+- (void)co_performNextPage { self.advances++; }
+@end
+
+@interface ContextClickCanvas : CustomImageView
+@end
+@implementation ContextClickCanvas
+- (NSURL *)urlWithPoint:(NSPoint)point
+{
+	return point.y == 50 ? [NSURL URLWithString:@"https://example.invalid/"] : nil;
+}
+@end
+
+@interface ContextClickOverlay : AccessoryView
+@end
+@implementation ContextClickOverlay
+- (NSRect)pageBarRect { return NSMakeRect(0, 0, 300, 20); }
 @end
 
 @interface MenuWindowStub : NSObject
@@ -67,28 +106,166 @@
 
 @implementation ControllerMenuActionTests
 
+- (void)testContextClicksPrecedePageBarAndLinksWithoutTakingOverRightDrags
+{
+	ContextClickViewer *viewer = [ContextClickViewer new];
+	ContextClickCanvas *canvas = [[ContextClickCanvas alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)];
+	[canvas setTarget:viewer];
+	[canvas setValue:[ContextClickOverlay new] forKey:@"accessoryView"];
+	[viewer setValue:canvas forKey:@"imageView"];
+	NSArray *bindings = @[@{@"button":@1, @"modifier":@0, @"action":@6},
+						  @{@"button":@0, @"modifier":@4, @"action":@6},
+						  @{@"button":@1, @"modifier":@2, @"action":@6},
+						  @{@"button":@1, @"modifier":@16, @"action":@6},
+						  @{@"button":@1, @"modifier":@300, @"action":@6}];
+	for (NSString *key in @[@"mouseArray", @"mouseArrayMode2", @"mouseArrayMode3"])
+		[viewer setValue:bindings forKey:key];
+	NSEvent *(^mouse)(NSEventType, CGFloat, CGFloat, NSEventModifierFlags) =
+		^NSEvent *(NSEventType type, CGFloat x, CGFloat y, NSEventModifierFlags flags) {
+			return [NSEvent mouseEventWithType:type location:NSMakePoint(x, y) modifierFlags:flags
+				timestamp:0 windowNumber:0 context:nil eventNumber:1 clickCount:1 pressure:1];
+		};
+	for (int mode = 0; mode < 4; mode++) {
+		[viewer setValue:@(mode) forKey:@"fitScreenMode"];
+		[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 10, 0)];
+		[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 10, 0)];
+		[canvas mouseDown:mouse(NSEventTypeLeftMouseDown, 80, 50, NSEventModifierFlagControl)];
+		[canvas mouseUp:mouse(NSEventTypeLeftMouseUp, 80, 50, NSEventModifierFlagControl)];
+		XCTAssertEqual(viewer.menus, 2 * (mode + 1));
+	}
+	XCTAssertEqual(viewer.jumps + viewer.links + viewer.advances, 0U);
+	for (NSNumber *y in @[@10, @50]) {
+		[canvas mouseDown:mouse(NSEventTypeLeftMouseDown, 80, y.doubleValue, 0)];
+		[canvas mouseUp:mouse(NSEventTypeLeftMouseUp, 80, y.doubleValue, 0)];
+	}
+	XCTAssertEqual(viewer.jumps, 1U);
+	XCTAssertEqual(viewer.links, 1U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, NSEventModifierFlagOption)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 100, NSEventModifierFlagOption)];
+	XCTAssertEqual(viewer.advances, 1U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, NSEventModifierFlagCommand)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 80, 100, NSEventModifierFlagCommand)];
+	XCTAssertEqual(viewer.advances, 2U);
+	[canvas rightMouseDown:mouse(NSEventTypeRightMouseDown, 80, 100, 0)];
+	[canvas rightMouseDragged:mouse(NSEventTypeRightMouseDragged, 160, 100, 0)];
+	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 160, 100, 0)];
+	XCTAssertEqual(viewer.advances, 3U);
+	XCTAssertEqual(viewer.menus, 8U);
+}
+
+- (void)testGeneralSettingsShareOneDirectionAndSortOrderWithoutShuffle
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	NSBox *box = [editor valueForKey:@"readingBox"];
+	[box.window.contentView layoutSubtreeIfNeeded];
+	NSView *pane = box.contentView;
+	NSGridView *grid = nil;
+	for (NSView *view in pane.subviews) if ([view isKindOfClass:NSGridView.class]) grid = (NSGridView *)view;
+	XCTAssertNotNil(grid);
+	XCTAssertEqual(grid.numberOfRows, 2);
+	XCTAssertEqual(grid.numberOfColumns, 3);
+	NSButton *keep = [editor valueForKey:@"rememberBookSettingsCheck"];
+	XCTAssertTrue(NSContainsRect(pane.bounds, grid.frame));
+	XCTAssertFalse(NSIntersectsRect(grid.frame, keep.frame));
+
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSUserDefaults *original = [editor valueForKey:@"defaults"];
+	[editor setValue:settings forKey:@"defaults"];
+	@try {
+		[settings setInteger:1 forKey:@"SortMode"];
+		[settings setInteger:3 forKey:@"ReadMode"];
+		[editor co_loadReadingSettings];
+		NSPopUpButton *direction = (id)[grid cellAtColumnIndex:1 rowIndex:0].contentView;
+		NSButton *spreads = (id)[grid cellAtColumnIndex:2 rowIndex:0].contentView;
+		NSPopUpButton *sort = (id)[grid cellAtColumnIndex:1 rowIndex:1].contentView;
+		NSPopUpButton *order = (id)[grid cellAtColumnIndex:2 rowIndex:1].contentView;
+		XCTAssertEqual(direction.numberOfItems, 2);
+		XCTAssertEqual(direction.indexOfSelectedItem, 1);
+		XCTAssertEqual(spreads.state, NSControlStateValueOff);
+		XCTAssertEqual(order.numberOfItems, 2);
+		XCTAssertEqual(sort.numberOfItems, 3);
+		XCTAssertEqual(sort.selectedTag, 0);
+		XCTAssertFalse([sort.itemTitles containsObject:NSLocalizedString(@"Shuffle", @"")]);
+		[direction selectItemAtIndex:0];
+		spreads.state = NSControlStateValueOn;
+		[sort selectItemAtIndex:2];
+		[order selectItemAtIndex:1];
+		XCTAssertEqual([settings integerForKey:@"ReadMode"], 3);
+		XCTAssertEqual([settings integerForKey:@"SortMode"], 1);
+		[editor co_saveReadingSettings];
+		XCTAssertEqual([settings integerForKey:@"ReadMode"], 0);
+		XCTAssertEqual([settings integerForKey:@"SortMode"], 3);
+		XCTAssertTrue([settings boolForKey:@"SortDescending"]);
+		[editor co_loadReadingSettings];
+		XCTAssertEqual(direction.indexOfSelectedItem, 0);
+		XCTAssertEqual(spreads.state, NSControlStateValueOn);
+		XCTAssertEqual(sort.indexOfSelectedItem, 2);
+		XCTAssertEqual(order.indexOfSelectedItem, 1);
+		NSDictionary *saved = [settings persistentDomainForName:suite];
+		XCTAssertEqualObjects(saved, (@{@"ReadMode":@0, @"SortMode":@3, @"SortDescending":@YES}));
+		// A stale, transient per-item shuffle cannot mask a shared date sort.
+		COReadingSettings legacy = COResolveReadingSettings(settings,
+			@{@"sortMode": @1, @"sortDescending": @NO}, nil);
+		XCTAssertEqual(legacy.sortMode, 3);
+		XCTAssertTrue(legacy.descending);
+	} @finally {
+		[editor setValue:original forKey:@"defaults"];
+		[editor co_loadReadingSettings];
+		[settings removePersistentDomainForName:suite];
+	}
+}
+
 - (void)testViewerMenuLayoutAndNavigation
 {
 	NSMenu *root = NSApp.mainMenu;
+	NSMenu *app = root.itemArray.firstObject.submenu;
+	NSInteger preferences = [app indexOfItemWithTarget:NSApp.delegate andAction:@selector(preferences:)];
+	XCTAssertNotEqual(preferences, -1);
+	NSMenuItem *settings = [app itemAtIndex:preferences];
+	XCTAssertEqualObjects(settings.keyEquivalent, @",");
+	XCTAssertEqual(settings.keyEquivalentModifierMask, NSEventModifierFlagCommand);
+	XCTAssertTrue([app itemAtIndex:preferences + 1].isSeparatorItem);
+	XCTAssertNotEqual([NSApp.helpMenu indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)], -1);
+	XCTAssertEqual((id)NSApp.helpMenu.delegate, (id)NSApp.delegate);
 	NSInteger viewIndex = [root indexOfItemWithTitle:NSLocalizedString(@"View", @"")];
 	XCTAssertGreaterThan(viewIndex, 0);
 	NSMenu *view = [root itemAtIndex:viewIndex].submenu;
-	NSMenu *go = [root itemAtIndex:viewIndex + 1].submenu;
-	XCTAssertEqualObjects([root itemAtIndex:viewIndex + 2].title, NSLocalizedString(@"Slideshow", @""));
+	NSMenu *image = [root itemAtIndex:viewIndex + 1].submenu;
+	NSMenu *browse = [root itemAtIndex:viewIndex + 2].submenu;
+	NSMenu *go = [root itemAtIndex:viewIndex + 3].submenu;
+	NSMenu *bookmarks = [root itemAtIndex:viewIndex + 4].submenu;
+	XCTAssertEqualObjects(image.title, NSLocalizedString(@"Image", @""));
+	XCTAssertEqualObjects(browse.title, NSLocalizedString(@"Browse", @""));
+	XCTAssertNil([root itemWithTitle:@"設定"]);
+	XCTAssertNil([root itemWithTitle:@"Setting"]);
 	NSMutableArray *tags = [NSMutableArray array];
 	for (NSMenuItem *item in go.itemArray) {
-		if (item.isSeparatorItem) continue;
+		if (item.isSeparatorItem || item.submenu) continue;
 		XCTAssertEqual(item.action, @selector(performViewerMenuAction:));
 		XCTAssertNotNil(item.target);
 		[tags addObject:@(item.tag)];
 	}
-	XCTAssertEqualObjects(tags, (@[@0, @1, @5, @4, @21, @53, @54, @6, @7, @8, @9, @55, @56, @35, @36, @57, @58]));
+	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
+	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
+	XCTAssertEqualObjects(bookmarks.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
-	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Remember This Position", @""));
-	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switchback", @""));
-	for (NSNumber *tag in @[@18, @34, @12, @20]) {
-		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
+	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Place Checkpoint", @""));
+	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switch Back to Checkpoint", @""));
+	XCTAssertEqualObjects([view itemWithTag:42].title, NSLocalizedString(@"ChangeViewMode", @""));
+	for (NSString *name in @[@"Fit to Screen", @"Fit to Screen Width", @"No Scale"]) {
+		XCTAssertNotNil([view itemWithTitle:NSLocalizedString(name, @"")]);
 	}
+	for (NSNumber *tag in @[@18, @42, @12, @20])
+		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
+	for (NSNumber *tag in @[@15, @16, @34])
+		XCTAssertEqual([image itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
+	XCTAssertEqual([browse itemWithTag:19].action, @selector(performViewerMenuAction:));
+	XCTAssertEqual([browse itemWithTag:11].action, @selector(performViewerMenuAction:));
+	for (NSNumber *tag in @[@6, @7, @10])
+		XCTAssertEqual([bookmarks itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
+	XCTAssertNotEqual([browse indexOfItemWithTarget:NSApp.delegate andAction:@selector(confirmResetReadingSettings:)], -1);
+	XCTAssertNotEqual([browse indexOfItemWithTarget:NSApp.delegate andAction:@selector(slideshow:)], -1);
 	MenuViewerStub *viewer = [MenuViewerStub new];
 	[viewer performViewerMenuAction:[go itemWithTag:1]];
 	XCTAssertTrue(viewer.movedBack);
@@ -97,8 +274,8 @@
 - (void)testNavigationMenuPrefersAvailableVerticalArrows
 {
 	NSMenu *root = NSApp.mainMenu;
-	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 1].submenu;
-	Controller *viewer = [Controller new];
+	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 3].submenu;
+	MenuViewerStub *viewer = [MenuViewerStub new];
 	MenuWindowStub *window = [MenuWindowStub new];
 	[viewer setValue:window forKey:@"window"];
 	NSMutableArray *bindings = [NSMutableArray array];
@@ -113,9 +290,14 @@
 	for (NSUInteger i = 0; i < pairs.count; i++) {
 		for (NSUInteger j = 0; j < 2; j++) {
 			NSMenuItem *item = [[go itemWithTag:[pairs[i][j] integerValue]] copy];
-			[viewer validateMenuItem:item];
+			viewer.navigationAvailable = YES;
+			XCTAssertTrue([viewer validateMenuItem:item]);
 			XCTAssertEqualObjects(item.keyEquivalent, j ? @"\uF700" : @"\uF701");
 			XCTAssertEqual(item.keyEquivalentModifierMask, [flags[i] unsignedIntegerValue]);
+			viewer.navigationAvailable = NO;
+			XCTAssertFalse([viewer validateMenuItem:item]);
+			XCTAssertEqualObjects(item.keyEquivalent, @"");
+			XCTAssertEqual(item.keyEquivalentModifierMask, 0U);
 		}
 	}
 }
@@ -126,8 +308,16 @@
 	NSMenu *view = [root itemWithTitle:NSLocalizedString(@"View", @"")].submenu;
 	NSMenu *file = [root itemWithTitle:NSLocalizedString(@"File", @"")].submenu;
 	NSMenu *window = [root itemWithTitle:NSLocalizedString(@"Window", @"")].submenu;
-	XCTAssertEqual([view itemWithTitle:NSLocalizedString(@"Fullscreen", @"")].action, @selector(fullscreen:));
-	XCTAssertEqual([file itemWithTitle:NSLocalizedString(@"Open the last page", @"")].action, @selector(openTheLastPage:));
+	NSInteger fullscreenIndex = [view indexOfItemWithTarget:NSApp.delegate andAction:@selector(fullscreen:)];
+	XCTAssertNotEqual(fullscreenIndex, -1);
+	NSMenuItem *fullscreen = [[view itemAtIndex:fullscreenIndex] copy];
+	[[Controller new] validateMenuItem:fullscreen];
+	XCTAssertEqualObjects(fullscreen.title, NSLocalizedString(@"Enter Full Screen", @""));
+	NSInteger resumeIndex = [file indexOfItemWithTarget:NSApp.delegate andAction:@selector(openTheLastPage:)];
+	XCTAssertNotEqual(resumeIndex, -1);
+	NSMenuItem *resume = [[file itemAtIndex:resumeIndex] copy];
+	[[Controller new] validateMenuItem:resume];
+	XCTAssertEqualObjects(resume.title, NSLocalizedString(@"Open Previous Item", @""));
 	XCTAssertEqual([window itemWithTitle:NSLocalizedString(@"Minimize", @"")].action, @selector(performMiniaturize:));
 }
 
@@ -214,7 +404,9 @@
 
 - (void)testSlideshowMenuShowsCurrentInterval
 {
-	NSMenu *menu = [NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Slideshow", @"")].submenu;
+	NSMenu *browse = [NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Browse", @"")].submenu;
+	NSMenu *menu = [browse itemWithTitle:NSLocalizedString(@"Slide Interval", @"")].submenu;
+	XCTAssertNotNil(menu);
 	[menu update];
 	NSMenuItem *preset = [menu itemAtIndex:[menu indexOfItemWithRepresentedObject:@5]];
 	XCTAssertTrue(preset.enabled);
@@ -290,6 +482,17 @@
 	XCTAssertEqual([[viewer valueForKey:@"timer"] timeInterval], 7.5);
 	[viewer stopSlideshow];
 	[settings removeObjectForKey:@"SlideshowDelay"];
+}
+
+- (void)testOpeningPreferencesCancelsRemoteRepeatBeforeModalLoop
+{
+	Controller *viewer = [Controller new];
+	NSTimer *repeat = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {}];
+	[viewer setValue:repeat forKey:@"remoteRepeatTimer"];
+	// A standalone controller has no nib owner, so this exercises the transition only.
+	[viewer preferences:nil];
+	XCTAssertFalse(repeat.valid);
+	XCTAssertNil([viewer valueForKey:@"remoteRepeatTimer"]);
 }
 
 - (void)testRemoteHoldDuringModalKeyRegistration
@@ -379,17 +582,21 @@
 	XCTAssertFalse([viewer isCurrentOpenPageLoadSequence:@2]);
 }
 
-- (void)testStoppingSlideshowReleasesBothTimersAndIsIdempotent
+- (void)testSlideshowReschedulingReusesTheActivityAndStoppingReleasesItOnce
 {
-	Controller *viewer = [[Controller alloc] init];
-	NSTimer *advance = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *t) {}];
-	NSTimer *activity = [NSTimer scheduledTimerWithTimeInterval:25 repeats:YES block:^(NSTimer *t) {}];
-	[viewer setValue:advance forKey:@"timer"];
-	[viewer setValue:activity forKey:@"dontSleepTimer"];
+	Controller *viewer = [Controller new];
+	[viewer scheduleSlideshowTimer];
+	NSTimer *first = [viewer valueForKey:@"timer"];
+	id activity = [viewer valueForKey:@"slideshowActivity"];
+	XCTAssertNotNil(activity);
+	[viewer scheduleSlideshowTimer];
+	XCTAssertFalse(first.valid);
+	XCTAssertEqual([viewer valueForKey:@"slideshowActivity"], activity);
+	NSTimer *advance = [viewer valueForKey:@"timer"];
 	XCTAssertTrue([viewer isSlideshowRunning]);
 	XCTAssertTrue([viewer stopSlideshow]);
 	XCTAssertFalse(advance.valid);
-	XCTAssertFalse(activity.valid);
+	XCTAssertNil([viewer valueForKey:@"slideshowActivity"]);
 	XCTAssertFalse([viewer isSlideshowRunning]);
 	XCTAssertFalse([viewer stopSlideshow]);
 }

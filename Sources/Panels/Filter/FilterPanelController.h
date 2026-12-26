@@ -41,12 +41,3 @@
 + (NSDictionary<NSString *, CIFilter *> *)filtersFromArchive:(NSData *)data;
 + (NSData *)archiveForFilters:(NSDictionary<NSString *, CIFilter *> *)filters;
 @end
-
-@interface FilterPanelController(private)
-- (void)ensureFilterPanelMinimumSize;
-- (void)applyDebugPresetIfNeeded;
-- (void)dumpDebugPanelIfNeeded;
-- (void)dumpDebugFilterPickerIfNeeded;
-- (void)setUserDefaults;
-- (void)sendNotification;
-@end

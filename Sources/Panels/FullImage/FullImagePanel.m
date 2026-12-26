@@ -14,21 +14,18 @@
 	target = tar;
 }
 
+- (void)performClose:(id)sender
+{
+	[target cancelNavigationFrom:COInputOriginal];
+	[super performClose:sender];
+}
+
 -(void)resignKeyWindow
 {
 	[target endKeyRepeats];
-	[self performClose:self];
+	// A password or resume prompt can take focus during the move.
+	[super performClose:self];
 	[super resignKeyWindow];
-}
-
-
--(void)becomeKeyWindow
-{
-	[super becomeKeyWindow];
-	
-	if (target.isFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) {
-		[NSMenu setMenuBarVisible:NO];
-	}
 }
 
 
@@ -72,7 +69,7 @@
 		// pgup
 		//[view imageScroll:NSMakePoint(0,-30000)];
 		[view scrollUp];
-	} else if (character == 0x20) {
+	} else if ([ViewerActionResolver isPanelSpace:character]) {
 		BOOL backwards = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
 		NSClipView *clip = [[view enclosingScrollView] contentView];
 		NSRect visible = [clip documentVisibleRect];
@@ -85,14 +82,14 @@
 			else [view scrollDown];
 		}
 	} else {
-		unsigned int cMod = COKeyModifierMaskForEvent(event, character, YES);
+		unsigned int cMod = [ViewerActionResolver keyboardMask:event.modifierFlags code:character];
 		if (cMod == COKeyModifierCommand && character == 'w') {
 			[self performClose:self];
 			return;
 		}
 		
 		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
-			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft]];
+			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft] surface:InputTriggerKindFullImagePanel];
 		if (!binding) {
 			[super keyDown:event];
 			return;
@@ -100,6 +97,14 @@
 		switch (binding.action) {
 			case 0: [target nextOriginal]; break;
 			case 1: [target prevOriginal]; break;
+			case 30: case 31: case 32: case 33: {
+				id value = binding.binding[@"value"];
+				if (![value respondsToSelector:@selector(intValue)]) return;
+				CGFloat step = [value intValue];
+				if (binding.action == 30 || binding.action == 32) step = -step;
+				[view imageScroll:binding.action < 32 ? NSMakePoint(0, step) : NSMakePoint(step, 0)];
+				break;
+			}
 			case 46: [self performClose:self]; return;
 			default: return;
 		}

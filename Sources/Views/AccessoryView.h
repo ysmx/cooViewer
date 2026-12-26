@@ -16,16 +16,11 @@
 	NSTimer *accessoryTimer;
 	NSDictionary*pageStringAttr;
 	
-	NSCursor *pageBarCursor;
-	
 	NSRect pageMoverRect;
 	NSRect pageStringRect;
 	NSRect infoStringRect;
 	BOOL slideshow;
 	
-	
-	BOOL drawAccessory;
-	BOOL didFirst;
 	
 	IBOutlet Controller *controller;
 	IBOutlet CustomImageView *imageView;
@@ -67,6 +62,7 @@
 	int pageStringPosition;
 }
 -(void)setPreferences;
+- (void)updatePageStringAttributes;
 
 -(void)drawAccessory;
 

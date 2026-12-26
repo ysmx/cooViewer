@@ -25,6 +25,8 @@
 
 -(BOOL)canBecomeKeyWindow{return YES;}
 
+- (NSUndoManager *)undoManager { return target.bookmarkUndoManager ?: super.undoManager; }
+
 -(void)awakeFromNib
 {
 	[self setAcceptsMouseMovedEvents:YES];
@@ -34,19 +36,6 @@
 - (void)setTarget:(ThumbnailController *)tar
 {
 	target = tar;
-}
-
-/*
-- (void)mouseMoved:(NSEvent *)theEvent
-{
-	[super mouseMoved:theEvent];
-	NSLog(@"kita0");
-}
-*/
--(void)becomeKeyWindow
-{
-	[super becomeKeyWindow];
-	if (target.isViewerFullScreen && ![[NSUserDefaults standardUserDefaults] boolForKey:@"DontHideMenuBar"]) [NSMenu setMenuBarVisible:NO];
 }
 
 -(void)resignKeyWindow
@@ -84,21 +73,13 @@
 		[super sendEvent:theEvent];
 	}
 }
-/*
-- (void)keyDown:(NSEvent *)theEvent
-{
-	NSLog(@"kita");
-	[target performSelector:@selector(action:) withObject:theEvent];
-}*/
-
-
 
 - (void)scrollWheel:(NSEvent *)theEvent
 {
 	if (setting == 0) {
 		return;
 	}
-	[target performSelector:@selector(wheelAction:) withObject:theEvent];
+	[target wheelAction:theEvent];
 }
 
 -(void)wheelSetting:(float)set

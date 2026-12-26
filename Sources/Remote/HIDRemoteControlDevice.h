@@ -26,21 +26,22 @@
  *****************************************************************************/
 
 #import <Cocoa/Cocoa.h>
+#import <IOKit/IOKitLib.h>
 #import <IOKit/hid/IOHIDLib.h>
 
 #import "RemoteControl.h"
+
+static inline mach_port_t CORemoteMainPort(void) {
+	if (@available(macOS 12.0, *)) return kIOMainPortDefault;
+	return MACH_PORT_NULL; // IOKit also accepts a null port for the default.
+}
 
 /*
 	Base class for HID based remote control devices
  */
 @interface HIDRemoteControlDevice : RemoteControl {
-	IOHIDDeviceInterface** hidDeviceInterface;
-	IOHIDQueueInterface**  queue;
-	NSMutableArray*		   allCookies;
 	NSMutableDictionary*   cookieToButtonMapping;
-	
-	__strong CFRunLoopSourceRef	   eventSource;
-	
+
 	BOOL openInExclusiveMode;
 	BOOL processesBacklog;	
 	

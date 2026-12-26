@@ -1,18 +1,8 @@
-
-
 #import <Cocoa/Cocoa.h>
 #import "COPDFImageRep.h"
 
-
-@interface COPDFImage : NSImage {
-	COPDFImageRep *pdfRep;
-	NSImage *image;
-	int page;
-	NSArray *linkList;
-}
-
--(id)initWithPDFRep:(COPDFImageRep*)rep page:(int)p;
+@interface COPDFImage : NSImage
+- (instancetype)initWithPDFRep:(COPDFImageRep *)rep page:(int)page;
 - (COPDFImage *)previewImage;
--(void)setLinkList:(NSArray*)array;
--(NSArray*)linkList;
+- (NSArray *)linkList;
 @end

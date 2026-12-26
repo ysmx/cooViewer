@@ -1,4 +1,7 @@
 #import "Controller.h"
+#import "COAppearanceStore.h"
+#import "COBookRecords.h"
+#import "COPreviewCache.h"
 #import "cooViewer-Swift.h"
 #import "CustomWindow.h"
 #import "BookmarkController.h"
@@ -12,30 +15,23 @@
 #import "FullImageView.h"
 #import "ThumbnailController.h"
 #import "PreferenceController.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <sys/fsgetpath.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 
-static BOOL COCanPair(NSSize originalSize, int page, NSArray *marksArray, int singleSetting);
+static BOOL COCanPair(NSSize originalSize, int page, BOOL previous, NSArray *marksArray, int singleSetting);
 static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscreenRect,
 	int fitScreenMode, int maxEnlargement, int interpolation, int readMode);
 
-static NSMenu *COFindSortMenu(NSMenu *menu)
+static BOOL COConfirm(NSString *title, NSString *message)
 {
-	NSEnumerator *enu = [[menu itemArray] objectEnumerator];
-	NSMenuItem *item;
-	while (item = [enu nextObject]) {
-		if ([item action] == @selector(changeSortModeMenu:)) {
-			return menu;
-		}
-		if ([item submenu]) {
-			NSMenu *foundMenu = COFindSortMenu([item submenu]);
-			if (foundMenu) {
-				return foundMenu;
-			}
-		}
-	}
-	return nil;
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = title;
+	alert.informativeText = message;
+	[alert addButtonWithTitle:NSLocalizedString(@"OK", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
+	return alert.runModal == NSAlertFirstButtonReturn;
 }
 
 static NSString *COPathForHistoryLookup(NSString *path)
@@ -58,8 +54,8 @@ static BOOL COPathsEqualForHistoryLookup(NSString *a, NSString *b)
 static NSUInteger COIndexOfPath(NSArray<NSString *> *paths, NSString *path)
 {
 	if (!path.length) return NSNotFound;
-	NSUInteger index = [paths indexOfObject:path];
-	if (index != NSNotFound) return index;
+	NSUInteger exactIndex = [paths indexOfObject:path];
+	if (exactIndex != NSNotFound) return exactIndex;
 	NSString *normalized = COPathForHistoryLookup(path);
 	return [paths indexOfObjectPassingTest:^BOOL(NSString *candidate, NSUInteger index, BOOL *stop) {
 		return [COPathForHistoryLookup(candidate) isEqualToString:normalized];
@@ -71,7 +67,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	NSString *folder = [entry[@"temppath"] stringByDeletingLastPathComponent];
 	NSDictionary *identity = entry[@"fileIdentity"];
 	struct statfs volume;
-	if (!folder.length || statfs(folder.fileSystemRepresentation, &volume) != 0 || !(volume.f_flags & MNT_LOCAL)) return nil;
+	if (!folder.length || ![identity[@"file"] isKindOfClass:NSNumber.class] || statfs(folder.fileSystemRepresentation, &volume) != 0 || !(volume.f_flags & MNT_LOCAL)) return nil;
 
 	char buffer[PATH_MAX];
 	if (fsgetpath(buffer, sizeof(buffer), &volume.f_fsid, [identity[@"file"] unsignedLongLongValue]) <= 0) return nil;
@@ -95,15 +91,32 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	NSString *lastReadingLocation;
 	COFolderPreviewCache *folderPreviews;
 	COParentPreview *parentPreview;
+	COBookmarkMove *bookmarkMove;
+	COBookRecords *bookRecords;
+	COBookmarkRevision *bookmarkRevision;
 	COPositionKeyboard *positionKeyboard;
+	ShortcutReferenceWindow *shortcutReferenceWindow;
+	ShortcutMigration *shortcutMigration;
+	BOOL shortcutRefreshPending;
 }
+- (COBookRecords *)bookRecords;
 - (void)clearShelfCovers;
+- (COBookPresentation *)presentationForLoader:(COImageLoader *)loader overrides:(NSDictionary *)overrides;
+- (COBookPresentation *)presentationForLoader:(COImageLoader *)loader settings:(NSDictionary *)settings
+										 key:(NSString *)key recovery:(NSString *)recovery;
+- (void)commitSettingsForPresentation:(COBookPresentation *)presentation;
+- (NSDictionary *)historyEntry:(NSString *)list path:(NSString *)path loader:(COImageLoader *)loader index:(int *)index;
+- (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
+- (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate;
 - (void)applyLayoutSettings;
+- (void)loadKeyboardBindings;
+- (void)configureShortcutGuide;
+- (COReadingSettings)readingSettingsForCurrentBook;
+- (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (void)updateReadingLocation;
 - (void)setDisplayFitMode:(int)mode;
 - (void)setCurrentBookPath:(NSString *)path;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
-- (void)co_installSortMenuIfNeeded;
 - (BOOL)co_syncSecondaryDisplayBackground;
 - (NSColor *)co_viewBackgroundColor;
 - (NSColor *)co_effectiveSecondaryDisplayColor;
@@ -136,15 +149,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (NSColor *)co_viewBackgroundColor
 {
-	NSData *data = [defaults dataForKey:@"ViewBackGroundColor"];
-	NSColor *color = data.length ? [NSUnarchiver unarchiveObjectWithData:data] : nil;
-	return color ?: NSColor.blackColor;
+	return COStoredColor(defaults, @"ViewBackGroundColor", NSColor.blackColor);
 }
 
 - (NSColor *)co_effectiveSecondaryDisplayColor
 {
 	if ([self co_syncSecondaryDisplayBackground]) {
-		return [[self co_viewBackgroundColor] colorUsingColorSpaceName:NSDeviceRGBColorSpace] ?: NSColor.blackColor;
+		return [[self co_viewBackgroundColor] colorUsingColorSpace:NSColorSpace.deviceRGBColorSpace] ?: NSColor.blackColor;
 	}
 	return nil;
 }
@@ -246,6 +257,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 - (void)co_applicationDidChangeScreenParameters:(NSNotification *)notification
 {
 	[self co_updateSecondaryDisplayCoverWindows];
+	if (secondImage) [self composeImage];
 }
 
 - (void)restoreViewerDeactivateBehavior
@@ -284,7 +296,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)bringViewerToFront
 {
-	if (!pendingViewerActivation || window == nil) {
+	if (!pendingViewerActivation || window == nil || NSApp.modalWindow) {
 		return;
 	}
 	if ([window isFullScreen] && [window hidesOnDeactivate]) {
@@ -322,6 +334,23 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if ([NSApp isActive]) {
 		[self co_updateSecondaryDisplayCoverWindows];
 	}
+}
+
+// Older settings stored a single skip distance. Supply it at read time so
+// opening the app never rewrites a customized binding or an Apple Remote.
+static NSMutableArray *COCommonKeys(NSArray *rows, NSUserDefaults *settings)
+{
+	NSMutableArray *bindings = [rows mutableCopy];
+	for (NSUInteger i = 0; i < bindings.count; ++i) {
+		NSDictionary *row = bindings[i];
+		int action = [row[@"action"] intValue];
+		if ((action == 13 || action == 14) && !row[@"value"]) {
+			NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:row];
+			entry[@"value"] = @([settings integerForKey:@"SkipPage"] ?: 10);
+			bindings[i] = entry;
+		}
+	}
+	return [bindings autorelease];
 }
 
 -(void)awakeFromNib
@@ -383,26 +412,14 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (!COIsValidSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"])) {
 		[defaults setDouble:CODefaultSlideshowDelay forKey:@"SlideshowDelay"];
 	}
-	[self co_installSortMenuIfNeeded];
-	[self installSlideshowIntervalsInMenu:[[NSApp.mainMenu itemWithTitle:NSLocalizedString(@"Slideshow", @"")] submenu]];
+	[self updateReadingMenus];
+	[self installSlideshowIntervalsInMenu:intervalMenu];
 	
 	fitScreenMode = 0;
 	rotateMode=0;
 	
-	if (![defaults arrayForKey:@"KeyArray"]) [PreferenceController setDefaultKeyArray];
-	if (![defaults arrayForKey:@"KeyArrayMode2"]) [PreferenceController setDefaultKeyArrayMode2];
-	if (![defaults arrayForKey:@"KeyArrayMode3"]) [PreferenceController setDefaultKeyArrayMode3];
-	[PreferenceController installSwitchbackKeyBindingsIfNeededInDefaults:defaults];
-	[PreferenceController migrateVerticalKeyBindingsIfNeededInDefaults:defaults];
-	[PreferenceController installHierarchyKeyBindingsIfNeededInDefaults:defaults];
-	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
-	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
-	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
-	if (![defaults boolForKey:@"DidInstallFullscreenKeyBindingV160"]) {
-		[PreferenceController addDefaultFullscreenKeyBindingIfPossibleToArray:keyArray];
-		[defaults setObject:keyArray forKey:@"KeyArray"];
-		[defaults setBool:YES forKey:@"DidInstallFullscreenKeyBindingV160"];
-	}
+	shortcutMigration = [[PreferenceController installMissingKeyArraysInDefaults:defaults] retain];
+	[self loadKeyboardBindings];
 	
 	if (![defaults arrayForKey:@"MouseArray"]) [PreferenceController setDefaultMouseArray];
 	if (![defaults arrayForKey:@"MouseArrayMode2"]) [PreferenceController setDefaultMouseArrayMode2];
@@ -417,24 +434,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		skipPage = 10;
 	}
 	
-	NSEnumerator *enu = [keyArray objectEnumerator];
+	NSEnumerator *enu = [mouseArray objectEnumerator];
 	id dic;
 	id newDic;
-	while (dic = [enu nextObject]) {
-		if (![dic valueForKey:@"value"]) {
-			switch ([[dic objectForKey:@"action"] intValue]) {
-				case 13: case 14:
-					newDic = [NSMutableDictionary dictionaryWithDictionary:dic];
-					[newDic setObject:[NSNumber numberWithInt:skipPage] forKey:@"value"];
-					[keyArray replaceObjectAtIndex:[keyArray indexOfObject:dic] withObject:newDic];
-					break;
-				default:
-					break;
-			}
-		}
-	}
-	[defaults setObject:keyArray forKey:@"KeyArray"];
-	enu = [mouseArray objectEnumerator];
 	while (dic = [enu nextObject]) {
 		if (![dic valueForKey:@"value"]) {
 			switch ([[dic objectForKey:@"action"] intValue]) {
@@ -451,16 +453,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[defaults setObject:mouseArray forKey:@"MouseArray"];
 	
 #pragma mark normal
-	 if (![defaults dictionaryForKey:@"BookSettings"]) {
-		 [defaults setObject:[NSMutableDictionary dictionary] forKey:@"BookSettings"];
-	 }
-	 //bookSettings = [[NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]] retain];
-	 if (![defaults arrayForKey:@"RecentItems"]) {
-		 [defaults setObject:[NSMutableArray array] forKey:@"RecentItems"];
-	 }
-	 //recentItems = [[NSMutableArray arrayWithArray:[defaults arrayForKey:@"BookSettings"]] retain];
-		 
-	 
 	interpolation = (int)[defaults integerForKey:@"Interpolation"];
 	[imageView setInterpolation:interpolation];
 	[defaults setInteger:interpolation forKey:@"Interpolation"];
@@ -469,9 +461,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
     [defaults setBool:useCalayer forKey:@"UseCALayer"];
 	
 	
-	cacheSize = (int)[defaults integerForKey:@"ImageCache"];
+	cacheSize = MAX(0, (int)[defaults integerForKey:@"ImageCache"]);
 	[defaults setInteger:cacheSize forKey:@"ImageCache"];
-	screenCache = (int)[defaults integerForKey:@"ScreenCache"];
+	screenCache = MAX(0, (int)[defaults integerForKey:@"ScreenCache"]);
 	[defaults setInteger:screenCache forKey:@"ScreenCache"];
 	int thumbnailCache = (int)[defaults integerForKey:@"ThumbnailCache"];
 	[defaults setInteger:thumbnailCache forKey:@"ThumbnailCache"];
@@ -494,7 +486,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	/*view*/
 	NSColor *viewBackGround = [self co_viewBackgroundColor];
 	[window setBackgroundColor:viewBackGround];
-    viewBackGround = [viewBackGround colorWithAlphaComponent:1];
 
 	fullscreen = [defaults boolForKey:@"Fullscreen"];
 
@@ -506,8 +497,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[defaults setBool:fitOriginal forKey:@"FitOriginal"];
 	
 	
-	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	[defaults setInteger:readMode forKey:@"ReadMode"];
+	readMode = COReadingDefaults(defaults).readMode;
 	
 
 	
@@ -569,6 +559,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	marksArray = [[NSMutableArray allocWithZone:NULL] init];
 	openLastFolder = [defaults boolForKey:@"OpenLastFolder"];
 	[defaults setBool:openLastFolder forKey:@"OpenLastFolder"];
+	[self.bookRecords migrateLegacyPathsWithResolver:^NSString *(NSDictionary *entry) {
+		return [self pathForBookEntry:entry];
+	}];
 	[self setOpenRecentMenu];
 	
 	if ([defaults boolForKey:@"DontHideMenuBar"]) {
@@ -586,6 +579,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 											   object:nil];
 	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(positionKeyboardChanged:)
 		name:NSTextInputContextKeyboardSelectionDidChangeNotification object:nil];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutFocusChanged:)
+		name:NSWindowDidBecomeKeyNotification object:nil];
     
 
     openLinkMode = (int)[defaults integerForKey:@"OpenLinkMode"];
@@ -596,168 +591,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	
 	
 	NSString *oldVersion = [defaults stringForKey:@"Version"];
-	NSString *nowVersion = [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleVersion"];
-#pragma mark only under 1.2b10
-	if (![defaults stringForKey:@"Version"]) {
-		if ([defaults dictionaryForKey:@"BookSettings"]) {
-			NSMutableDictionary *newBookSettings = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"]];
-			NSEnumerator *settingKeyEnu = [[defaults dictionaryForKey:@"BookSettings"] keyEnumerator];
-			
-			id settingKey;
-			id setting;
-			while (settingKey = [settingKeyEnu nextObject]) {
-				setting = [newBookSettings objectForKey:settingKey];
-				NSMutableDictionary *newSetting = [NSMutableDictionary dictionaryWithDictionary:setting];
-				[newSetting setObject:COPathForHistoryLookup([self pathForBookEntry:setting]) forKey:@"temppath"];
-				[newBookSettings setObject:newSetting forKey:settingKey];
-			}
-			[defaults setObject:newBookSettings forKey:@"BookSettings"];
-		}
-		
-		if ([defaults arrayForKey:@"LastPages"]) {
-			NSMutableArray *newLastPages = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"LastPages"]];
-			
-			NSEnumerator *enu = [[defaults arrayForKey:@"LastPages"] objectEnumerator];
-			id object;
-			while (object = [enu nextObject]) {
-				int index = (int)[newLastPages indexOfObject:object];
-				if ([[object objectForKey:@"page"] intValue] == 0) {
-					[newLastPages removeObjectAtIndex:index];
-				} else {
-					NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
-					[newLastPages removeObjectAtIndex:index];
-					[newInnerDic setObject:COPathForHistoryLookup([self pathForBookEntry:object]) forKey:@"temppath"];
-					[newLastPages addObject:newInnerDic];
-				}
-			}
-			[defaults setObject:newLastPages forKey:@"LastPages"];
-		}
-		
-		if ([defaults arrayForKey:@"RecentItems"]) {
-			NSMutableArray *newRecentItems = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-			
-			NSEnumerator *enu = [[defaults arrayForKey:@"RecentItems"] objectEnumerator];
-			id object;
-			while (object = [enu nextObject]) {
-				NSMutableDictionary *newInnerDic = [NSMutableDictionary dictionaryWithDictionary:object];
-				int index = (int)[[defaults arrayForKey:@"RecentItems"] indexOfObject:object];
-				[newRecentItems removeObjectAtIndex:index];
-				[newInnerDic setObject:COPathForHistoryLookup([self pathForBookEntry:object]) forKey:@"temppath"];
-				[newRecentItems insertObject:newInnerDic atIndex:index];
-			}
-			[defaults setObject:newRecentItems forKey:@"RecentItems"];
-		}
-		
-	}
 #pragma mark only under 1.2b14
 	if ([@"1.2b14" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
-		unichar plus = kRemoteButtonPlus;
-		unichar minus = kRemoteButtonMinus;
-		unichar menu = kRemoteButtonMenu;
-		unichar play = kRemoteButtonPlay;
-		unichar right = kRemoteButtonRight;
-		unichar left = kRemoteButtonLeft;
-		 NSArray *numericKeyArray = [[NSMutableArray alloc] initWithObjects:
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:39],@"action",@"0",@"keyname", [NSString stringWithFormat:@"0"],@"key",
-				 [NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:0],@"value",
-				 nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"1",@"keyname", [NSString stringWithFormat:@"1"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:10],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"2",@"keyname", [NSString stringWithFormat:@"2"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"3",@"keyname", [NSString stringWithFormat:@"3"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:30],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"4",@"keyname", [NSString stringWithFormat:@"4"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:40],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"5",@"keyname", [NSString stringWithFormat:@"5"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:50],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"6",@"keyname", [NSString stringWithFormat:@"6"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:60],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"7",@"keyname", [NSString stringWithFormat:@"7"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:70],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"8",@"keyname", [NSString stringWithFormat:@"8"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:80],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:39],@"action",@"9",@"keyname", [NSString stringWithFormat:@"9"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",[NSNumber numberWithInt:90],@"value",
-				nil],
-			 
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:7],@"action",
-				 @"AppleRemote Volume up",@"keyname", [NSString stringWithCharacters:&plus length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:6],@"action",
-				 @"AppleRemote Volume down",@"keyname", [NSString stringWithCharacters:&minus length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:18],@"action",
-				 @"AppleRemote Menu",@"keyname", [NSString stringWithCharacters:&menu length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:17],@"action",
-				 @"AppleRemote Play",@"keyname", [NSString stringWithCharacters:&play length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:1],@"action",
-				 @"AppleRemote Right",@"keyname", [NSString stringWithCharacters:&right length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 [NSNumber numberWithBool:YES],@"switchAction",
-				 nil],
-			 [NSDictionary dictionaryWithObjectsAndKeys:
-				 [NSNumber numberWithInt:0],@"action",
-				 @"AppleRemote Left",@"keyname", [NSString stringWithCharacters:&left length:1],@"key",
-				 [NSNumber numberWithInt:100],@"modifier",
-				 [NSNumber numberWithBool:YES],@"switchAction",
-				 nil],
-			nil];
-		 [keyArray addObjectsFromArray:numericKeyArray];
-		 [defaults setObject:keyArray forKey:@"KeyArray"];
-		 [numericKeyArray release];
-		 
-		 if ([defaults objectForKey:@"PageBarBGColor"]) {
-			 [defaults setObject:[NSArchiver archivedDataWithRootObject:
-				 [[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]] colorWithAlphaComponent:0.8]] forKey:@"PageBarBGColor"];
-		 }
-	}
-	if ([@"1.2b17" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
-		[mouseArray addObject:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:59],@"action",
-				[NSNumber numberWithInt:1],@"button",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil]];
-		[mouseArray addObject:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:59],@"action",
-				[NSNumber numberWithInt:0],@"button",
-				[NSNumber numberWithInt:4],@"modifier",
-				nil]];
-		[defaults setObject:mouseArray forKey:@"MouseArray"];
+		NSColor *color = COStoredColor(defaults, @"PageBarBGColor", nil);
+		if (color) COStoreAppearance(defaults, @"PageBarBGColor", [color colorWithAlphaComponent:0.8]);
 	}
 	if ([@"1.2b23" versionCompare:oldVersion] == NSOrderedDescending && [defaults stringForKey:@"Version"]) {
-		NSArray *multiTouchMouseArray = [[NSMutableArray alloc] initWithObjects:
+		NSArray *multiTouchMouseArray = [NSArray arrayWithObjects:
 		 [NSDictionary dictionaryWithObjectsAndKeys:
 		  [NSNumber numberWithInt:6],@"action",
 		  [NSNumber numberWithInt:2000],@"button",
@@ -804,62 +644,44 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		[mouseArray addObjectsFromArray:multiTouchMouseArray];
 		[defaults setObject:mouseArray forKey:@"MouseArray"];
 	}
-#pragma mark versionCompareTest
-	//versionCompare_test
-	//1.2b10〜
-	/*
-	NSString *plist = oldVersion;
-	NSString *nowVer = nowVersion;
-	plist = @"";
-	nowVer = @"1.2b14";
-	NSComparisonResult result = [nowVer versionCompare:plist];
-	
-	if (result == NSOrderedAscending) {
-		NSLog(@"%@ %@ left is small",nowVer,plist);
-	} else if (result == NSOrderedSame) {
-		NSLog(@"%@ %@ equal",nowVer,plist);
-	} else if (result == NSOrderedDescending) {
-		NSLog(@"%@ %@ left is big",nowVer,plist);
-	} else {
-		NSLog(@"%@ %@ err",nowVer,plist);
-	}*/
-#pragma mark set Version
-	if ([nowVersion versionCompare:oldVersion] == NSOrderedDescending) {
-		//NSLog(@"%@ %@ left is big",nowVer,plist);
-		[defaults setObject:[[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleVersion"] forKey:@"Version"];
-	}
 	[self setupRemoteControl];
 	
 	[imageView setPreferences];
 }
 
 
- - (void)applicationDidFinishLaunching:(NSNotification *)notification
-{		
-	NSEnumerator *enu = [keyArray objectEnumerator];
-	id object;
-	NSMutableArray *array = [NSMutableArray arrayWithArray:keyArray];
-	[fullImagePanel setPageKey:array];
-	[thumController setPageKey:array];
-	
-	NSMutableArray *array2 = [NSMutableArray array];
-	enu = [mouseArrayMode2 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array2 addObject:object];
-		}
+- (void)applyInputBindings
+{
+	[self configureShortcutGuide];
+	NSMutableArray *base = [NSMutableArray arrayWithArray:keyArray];
+	[fullImagePanel setPageKey:[ViewerActionResolver originalImageBindings:base actualSize:keyArrayMode3 ?: @[]]];
+	[thumController setPageKey:base];
+	NSArray *width = [ViewerActionResolver scrollBindings:mouseArrayMode2 ?: @[]];
+	NSArray *actual = [ViewerActionResolver scrollBindings:mouseArrayMode3 ?: @[]];
+	for (int mode = 1; mode <= 3; ++mode) {
+		int layer = [ViewerActionResolver layerForKind:InputTriggerKindDragScroll mode:mode];
+		[imageView setDragScroll:(layer == 1 ? width : actual) mode:mode];
 	}
-	[imageView setDragScroll:array2 mode:1];
-	
-	NSMutableArray *array3 = [NSMutableArray array];
-	enu = [mouseArrayMode3 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array3 addObject:object];
-		}
+}
+
+- (BOOL)applicationSupportsSecureRestorableState:(NSApplication *)application
+{
+	return YES;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)notification
+{
+	// All menu titles are now localized. Resolve the choice before resuming a book.
+	if (shortcutMigration) {
+		[shortcutMigration presentWithMenu:prefController.keyActions defaults:defaults];
+		[shortcutMigration release];
+		shortcutMigration = nil;
+		[self loadKeyboardBindings];
 	}
-	[imageView setDragScroll:array3 mode:2];
-	[imageView setDragScroll:array3 mode:3];
+	NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+	if ([ShortcutMigration isComplete:defaults] && [version versionCompare:[defaults stringForKey:@"Version"]] == NSOrderedDescending)
+		[defaults setObject:version forKey:@"Version"];
+	[self applyInputBindings];
 	
 	if ([defaults boolForKey:@"OpenLastFolder"] == YES) {
 		if (![window isVisible]) {
@@ -913,18 +735,44 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (int)indexForShelfItem:(NSDictionary *)item loader:(COImageLoader *)loader
 {
+	return [self indexForShelfItem:item loader:loader lookup:nil];
+}
+
+- (int)indexForShelfItem:(NSDictionary *)item loader:(COImageLoader *)loader lookup:(COItemLookup *)lookup
+{
 	if (!item || loader.mode != COImageLoaderModeDirectory || loader.showsEmptyPlaceholder) return -1;
 	if ([item[@"photoSequence"] boolValue] && !loader.isPhotoSequence) return -1;
 	if (loader.isPhotoSequence && item[@"recursive"] && [item[@"recursive"] boolValue] != loader.readSubFolder) return -1;
-	NSString *path = item[@"alias"] ? [self pathForBookEntry:item] : item[@"temppath"];
+	// An alias can canonicalize an ancestor (e.g. /var). Keep the original
+	// spelling when the file ID confirms it. Older records rely on the alias.
+	NSDictionary *identity = item[@"fileIdentity"];
+	NSString *stored = item[@"temppath"];
+	if (identity && stored.isAbsolutePath) {
+		NSUInteger index = lookup ? [lookup indexOfPath:stored] : COIndexOfPath(loader.pathArray, stored);
+		if (index != NSNotFound && [identity isEqual:lookup ? [lookup identityAtIndex:index] : COBookFileIdentity(loader.pathArray[index])]) return (int)index;
+	}
+	NSString *path = item[@"alias"] ? [self pathForBookEntry:item] : stored;
 	if (!path.isAbsolutePath) return -1;
-	if (item[@"fileIdentity"] && ![item[@"fileIdentity"] isEqual:COBookFileIdentity(path)]) return -1;
-	NSUInteger found = COIndexOfPath(loader.pathArray, path);
-	return found == NSNotFound ? -1 : (int)found;
+	NSUInteger found = lookup ? [lookup indexOfPath:path] : COIndexOfPath(loader.pathArray, path);
+	if (found == NSNotFound && loader.isBookShelf) {
+		NSString *listed = [loader.filePath stringByAppendingPathComponent:path.lastPathComponent];
+		if (identity || COPathsEqualForHistoryLookup(listed.stringByResolvingSymlinksInPath, path.stringByResolvingSymlinksInPath))
+			found = lookup ? [lookup indexOfPath:listed] : COIndexOfPath(loader.pathArray, listed);
+	}
+	if (found == NSNotFound) return -1;
+	NSString *candidate = loader.pathArray[found];
+	if (identity) return [identity isEqual:lookup ? [lookup identityAtIndex:found] : COBookFileIdentity(candidate)] ? (int)found : -1;
+	return [NSFileManager.defaultManager fileExistsAtPath:candidate] ? (int)found : -1;
 }
 
 - (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks
 {
+	return [self mappedShelfBookmarks:bookmarks loader:imageLoader];
+}
+
+- (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks loader:(COImageLoader *)loader
+{
+	COItemLookup *lookup = bookmarks.count > 1 ? [[[COItemLookup alloc] initWithItems:loader.pathArray] autorelease] : nil;
 	NSMutableArray *result = [NSMutableArray arrayWithCapacity:bookmarks.count];
 	for (NSDictionary *bookmark in bookmarks) {
 		NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:bookmark];
@@ -932,8 +780,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		if (item) {
 			// A missing entry remains editable. An old number can only remain
 			// if it is outside the current sequence, so it can never select a replacement.
-			int index = [self indexForShelfItem:item loader:imageLoader];
-			if (index >= 0 || [self canGoToBookmarkPage:[mark[@"page"] intValue]])
+			int index = [self indexForShelfItem:item loader:loader lookup:lookup];
+			int page = [mark[@"page"] intValue];
+			if (index >= 0 || (page > 0 && page <= loader.itemCount && !loader.showsEmptyPlaceholder))
 				mark[@"page"] = @(index + 1).stringValue;
 		}
 		[result addObject:mark];
@@ -941,19 +790,18 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return result;
 }
 
-- (NSDictionary *)positionRecordForPath:(NSString *)path shelf:(BOOL)shelf
+- (NSDictionary *)positionRecordForPath:(NSString *)path shelf:(BOOL)shelf loader:(COImageLoader *)loader
 {
 	NSString *key = shelf ? @"shelfItem" : @"page";
 	if (!path) return nil;
-	NSDictionary *recent = [self searchFromRecentItems:path index:NULL];
-	if (recent[key]) return recent;
-	NSDictionary *last = [self searchFromLastPages:path index:NULL];
-	return last[key] ? last : nil;
+	NSDictionary *entry = [self historyEntry:@"RecentItems" path:path loader:loader index:NULL];
+	if (!entry[key]) entry = [self historyEntry:@"LastPages" path:path loader:loader index:NULL];
+	return entry[key] ? [self bookEntry:entry updatedForPath:path] : nil;
 }
 
 - (NSDictionary *)savedPageEntryForBookAtPath:(NSString *)path
 {
-	return [self positionRecordForPath:path shelf:NO];
+	return [self positionRecordForPath:path shelf:NO loader:imageLoader];
 }
 
 - (NSNumber *)savedPageForBookAtPath:(NSString *)path
@@ -962,13 +810,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 }
 
 // Earlier versions numbered a folder's pages without the child folders now listed among them.
-- (int)pageCountingFolders:(int)earlier
+- (int)pageCountingFolders:(int)earlier loader:(COImageLoader *)loader
 {
-	NSSet *folders = imageLoader.listedFolders;
+	NSSet *folders = loader.listedFolders;
 	if (!folders.count || earlier < 0) return earlier;
 	int seen = 0;
-	for (int i = 0; i < (int)completeMutableArray.count; ++i) {
-		if ([folders containsObject:completeMutableArray[i]]) continue;
+	for (int i = 0; i < loader.itemCount; ++i) {
+		if ([folders containsObject:loader.pathArray[i]]) continue;
 		if (seen++ == earlier) return i;
 	}
 	return -1;
@@ -976,17 +824,17 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (int)savedPage:(int)page from:(NSDictionary *)record
 {
-	return [record[COPagesListFoldersKey] boolValue] ? page : [self pageCountingFolders:page];
+	return [record[COPagesListFoldersKey] boolValue] ? page : [self pageCountingFolders:page loader:imageLoader];
 }
 
-- (NSArray *)bookmarksCountingFolders:(NSArray *)bookmarks
+- (NSArray *)bookmarksCountingFolders:(NSArray *)bookmarks loader:(COImageLoader *)loader
 {
 	NSMutableArray *converted = [NSMutableArray array];
 	for (NSDictionary *bookmark in bookmarks) {
 		NSMutableDictionary *entry = [[bookmark mutableCopy] autorelease];
 		int page = [bookmark[@"page"] intValue];
 		if (page > 0) {
-			int moved = [self pageCountingFolders:page - 1] + 1;
+			int moved = [self pageCountingFolders:page - 1 loader:loader] + 1;
 			if (moved) entry[@"page"] = [bookmark[@"page"] isKindOfClass:NSString.class] ? @(moved).stringValue : @(moved);
 			// A newly listed child may occupy the old number of a now-missing photo.
 			// Keep the number for editing without assigning the bookmark to that child.
@@ -1003,7 +851,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	for (id mark in marks) {
 		int first = [mark isKindOfClass:NSString.class] ? [mark intValue] : 0;
 		if (first < 1) { [converted addObject:mark]; continue; }
-		int moved = [self pageCountingFolders:first - 1] + 1;
+		int moved = [self pageCountingFolders:first - 1 loader:imageLoader] + 1;
 		if (!moved) continue;
 		BOOL paired = [mark containsString:@"-"];
 		[converted addObject:paired ? [NSString stringWithFormat:@"%d-%d", moved, moved + 1] : @(moved).stringValue];
@@ -1031,34 +879,57 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return [self indexForShelfItem:[self shelfSelectionFromRecord:record root:currentBookPath] loader:imageLoader];
 }
 
+- (NSNumber *)savedPageForLoader:(COImageLoader *)loader historyPath:(NSString *)path progress:(NSDictionary *)progress
+{
+	if (!path) path = loader.filePath;
+	if (loader.isBookShelf) {
+		NSDictionary *record = progress[@"shelfItem"] ? progress : [self positionRecordForPath:path shelf:YES loader:loader];
+		int index = [self indexForShelfItem:[self shelfSelectionFromRecord:record root:path] loader:loader];
+		if (index >= 0) return @(index);
+		if (record || (readSubFolder && loader.hasSubfolderContent)) return nil;
+	}
+	NSDictionary *record = progress ?: [self positionRecordForPath:path shelf:NO loader:loader];
+	if (record[@"pageItem"]) {
+		int index = [self indexForShelfItem:record[@"pageItem"] loader:loader];
+		return index < 0 ? nil : @(index);
+	}
+	if (!record) return nil;
+	int page = [record[@"page"] intValue];
+	return @([record[COPagesListFoldersKey] boolValue] ? page : [self pageCountingFolders:page loader:loader]);
+}
+
 - (NSNumber *)savedPageForCurrentBook
 {
 	if (preservedCoverPage) return @(preservedCoverPage);
-	if (readingSequence.listing) {
-		NSDictionary *record = [self positionRecordForPath:currentBookPath shelf:YES];
-		int index = [self savedShelfIndexFromRecord:record];
-		if (index >= 0) return @(index);
-		if (record || (readSubFolder && imageLoader.hasSubfolderContent)) return nil;
-	}
-	NSDictionary *record = [self savedPageEntryForBookAtPath:currentBookPath];
-	if (record[@"pageItem"]) {
-		int index = [self indexForShelfItem:record[@"pageItem"] loader:imageLoader];
-		return index < 0 ? nil : @(index);
-	}
-	return record ? @([self savedPage:[record[@"page"] intValue] from:record]) : nil;
+	NSNumber *page = [self savedPageForLoader:imageLoader historyPath:nil progress:nil];
+	return page && readingSession.bookShuffle ? @([readingSession.bookShuffle displayIndexForSavedIndex:page.intValue]) : page;
 }
 
-- (BOOL)confirmResumeAtPage:(int)page
+- (int)resumeIndexForLoader:(COImageLoader *)loader historyPath:(NSString *)path progress:(NSDictionary *)progress
 {
-	NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Go to the last page", @""),
-		NSLocalizedString(@"Do you want to go to %i page?", @""),
-		NSLocalizedString(@"OK", @""), NSLocalizedString(@"Cancel", @""), nil, page + 1);
-	return result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn;
+	if (goToLastPageMode >= 2) return 0;
+	int page = [self savedPageForLoader:loader historyPath:path progress:progress].intValue;
+	if (page <= 0 || page >= loader.itemCount) return 0;
+	return goToLastPageMode == 0 && ![self confirmResumeAtPage:page kind:COReadingKindForLoader(loader)] ? 0 : page;
+}
+
+- (NSArray *)bookmarksForLoader:(COImageLoader *)loader settings:(NSDictionary *)settings
+{
+	NSArray *bookmarks = settings[@"bookmarks"] ?: @[];
+	if (![settings[COPagesListFoldersKey] boolValue]) bookmarks = [self bookmarksCountingFolders:bookmarks loader:loader];
+	return loader.mode == COImageLoaderModeDirectory ? [self mappedShelfBookmarks:bookmarks loader:loader] : bookmarks;
+}
+
+- (BOOL)confirmResumeAtPage:(int)page kind:(COReadingKind)kind
+{
+	NSString *question = kind == COReadingImages ? NSLocalizedString(@"Resume at image %i?", @"") :
+		kind == COReadingFolder ? NSLocalizedString(@"Resume at item %i?", @"") : NSLocalizedString(@"Resume at page %i?", @"");
+	return COConfirm(NSLocalizedString(@"Resume Reading", @""), [NSString localizedStringWithFormat:question, page + 1]);
 }
 
 - (IBAction)openTheLastPage:(id)sender
 {
-	if ([imageView image]) {
+	if (currentBookPath) {
 		NSNumber *page = [self savedPageForCurrentBook];
 		if (page) [self goTo:page.intValue array:nil];
 	} else {
@@ -1084,7 +955,19 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	NSModalResponse openPanelResult;
 	
 	[openPanel setCanChooseDirectories:YES];
-	[openPanel setAllowedFileTypes:[[COImageLoader fileTypes] arrayByAddingObjectsFromArray:[NSImage imageFileTypes]]];
+	NSArray *extensions = COImageLoader.openableFileExtensions;
+	if (@available(macOS 11.0, *)) {
+		NSMutableOrderedSet<UTType *> *types = [NSMutableOrderedSet orderedSet];
+		for (NSString *extension in extensions) {
+			UTType *type = [UTType typeWithFilenameExtension:extension];
+			if (type) [types addObject:type];
+		}
+		openPanel.allowedContentTypes = types.array;
+#if __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
+	} else {
+		openPanel.allowedFileTypes = extensions;
+#endif
+	}
 	openPanelResult = [openPanel runModal];
 	
 	if (openPanelResult == NSModalResponseCancel) {
@@ -1097,65 +980,74 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 }
 
 
--(void)openFromSameDir:(id)sender
+- (COReadingStep)stepFromRange:(NSRange)range count:(int)count forward:(BOOL)forward
 {
-	[self openFromSameDir:sender last:NO scrollToEnd:NO atCover:NO];
+	return COStepFromRange(range, count, forward, loopCheck);
 }
 
--(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover
+- (void)crossBoundary:(COReadingStep)step from:(COInputSurface)surface scrollToEnd:(BOOL)scroll
 {
-	[self openFromSameDir:sender last:isLast scrollToEnd:scrollToEnd atCover:atCover step:0];
+	if (step.kind != COMoveToSibling) return;
+	[self requestSibling:step.forward ? COViewerNextFolder : COViewerPreviousFolder start:step.start
+		surface:surface crossing:YES scrollToEnd:scroll];
 }
 
-// A nonzero step lets a sibling that cannot be shown pass the move on to the next one.
--(void)openFromSameDir:(id)sender last:(BOOL)isLast scrollToEnd:(BOOL)scrollToEnd atCover:(BOOL)atCover step:(NSInteger)step
+- (void)requestSibling:(COSiblingAction)action start:(COSiblingStart)start surface:(COInputSurface)surface
+			  crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll
 {
-	NSString *path = [sender representedObject];
-	if (path == nil) {
-		NSLog(@"cooViewer openFromSameDir missing representedObject: title=%@ last=%d",
-			  [sender title],
-			  isLast);
-		NSBeep();
-		return;
-	}
-	NSLog(@"cooViewer openFromSameDir begin: from=%@ to=%@ title=%@ last=%d",
-		  currentBookPath,
-		  path,
-		  [sender title],
-		  isLast);
-	if (COPathsEqualForHistoryLookup(path, currentBookPath)) return;
+	if (!readingSequence) return;
+	if (siblingMove.source == readingSequence && siblingMove.action == action && siblingMove.surface == surface &&
+		siblingMove.start == start && siblingMove.crossing == crossing) return;
+	[self cancelSwitchback];
+	[self cancelPendingNavigation];
+	[thumController cancelDeferredMove];
+	readerLoad.step = COReaderStay;
+	[self endKeyRepeats];
+	siblingMove = [[COSiblingMove alloc] initFrom:readingSequence surface:surface action:action
+		start:start crossing:crossing scrollToEnd:scroll];
+	if (!siblingOrder && !siblingScan) [self setSameFolderMenu:YES];
+	[self openPendingSiblingIfReady];
+}
+
+- (void)openSiblingPath:(NSString *)path move:(COSiblingMove *)move
+{
 	NSArray *parents = [self enclosingArchive] ? archiveNavigationStack : @[];
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"parents": [[parents copy] autorelease], @"last": @(isLast), @"scrollToEnd": @(scrollToEnd), @"requireContent": @YES,
+		@"parents": [[parents copy] autorelease], @"requireContent": @YES,
 		@"readSubFolder": @(readingSequence.recursive)
 	}];
-	if (atCover && !isLast) request[@"siblingCover"] = @YES;
-	if (step) [request addEntriesFromDictionary:@{@"siblingStep": @(step), @"siblingOrigin": path}];
+	if (move) request[@"move"] = move;
 	[self startOpeningBookAtPath:path request:request];
 }
 
+- (void)openFromSameDir:(id)sender
+{
+	NSString *path = [sender representedObject];
+	if (!path.length || COPathsEqualForHistoryLookup(path, currentBookPath)) return;
+	[self openSiblingPath:path move:nil];
+}
+
+// Discovery and the last cover can finish in either order. Only the active
+// move may start a read. A reversal replaces it even after a read has begun.
+- (void)openPendingSiblingIfReady
+{
+	if (!siblingMove || siblingScan || openPageLoadPending) return;
+	if (siblingMove.source != readingSequence) { [self cancelPendingNavigation]; return; }
+	if (siblingMove.crossing && siblingMove.surface == COInputReader && self.isBookShelf &&
+		(imageView.isShelfMoving || !firstImage)) return;
+	NSString *path = [siblingMove takeNextCandidateInOrder:siblingOrder];
+	if (path) [self openSiblingPath:path move:siblingMove];
+	else [self cancelPendingNavigation];
+}
 
 - (BOOL)openSiblingAfterRejected:(NSDictionary *)request
 {
-	NSInteger step = [request[@"siblingStep"] integerValue];
-	if (!step) return NO;
-	NSMutableArray *enabled = [NSMutableArray array];
-	NSUInteger rejected = NSNotFound;
-	for (NSMenuItem *item in openSameFolderMenuItem.submenu.itemArray) {
-		if (!item.enabled || !item.representedObject) continue;
-		if (COPathsEqualForHistoryLookup(item.representedObject, request[@"path"])) rejected = enabled.count;
-		[enabled addObject:item];
-	}
-	if (rejected == NSNotFound) return NO;
-	NSMenuItem *item = enabled[(rejected + enabled.count + step) % enabled.count];
-	NSString *next = item.representedObject;
-	// Every other sibling has been tried once the move comes back around to the open book or its first try.
-	if (item.state == NSControlStateValueOn || COPathsEqualForHistoryLookup(next, currentBookPath) ||
-		COPathsEqualForHistoryLookup(next, request[@"siblingOrigin"])) return NO;
-	NSArray *keys = @[@"parents", @"last", @"scrollToEnd", @"requireContent", @"siblingCover", @"siblingStep", @"siblingOrigin", @"readSubFolder"];
-	NSMutableDictionary *retry = [NSMutableDictionary dictionary];
-	for (NSString *key in keys) if (request[key]) retry[key] = request[key];
-	[self startOpeningBookAtPath:next request:retry];
+	COSiblingMove *move = request[@"move"];
+	if (!move || move.source != readingSequence) return NO;
+	NSString *path = [move takeNextCandidateInOrder:siblingOrder];
+	if (!path) return NO;
+	siblingMove = [move retain];
+	[self openSiblingPath:path move:move];
 	return YES;
 }
 
@@ -1166,8 +1058,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)openRecentEntry:(NSDictionary *)book
 {
-	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{@"parents": @[], @"last": @NO, @"scrollToEnd": @NO}];
 	NSString *path = [self pathForBookEntry:book];
+	if (!path.isAbsolutePath) return;
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{@"parents": @[], @"last": @NO, @"scrollToEnd": @NO}];
 	if ([book[@"lastWasShelf"] boolValue]) {
 		request[@"shelfItem"] = [self shelfSelectionFromRecord:book root:path];
 	} else if (book[@"pageItem"]) {
@@ -1210,13 +1103,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark settings:(NSDictionary *)settings
 {
-	NSDictionary *item = bookmark[@"shelfItem"];
-	NSNumber *recursive = item[@"recursive"] ?: settings[@"directoryRecursive"] ?: settings[@"shelfReadSubFolder"];
-	BOOL photos = [item[@"photoSequence"] boolValue] || [settings[@"photoSequence"] boolValue] ||
-		(recursive.boolValue && !settings[@"shelfReadSubFolder"] && (!item || [COImageLoader isPhotoPath:item[@"temppath"]]));
-	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"parents": @[], @"readSubFolder": recursive ?: @NO, @"photoSequence": @(photos)
-	}];
+	NSMutableDictionary *request = [self directoryRequestForBookmark:bookmark settings:settings];
 	if (bookmark[@"shelfItem"]) request[@"shelfItem"] = bookmark[@"shelfItem"];
 	else if (bookmark) {
 		request[@"requirePage"] = @YES;
@@ -1225,25 +1112,141 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self startOpeningBookAtPath:path request:request];
 }
 
+- (NSMutableDictionary *)directoryRequestForBookmark:(NSDictionary *)bookmark settings:(NSDictionary *)settings
+{
+	NSDictionary *item = bookmark[@"shelfItem"];
+	NSNumber *recursive = item[@"recursive"] ?: settings[@"directoryRecursive"] ?: settings[@"shelfReadSubFolder"];
+	BOOL photos = [item[@"photoSequence"] boolValue] || [settings[@"photoSequence"] boolValue] ||
+		(recursive.boolValue && !settings[@"shelfReadSubFolder"] && (!item || [COImageLoader isPhotoPath:item[@"temppath"]]));
+	return [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": @[], @"readSubFolder": recursive ?: @NO, @"photoSequence": @(photos)
+	}];
+}
+
+// Menu validation works from the open file's captured identity. Resolving
+// other books' aliases (including offline volumes) belongs to the disk worker.
+- (BOOL)isCurrentBookmarkRecord:(NSDictionary *)record
+{
+	if (!readingSequence) return NO;
+	if (![COReadingSequence settings:record matchLoader:imageLoader defaultRecursive:readSubFolder]) return NO;
+	NSDictionary *identity = record[@"fileIdentity"];
+	if (identity && currentBookReference[@"fileIdentity"]) return [identity isEqual:currentBookReference[@"fileIdentity"]];
+	return COPathsEqualForHistoryLookup(record[@"temppath"], currentBookPath);
+}
+
+- (BOOL)canStartWithoutWindow
+{
+	return !readingSequence && !imageLoader && !currentBookPath && (!openPageLoadPending || bookmarkMove) &&
+		!window.isVisible && !thumController.isVisible && !fullImagePanel.isVisible && !NSApp.keyWindow && !NSApp.modalWindow;
+}
+
+- (BOOL)canMoveToBookmark
+{
+	// The published list already maps shelf entries to pages. Revalidate file
+	// identities on the actual jump, never on every menu/guide refresh.
+	for (NSDictionary *mark in bookmarkArray) {
+		int page = [mark[@"page"] intValue];
+		if (page != self.nowPage && [self canGoToBookmarkPage:page] && ![mark[@"unresolvedImagePage"] boolValue]) return YES;
+	}
+	for (NSDictionary *record in [defaults dictionaryForKey:@"BookSettings"].allValues)
+		if ([COBookmarkMove hasCandidateInRecord:record] && ![self isCurrentBookmarkRecord:record]) return YES;
+	return NO;
+}
+
+- (void)continueBookmarkMove
+{
+	NSString *key = nil;
+	NSDictionary *record = [bookmarkMove takeNextRecordWithKey:&key];
+	if (!record) {
+		int page = bookmarkMove.source ? [[bookmarkMove firstBookmarkIn:bookmarkArray items:completeMutableArray][@"page"] intValue] : 0;
+		[self cancelPendingNavigation];
+		if (page && page != self.nowPage) [self co_jumpToBookmarkPage:page];
+		return;
+	}
+	NSMutableDictionary *request = [self directoryRequestForBookmark:nil settings:record];
+	request[@"bookmarkMove"] = bookmarkMove;
+	request[@"bookmarkKey"] = key;
+	request[@"bookmarkRecord"] = record;
+	[self startOpeningBookWithRequest:request];
+}
+
+- (void)moveToBookmarkForward:(BOOL)forward
+{
+	if (bookmarkMove && bookmarkMove.forward == forward) return;
+	if (!readingSequence && ![self canStartWithoutWindow]) return;
+	NSNumber *page = readingSequence ? [self bookmarkPageForward:forward] : nil;
+	if (page) {
+		[self co_jumpToBookmarkPage:page.intValue];
+		return;
+	}
+	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
+	NSString *current = nil;
+	if (readingSequence) {
+		if (!currentBookName) return;
+		for (NSString *name in books) {
+			if ([self isCurrentBookmarkRecord:books[name]]) { current = name; break; }
+		}
+		current = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:current baseName:currentBookName];
+	}
+	[self cancelSwitchback];
+	[self cancelPendingNavigation];
+	[readerLoad clearDeferredActions];
+	bookmarkMove = [[COBookmarkMove alloc] initFrom:readingSequence books:books currentKey:current forward:forward];
+	[self continueBookmarkMove];
+}
+
 - (void)endPendingNavigation
 {
 	@synchronized (self) { openPageLoadPending = NO; }
+	[siblingMove.preparation cancel];
+	[siblingMove release];
+	siblingMove = nil;
+	[bookmarkMove.preparation cancel];
+	[bookmarkMove release];
+	bookmarkMove = nil;
 	[openingFromPosition release];
 	openingFromPosition = nil;
 }
 
 - (void)cancelPendingNavigation
 {
-	pendingSiblingAction = 0;
-	if (!openPageLoadPending) return;
+	if (openPageLoadPending) {
+		[progressIndicator stopAnimation:self];
+		[readingSession cancelSwitchback];
+	}
 	[self endPendingNavigation];
-	[progressIndicator stopAnimation:self];
+}
+
+- (void)cancelNavigationFrom:(COInputSurface)surface
+{
+	if ((siblingMove && siblingMove.surface == surface) || (bookmarkMove && surface == COInputReader))
+		[self cancelPendingNavigation];
+	if (surface == COInputReader) [self cancelSwitchback];
 }
 
 - (void)startOpeningBookAtPath:(NSString *)path request:(NSMutableDictionary *)loadInfo
 {
-	if (![path length]) return;
-	pendingSiblingAction = 0;
+	if (!path.length) return;
+	// Retain what was chosen before a single image is resolved to its parent folder.
+	NSString *target = loadInfo[@"selectedImage"] ?: loadInfo[@"child"] ?: path;
+	loadInfo[@"original"] = [[[COOriginalFile alloc] initWithPath:target] autorelease];
+	BOOL directory = NO;
+	[NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory];
+	if (!directory && [COImageLoader isPhotoPath:path]) {
+		loadInfo[@"selectedImage"] = path;
+		path = [path stringByDeletingLastPathComponent];
+	}
+	if (loadInfo[@"selectedImage"]) loadInfo[@"photoSequence"] = @YES;
+	loadInfo[@"path"] = path;
+	[self startOpeningBookWithRequest:loadInfo];
+}
+
+- (void)startOpeningBookWithRequest:(NSMutableDictionary *)loadInfo
+{
+	if (readingSession.pending && readingSession.pending != loadInfo[@"switchback"]) [self cancelSwitchback];
+	if ((siblingMove && siblingMove != loadInfo[@"move"]) || (bookmarkMove && bookmarkMove != loadInfo[@"bookmarkMove"]))
+		[self cancelPendingNavigation];
+	[thumController cancelDeferredMove];
 	[parentPreview cancel];
 	NSTimeInterval openPageStartTime = [NSDate timeIntervalSinceReferenceDate];
 	unsigned long sequence;
@@ -1253,24 +1256,14 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	[openingFromPosition release];
 	openingFromPosition = [[self positionAtIndex:self.co_firstImagePageIndex] retain];
-	// Retain what was chosen before a single image is resolved to its parent folder.
-	NSString *target = loadInfo[@"selectedImage"] ?: loadInfo[@"child"] ?: path;
-	loadInfo[@"original"] = [[[COOriginalFile alloc] initWithPath:target] autorelease];
 	[self endKeyRepeats];
-	// Changing books from the original-size panel must not make it resign and close.
-	if (![fullImagePanel isKeyWindow] && ![thumController isVisible]) [window makeKeyAndOrderFront:self];
+	// Resolve a saved bookmark before presenting a new window. Every candidate may be offline.
+	if (!(bookmarkMove && !bookmarkMove.source) && !fullImagePanel.isKeyWindow && !thumController.isVisible)
+		[window makeKeyAndOrderFront:self];
 	[progressIndicator startAnimation:self];
 	[progressIndicator displayIfNeeded];
 
-	BOOL directory = NO;
-	[NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory];
-	if (!directory && [COImageLoader isPhotoPath:path]) {
-		loadInfo[@"selectedImage"] = path;
-		path = [path stringByDeletingLastPathComponent];
-	}
-	if (loadInfo[@"selectedImage"]) loadInfo[@"photoSequence"] = @YES;
 	loadInfo[@"sequence"] = @(sequence);
-	loadInfo[@"path"] = path;
 	if (loadInfo[@"child"] && parentShelf) loadInfo[@"parentShelf"] = parentShelf;
 	if (!loadInfo[@"readSubFolder"]) loadInfo[@"readSubFolder"] = @(readSubFolder);
 	loadInfo[@"startTime"] = @(openPageStartTime);
@@ -1284,9 +1277,20 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	[[[NSThread currentThread] threadDictionary] setObject:[loadInfo objectForKey:@"sequence"] forKey:@"COOpenPageLoadSequence"];
+	NSMutableDictionary *resultInfo = [NSMutableDictionary dictionaryWithDictionary:loadInfo];
 	NSString *path = [loadInfo objectForKey:@"path"];
+	if (loadInfo[@"bookmarkMove"]) {
+		NSDictionary *record = loadInfo[@"bookmarkRecord"];
+		COOriginalFile *file = [[[COOriginalFile alloc] initWithPath:[self pathForBookEntry:record]] autorelease];
+		NSDictionary *identity = record[@"fileIdentity"];
+		if (file && (!identity || [identity isEqual:COBookFileIdentity(file.path)])) {
+			path = file.path;
+			resultInfo[@"original"] = file;
+			resultInfo[@"path"] = path;
+		}
+	}
 	BOOL loadReadSubFolder = [[loadInfo objectForKey:@"readSubFolder"] boolValue];
-	COImageLoader *newImageLoader = [loadInfo[@"photoSequence"] boolValue]
+	COImageLoader *newImageLoader = !path ? nil : [loadInfo[@"photoSequence"] boolValue]
 		? [[COImageLoader alloc] initForPhotosInDirectory:path readSubFolder:loadReadSubFolder controller:self]
 		: [[COImageLoader alloc] initWithPath:path readSubFolder:loadReadSubFolder controller:self];
 	// An explicitly opened nested book gets a new loader for a temporary
@@ -1294,7 +1298,6 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	for (NSDictionary *parent in loadInfo[@"parents"]) {
 		if (parent[@"owner"]) { [newImageLoader setInTempDir:YES]; break; }
 	}
-	NSMutableDictionary *resultInfo = [NSMutableDictionary dictionaryWithDictionary:loadInfo];
 	if (newImageLoader) {
 		[resultInfo setObject:newImageLoader forKey:@"loader"];
 		if (loadInfo[@"parentShelf"]) {
@@ -1305,9 +1308,114 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	// The disk worker is reused by thumbnails and other books. It must
 	// neither inherit this open's cancellation context nor wait on the UI.
 	[NSThread.currentThread.threadDictionary removeObjectForKey:@"COOpenPageLoadSequence"];
-	[NSOperationQueue.mainQueue addOperationWithBlock:^{ [self openPageLoadDidFinish:resultInfo]; }];
+	[NSOperationQueue.mainQueue addOperationWithBlock:^{ [self preparePresentation:resultInfo]; }];
 	[newImageLoader release];
 	[pool release];
+}
+
+// A loader is only a list of candidates. Until the requested viewport is
+// ready, the visible book still owns its selection, controls and history.
+- (void)preparePresentation:(NSMutableDictionary *)info
+{
+	COSiblingMove *move = info[@"move"];
+	COSwitchbackMove *jump = info[@"switchback"];
+	COBookmarkMove *bookmarks = info[@"bookmarkMove"];
+	COImageLoader *loader = info[@"loader"];
+	if (move && (move != siblingMove || move.source != readingSequence)) return;
+	if (bookmarks && (bookmarks != bookmarkMove || bookmarks.source != readingSequence)) return;
+	if (jump && jump != readingSession.pending) return;
+	if ((move || jump || bookmarks) && ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+	if ((!move && !jump && !bookmarks) || loader.loadState != COImageLoadReady) {
+		[self openPageLoadDidFinish:info];
+		return;
+	}
+	COOriginalFile *original = info[@"original"];
+	if (bookmarks && (!original.isUnchanged ||
+		![COReadingSequence settings:info[@"bookmarkRecord"] matchLoader:loader defaultRecursive:readSubFolder])) {
+		[self openPageLoadDidFinish:info];
+		return;
+	}
+	if (original && !original.isUnchanged) { [self cancelPendingNavigation]; return; }
+	NSDictionary *identity = jump.destination.reference[@"fileIdentity"];
+	if (identity && ![identity isEqual:COBookFileIdentity(loader.filePath)]) {
+		[self openPageLoadDidFinish:info];
+		return;
+	}
+
+	// An explicit bookmark already identified its settings. Never ask to
+	// adopt another book's settings or resume its last page during a cycle.
+	COBookPresentation *incoming = bookmarks ? [self presentationForLoader:loader settings:info[@"bookmarkRecord"]
+		key:info[@"bookmarkKey"] recovery:nil] : [self presentationForLoader:loader overrides:nil];
+	if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+	NSDictionary *settings = incoming.settings;
+	BOOL last = move.start == COSiblingLastPage;
+	incoming.anchor = last ? loader.itemCount - 1 : move.start == COSiblingResume ?
+		[self resumeIndexForLoader:loader historyPath:incoming.recoveryPath progress:nil] : 0;
+	// Restoring settings or asking to resume can run a nested event loop.
+	if (move != siblingMove || (jump && jump != readingSession.pending) || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+	if (jump) {
+		if (jump.destination.shuffled && loader.supportsSpreads) incoming.orderedBookPages = loader.pathArray;
+		[jump.destination restoreOrderInLoader:loader];
+		NSRange range = [self rangeForLocation:jump.destination loader:loader relocating:YES];
+		if (!range.length) {
+			[self openPageLoadDidFinish:info];
+			return;
+		}
+		incoming.anchor = (int)range.location;
+	}
+	BOOL gridNeedsBookmarks = thumController.isVisible && thumController.bookmarksOnly;
+	NSArray *targets = bookmarks || gridNeedsBookmarks ? [self bookmarksForLoader:loader settings:settings] : nil;
+	if (bookmarks) {
+		NSDictionary *mark = [bookmarks firstBookmarkIn:targets items:loader.pathArray];
+		if (!mark) {
+			[self openPageLoadDidFinish:info];
+			return;
+		}
+		incoming.anchor = [mark[@"page"] intValue] - 1;
+		info[@"bookmark"] = mark;
+	}
+	info[@"presentation"] = incoming;
+	if (jump && loader.isBookShelf) {
+		[self openPageLoadDidFinish:info];
+		return;
+	}
+	COReadingSequence *sequence = [[[COReadingSequence alloc] initWithLoader:loader outerArchive:nil] autorelease];
+	if (jump) {
+		[self prepareSwitchback:jump sequence:sequence index:incoming.anchor opening:info];
+		return;
+	}
+	NSOperation *read;
+	if (thumController.isVisible) {
+		NSMutableArray *marks = [NSMutableArray arrayWithArray:settings[@"marks"] ?: @[]];
+		[Controller removeSupersededPagePairingsFrom:marks];
+		int limit = singleSetting;
+		read = [thumController prepareGridFor:sequence presentation:incoming bookmarks:targets fromEnd:last canPair:^BOOL(NSSize size, int page, BOOL previous) {
+			return COCanPair(size, page, previous, marks, limit);
+		}];
+	} else if (loader.isBookShelf) {
+		NSBlockOperation *cover = [loader.requests newPreviewOperation];
+		__block NSOperation *owner = cover;
+		[cover addExecutionBlock:^{
+			incoming.cover = [loader.requests shelfCoverForItem:sequence.items[incoming.anchor] priority:COReadSelected owner:owner];
+		}];
+		read = [cover autorelease];
+	} else {
+		NSUInteger width = COReadsSpreads(loader, incoming.readMode) ? MIN(2, loader.itemCount) : 1;
+		int first = last ? loader.itemCount - (int)width : incoming.anchor;
+		read = [[[COReaderLoad alloc] initWithSequence:sequence index:first initial:@[] count:width prefetch:NO] autorelease];
+	}
+	move.preparation = read;
+	bookmarks.preparation = read;
+	// Keep the read alive until its result is consumed, including when the
+	// operation was cancelled between decoding and the next main-loop turn.
+	NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
+		if (read.cancelled || move != siblingMove || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+		if ([read isKindOfClass:COReaderLoad.class]) incoming.pages = ((COReaderLoad *)read).pages;
+		[self openPageLoadDidFinish:info];
+	}];
+	[publish addDependency:read];
+	[NSOperationQueue.mainQueue addOperation:publish];
+	[lookaheadQueue addOperation:read];
 }
 
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber
@@ -1316,53 +1424,98 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	@synchronized (self) { return openPageLoadPending && sequenceNumber.unsignedLongValue == openPageLoadSequence; }
 }
 
-- (void)saveCurrentBookSettingsResettingOverrides:(BOOL)reset
+- (COBookRecords *)bookRecords
 {
-	if (!currentBookPath || !currentBookReference) return;
-
-	NSString *key = nil;
-	NSDictionary *previous = [self searchFromBookSettings:currentBookPath key:&key];
-	// Deleting individual rows in the editor can leave an explicitly registered empty book.
-	BOOL keepEmptyList = [previous[@"bookmarks"] isEqual:@[]];
-	NSArray *bookmarks = bookmarkArray.count || keepEmptyList ? bookmarkArray : nil;
-	NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:previous ?: @{}];
-	if (reset) {
-		[settings removeObjectsForKeys:@[@"readMode", @"sortMode", @"sortDescending", @"marks"]];
-	} else {
-		if (![previous[COPagesListFoldersKey] boolValue] && !currentBookSetting[@"marks"] && settings[@"marks"])
-			settings[@"marks"] = [self marksCountingFolders:settings[@"marks"]];
-		[settings addEntriesFromDictionary:currentBookSetting];
-	}
-	[currentBookSetting removeAllObjects];
-	[settings addEntriesFromDictionary:currentBookReference];
-	settings[@"shelfReadSubFolder"] = imageLoader.mode == COImageLoaderModeDirectory && !imageLoader.isPhotoSequence ? @NO : nil;
-	settings[@"photoSequence"] = imageLoader.isPhotoSequence ? @YES : nil;
-	settings[@"directoryRecursive"] = imageLoader.hasSubfolderContent || imageLoader.isPhotoSequence ? @(readingSequence.recursive) : nil;
-	NSDictionary *updated = [ViewerBookmarkBookList book:settings replacingBookmarks:bookmarks];
-	if (updated) {
-		NSMutableDictionary *numbered = [[updated mutableCopy] autorelease];
-		numbered[COPagesListFoldersKey] = @YES;
-		updated = numbered;
-	}
-	if (!updated && !key) return;
-	if ([previous isEqual:updated]) return;
-
-	NSMutableDictionary *books = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"] ?: @{}];
-	key = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:key baseName:currentBookName];
-	books[key] = updated;
-	[defaults setObject:books forKey:@"BookSettings"];
+	if (!bookRecords) bookRecords = [[COBookRecords alloc] initWithDefaults:defaults];
+	return bookRecords;
 }
 
-- (void)saveCurrentBookSelectingPath:(NSString *)selectedPath
+- (NSDictionary *)referenceForCurrentSettings
 {
-	if (!currentBookPath || !currentBookReference) return;
-	[self saveCurrentBookSettingsResettingOverrides:NO];
+	if (!currentBookReference) return nil;
+	NSMutableDictionary *reference = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
+	if (imageLoader.mode == COImageLoaderModeDirectory && !imageLoader.isPhotoSequence)
+		reference[@"shelfReadSubFolder"] = @NO;
+	if (imageLoader.isPhotoSequence) reference[@"photoSequence"] = @YES;
+	if (imageLoader.hasSubfolderContent || imageLoader.isPhotoSequence)
+		reference[@"directoryRecursive"] = @(readingSequence.recursive);
+	return reference;
+}
 
-	// A confirmed thumbnail may be in a different row from the cover behind the panel.
-	NSUInteger selected = readingSequence.listing && selectedPath ? [completeMutableArray indexOfObject:selectedPath] : NSNotFound;
-	int page = selected != NSNotFound ? (int)selected : (preservedCoverPage ?: [self restorePageForCurrentDisplay]);
+- (NSString *)keyForCurrentSettings
+{
+	NSString *key = nil;
+	[self bookSettingsAtPath:currentBookPath key:&key loader:imageLoader];
+	return key ?: [ViewerBookSettingsKey resolvedKeyWithExistingKeys:[defaults dictionaryForKey:@"BookSettings"].allKeys ?: @[]
+		existingKey:nil baseName:currentBookName];
+}
+
+- (void)setBookmarkRevisionFromRecord:(NSDictionary *)record
+{
+	[bookmarkRevision release];
+	bookmarkRevision = [[COBookmarkRevision revisionOfRecord:record] retain];
+}
+
+- (void)adoptBookmarksFromRecord:(NSDictionary *)record
+{
+	[self setBookmarkRevisionFromRecord:record];
+	NSArray *saved = [self bookmarksForLoader:imageLoader settings:record];
+	[bookmarkArray setArray:readingSession.bookShuffle ? [readingSession.bookShuffle bookmarksForDisplay:saved] : saved];
+}
+
+// Called only by an explicit edit or its undo.
+// A stale projection cannot overwrite the result of an intervening edit.
+- (BOOL)commitBookmarkList:(NSArray *)displayed
+{
+	if (!currentBookReference || !readingSequence.items.count) return NO;
+	NSString *key = self.keyForCurrentSettings;
+	NSArray *saved = readingSession.bookShuffle ? [readingSession.bookShuffle bookmarksForSaving:displayed] : displayed;
+	BOOL changed = [self.bookRecords replaceBookmarks:saved basedOn:bookmarkRevision forKey:key
+		reference:self.referenceForCurrentSettings];
+	NSDictionary *record = [defaults dictionaryForKey:@"BookSettings"][key];
+	if (changed) {
+		[self setBookmarkRevisionFromRecord:record];
+		[bookmarkArray setArray:displayed ?: @[]];
+	} else {
+		[bookmarkUndoManager removeAllActions];
+		[self adoptBookmarksFromRecord:record];
+		[self setBookmarkMenu];
+		[self setInfoString:NSLocalizedString(@"Bookmarks changed. Check the updated list.", @"")];
+	}
+	return changed;
+}
+
+- (void)useSavedBookOrderDescending:(BOOL)descending
+{
+	COBookShuffle *shuffle = readingSession.bookShuffle;
+	if (![shuffle useSavedOrderDescending:descending]) return;
+	// Change page numbers on the latest record. Displayed names may be stale.
+	NSString *key = nil;
+	[self bookSettingsAtPath:currentBookPath key:&key loader:imageLoader];
+	if (key) [self.bookRecords reverseBookmarkPagesForKey:key pageCount:shuffle.orderedPages.count];
+	[self adoptBookmarksFromRecord:key ? [defaults dictionaryForKey:@"BookSettings"][key] : nil];
+	[self setBookmarkMenu];
+}
+
+- (void)saveCurrentBookSettingsResettingOverrides:(BOOL)reset
+{
+	if (!currentBookPath || !currentBookReference || (!reset && !currentBookSetting.count)) return;
+	[self.bookRecords saveOverrides:currentBookSetting reset:reset forKey:self.keyForCurrentSettings
+		reference:self.referenceForCurrentSettings];
+	[currentBookSetting removeAllObjects];
+}
+
+- (NSDictionary *)currentProgressSelectingIndex:(NSUInteger)selected
+{
+	if (!currentBookReference || imageLoader.loadState != COImageLoadReady) return nil;
+	COReadingPosition *position = selected != NSNotFound ? [self positionAtIndex:(int)selected] :
+		[readingSession resumePositionInSequence:readingSequence];
+	if (!position) return nil;
+	int page = selected == NSNotFound && preservedCoverPage ? preservedCoverPage : position.index;
+	if (page < 0 || page >= readingSequence.items.count) return nil;
+	if (readingSession.bookShuffle) page = [readingSession.bookShuffle savedIndexForDisplayIndex:page];
 	NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
-	NSDictionary *shelf = [self positionRecordForPath:currentBookPath shelf:YES];
+	NSDictionary *shelf = [self positionRecordForPath:currentBookPath shelf:YES loader:imageLoader];
 	entry[@"alternateShelfItem"] = shelf[@"alternateShelfItem"];
 	if (readingSequence.listing) {
 		NSDictionary *reading = [self savedPageEntryForBookAtPath:currentBookPath];
@@ -1383,21 +1536,49 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		entry[COPagesListFoldersKey] = @YES;
 		entry[@"shelfItem"] = shelf[@"shelfItem"];
 	}
+	return entry;
+}
+
+- (void)saveCurrentBookSelectingPath:(NSString *)selectedPath
+{
+	if (!currentBookPath || !currentBookReference || imageLoader.loadState != COImageLoadReady) return;
+	[self saveCurrentBookSettingsResettingOverrides:NO];
+	// A confirmed thumbnail may be in a different row from the cover behind the panel.
+	NSUInteger selected = readingSequence.listing && selectedPath ? [completeMutableArray indexOfObject:selectedPath] : NSNotFound;
+	NSDictionary *entry = [self currentProgressSelectingIndex:selected];
+	if (!entry) return;
 	int index;
 	if (openRecentLimit > 0) {
 		NSNumber *existing = [self searchFromRecentItems:currentBookPath index:&index] ? @(index) : nil;
-		NSArray *items = [ViewerRecentItems updatedWithItems:[defaults arrayForKey:@"RecentItems"] ?: @[]
-			removingIndex:existing newEntry:entry cap:openRecentLimit];
-		[defaults setObject:items forKey:@"RecentItems"];
+		[self.bookRecords recordRecent:entry replacingIndex:existing limit:openRecentLimit];
 	} else {
-		[defaults removeObjectForKey:@"RecentItems"];
+		[self.bookRecords limitRecentsToCount:0];
 	}
 
 	if (selected == NSNotFound && preservedCoverPage && !alwaysRememberLastPage) return;
 	NSNumber *existing = [self searchFromLastPages:currentBookPath index:&index] ? @(index) : nil;
-	NSArray *pages = [ViewerLastPages updatedWithItems:[defaults arrayForKey:@"LastPages"] ?: @[]
-		removingIndex:existing newEntry:alwaysRememberLastPage && (page > 0 || entry[@"shelfItem"]) ? entry : nil];
-	[defaults setObject:pages forKey:@"LastPages"];
+	[self.bookRecords recordPage:alwaysRememberLastPage && ([entry[@"page"] intValue] > 0 || entry[@"shelfItem"]) ? entry : nil
+		replacingIndex:existing];
+}
+
+- (void)reportOpeningFailure:(NSError *)error atPath:(NSString *)path
+{
+	NSString *message = [NSString localizedStringWithFormat:NSLocalizedString(@"Could not open “%@”.", @""),
+		path.lastPathComponent ?: @""];
+	if (currentBookPath) {
+		[self setInfoString:message];
+		return;
+	}
+	if (![window isKindOfClass:NSWindow.class] || window.attachedSheet) return;
+	unsigned long request = openPageLoadSequence;
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = message;
+	alert.informativeText = [NSString localizedStringWithFormat:
+		NSLocalizedString(@"%@ Check the file and try opening it again.", @""),
+		error.localizedDescription ?: NSLocalizedString(@"The contents could not be read.", @"")];
+	[alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
+		if (request == openPageLoadSequence && !currentBookPath) [window performClose:self];
+	}];
 }
 
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo
@@ -1410,62 +1591,73 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 			  openPageLoadSequence);
 		return;
 	}
+	COSiblingMove *move = loadInfo[@"move"];
+	COSwitchbackMove *jump = loadInfo[@"switchback"];
+	COBookmarkMove *bookmarks = loadInfo[@"bookmarkMove"];
+	if (move && (move != siblingMove || move.source != readingSequence)) return;
+	if (bookmarks && (bookmarks != bookmarkMove || bookmarks.source != readingSequence)) return;
+	if (jump && jump != readingSession.pending) return;
+	COImageLoader *candidate = loadInfo[@"loader"];
+	if (candidate.loadState == COImageLoadCancelled) {
+		[self cancelPendingNavigation];
+		if (!currentBookPath && !bookmarks) [window performClose:self];
+		return;
+	}
+	if (jump && !loadInfo[@"presentation"]) {
+		[self cancelPendingNavigation];
+		NSBeep();
+		return;
+	}
 	COOriginalFile *original = loadInfo[@"original"];
+	if (bookmarks) {
+		if (!bookmarks.source && ![self canStartWithoutWindow]) { [self cancelPendingNavigation]; return; }
+		NSDictionary *record = [defaults dictionaryForKey:@"BookSettings"][loadInfo[@"bookmarkKey"]];
+		if (candidate.loadState != COImageLoadReady || !loadInfo[@"presentation"] || !original.isUnchanged || ![record isEqual:loadInfo[@"bookmarkRecord"]] ||
+			![COReadingSequence bookmark:loadInfo[@"bookmark"] belongsToItems:candidate.pathArray]) {
+			[self continueBookmarkMove];
+			return;
+		}
+	}
 	if (original && !original.isUnchanged) {
 		[self cancelPendingNavigation];
 		if (!currentBookPath) [window performClose:self];
 		return;
 	}
-	[self endPendingNavigation];
-	COImageLoader *newImageLoader = [[loadInfo objectForKey:@"loader"] retain];
 	int page = [[loadInfo objectForKey:@"page"] intValue];
-	BOOL last = [[loadInfo objectForKey:@"last"] boolValue];
+	BOOL last = move ? move.start == COSiblingLastPage : [loadInfo[@"last"] boolValue];
 	NSString *selectedImage = loadInfo[@"selectedImage"];
 	NSTimeInterval openPageStartTime = [[loadInfo objectForKey:@"startTime"] doubleValue];
 	NSTimeInterval openPageElapsed = [NSDate timeIntervalSinceReferenceDate] - openPageStartTime;
 	if (openPageElapsed >= 1.0) {
-		NSLog(@"cooViewer openPage slow loader: path=%@ elapsed=%.3f mode=%d count=%d",
+		NSLog(@"cooViewer openPage slow loader: path=%@ elapsed=%.3f mode=%ld count=%d",
 			  [loadInfo objectForKey:@"path"],
 			  openPageElapsed,
-			  newImageLoader ? [newImageLoader mode] : -1,
-			  newImageLoader ? [newImageLoader itemCount] : 0);
+			  candidate ? (long)candidate.mode : -1L,
+			  candidate ? [candidate itemCount] : 0);
 	}
 
-	//NSLog(@"controller mode=%i count=%i",[newImageLoader mode],[newImageLoader itemCount]);
-	if (!newImageLoader || ![newImageLoader checkPassword] || [newImageLoader mode] < 0 || [newImageLoader itemCount] < 1) {
-		NSLog(@"cooViewer openPage failed loader: path=%@ mode=%d count=%d hasImage=%d",
-			  [loadInfo objectForKey:@"path"],
-			  newImageLoader ? [newImageLoader mode] : -1,
-			  newImageLoader ? [newImageLoader itemCount] : 0,
-			  [imageView image] ? 1 : 0);
-		BOOL locked = newImageLoader && newImageLoader.mode >= 0 && newImageLoader.itemCount > 0;
-		[newImageLoader release];
+	if (candidate.loadState == COImageLoadFailed) {
 		[progressIndicator stopAnimation:self];
-		// A declined password ends the move; trying the next archive could ask again.
-		if (!locked && [self openSiblingAfterRejected:loadInfo]) return;
-		if (loadInfo[@"switchbackItems"] || loadInfo[@"siblingStep"]) NSBeep();
-		if (!currentBookPath) [window performClose:self];
+		[self endPendingNavigation];
+		if ([self openSiblingAfterRejected:loadInfo]) return;
+		[self reportOpeningFailure:candidate.loadError atPath:loadInfo[@"path"]];
 		return;
 	}
 
 	// A bookmark requires its exact destination. Ordinary opens may fall back to the first page.
-	// A switchback also requires the remembered images, wherever this book now orders them.
 	NSDictionary *shelfItem = loadInfo[@"shelfItem"];
-	int shelfIndex = [self indexForShelfItem:shelfItem loader:newImageLoader];
-	NSArray *switchbackItems = shelfItem ? nil : loadInfo[@"switchbackItems"];
-	BOOL missingSwitchbackItems = switchbackItems && !newImageLoader.showsEmptyPlaceholder &&
-		![[NSSet setWithArray:switchbackItems] isSubsetOfSet:[NSSet setWithArray:COItemsRelativeToBook([newImageLoader pathArray], loadInfo[@"path"])]];
+	int shelfIndex = [self indexForShelfItem:shelfItem loader:candidate];
 	NSString *child = loadInfo[@"child"];
 	NSString *target = selectedImage ?: child;
-	NSUInteger targetIndex = COIndexOfPath(newImageLoader.pathArray, target);
+	NSUInteger targetIndex = COIndexOfPath(candidate.pathArray, target);
 	BOOL olderNumbering = loadInfo[@"pageRecord"] && ![loadInfo[@"pageRecord"][COPagesListFoldersKey] boolValue];
-	int availablePages = newImageLoader.itemCount - (olderNumbering ? (int)newImageLoader.listedFolders.count : 0);
+	int availablePages = candidate.realItemCount - (olderNumbering ? (int)candidate.listedFolders.count : 0);
 	if ((shelfItem && shelfIndex < 0) ||
 		(target && targetIndex == NSNotFound) ||
-		([loadInfo[@"requireContent"] boolValue] && newImageLoader.showsEmptyPlaceholder) ||
-		([loadInfo[@"requirePage"] boolValue] && (missingSwitchbackItems || newImageLoader.showsEmptyPlaceholder || (!shelfItem && (page < 0 || page >= availablePages))))) {
-		BOOL empty = newImageLoader.showsEmptyPlaceholder;
-		[newImageLoader release];
+		([loadInfo[@"requireContent"] boolValue] && candidate.showsEmptyPlaceholder) ||
+		([loadInfo[@"requirePage"] boolValue] && (candidate.showsEmptyPlaceholder || (!shelfItem && (page < 0 || page >= availablePages))))) {
+		BOOL empty = candidate.showsEmptyPlaceholder;
+		[self endPendingNavigation];
 		[progressIndicator stopAnimation:self];
 		if (empty && [self openSiblingAfterRejected:loadInfo]) return;
 		if (!currentBookPath) [window performClose:self];
@@ -1473,30 +1665,60 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		return;
 	}
 
-	if (selectedImage) selectedImage = newImageLoader.pathArray[targetIndex];
-	else if (child) child = newImageLoader.pathArray[targetIndex];
+	if (selectedImage) selectedImage = candidate.pathArray[targetIndex];
+	else if (child) child = candidate.pathArray[targetIndex];
+
+	// Resolve the destination while the outgoing session is still valid.
+	// Either confirmation can run a nested event loop, including a new open.
+	BOOL siblingCover = move && move.start == COSiblingFirstPage;
+	NSDictionary *parent = [loadInfo[@"parents"] lastObject];
+	BOOL enteringChild = [parent[@"path"] isEqual:currentBookPath] ||
+		(self.isBookShelf && selectedImage && [loadInfo[@"path"] isEqual:currentBookPath]);
+	NSString *selection = enteringChild ? selectedImage ?: loadInfo[@"path"] : nil;
+	COBookPresentation *incoming = loadInfo[@"presentation"];
+	if (incoming) page = incoming.anchor;
+	else {
+		// A reopen can preview unsaved settings and progress. No record is
+		// written until the destination survives both confirmations.
+		BOOL reopening = currentBookReference && [candidate.filePath isEqual:currentBookPath] &&
+			(!currentBookReference[@"fileIdentity"] || [currentBookReference[@"fileIdentity"] isEqual:COBookFileIdentity(candidate.filePath)]);
+		BOOL sameView = reopening && [COReadingSequence settings:self.referenceForCurrentSettings
+			matchLoader:candidate defaultRecursive:readSubFolder];
+		incoming = [self presentationForLoader:candidate overrides:sameView ? currentBookSetting : nil];
+		if (![self isCurrentOpenPageLoadSequence:loadInfo[@"sequence"]]) return;
+		if (siblingCover) page = 0;
+		else if (!last && !target && !shelfItem && !loadInfo[@"page"]) {
+			NSDictionary *progress = reopening && (openRecentLimit > 0 || alwaysRememberLastPage)
+				? [self currentProgressSelectingIndex:NSNotFound] : nil;
+			page = [self resumeIndexForLoader:candidate historyPath:incoming.recoveryPath progress:progress];
+		}
+		if (![self isCurrentOpenPageLoadSequence:loadInfo[@"sequence"]]) return;
+	}
+	if (shelfItem) page = [self indexForShelfItem:shelfItem loader:candidate];
+	if ((shelfItem && page < 0) || (original && !original.isUnchanged) ||
+		(candidate.documentVersion && ![candidate.documentVersion isEqual:COFileVersion(candidate.filePath)])) {
+		[self cancelPendingNavigation];
+		if (!currentBookPath) [window performClose:self];
+		return;
+	}
 
 	// Only the winning request may replace the displayed book.
+	[self endPendingNavigation];
 	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];
 	[imageView cancelPageEntry];
 	[self cancelWheelMove];
 	[[imageView accessoryView] resetTransientAccessories];
-	// Keep the switchback positions aside while the books change; sorting the new book must not clear them.
-	NSRange previousRange = switchbackRange, previousReturnRange = switchbackReturnRange;
-	NSDictionary *previousBook = [[switchbackBook retain] autorelease];
-	NSDictionary *previousReturnBook = [[switchbackReturnBook retain] autorelease];
-	[self clearSwitchback];
 	// Saving the departing book can evict the destination from a short recent list.
-	BOOL siblingCover = [loadInfo[@"siblingCover"] boolValue];
-	NSDictionary *priorRecord = siblingCover ? [self positionRecordForPath:loadInfo[@"path"] shelf:newImageLoader.isBookShelf] : nil;
+	NSDictionary *priorRecord = siblingCover ? [self positionRecordForPath:loadInfo[@"path"] shelf:candidate.isBookShelf loader:candidate] : nil;
 	int priorPage = [priorRecord[@"page"] intValue];
 	if (imageLoader) {
-		NSDictionary *parent = [loadInfo[@"parents"] lastObject];
-		BOOL enteringChild = [parent[@"path"] isEqual:currentBookPath] ||
-			(self.isBookShelf && selectedImage && [loadInfo[@"path"] isEqual:currentBookPath]);
-		NSString *selection = selectedImage ?: loadInfo[@"path"];
-		[self saveCurrentBookSelectingPath:enteringChild ? selection : nil];
+		[self saveCurrentBookSelectingPath:selection];
+		if (enteringChild && self.isBookShelf) {
+			[parentOrder release];
+			parentOrder = [[COFolderOrder alloc] initWithShelf:readingSequence sort:sortMode
+				descending:sortDescending readFromLeft:self.readFromLeft];
+		}
 		[parentShelf release];
 		parentShelf = enteringChild ? [[recentShelf snapshotForLoader:imageLoader selection:selection
 			folders:folderPreviews] retain] : nil;
@@ -1514,13 +1736,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[archiveNavigationStack setArray:[loadInfo objectForKey:@"parents"]];
 	[self setCurrentBookPath:[loadInfo objectForKey:@"path"]];
 
-	imageLoader = newImageLoader;
+	imageLoader = [candidate retain];
 	[self clearDisplayedPages];
 	[currentBookSetting removeAllObjects];
-	NSDictionary *settings = [self searchFromBookSettings:currentBookPath key:NULL more:YES];
-
-	BOOL resumes = !siblingCover && goToLastPageMode < 2 && !last && !selectedImage && !loadInfo[@"page"];
-	if (siblingCover) page = 0;
+	[self commitSettingsForPresentation:incoming];
+	NSDictionary *settings = incoming.settings;
 	if (openRecentLimit > 0 && currentBookReference) {
 		int index;
 		NSDictionary *recent = [self searchFromRecentItems:currentBookPath index:&index];
@@ -1528,24 +1748,18 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		if (!entry && alwaysRememberLastPage) entry = [self searchFromLastPages:currentBookPath index:NULL];
 		if (!entry) entry = currentBookReference;
 		if (priorRecord && !recent) entry = priorRecord;
-		else if (!newImageLoader.isBookShelf && priorPage > 0 && !recent[@"page"]) {
+		else if (!candidate.isBookShelf && priorPage > 0 && !recent[@"page"]) {
 			NSMutableDictionary *restored = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
 			restored[@"page"] = @(priorPage);
 			restored[@"pageItem"] = priorRecord[@"pageItem"];
 			if (priorRecord[COPagesListFoldersKey]) restored[COPagesListFoldersKey] = priorRecord[COPagesListFoldersKey];
 			entry = restored;
 		}
-		NSArray *items = [ViewerRecentItems updatedWithItems:[defaults arrayForKey:@"RecentItems"] ?: @[]
-			removingIndex:recent ? @(index) : nil newEntry:entry cap:-1];
-		[defaults setObject:items forKey:@"RecentItems"];
+		[self.bookRecords recordRecent:entry replacingIndex:recent ? @(index) : nil limit:-1];
 	} else if (openRecentLimit <= 0) {
-		[defaults removeObjectForKey:@"RecentItems"];
+		[self.bookRecords limitRecentsToCount:0];
 	}
 	[self setOpenRecentMenu];
-	NSMenu *menu=[openRecentMenuItem submenu];
-	[[menu itemAtIndex:0] setState:NSControlStateValueOn];
-	[[menu itemAtIndex:0] setEnabled:NO];
-	
 	[defaults synchronize];
 	
 	
@@ -1559,13 +1773,15 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	}
 	completeMutableArray = [[imageLoader pathArray] retain];
 	
-	sortMode = settings[@"sortMode"] ? [settings[@"sortMode"] intValue] : (int)[defaults integerForKey:@"SortMode"];
-	if (sortMode == 1) sortMode = 0; // Shuffle is never restored.
-	preShuffleSortMode = sortMode;
-	sortDescending = settings[@"sortDescending"] ? [settings[@"sortDescending"] boolValue] : [defaults boolForKey:@"SortDescending"];
-	[imageLoader applyInitialSort:sortMode descending:sortDescending];
+	preShuffleSortMode = incoming.unshuffledSortMode;
+	sortMode = incoming.folderShuffled || jump.destination.shuffled ? 1 : preShuffleSortMode;
+	sortDescending = incoming.descending;
 	[self renewReadingSequence];
-	if (child && loadInfo[@"validatedShelf"]) {
+	if (incoming.cover.image) {
+		recentShelf = [COShelfCache new];
+		recentShelf.visibleColumns = self.shelfColumns;
+		[recentShelf rememberImage:incoming.cover.image source:incoming.cover raster:nil forItem:completeMutableArray[page]];
+	} else if (child && loadInfo[@"validatedShelf"]) {
 		recentShelf = [COShelfCache new];
 		recentShelf.visibleColumns = self.shelfColumns;
 		if (imageLoader.listedFolders.count) folderPreviews = [COFolderPreviewCache new];
@@ -1575,59 +1791,39 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		: priorRecord[@"pageItem"] ? [self indexForShelfItem:priorRecord[@"pageItem"] loader:imageLoader]
 		: [self savedPage:priorPage from:priorRecord]);
 	if (loadInfo[@"pageRecord"]) page = [self savedPage:page from:loadInfo[@"pageRecord"]];
-	if (shelfItem) {
-		page = [self indexForShelfItem:shelfItem loader:imageLoader];
-	} else if (resumes) {
-		page = [self savedPageForCurrentBook].intValue;
-		if (goToLastPageMode == 0 && page > 0 && ![self confirmResumeAtPage:page]) page = 0;
-	}
-	NSRange switchbackTarget = NSMakeRange(0, 0);
-	NSDictionary *switchbackDestination = [loadInfo[@"switchbackToReturn"] boolValue] ? previousReturnBook : previousBook;
-	if (shelfItem && loadInfo[@"switchbackItems"]) {
-		switchbackTarget = NSMakeRange(page, 1);
-		if ([loadInfo[@"switchbackToReturn"] boolValue]) previousReturnRange = switchbackTarget;
-		else previousRange = switchbackTarget;
-	} else if (switchbackItems) {
-		NSArray *items = COItemsRelativeToBook(completeMutableArray, currentBookPath);
-		NSUInteger first = [items indexOfObject:switchbackItems.firstObject];
-		NSRange found = NSMakeRange(first, switchbackItems.count);
-		if (first != NSNotFound && NSMaxRange(found) <= items.count &&
-			[[items subarrayWithRange:found] isEqualToArray:switchbackItems]) {
-			switchbackTarget = found;
-			page = (int)found.location;
-			if ([loadInfo[@"switchbackToReturn"] boolValue]) previousReturnRange = found;
-			else previousRange = found;
-		}
-	}
-	if (loadInfo[@"switchbackReturn"]) {
-		previousReturnBook = loadInfo[@"switchbackReturn"];
-		previousReturnRange = [loadInfo[@"switchbackReturnRange"] rangeValue];
-	}
-	[self setSwitchbackBook:previousBook range:[self validSwitchbackRange:previousRange inBook:previousBook]];
-	if (switchbackRange.length) {
-		[self setSwitchbackReturnBook:previousReturnBook range:[self validSwitchbackRange:previousReturnRange inBook:previousReturnBook]];
+	if (!jump) {
+		[self revalidateLocation:readingSession.remembered];
+		[self revalidateLocation:readingSession.returnLocation];
 	}
 
 	if (child) page = (int)[completeMutableArray indexOfObject:child];
 	if (selectedImage) page = (int)[completeMutableArray indexOfObject:selectedImage];
 	nowPage = !last && page >= 0 && page < [self pageCount] ? page : 0;
-	readMode = settings[@"readMode"] ? [settings[@"readMode"] intValue] : (int)[defaults integerForKey:@"ReadMode"];
-	if (!imageLoader.supportsSpreads && !self.isBookShelf) readMode |= 2;
+	readMode = incoming.readMode;
+	[self updateReadingMenus];
 	BOOL earlier = ![settings[COPagesListFoldersKey] boolValue];
 	[marksArray setArray:earlier ? [self marksCountingFolders:settings[@"marks"]] : settings[@"marks"] ?: @[]];
-	[self removeSupersededPagePairings];
-	NSArray *bookmarks = settings[@"bookmarks"] ?: @[];
-	if (earlier) bookmarks = [self bookmarksCountingFolders:bookmarks];
-	if (imageLoader.mode == COImageLoaderModeDirectory) bookmarks = [self mappedShelfBookmarks:bookmarks];
-	[bookmarkArray setArray:bookmarks];
+	[Controller removeSupersededPagePairingsFrom:marksArray];
+	[bookmarkUndoManager removeAllActions];
+	// The pending presentation owns pixels and its target, never a bookmark edit.
+	NSString *key = nil;
+	NSDictionary *latest = [self bookSettingsAtPath:currentBookPath key:&key loader:imageLoader];
+	if (latest && ![latest[COPagesListFoldersKey] boolValue] && readingSequence.items.count) {
+		[self.bookRecords migrateNumberingForKey:key fromRecord:latest
+			bookmarkPages:[self bookmarksCountingFolders:latest[@"bookmarks"] loader:imageLoader]
+			pairings:[self marksCountingFolders:latest[@"marks"]]];
+		latest = [defaults dictionaryForKey:@"BookSettings"][key];
+	}
+	readingSession.bookShuffle = nil;
+	[self adoptBookmarksFromRecord:latest];
+	[self beginBookShuffleFromPages:incoming.orderedBookPages pairings:jump.destination.shuffledPairings];
 
 	[imageView setPageString:nil];
 	[window setTitle:currentBookName];
 	
-	[composedImage release];
-	composedImage = nil;
-	
-	
+	[self clearComposedImage];
+
+	if (bookmarks && !bookmarks.source) [window makeKeyAndOrderFront:self];
 	[self setBookmarkMenu];
 	
 	[thumController setImageLoader:imageLoader];
@@ -1636,26 +1832,19 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	
 	[progressIndicator stopAnimation:self];
 	//[imageView displayRect:rect];
-	[window updateTrackingRect];
 	[self viewSet];
-	if (last) {
+	if (jump || incoming.pages.count) {
+		int start = last ? self.pageCount - (int)incoming.pages.count : incoming.anchor;
+		[self displayPreparedPages:incoming.pages ?: @[] atIndex:start switchback:jump last:last];
+	} else if (last) {
 		// The destination book's reading mode and pairing overrides are now available.
 		[self goToLast];
-	} else if (switchbackTarget.length) {
-		[self requestExactRange:switchbackTarget completion:^(BOOL success) {
-			if (success) [self restoreScrollOfSwitchbackBook:switchbackDestination];
-			else {
-				NSBeep();
-				[self goTo:(int)switchbackTarget.location array:nil];
-			}
-		}];
 	} else {
-		if (switchbackItems) NSBeep();
 		[self lookahead];
 		[self imageDisplay];
 	}
 	[self setSameFolderMenu];
-	BOOL scrollToEnd = [loadInfo[@"scrollToEnd"] boolValue];
+	BOOL scrollToEnd = move ? move.scrollToEnd : [loadInfo[@"scrollToEnd"] boolValue];
 	if (readerLoad && !readerLoad.prefetch) {
 		readerLoad.scrollToEnd = scrollToEnd;
 		readerLoad.showOriginal = fullImagePanel.isVisible;
@@ -1665,74 +1854,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		[self displayOriginalPageAtIndex:last ? [self co_secondImagePageIndex] : [self co_firstImagePageIndex]];
 	}
 	
-	if ([thumController isVisible] || (!selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"])) {
-		if (secondImage) {
-			int temp = nowPage;
-			temp--;
-			[thumController showThumbnail:temp];
-		} else {
-			[thumController showThumbnail:nowPage];
-		}
-	}
-	/*
-	if ([defaults boolForKey:@"ChangeCreator"]) {
-		NSString *tempPath = currentBookPath;
-		if (fromFileName) tempPath = fromFileName;
-		
-		if ([[tempPath pathExtension] compare:@"savedSearch" options:NSCaseInsensitiveSearch] == NSOrderedSame) return;
-		BOOL isDir;
-		NSFileManager *manager = [NSFileManager defaultManager];
-		if ([manager fileExistsAtPath:tempPath isDirectory:&isDir]) {
-			if (isDir) {
-				if (![[NSWorkspace sharedWorkspace] isFilePackageAtPath:tempPath]) {
-					NSLog(@"isDir");
-				}
-			}
-			NSMutableDictionary *newAttr = [NSMutableDictionary dictionaryWithDictionary:[manager fileAttributesAtPath:tempPath traverseLink:YES]];
-			NSString *creatorCodeString = [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleSignature"];
-			NSNumber *creatorCode = [NSNumber numberWithUnsignedLong:
-				NSHFSTypeCodeFromFileType([NSString stringWithFormat:@"'%@'",creatorCodeString])];
-			[newAttr setObject:creatorCode forKey:NSFileHFSCreatorCode];
-			[manager changeFileAttributes:newAttr atPath:tempPath];
-			[[NSWorkspace sharedWorkspace] noteFileSystemChanged:tempPath];
-		}
-	}*/
-	/*
-	if ([defaults boolForKey:@"ChangeOpenWith"]) {
-		NSString *tempPath = currentBookPath;
-		if (fromFileName) tempPath = fromFileName;
-		if ([[tempPath pathExtension] compare:@"savedSearch" options:NSCaseInsensitiveSearch] == NSOrderedSame) return;		
-		BOOL isDir;
-		if ([[NSFileManager defaultManager] fileExistsAtPath:tempPath isDirectory:&isDir]) {
-			if (isDir && ![[NSWorkspace sharedWorkspace] isFilePackageAtPath:tempPath]) return;
-			
-			FSRef pathRef;
-			FSRef appPathRef;
-			OSStatus pathErr = noErr;
-			OSStatus appPathErr = noErr;
-			pathErr = FSPathMakeRef((const UInt8 *)[tempPath fileSystemRepresentation],&pathRef,NULL);
-			appPathErr = FSPathMakeRef((const UInt8 *)[[[NSBundle mainBundle] bundlePath] fileSystemRepresentation],&appPathRef,NULL);
-			if (pathErr == noErr && appPathErr == noErr) {
-				OSStatus bindErr = noErr;
-				bindErr = _LSSetStrongBindingForRef(&pathRef,&appPathRef);
-				if (bindErr != noErr) {
-					NSLog(@"ApplicationBindingErr");
-					return;
-				}
-			}
-			
-			NSMutableDictionary *newAttr = [NSMutableDictionary dictionaryWithDictionary:[[NSFileManager defaultManager] fileAttributesAtPath:tempPath traverseLink:YES]];
-			NSString *creatorCodeString = [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleSignature"];
-			NSNumber *creatorCode = [NSNumber numberWithUnsignedLong:
-				NSHFSTypeCodeFromFileType([NSString stringWithFormat:@"'%@'",creatorCodeString])];
-			//NSLog(@"%@",creatorCodeString);
-			[newAttr setObject:creatorCode forKey:NSFileHFSCreatorCode];
-			[[NSFileManager defaultManager] changeFileAttributes:newAttr atPath:tempPath];
-			[[NSWorkspace sharedWorkspace] noteFileSystemChanged:tempPath];
-		}
-	}
-    */
-	
+	if (bookmarks) [self setInfoString:loadInfo[@"bookmark"][@"name"]];
+	if ([thumController isVisible] || (!jump && !bookmarks && !selectedImage && [defaults boolForKey:@"ShowThumbnailWhenOpen"]))
+		[thumController showThumbnail:self.thumbnailAnchorPage prepared:incoming.grid];
+	[self refreshShortcutGuide];
 	[self co_updateSecondaryDisplayCoverWindows];
 }
 - (void)askInArchivePassword:(COImageLoader *)loader
@@ -1743,7 +1868,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 			[passPanel setTitle:[[loader displayPath] lastPathComponent]];
 			NSInteger result = [NSApp runModalForWindow:passPanel];
 			[passPanel orderOut:self];
-			[passPanel setTitle:@"Password"];
+			[passPanel setTitle:NSLocalizedString(@"Password", @"")];
 			if (result != DIALOG_OK || ![self isCurrentOpenPageLoadSequence:sequence]) break;
 			if ([loader checkAndSetPassword:[passTextField stringValue]]) break;
 		}
@@ -1760,10 +1885,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	NSMenu *menu=[[[NSMenu alloc] init] autorelease];
 	
-	if (![imageView image]) {
+	if (!currentBookPath) {
 		NSMenuItem *menuItem;
 		menuItem=[[NSMenuItem alloc] init];
-		[menuItem setTitle:NSLocalizedString(@"Open the last page", @"")];
+		[menuItem setTitle:NSLocalizedString(@"Open Previous Item", @"")];
 		[menuItem setAction:@selector(openTheLastPage:)];
 		[menu addItem:menuItem];
 		[menuItem release];
@@ -1783,23 +1908,29 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	if (path == nil) return NO;
 	if (currentBookPath != nil && COPathsEqualForHistoryLookup(path, currentBookPath)) return NO;
-	NSString *extension = [[path pathExtension] lowercaseString];
 	BOOL isDirectory = NO;
 	if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDirectory]) return NO;
 	if (isDirectory) return imageLoader.mode == COImageLoaderModeDirectory &&
 		COPathsEqualForHistoryLookup(path.stringByDeletingLastPathComponent, currentBookPath);
-	return [[COImageLoader fileTypes] containsObject:extension];
+	return [COImageLoader isBookPath:path];
 }
 
 - (void)renewReadingSequence
 {
+	[self cancelPendingNavigation];
+	if (!readingSession) readingSession = [COReadingSession new];
+	[readingSession resetViewport];
+	[readingAnchor release];
+	readingAnchor = nil;
 	[self endKeyRepeats];
-	NSString *outer = nil;
+	COImageLoader *outer = nil;
 	for (NSDictionary *entry in archiveNavigationStack) {
-		if (entry[@"owner"]) { outer = entry[@"path"]; break; }
+		if (entry[@"owner"]) { outer = entry[@"owner"]; break; }
 	}
 	[readingSequence release];
 	readingSequence = [[COReadingSequence alloc] initWithLoader:imageLoader outerArchive:outer];
+	// Only a published listing or an explicit re-sort can update the session.
+	[readingSession setFolderShuffled:sortMode == 1 sequence:readingSequence reference:currentBookReference];
 }
 
 - (COReadingSequence *)readingSequence { return readingSequence; }
@@ -1811,10 +1942,13 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (COReadingPosition *)displayedPositionAtIndex:(int)index
 {
-	if (self.isBookShelf) return [self positionAtIndex:[imageView visibleShelfIndexForSlot:index]];
+	if (self.isBookShelf) {
+		int shown = [imageView visibleShelfIndexForSlot:index];
+		return [[self positionAtIndex:shown] positionForImage:[imageView shelfImageAtIndex:shown]];
+	}
 	if (!firstImage) return nil;
 	if (index < 0 || index > (secondImage ? 1 : 0)) return nil;
-	return [self positionAtIndex:self.co_firstImagePageIndex + index];
+	return [[self positionAtIndex:self.co_firstImagePageIndex + index] positionForImage:index ? secondImage : firstImage];
 }
 
 - (NSString *)archivePathForDisplayedImageAtIndex:(int)index
@@ -1856,6 +1990,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 - (void)readThumbnail:(COReadingPosition *)position pairedWith:(COReadingPosition *)other
 {
 	if (![position belongsTo:readingSequence] || (other && ![other belongsTo:readingSequence])) return;
+	[self cancelPendingNavigation];
 	if (self.isBookShelf && !position.cover) {
 		[self openPosition:position restorePage:position.index];
 		return;
@@ -1871,7 +2006,21 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (void)dealloc
 {
+	[readingSession release];
+	[lastSameFolderMenuUpdate release];
+	[siblingOrder release];
+	[parentOrder release];
+	[siblingMove release];
+	[bookmarkMove release];
+	[readingAnchor release];
 	[positionKeyboard release];
+	[shortcutGuide dismiss];
+	[shortcutMigration release];
+	[shortcutReferenceWindow release];
+	[shortcutGuide release];
+	[bookmarkUndoManager release];
+	[bookRecords release];
+	[bookmarkRevision release];
 	[super dealloc];
 }
 
@@ -1880,27 +2029,15 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self endKeyRepeats];
 	[positionKeyboard release];
 	positionKeyboard = nil;
+	[self configureShortcutGuide];
 	[thumController refreshPositionKeys];
-	[imageView refreshMovingShelfKeys];
+	[imageView refreshShelfKeys];
 	[imageView setNeedsDisplay:YES];
-}
-
-- (BOOL)showsPositionKeys
-{
-	return ![defaults boolForKey:@"HidePositionKeys"];
-}
-
-- (IBAction)togglePositionKeys:(id)sender
-{
-	[defaults setBool:self.showsPositionKeys forKey:@"HidePositionKeys"];
-	[imageView refreshMovingShelfKeys];
-	[imageView setNeedsDisplay:YES];
-	[thumController updatePositionKeyVisibility];
 }
 
 - (BOOL)openSelectedItem
 {
-	return [self openPosition:self.selectedPosition restorePage:self.restorePageForCurrentDisplay];
+	return [self performNavigationCommand:[self commandForAction:COViewerOpenSelectedItem grid:nil]];
 }
 
 - (int)restorePageForCurrentDisplay
@@ -1968,11 +2105,20 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return imageView.accessoryView;
 }
 
+- (COFolderOrder *)folderOrderForPath:(NSString *)path
+{
+	return [[[COFolderOrder alloc] initWithPath:path defaults:defaults
+		shuffledNames:[readingSession shuffledNamesForFolder:path reference:nil]] autorelease];
+}
+
 - (COParentListing *)parentListing
 {
 	NSDictionary *archive = [self enclosingArchive];
 	NSString *child = archive ? currentBookPath : [self parentChildPath];
-	return child ? [[[COParentListing alloc] initWithChild:child archive:archive defaults:defaults] autorelease] : nil;
+	if (!child) return nil;
+	NSString *path = archive[@"path"] ?: child.stringByDeletingLastPathComponent;
+	COFolderOrder *order = COPathsEqualForHistoryLookup(path, parentOrder.path) ? parentOrder : [self folderOrderForPath:path];
+	return [[[COParentListing alloc] initWithChild:child archive:archive order:order] autorelease];
 }
 
 - (void)updateReadingLocation
@@ -1997,8 +2143,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if ([self enclosingArchive]) return [self restorePreviousArchiveNavigation];
 	NSString *child = [self parentChildPath];
 	if (!child) return NO;
-	[self startOpeningBookAtPath:child.stringByDeletingLastPathComponent request:
-		[NSMutableDictionary dictionaryWithDictionary:@{@"parents": @[], @"child": child, @"page": @0, @"requireContent": @YES, @"readSubFolder": @NO}]];
+	NSString *parentPath = child.stringByDeletingLastPathComponent;
+	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"parents": @[], @"child": child, @"page": @0, @"requireContent": @YES, @"readSubFolder": @NO
+	}];
+	[self startOpeningBookAtPath:parentPath request:request];
 	return YES;
 }
 
@@ -2037,19 +2186,23 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 - (BOOL)readsSpreads
 {
-	return imageLoader.supportsSpreads && readMode < 2;
+	return COReadsSpreads(imageLoader, readMode);
 }
 
 // Only deliberate neighbor steps slide. Even an adjacent destination can be
 // a bookmark, a jump to the end, or a wrap in a two-book folder.
-- (BOOL)stepShelfBy:(int)step
+- (BOOL)stepShelfBy:(int)step scrollToEnd:(BOOL)scroll
 {
 	if (!self.isBookShelf || abs(step) != 1) return NO;
-	int next = self.co_firstImagePageIndex + step;
-	if (next < 0 || next >= self.pageCount) return NO;
-	shelfStep = step;
-	[self goTo:next array:nil];
-	shelfStep = 0;
+	int center = self.co_firstImagePageIndex;
+	COReadingStep move = [self stepFromRange:NSMakeRange(center, 1) count:self.pageCount forward:step > 0];
+	if (move.kind == COMoveWithin) {
+		shelfStep = move.index == center + step ? step : 0;
+		[self goTo:move.index array:nil];
+		shelfStep = 0;
+	} else if (move.kind == COMoveToSibling) {
+		[self crossBoundary:move from:COInputReader scrollToEnd:scroll];
+	} else if (step > 0) [self stopSlideshow];
 	return YES;
 }
 
@@ -2082,9 +2235,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return index >= 0 && index < self.pageCount ? shelfCovers[completeMutableArray[index]] : nil;
 }
 
-- (CGImageRef)shelfPDFCoverForImage:(NSImage *)image pixels:(NSSize)pixels interpolation:(NSImageInterpolation)interpolation
+- (CGImageRef)shelfBitmapForImage:(NSImage *)image pixelBounds:(NSSize)bounds interpolation:(NSImageInterpolation)quality
 {
-	return [recentShelf pdfCoverForImage:image pixels:pixels interpolation:interpolation];
+	return [recentShelf bitmapForImage:image pixelBounds:bounds interpolation:quality];
 }
 
 // Only the display pass can promote a recent image to a visible cover.
@@ -2092,8 +2245,10 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 {
 	if (!self.isBookShelf || index < 0 || index >= self.pageCount) return nil;
 	NSString *item = completeMutableArray[index];
-	if (shelfCovers && !shelfStep) return shelfCovers[item];
-	return shelfCovers[item] ?: [recentShelf imageForItem:item];
+	NSImage *visible = shelfCovers[item];
+	if (visible == [NSImage imageNamed:@"broken"]) return nil;
+	if (shelfCovers && !shelfStep) return visible;
+	return visible ?: [recentShelf imageForItem:item];
 }
 
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view
@@ -2128,7 +2283,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[originalCoverLoad cancel];
 	[originalCoverLoad release];
 	originalCoverLoad = nil;
-	[imageView finishShelfMotion];
+	[imageView clearShelfLayers];
 	[folderPreviews clear];
 	[folderPreviews release];
 	folderPreviews = nil;
@@ -2154,6 +2309,9 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	if (!recentShelf) recentShelf = [COShelfCache new];
 	int columns = self.shelfColumns;
 	recentShelf.visibleColumns = columns;
+	NSSize coverBounds = imageView.shelfCoverBounds;
+	CGFloat density = MAX(1, imageView.window.backingScaleFactor);
+	NSImageInterpolation coverQuality = imageView.imageInterpolation;
 	int center = self.co_firstImagePageIndex;
 	int incoming = shelfStep ? center + shelfStep * (columns / 2) : -1;
 	NSMutableDictionary *visible = [NSMutableDictionary dictionaryWithCapacity:columns];
@@ -2168,7 +2326,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		NSImage *cached = index == center ? firstImage : [self readyShelfCoverAtIndex:index] ?: [self co_cachedImageForIndex:index];
 		if (cached) {
 			visible[path] = cached;
-			[recentShelf rememberImage:cached source:nil forItem:path];
+			[recentShelf rememberImage:cached source:nil raster:nil forItem:path];
 			continue;
 		}
 		NSBlockOperation *load = [[position.sequence.loader.requests newPreviewOperation] autorelease];
@@ -2178,11 +2336,14 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 				COImageSource *source = [position.sequence.loader.requests shelfCoverForItem:path
 					priority:index == center ? COReadSelected : COReadNeighbor owner:owner];
 				if (owner.cancelled) return;
-				NSImage *cover = source.image ?: [NSImage imageNamed:@"broken"];
+				NSImage *cover = source.image ?: [NSImage imageNamed:source.emptyBook ? @"empty" : @"broken"];
+				COShelfRaster *raster = position.folder ? nil : [COShelfRaster prepareImage:source.image
+					bounds:coverBounds scale:density interpolation:coverQuality];
+				if (owner.cancelled) return;
 				[NSOperationQueue.mainQueue addOperationWithBlock:^{
 					if (visible != shelfCovers || ![position belongsTo:readingSequence] || !cover) return;
 					visible[path] = cover;
-					[recentShelf rememberImage:cover source:source forItem:path];
+					[recentShelf rememberImage:cover source:source raster:raster forItem:path];
 					// Start sampling as soon as the entering cover is accepted,
 					// without waiting for the next display link or the end of the slide.
 					if (index == incoming && position.folder && source.image)
@@ -2192,10 +2353,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 						firstImage = [cover retain];
 						[imageView setImage:cover];
 						[self co_insertImageCacheEntryForIndex:index image:cover];
-						[cacheArray trimToCapacity:cacheSize + 4];
 						if (fullImagePanel.isVisible && originalPageIndex == index) [self displayOriginalPageAtIndex:index];
 					}
 					[imageView setNeedsDisplay:YES];
+					[self refreshShortcutGuide];
+					if (index == center) [self openPendingSiblingIfReady];
 				}];
 			}
 		}];
@@ -2225,65 +2387,33 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	return [cacheArray imageForKey:name];
 }
 
-/*
- Stores an original using its name in the current sequence.
- Does not trim the array - callers that need the cacheSize+4 cap trim it
- themselves afterward, matching the original per-call-site behavior.
- */
 - (void)co_insertImageCacheEntryForIndex:(int)index image:(NSImage *)image
 {
-	if (!image || cacheSize == 0 || [image isKindOfClass:COStoredCover.class]) return;
-	[cacheArray insert:image forKey:[completeMutableArray objectAtIndex:index]];
+	if (!image || !cacheSize || image == [NSImage imageNamed:@"broken"] || [image isKindOfClass:COStoredCover.class]) return;
+	[cacheArray insert:image forKey:completeMutableArray[index] capacity:cacheSize];
 }
 
-/*
- The "page" key screenCacheArray entries are stored/looked-up under for a
- composed two-page spread ending at `page`: readMode determines whether the
- higher or lower page number comes first in the "%i-%i" string, shared by
- -lookaheadAndCompose and -composeImage.
- Returns nil for any readMode other than the four recognized values.
- */
+// A spread belongs to the sequence's pair ending at page and the exact
+// rendering inputs used by COComposeSpread. Pair eligibility is checked
+// separately, against the current marks and the original images.
 - (NSString *)co_screenCacheKeyForPage:(int)page
 {
-	if (readMode == 0 || readMode == 2) {
-		return [NSString stringWithFormat:@"%i-%i", page, page-1];
-	} else if (readMode == 1 || readMode == 3) {
-		return [NSString stringWithFormat:@"%i-%i", page-1, page];
-	}
-	return nil;
+	if (readMode < 0 || readMode > 3 || bufferingMode != 0) return nil;
+	NSSize size = NSScreen.mainScreen.frame.size;
+	return [NSString stringWithFormat:@"%d/%d/%d/%d/%d/%g/%g", page, readMode,
+		fitScreenMode, maxEnlargement, interpolation, size.width, size.height];
 }
 
-/*
- Searches screenCacheArray for an entry matching (page, fitScreenMode) and,
- if found, touches it to the end of the array (LRU) before returning its
- composed image. Returns nil on no match. fitScreenMode is folded into the
- lookup key since ImageBufferCache only keys on a single string.
- */
 - (NSImage *)co_screenCacheEntryForPage:(int)page
 {
-	NSString *key = [self co_screenCacheKeyForPage:page];
-	if (!key) return nil;
-	NSString *fullKey = [NSString stringWithFormat:@"%@#%d", key, fitScreenMode];
-	return [screenCacheArray imageForKey:fullKey];
+	NSString *key = screenCache ? [self co_screenCacheKeyForPage:page] : nil;
+	return key ? [screenCacheArray imageForKey:key] : nil;
 }
 
-/*
- Stores `composedImg` into screenCacheArray under the key for `page` (unless
- nil or fitScreenMode isn't cacheable), then trims the array back down to
- screenCache+2 entries — mirroring the insert/trim step duplicated across
- -lookaheadAndCompose and -composeImage.
- */
-- (void)co_insertScreenCacheEntryForPage:(int)page composedImage:(NSImage *)composedImg
+- (void)co_insertScreenCacheEntryForPage:(int)page composedImage:(NSImage *)image
 {
-	if (!composedImg) return;
-	if (screenCache > 0) {
-		NSString *key = [self co_screenCacheKeyForPage:page];
-		if (key) {
-			NSString *fullKey = [NSString stringWithFormat:@"%@#%d", key, fitScreenMode];
-			[screenCacheArray insert:composedImg forKey:fullKey];
-		}
-	}
-	[screenCacheArray trimToCapacity:screenCache+2];
+	NSString *key = screenCache ? [self co_screenCacheKeyForPage:page] : nil;
+	if (key && image) [screenCacheArray insert:image forKey:key capacity:screenCache];
 }
 
 // The buffer and cursor belong to the main thread. Workers receive a
@@ -2313,11 +2443,12 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		int quality = interpolation, mode = readMode;
 		NSRect screen = NSScreen.mainScreen.frame;
 		NSArray *pairings = [[marksArray copy] autorelease];
-		NSImage *cached = screenCache > 0 ? [self co_screenCacheEntryForPage:page + 1] : nil;
+		readerLoad.compositionKey = [self co_screenCacheKeyForPage:page + 1];
+		NSImage *cached = [self co_screenCacheEntryForPage:page + 1];
 		readerLoad.compose = ^NSImage *(NSImage *first, NSImage *second) {
 			if (cached) return cached;
 			NSImage *left = COImageForRendering(first), *right = COImageForRendering(second);
-			if (!COCanPair(left.size, page, pairings, limit) || !COCanPair(right.size, page + 1, pairings, limit)) return nil;
+			if (!COCanPair(left.size, page, NO, pairings, limit) || !COCanPair(right.size, page + 1, YES, pairings, limit)) return nil;
 			return COComposeSpread(right, left, screen, fit, enlargement, quality, mode);
 		};
 	}
@@ -2325,7 +2456,8 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		// Preserve the visible page's identity (including hit tests) until
 		// the new originals arrive. A newly opened book has no previous page.
 		if (nowPage > 0) preservedCoverPage = 0;
-		nowPage = displayedEnd ?: nowPage + 1;
+		readingSession.targetRange = NSMakeRange(nowPage, MIN(count, self.pageCount - nowPage));
+		nowPage = (int)NSMaxRange(readingSession.displayedRange) ?: nowPage + 1;
 		[imageMutableArray removeAllObjects];
 	}
 	[self startReaderLoad];
@@ -2339,77 +2471,113 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[lookaheadQueue addOperation:readerLoad];
 }
 
+- (void)displayPreparedPages:(NSArray *)pages atIndex:(int)index switchback:(COSwitchbackMove *)jump last:(BOOL)last
+{
+	[self clearComposedImage];
+	nowPage = index;
+	[imageMutableArray setArray:pages];
+	for (NSUInteger i = 0; i < pages.count; i++)
+		[self co_insertImageCacheEntryForIndex:index + (int)i image:pages[i]];
+	if (jump) {
+		[self acceptMoveToPage:index];
+		// A folder selection can be published before its artwork arrives.
+		if (self.isBookShelf) [self lookahead];
+		[self displayBufferedPages:self.isBookShelf ? 1 : pages.count composed:nil];
+		[self finishSwitchback:jump];
+		return;
+	}
+	if (last && pages.count == 2 && ![self bufferFormsPair]) {
+		[imageMutableArray removeObjectAtIndex:0];
+		nowPage++;
+	}
+	[self imageDisplay];
+	if (last) [self goToLast];
+}
+
+- (void)displayPairEndingHereWithImage:(NSImage *)previous
+{
+	if (![readingSequence canPairImage:previous withImage:firstImage]) return;
+	[self clearComposedImage];
+	nowPage -= 2;
+	[imageMutableArray setArray:@[previous, firstImage]];
+	[self co_insertImageCacheEntryForIndex:nowPage image:previous];
+	[self recordPairingAtPage:nowPage + 1 paired:YES];
+	[self displayBufferedPages:2 composed:nil];
+}
+
+- (void)pairWithPreviousPage
+{
+	if (nowPage < 2 || nowPage != self.pageCount || !firstImage || secondImage ||
+		firstImage == [NSImage imageNamed:@"broken"]) return;
+	[self cancelInFlightLoad];
+	NSImage *previous = [self co_cachedImageForIndex:nowPage - 2] ?:
+		[imageLoader.requests recentSourceForItem:readingSequence.items[nowPage - 2]].image;
+	if (previous && previous != [NSImage imageNamed:@"broken"]) {
+		[self displayPairEndingHereWithImage:previous];
+		return;
+	}
+	readerLoad = [[COReaderLoad alloc] initPairingPreviousIn:readingSequence endingWith:firstImage];
+	[self startReaderLoad];
+}
+
 - (void)collectReadyPages
 {
 	if (!readerLoad.finished) return;
 	COReaderLoad *load = [readerLoad autorelease];
 	readerLoad = nil;
-	if (load.cancelled || load.sequence != readingSequence ||
-		(load.prefetch && load.index != nowPage)) return;
+	readingSession.targetRange = NSMakeRange(0, 0);
+	if (load.cancelled || load.sequence != readingSequence) return;
+	if (load.pairingEnd) {
+		if (!self.isOpeningBook && load.pairingEnd == firstImage && !secondImage && load.index + 2 == nowPage)
+			[self displayPairEndingHereWithImage:load.pages.firstObject];
+		return;
+	}
+	if (load.prefetch && load.index != nowPage) return;
 	// A book chosen while a spread was loading supersedes any deferred
 	// keystrokes. Keep the page itself available if opening that book fails.
-	if (self.isOpeningBook) {
-		load.step = COReaderStay;
-		load.pairOnArrival = NO;
-		load.scrollToEnd = NO;
-		load.showOriginal = NO;
-	}
-	if (load.exactCount) {
-		if (load.exactCount != load.pages.count) {
-			load.exactCompletion(NO);
-			return;
-		}
-		[self cancelWheelMove];
-	}
+	if (self.isOpeningBook) [load clearDeferredActions];
 	[self clearComposedImage];
 	[imageMutableArray setArray:load.pages];
 	for (NSUInteger i = 0; i < load.pages.count; i++)
 		[self co_insertImageCacheEntryForIndex:load.index + (int)i image:load.pages[i]];
-	[cacheArray trimToCapacity:cacheSize + 4];
-	if (load.spread) {
+	if (load.spread && [load.compositionKey isEqual:[self co_screenCacheKeyForPage:load.index + 2]]) {
+		composedImageKey = [load.compositionKey copy];
 		composedImage = [load.spread retain];
 		[self co_insertScreenCacheEntryForPage:load.index + 2 composedImage:load.spread];
 	}
 	if (!load.prefetch) {
 		if (!imageMutableArray.count) { [self stopSlideshow]; return; }
 		nowPage = load.index;
-		if (load.backwardPair && imageMutableArray.count >= 2 &&
-			(![self isSmallImage:imageMutableArray[0] page:nowPage + 1] ||
-			 ![self isSmallImage:imageMutableArray[1] page:nowPage + 2])) {
+		if (load.backwardPair && imageMutableArray.count >= 2 && !self.bufferFormsPair) {
 			[imageMutableArray removeObjectAtIndex:0];
 			nowPage++;
 			[self clearComposedImage];
 		}
-		NSUInteger width = load.exactCount ?: ([self bufferFormsPair] ? 2 : 1);
-		// Skip a superseded spread once its actual width is known. At a
-		// boundary, show it first so "stop" and a failed sibling open keep it.
-		if (load.step && !load.pairOnArrival && !load.exactCount) {
-			if (load.step > 0) {
-				int next = nowPage + (load.step == COReaderHalfNext ? 1 : (int)width);
-				if (next < self.pageCount || self.wrapsWithinBook) {
-					[self goTo:next < self.pageCount ? next : 0 array:nil];
-					return;
-				}
-			} else {
-				NSRange previous = [ViewerPageNavigation previousRangeForEnd:nowPage + width count:self.pageCount
-					paired:width == 2 spread:self.readsSpreads half:load.step == COReaderHalfPrevious wrap:self.wrapsWithinBook];
-				if (previous.length) {
-					[self displayPreviousRange:previous scrollToEnd:load.scrollToEnd];
-					return;
-				}
+		NSUInteger width = [self bufferFormsPair] ? 2 : 1;
+		if (load.reservation && load.reservation == readingSession.remembered) {
+			[load.reservation bindToSequence:readingSequence range:NSMakeRange(nowPage, width) shuffled:sortMode == 1];
+			load.reservation.canPair = nil;
+		}
+		// Resolve a deferred step once, using the actual spread. Publish the
+		// edge before leaving so a rejected move keeps the right page.
+		COReadingStep step = { .kind = COStay };
+		if (load.step && !load.pairOnArrival) {
+			NSRange range = NSMakeRange(nowPage, load.step == COReaderHalfNext ? 1 : width);
+			step = [self stepFromRange:range count:self.pageCount forward:load.step > 0];
+			if (step.kind == COMoveWithin) {
+				if (step.forward) [self goTo:step.index array:nil];
+				else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:step.index
+					spread:self.readsSpreads half:load.step == COReaderHalfPrevious] scrollToEnd:load.scrollToEnd];
+				return;
 			}
 		}
-		if (load.exactCount) {
-			[self displayBufferedPages:load.exactCount composed:nil];
-			load.exactCompletion(YES);
-		} else [self displayBufferedPages:width composed:composedImage];
+		[self displayBufferedPages:width composed:composedImage];
 		if (load.scrollToEnd) [imageView scrollToLast];
 		if (load.showOriginal && fullImagePanel.isVisible)
 			[self displayOriginalPageAtIndex:load.originalAtEnd ? self.co_secondImagePageIndex : self.co_firstImagePageIndex];
 		if (load.pairOnArrival) [self co_performSwitchSingle];
-		if (load.step == COReaderNext) [self co_performNextPage];
-		else if (load.step == COReaderHalfNext) [self co_performHalfNext];
-		else if (load.step < 0) [self moveBackwardHalfStep:load.step == COReaderHalfPrevious scrollToEnd:load.scrollToEnd];
+		if (step.kind == COMoveToSibling)
+			[self crossBoundary:step from:COInputReader scrollToEnd:load.scrollToEnd];
 	} else if (load.pairOnArrival && imageMutableArray.count) {
 		[self co_performSwitchSingle];
 	}
@@ -2435,26 +2603,24 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 
 -(BOOL)isSmallImage:(NSImage *)image page:(int)page
 {
-	return [self isSmallImageOfSize:image.size page:page];
+	return [self canPairSize:image.size page:page withPrevious:NO];
 }
 
-- (BOOL)isSmallImageOfSize:(NSSize)originalSize page:(int)page
+- (BOOL)canPairSize:(NSSize)size page:(int)page withPrevious:(BOOL)previous
 {
-	return imageLoader.supportsSpreads && COCanPair(originalSize, page, marksArray, singleSetting);
+	return imageLoader.supportsSpreads && COCanPair(size, page, previous, marksArray, singleSetting);
 }
 
-static BOOL COCanPair(NSSize originalSize, int page, NSArray *marksArray, int singleSetting)
+static BOOL COCanPair(NSSize originalSize, int page, BOOL previous, NSArray *marksArray, int singleSetting)
 {
 	if ([marksArray count] > 0 && page >= 0) {
 		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
 			return NO;
 		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) {
-			return YES;
-		}
-		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) {
-			return YES;
-		}
+		// A manual pair names its partner. Neither page can also be
+		// consumed by a different spread approached from the other side.
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) return !previous;
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) return previous;
 	}
 	int width = (int)originalSize.width;
 	int height = (int)originalSize.height;
@@ -2602,7 +2768,8 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 	if (bufferingMode == 1) {
 		[imageView setImages:secondImage];
 	} else {
-		if (screenCache>0) {
+		BOOL reusable = screenCache > 0 && [readingSequence canCacheSpreadWithFirstImage:firstImage secondImage:secondImage];
+		if (reusable) {
 			NSImage *cached = [self co_screenCacheEntryForPage:nowPage];
 			if (cached) {
 				[imageView setImage:cached];
@@ -2611,7 +2778,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		}
 		id image = [self returnComposeImage:secondImage and:firstImage];
 		[imageView setImage:image];
-		[self co_insertScreenCacheEntryForPage:nowPage composedImage:image];
+		if (reusable) [self co_insertScreenCacheEntryForPage:nowPage composedImage:image];
 	}
 }
 
@@ -2619,7 +2786,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 
 - (void)clearDisplayedPages
 {
-	displayedEnd = 0;
+	[readingSession resetViewport];
 	[firstImage release];
 	firstImage = nil;
 	[secondImage release];
@@ -2641,7 +2808,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 	secondImage = count == 2 ? [imageMutableArray[1] retain] : nil;
 	if (nowPage > 0) preservedCoverPage = 0;
 	nowPage += (int)count;
-	displayedEnd = nowPage;
+	[readingSession showRange:NSMakeRange(nowPage - count, count) inSequence:readingSequence];
 	[self setPageTextField];
 	if (folderPreviews && !self.isBookShelf) {
 		int start = MAX(0, self.co_firstImagePageIndex);
@@ -2655,7 +2822,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 	}
 	if (!secondImage) {
 		[imageView setImage:firstImage];
-	} else if (spread) {
+	} else if (spread && [composedImageKey isEqual:[self co_screenCacheKeyForPage:nowPage]]) {
 		[imageView setImage:spread];
 	} else {
 		[self composeImage];
@@ -2669,15 +2836,17 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 - (BOOL)bufferFormsPair
 {
 	return self.readsSpreads && imageMutableArray.count >= 2 &&
-		[self isSmallImage:imageMutableArray[0] page:nowPage + 1] &&
-		[self isSmallImage:imageMutableArray[1] page:nowPage + 2];
+		[self canPairSize:[imageMutableArray[0] size] page:nowPage + 1 withPrevious:NO] &&
+		[self canPairSize:[imageMutableArray[1] size] page:nowPage + 2 withPrevious:YES];
 }
 
 - (void)acceptMoveToPage:(int)index
 {
 	// Compare intentions here. A delayed decode must never cancel an open
 	// issued after that decode was scheduled.
-	if (pendingSiblingAction || (openingFromPosition &&
+	[readingAnchor release];
+	readingAnchor = nil;
+	if (siblingMove || bookmarkMove || (openingFromPosition &&
 		(![openingFromPosition belongsTo:readingSequence] || index != openingFromPosition.index)))
 		[self cancelPendingNavigation];
 }
@@ -2690,6 +2859,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		return;
 	}
 	if (nowPage < completeMutableArray.count) {
+		[self cancelSwitchback];
 		[self acceptMoveToPage:nowPage];
 		[self lookahead];
 		NSUInteger required = MIN(self.pageCount - nowPage, self.readsSpreads ? 2 : 1);
@@ -2700,13 +2870,11 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		if (!self.isBookShelf && !imageMutableArray.count) { [self stopSlideshow]; return; }
 	}
 	if (nowPage == completeMutableArray.count) {
-		if (self.wrapsWithinBook) {
-			nowPage = 0;
-			[self lookahead];
-			[self imageDisplay];
-		} else if (![self continueToSiblingForward:YES scrollToEnd:NO]) {
-			[self stopSlideshow];
-		}
+		NSUInteger width = secondImage ? 2 : 1;
+		COReadingStep step = [self stepFromRange:NSMakeRange(nowPage - width, width) count:self.pageCount forward:YES];
+		if (step.kind == COMoveWithin) [self goTo:step.index array:nil];
+		else if (step.kind == COMoveToSibling) [self crossBoundary:step from:COInputReader scrollToEnd:NO];
+		else [self stopSlideshow];
 		return;
 	}
 	if (nowPage > completeMutableArray.count) return;
@@ -2715,31 +2883,29 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 
 #pragma mark Switchback
 
-static NSString *COPageNumbers(NSRange pages)
+static NSString *COSwitchbackLocationLabel(COReadingLocation *location)
 {
-	if (pages.length == 1) return @(pages.location + 1).stringValue;
-	return [NSString stringWithFormat:@"%lu–%lu", (unsigned long)pages.location + 1, (unsigned long)NSMaxRange(pages)];
+	NSRange range = location.labelRange;
+	NSString *numbers = range.length == 1 ? @(range.location + 1).stringValue :
+		[NSString stringWithFormat:@"%lu–%lu", (unsigned long)range.location + 1, (unsigned long)NSMaxRange(range)];
+	NSString *format = location.kind == COReadingImages ? NSLocalizedString(@"Image %@", @"") :
+		location.kind == COReadingFolder ? NSLocalizedString(@"Item %@", @"") :
+		range.length == 2 ? NSLocalizedString(@"Pages %@", @"") : NSLocalizedString(@"Page %@", @"");
+	return [NSString stringWithFormat:format, numbers];
 }
 
 - (NSRange)currentDisplayRange
 {
-	if ((!firstImage && !self.isBookShelf) || !imageLoader || imageLoader.showsEmptyPlaceholder || [imageView pageMover]) return NSMakeRange(0, 0);
+	if (!imageLoader || imageLoader.showsEmptyPlaceholder || [imageView pageMover]) return NSMakeRange(0, 0);
 	if (window && (!window.isKeyWindow || [window.firstResponder isKindOfClass:NSText.class])) return NSMakeRange(0, 0);
-	int first = [self co_firstImagePageIndex];
-	if (first < 0 || nowPage > [self pageCount]) return NSMakeRange(0, 0);
-	return NSMakeRange(first, secondImage ? 2 : 1);
-}
-
-// Page items carry the book's path, which changes when the book is renamed.
-static NSArray *COItemsRelativeToBook(NSArray *items, NSString *bookPath)
-{
-	NSString *prefix = [bookPath stringByAppendingString:@"/"];
-	NSMutableArray *relative = [NSMutableArray arrayWithCapacity:items.count];
-	for (id item in items) {
-		BOOL inBook = [item isKindOfClass:NSString.class] && [item hasPrefix:prefix];
-		[relative addObject:inBook ? [item substringFromIndex:prefix.length] : item];
+	if (self.isBookShelf && imageView.isShelfMoving) {
+		int center = [imageView visibleShelfIndexForSlot:COShelfCenter];
+		if (center >= 0) return NSMakeRange(center, 1);
 	}
-	return relative;
+	// A selection exists even when the first frame of a new order is still
+	// decoding. Once pixels are visible, they take precedence over a target.
+	NSRange range = readingSession.currentRange;
+	return NSMaxRange(range) <= readingSequence.items.count ? range : NSMakeRange(0, 0);
 }
 
 static NSArray *COArchiveParentPaths(NSArray *parents)
@@ -2757,201 +2923,231 @@ static NSString *COShortBookTitle(NSString *name)
 	return [[title substringToIndex:end.location] stringByAppendingString:@"…"];
 }
 
-- (NSDictionary *)switchbackBookForRange:(NSRange)range
+- (COReadingLocation *)locationForRange:(NSRange)range
 {
-	if (!currentBookPath || NSMaxRange(range) > completeMutableArray.count) return nil;
-	NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"path": currentBookPath,
-		@"name": COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent),
-		@"parents": [[archiveNavigationStack copy] autorelease],
-		@"items": COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath)
-	}];
-	if (currentBookReference) book[@"reference"] = currentBookReference;
-	if (self.isBookShelf) book[@"shelfItem"] = [self shelfItemAtIndex:(int)range.location];
-	if (imageLoader.isPhotoSequence) book[@"photoSequence"] = @YES;
-	if (imageLoader.mode == COImageLoaderModeDirectory) book[@"readSubFolder"] = @(imageLoader.readSubFolder);
-	book[@"fitScreenMode"] = @(fitScreenMode);
-	NSValue *scroll = [imageView scrollFraction];
-	if (scroll) book[@"scroll"] = scroll;
-	return book;
-}
-
-// The scroll position is restored only in the display mode it was recorded in.
-- (void)restoreScrollOfSwitchbackBook:(NSDictionary *)book
-{
-	NSValue *scroll = book[@"scroll"];
-	if (scroll && [book[@"fitScreenMode"] intValue] == fitScreenMode) [imageView scrollToFraction:scroll.pointValue];
-}
-
-// Only ⌥B sets the remembered position. B never replaces it.
-- (void)setSwitchbackBook:(NSDictionary *)book range:(NSRange)range
-{
-	if (!range.length) book = nil;
-	[book retain];
-	[switchbackBook release];
-	switchbackBook = book;
-	switchbackRange = book ? range : NSMakeRange(0, 0);
-	if (!book) [self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
-}
-
-// The position B left to reach the remembered one, and where B leads from there.
-- (void)setSwitchbackReturnBook:(NSDictionary *)book range:(NSRange)range
-{
-	if (!range.length) book = nil;
-	[book retain];
-	[switchbackReturnBook release];
-	switchbackReturnBook = book;
-	switchbackReturnRange = book ? range : NSMakeRange(0, 0);
-}
-
-- (void)clearSwitchback
-{
-	[self setSwitchbackBook:nil range:NSMakeRange(0, 0)];
-}
-
-// A position in another book survives; one in this book survives only if its pages are unchanged.
-- (NSRange)validSwitchbackRange:(NSRange)range inBook:(NSDictionary *)book
-{
-	if (!book || !range.length) return NSMakeRange(0, 0);
-	if (![self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) return range;
-	if (book[@"shelfItem"]) {
-		int index = [self indexForShelfItem:book[@"shelfItem"] loader:imageLoader];
-		return index < 0 ? NSMakeRange(0, 0) : NSMakeRange(index, 1);
+	COReadingLocation *location = [[[COReadingLocation alloc] initWithSequence:readingSequence
+		range:range shuffled:sortMode == 1] autorelease];
+	if (!location) return nil;
+	location.name = COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent);
+	location.reference = currentBookReference;
+	location.parents = archiveNavigationStack;
+	if (self.isBookShelf) location.shelfItem = [self shelfItemAtIndex:(int)range.location];
+	location.fitMode = fitScreenMode;
+	if (readingSession.bookShuffle) location.shuffledPairings = marksArray;
+	location.targetsLastPage = self.targetsLastPage && NSMaxRange(range) == self.pageCount;
+	if (readingSession.displayedRange.length) location.scroll = [imageView scrollFraction];
+	else if (range.length == 2) {
+		// A later jump may cancel this read before its width is known. Keep
+		// the original pairing rules so switchback can still resolve the same spread.
+		NSArray *marks = [[marksArray copy] autorelease];
+		int first = (int)range.location + 1, limit = singleSetting;
+		location.backwardPair = readerLoad.backwardPair;
+		location.canPair = ^BOOL(NSSize size, int offset) {
+			return COCanPair(size, first + offset, offset == 1, marks, limit);
+		};
 	}
-	if (NSMaxRange(range) > completeMutableArray.count) return NSMakeRange(0, 0);
-	NSArray *items = COItemsRelativeToBook([completeMutableArray subarrayWithRange:range], currentBookPath);
-	return [book[@"items"] isEqualToArray:items] ? range : NSMakeRange(0, 0);
+	return location;
+}
+
+- (BOOL)isCurrentLocationBook:(COReadingLocation *)location
+{
+	if (![location matchesModeOfLoader:imageLoader] || !currentBookPath) return NO;
+	if (![COArchiveParentPaths(location.parents) isEqualToArray:COArchiveParentPaths(archiveNavigationStack)]) return NO;
+	return location.reference ? [self bookEntry:location.reference matchesPath:currentBookPath loader:imageLoader] :
+		[location.path isEqualToString:currentBookPath];
+}
+
+- (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate
+{
+	if (![location matchesModeOfLoader:loader]) return NSMakeRange(0, 0);
+	if (!loader.isBookShelf) return [location rangeInLoader:loader allowRelocation:relocate];
+	int index = [self indexForShelfItem:location.shelfItem loader:loader];
+	return index < 0 ? NSMakeRange(0, 0) : NSMakeRange(index, 1);
+}
+
+- (void)revalidateLocation:(COReadingLocation *)location
+{
+	if (![self isCurrentLocationBook:location]) return;
+	NSRange range = [self rangeForLocation:location loader:imageLoader relocating:NO];
+	if (!range.length) [readingSession forget:location];
+	else [location bindToSequence:readingSequence range:range shuffled:sortMode == 1];
 }
 
 - (void)remapShelfPositions
 {
 	[bookmarkArray setArray:[self mappedShelfBookmarks:bookmarkArray]];
 	[self setBookmarkMenu];
-	[self setSwitchbackBook:switchbackBook range:[self validSwitchbackRange:switchbackRange inBook:switchbackBook]];
-	if (switchbackRange.length)
-		[self setSwitchbackReturnBook:switchbackReturnBook range:[self validSwitchbackRange:switchbackReturnRange inBook:switchbackReturnBook]];
+	[self revalidateLocation:readingSession.remembered];
+	[self revalidateLocation:readingSession.returnLocation];
+}
+
+- (void)beginBookShuffleFromPages:(NSArray *)pages pairings:(NSArray *)pairings
+{
+	readingSession.bookShuffle = pages ? [[[COBookShuffle alloc] initWithOrderedPages:pages
+		descending:sortDescending displayedPages:readingSequence.items pairings:marksArray] autorelease] : nil;
+	if (!readingSession.bookShuffle) return;
+	[bookmarkArray setArray:[readingSession.bookShuffle bookmarksForDisplay:bookmarkArray]];
+	// A temporary descending order may differ from the one used on reopen.
+	if (!rememberBookSettings) [self useSavedBookOrderDescending:self.readingSettingsForCurrentBook.descending];
+	// A pair joins neighbors in one order only. Never apply it to two
+	// unrelated pages that happen to have the same numbers in a shuffle.
+	[marksArray setArray:pairings ?: @[]];
+}
+
+- (void)endBookShuffle
+{
+	COBookShuffle *shuffle = readingSession.bookShuffle;
+	if (!shuffle) return;
+	[bookmarkArray setArray:[shuffle bookmarksForSaving:bookmarkArray]];
+	[marksArray setArray:shuffle.orderedPairings];
+	readingSession.bookShuffle = nil;
 }
 
 - (void)forgetSwitchbackPositionsInCurrentBook
 {
-	if ([self switchbackBookIsCurrent]) [self clearSwitchback];
-	else if ([self switchbackBook:switchbackReturnBook isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
-		[self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
+	if ([self isCurrentLocationBook:readingSession.remembered]) [readingSession remember:nil];
+	else if ([self isCurrentLocationBook:readingSession.returnLocation]) [readingSession forget:readingSession.returnLocation];
+}
+
+- (NSString *)pathForSwitchbackLocation:(COReadingLocation *)location
+{
+	// Keep the original spelling for the same file (including linked
+	// ancestors). Resolve the alias only to follow a move or rename.
+	if (location.parents.count || !location.reference) return location.path;
+	NSDictionary *identity = location.reference[@"fileIdentity"];
+	if (identity && [identity isEqual:COBookFileIdentity(location.path)]) return location.path;
+	NSString *path = [self pathForBookEntry:location.reference];
+	return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : location.path;
+}
+
+- (void)cancelSwitchback
+{
+	if (!readingSession.pending) return;
+	if (openPageLoadPending) [self cancelPendingNavigation];
+	else [readingSession cancelSwitchback];
+}
+
+- (void)prepareSwitchback:(COSwitchbackMove *)move sequence:(COReadingSequence *)sequence
+					index:(int)index opening:(NSMutableDictionary *)info
+{
+	[move prepareInSequence:sequence atIndex:index];
+	NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
+		[self publishSwitchback:move opening:info];
+	}];
+	[publish addDependency:move];
+	[NSOperationQueue.mainQueue addOperation:publish];
+	[lookaheadQueue addOperation:move];
+}
+
+- (void)publishSwitchback:(COSwitchbackMove *)move opening:(NSMutableDictionary *)info
+{
+	if (move != readingSession.pending || !move.finished || move.cancelled) return;
+	if (info ? ![self isCurrentOpenPageLoadSequence:info[@"sequence"]] : move.sequence != readingSequence) return;
+	if (info) {
+		COBookPresentation *incoming = info[@"presentation"];
+		if (!move.pages.count) [info removeObjectForKey:@"presentation"];
+		else {
+			incoming.anchor = move.preparedIndex;
+			incoming.pages = move.pages;
+		}
+		[self openPageLoadDidFinish:info];
+	} else if (move.pages.count) {
+		[self cancelInFlightLoad];
+		[self cancelWheelMove];
+		[self displayPreparedPages:move.pages atIndex:move.preparedIndex switchback:move last:NO];
+	} else {
+		[readingSession cancelSwitchback];
+		NSBeep();
 	}
-}
-
-- (BOOL)switchbackBook:(NSDictionary *)book isBookAtPath:(NSString *)path parents:(NSArray *)parents
-{
-	if (!book || !path) return NO;
-	if ((book[@"shelfItem"] != nil) != self.isBookShelf) return NO;
-	if ([book[@"photoSequence"] boolValue] != imageLoader.isPhotoSequence) return NO;
-	if (book[@"readSubFolder"] && [book[@"readSubFolder"] boolValue] != imageLoader.readSubFolder) return NO;
-	if (![COArchiveParentPaths(book[@"parents"]) isEqualToArray:COArchiveParentPaths(parents)]) return NO;
-	NSDictionary *reference = book[@"reference"];
-	return reference ? [self bookEntry:reference matchesPath:path] : [book[@"path"] isEqualToString:path];
-}
-
-- (BOOL)switchbackBookIsCurrent
-{
-	return [self switchbackBook:switchbackBook isBookAtPath:currentBookPath parents:archiveNavigationStack];
-}
-
-- (NSString *)pathForSwitchbackBook:(NSDictionary *)book
-{
-	// Nested archives are reopened through their parents, so their extracted path is kept as is.
-	NSDictionary *reference = [book[@"parents"] count] ? nil : book[@"reference"];
-	NSString *path = reference ? [self pathForBookEntry:reference] : nil;
-	return [NSFileManager.defaultManager fileExistsAtPath:path] ? path : book[@"path"];
 }
 
 - (void)rememberCurrentPosition
 {
 	NSRange current = [self currentDisplayRange];
 	if (!current.length) return;
-	[self setSwitchbackBook:[self switchbackBookForRange:current] range:current];
-	[self setSwitchbackReturnBook:nil range:NSMakeRange(0, 0)];
-	NSString *format = current.length == 2 ? NSLocalizedString(@"Remembered pages %@", @"") : NSLocalizedString(@"Remembered page %@", @"");
-	[self setInfoString:[NSString stringWithFormat:format, COPageNumbers(current)]];
-}
-
-- (NSString *)switchbackMenuTitle
-{
-	if (!switchbackRange.length) return NSLocalizedString(@"Switchback", @"");
-	BOOL back = [self isAtSwitchbackPosition] && switchbackReturnRange.length;
-	NSDictionary *book = back ? switchbackReturnBook : switchbackBook;
-	NSRange range = back ? switchbackReturnRange : switchbackRange;
-	if (![self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
-		NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (%@, Pages %@)", @"") : NSLocalizedString(@"Switchback (%@, Page %@)", @"");
-		return [NSString stringWithFormat:format, book[@"name"], COPageNumbers(range)];
-	}
-	NSString *format = range.length == 2 ? NSLocalizedString(@"Switchback (Pages %@)", @"") : NSLocalizedString(@"Switchback (Page %@)", @"");
-	return [NSString stringWithFormat:format, COPageNumbers(range)];
+	[self cancelSwitchback];
+	COReadingLocation *location = [self locationForRange:current];
+	if (!location) return;
+	[readingSession remember:location];
+	if (location.canPair) readerLoad.reservation = location;
+	[self refreshShortcutGuide];
+	[self setInfoString:[NSString stringWithFormat:NSLocalizedString(@"Checkpoint.Placed", @""), COSwitchbackLocationLabel(location)]];
 }
 
 - (BOOL)isAtSwitchbackPosition
 {
-	return [self switchbackBookIsCurrent] && NSEqualRanges([self currentDisplayRange], switchbackRange);
+	COReadingLocation *remembered = readingSession.remembered;
+	return [remembered isBoundToSequence:readingSequence] && NSEqualRanges([self currentDisplayRange], remembered.range);
 }
 
-- (void)requestExactRange:(NSRange)range completion:(void (^)(BOOL))completion
+- (NSString *)switchbackTitleIncludingDestination:(BOOL)includeDestination
 {
-	if (!range.length || (range.length > 1 && !imageLoader.supportsSpreads) || NSMaxRange(range) > readingSequence.items.count) {
-		completion(NO);
-		return;
+	BOOL returning = readingSession.returnLocation && [self isAtSwitchbackPosition];
+	NSString *action = returning ? NSLocalizedString(@"Switch Back to Previous Position", @"") :
+		NSLocalizedString(@"Switch Back to Checkpoint", @"");
+	COReadingLocation *location = returning ? readingSession.returnLocation : readingSession.remembered;
+	if (!includeDestination || !location) return action;
+	NSString *destination = COSwitchbackLocationLabel(location);
+	if (location.name.length && ![location isBoundToSequence:readingSequence]) {
+		destination = [NSString stringWithFormat:NSLocalizedString(@"Switchback.OtherBook", @""), location.name, destination];
 	}
-	[self cancelInFlightLoad];
-	[self acceptMoveToPage:(int)range.location];
-	// B identifies a specific page or pair. Validate the files on the same
-	// disk queue as ordinary reading before replacing the visible pages.
-	readerLoad = [[COReaderLoad alloc] initWithSequence:readingSequence index:(int)range.location
-		initial:@[] count:range.length prefetch:NO];
-	readerLoad.exactCount = range.length;
-	readerLoad.exactCompletion = completion;
-	if (!displayedEnd) nowPage = (int)range.location + 1;
-	[self startReaderLoad];
+	return [NSString stringWithFormat:NSLocalizedString(@"%@ (%@)", @""), action, destination];
+}
+
+- (void)finishSwitchback:(COSwitchbackMove *)move
+{
+	COReadingLocation *location = move.destination;
+	if (![readingSession commitSwitchback:move inSequence:readingSequence shuffled:sortMode == 1]) return;
+	[self refreshShortcutGuide];
+	if (location.targetsLastPage && NSMaxRange(location.range) == self.pageCount) [self anchorLastPage];
+	if (location.scroll && location.fitMode == fitScreenMode) [imageView scrollToFraction:location.scroll.pointValue];
 }
 
 - (void)performSwitchback
 {
 	NSRange current = [self currentDisplayRange];
-	if (!current.length || !switchbackRange.length) return;
-	// From the remembered position B goes back to where it was left; elsewhere it goes to the remembered position.
-	BOOL back = [self isAtSwitchbackPosition];
-	NSDictionary *book = back ? switchbackReturnBook : switchbackBook;
-	NSRange range = back ? switchbackReturnRange : switchbackRange;
-	if (!range.length) {
-		// B while still showing the remembered spread retracts a pending
-		// move away from it. Only a displayed page can be a return point.
-		if (back && readerLoad && !readerLoad.prefetch) [self cancelInFlightLoad];
+	if (!current.length || !readingSession.remembered) return;
+	[self endKeyRepeats];
+	[self cancelRemoteInput];
+	[self cancelWheelMove];
+	if (readingSession.pending) {
+		[self cancelSwitchback];
 		return;
 	}
-	NSDictionary *returnBook = back ? nil : [self switchbackBookForRange:current];
-	if ([self switchbackBook:book isBookAtPath:currentBookPath parents:archiveNavigationStack]) {
-		if (NSEqualRanges(current, range)) return;
-		if (self.isBookShelf && [self indexForShelfItem:book[@"shelfItem"] loader:imageLoader] != (int)range.location) {
+	[self cancelPendingNavigation];
+	BOOL back = [self isAtSwitchbackPosition];
+	// Switchback supersedes older input, including a step waiting for the width of
+	// the very first spread. Keep its read alive if no page is visible yet.
+	if (readingSession.displayedRange.length && readerLoad && !readerLoad.prefetch) [self cancelInFlightLoad];
+	[readerLoad clearDeferredActions];
+	if (back && !readingSession.returnLocation) {
+		if (self.isBookShelf && imageView.isShelfMoving) [self goTo:(int)current.location array:nil];
+		return;
+	}
+	COReadingLocation *origin = back ? nil : [self locationForRange:current];
+	COSwitchbackMove *move = [readingSession beginSwitchbackFrom:origin returning:back];
+	if (!move) return;
+	COReadingLocation *destination = move.destination;
+	if ([self isCurrentLocationBook:destination]) {
+		NSRange range = [self rangeForLocation:destination loader:imageLoader relocating:NO];
+		if (!range.length) {
+			[readingSession cancelSwitchback];
 			NSBeep();
 			return;
 		}
-		[self requestExactRange:range completion:^(BOOL success) {
-			if (!success) { NSBeep(); return; }
-			[self restoreScrollOfSwitchbackBook:book];
-			if (returnBook) [self setSwitchbackReturnBook:returnBook range:current];
-		}];
+		if (self.isBookShelf) {
+			[self displayPreparedPages:@[] atIndex:(int)range.location switchback:move last:NO];
+		} else {
+			[self prepareSwitchback:move sequence:readingSequence index:(int)range.location opening:nil];
+		}
 		return;
 	}
-	// The current book stays open until the destination pages are confirmed in the other book.
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"parents": book[@"parents"] ?: @[], @"page": @(range.location), @"requirePage": @YES,
-		@"switchbackItems": book[@"items"], @"switchbackToReturn": @(back)
+		@"parents": destination.parents ?: @[], @"switchback": move,
+		@"photoSequence": @(destination.photoSequence),
+		@"readSubFolder": @(destination.recursive)
 	}];
-	if (book[@"shelfItem"]) request[@"shelfItem"] = book[@"shelfItem"];
-	if (book[@"photoSequence"]) request[@"photoSequence"] = book[@"photoSequence"];
-	if (book[@"readSubFolder"]) request[@"readSubFolder"] = book[@"readSubFolder"];
-	if (returnBook) {
-		request[@"switchbackReturn"] = returnBook;
-		request[@"switchbackReturnRange"] = [NSValue valueWithRange:current];
-	}
-	[self startOpeningBookAtPath:[self pathForSwitchbackBook:book] request:request];
+	[self startOpeningBookAtPath:[self pathForSwitchbackLocation:destination] request:request];
 }
 
 #pragma mark preferences
@@ -2970,20 +3166,276 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (IBAction)preferences:(id)sender
 {
+	[self cancelRemoteInput];
 	[prefController preferences];
 }
 
-- (void)setPreferences
+- (NSWindow *)shortcutHost
+{
+	NSWindow *host = NSApp.keyWindow;
+	if (!host || !imageLoader || host.attachedSheet || NSApp.modalWindow ||
+		[host.firstResponder isKindOfClass:NSTextView.class]) return nil;
+	return host == window || host == fullImagePanel || host == thumController.thumbnailWindow ? host : nil;
+}
+
+- (BOOL)canShowShortcutReference
+{
+	NSWindow *key = NSApp.keyWindow;
+	if (!prefController.keyActions || NSApp.modalWindow || key.attachedSheet ||
+		[key.firstResponder isKindOfClass:NSTextView.class]) return NO;
+	return shortcutReferenceWindow.isVisible || (!imageLoader && !currentBookPath && (!key || key == window));
+}
+
+- (NSDictionary *)shortcutBindings
+{
+	return @{@"KeyArray":keyArray ?: @[], @"KeyArrayMode2":keyArrayMode2 ?: @[], @"KeyArrayMode3":keyArrayMode3 ?: @[]};
+}
+
+- (void)configureShortcutGuide
+{
+	if (!shortcutGuide) return;
+	[shortcutGuide configure:prefController.keyActions arrays:self.shortcutBindings
+		previous:[ShortcutMigration previousKeyboard:defaults] standard:PreferenceController.defaultKeyboardBindings];
+	if (shortcutReferenceWindow.isVisible)
+		[shortcutReferenceWindow updateWithReadFromLeft:(COReadingDefaults(defaults).readMode & 1)];
+	[self refreshShortcutGuide];
+}
+
+- (void)populateReaderPositions:(ShortcutContext *)context
+{
+	NSMutableArray *keys = [NSMutableArray array];
+	if (self.isBookShelf) {
+		NSMutableArray *reserved = [NSMutableArray array];
+		int span = self.shelfColumns / 2;
+		for (int n = -span; n <= span; n++) {
+			COShelfSlot slot = COShelfSlotForOffset(n);
+			unichar key = [self positionKeyForShelfSlot:slot];
+			NSString *label = key ? [NSString stringWithCharacters:&key length:1].uppercaseString : @"";
+			// Empty positions consume the same physical keys until a cover arrives.
+			if ([imageView visibleShelfIndexForSlot:slot] < 0) {
+				if (key) [reserved addObject:label];
+				label = @"";
+			}
+			[keys addObject:label];
+		}
+		context.reservedPositions = reserved;
+	} else {
+		for (int i = 0; i <= (secondImage ? 1 : 0); ++i) {
+			unichar key = [self positionKeyForDisplayedImageAtIndex:i];
+			if (key) [keys insertObject:[NSString stringWithCharacters:&key length:1].uppercaseString
+				atIndex:self.readFromLeft ? keys.count : 0];
+		}
+	}
+	context.positions = @[keys];
+}
+
+- (ShortcutContext *)shortcutContextForWindow:(NSWindow *)host
+{
+	ShortcutContext *context = [[[ShortcutContext alloc] init] autorelease];
+	context.mode = fitScreenMode;
+	context.readFromLeft = self.readFromLeft;
+	context.grid = host == thumController.thumbnailWindow;
+	context.original = host == fullImagePanel;
+	context.shelf = !context.original && self.isBookShelf;
+	context.enteringNumber = host == window && imageView.pageMover;
+	COReadingKind kind = context.original ? COReadingImages : COReadingKindForLoader(imageLoader);
+	context.images = kind == COReadingImages;
+	NSMutableDictionary *titles = [NSMutableDictionary dictionary];
+	for (NSNumber *action in @[@0, @1, @4, @5, @12, @19, @21])
+		titles[action] = COReadingActionTitle(kind, action.intValue, context.grid, numberSwitch);
+	if (context.original) {
+		titles[@26] = NSLocalizedString(@"Input.OriginalUp", @"");
+		titles[@27] = NSLocalizedString(@"Input.OriginalDown", @"");
+		titles[@28] = NSLocalizedString(@"Input.OriginalStart", @"");
+		titles[@29] = NSLocalizedString(@"Input.OriginalEnd", @"");
+		titles[@46] = NSLocalizedString(@"Input.CloseOriginal", @"");
+	} else {
+		// Use the published hierarchy. Resolving aliases and checking the disk
+		// belong to the actual preview request, not to each arrow-key repeat.
+		context.preview = [self parentPreviewHostForWindow:host] && self.parentBookName.length > 0;
+		if (bookmarkUndoManager.canUndo) context.undoTitle = bookmarkUndoManager.undoMenuItemTitle;
+		if (bookmarkUndoManager.canRedo) context.redoTitle = bookmarkUndoManager.redoMenuItemTitle;
+		NSMutableIndexSet *available = [NSMutableIndexSet indexSet];
+		NSMutableDictionary *aliases = [NSMutableDictionary dictionary];
+		for (int i = 0; i <= COViewerParentFolder; ++i) {
+			COViewerCommand *command = [self commandForAction:i grid:context.grid ? thumController : nil];
+			if (command.state == COCommandUnavailable) continue;
+			[available addIndex:i];
+			if (command.action != i) aliases[@(i)] = @(command.action);
+		}
+		context.aliases = aliases;
+		context.opensSelection = [available containsIndex:COViewerOpenSelectedItem];
+		if (context.grid) {
+			context.gridActions = available;
+			context.positions = thumController.shortcutPositionRows;
+			titles[@18] = NSLocalizedString(@"Close Thumbnails", @"");
+		} else {
+			if (!context.enteringNumber) [self populateReaderPositions:context];
+			NSMutableIndexSet *unavailable = [NSMutableIndexSet indexSetWithIndexesInRange:NSMakeRange(0, COViewerParentFolder + 1)];
+			[unavailable removeIndexes:available];
+			if (context.shelf) {
+				titles[@15] = NSLocalizedString(@"Show Right Neighbor at Actual Size", @"");
+				titles[@16] = NSLocalizedString(@"Show Left Neighbor at Actual Size", @"");
+			}
+			if (context.enteringNumber) titles[@21] = NSLocalizedString(@"Input.ConfirmNumber", @"");
+			context.splitTitle = imageLoader.supportsSpreads ? NSLocalizedString(@"Split Spread", @"") : NSLocalizedString(@"Split Image", @"");
+			titles[@18] = NSLocalizedString(@"Show Thumbnails", @"");
+			titles[@20] = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
+			titles[@34] = imageView.isLoupeVisible ? NSLocalizedString(@"Hide Loupe", @"") : NSLocalizedString(@"Show Loupe", @"");
+			titles[@46] = NSLocalizedString(@"Input.CloseViewer", @"");
+			titles[@(COViewerSwitchback)] = [self switchbackTitleIncludingDestination:NO];
+			context.unavailable = unavailable;
+		}
+	}
+	context.titles = titles;
+	return context;
+}
+
+- (void)prepareShortcutGuide
+{
+	if (shortcutGuide) return;
+	shortcutGuide = [[ShortcutGuide alloc] initWithFrame:NSZeroRect];
+	[self configureShortcutGuide];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(shortcutMenuAction:)
+		name:NSMenuWillSendActionNotification object:nil];
+}
+
+- (void)presentShortcutGuide:(NSWindow *)host changes:(BOOL)changes
+{
+	if (!host.contentView || !prefController.keyActions) return;
+	[self prepareShortcutGuide];
+	[shortcutGuide presentIn:host.contentView context:[self shortcutContextForWindow:host] changes:changes];
+}
+
+- (void)shortcutMenuAction:(NSNotification *)notification
+{
+	// AppKit consumes fixed equivalents (e.g. Command-1 and Undo) before keyDown:.
+	// Observe the actual menu action without intercepting any event.
+	if (!shortcutGuide.visible || shortcutGuide.showingChanges) return;
+	NSEvent *event = NSApp.currentEvent;
+	if (event.type != NSEventTypeKeyDown || !(event.modifierFlags & NSEventModifierFlagCommand) ||
+		shortcutGuide.window != [self shortcutHost]) return;
+	NSMenuItem *item = notification.userInfo[@"MenuItem"];
+	if (item.action == @selector(performViewerMenuAction:)) return;
+	[shortcutGuide highlight:event];
+	[self refreshShortcutGuide];
+}
+
+- (void)refreshShortcutGuide
+{
+	if (!shortcutGuide.visible || shortcutRefreshPending) return;
+	shortcutRefreshPending = YES;
+	dispatch_async(dispatch_get_main_queue(), ^{
+		self->shortcutRefreshPending = NO;
+		if (self->shortcutGuide.visible)
+			[self presentShortcutGuide:[self shortcutHost] changes:self->shortcutGuide.showingChanges];
+	});
+}
+
+- (void)shortcutFocusChanged:(NSNotification *)notification
+{
+	if (notification.object != window && notification.object != thumController.thumbnailWindow &&
+		notification.object != fullImagePanel) return;
+	[self refreshShortcutGuide];
+}
+
+- (IBAction)toggleShortcutGuide:(id)sender
+{
+	if (shortcutGuide.visible) {
+		[shortcutGuide dismiss];
+		return;
+	}
+	NSWindow *host = [self shortcutHost];
+	if (host) {
+		[self presentShortcutGuide:host changes:NO];
+	} else if ([self canShowShortcutReference]) {
+		[self prepareShortcutGuide];
+		if (!shortcutReferenceWindow) shortcutReferenceWindow = [[ShortcutReferenceWindow alloc] initWithGuide:shortcutGuide];
+		[shortcutReferenceWindow updateWithReadFromLeft:(COReadingDefaults(defaults).readMode & 1)];
+		[shortcutReferenceWindow makeKeyAndOrderFront:nil];
+	}
+}
+
+- (void)menuWillOpen:(NSMenu *)menu
+{
+	if (menu == bookmarkMenuItem) {
+		for (NSNumber *tag in @[@(COViewerNextBookmark), @(COViewerPreviousBookmark)]) {
+			NSMenuItem *item = [menu itemWithTag:tag.intValue];
+			if ([self validateMenuItem:item]) [self updateShortcut:item action:tag.intValue];
+		}
+		return;
+	}
+	if (menu != NSApp.helpMenu) return;
+	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
+	NSWindow *host = [self shortcutHost];
+	if (index < 0) return;
+	// Only show the equivalent while tracking. A permanent menu equivalent
+	// would also match text fields, the capture sheet and customized profiles.
+	NSMenuItem *item = [menu itemAtIndex:index];
+	BOOL available = NO;
+	if (host) {
+		available = [ShortcutGuide canUseQuestionMark:[self shortcutContextForWindow:host] arrays:self.shortcutBindings event:nil];
+	} else if ([self canShowShortcutReference]) {
+		available = shortcutReferenceWindow.isVisible ? shortcutGuide.canToggleWithQuestionMark :
+			[self canStartWithoutWindow] && [ShortcutGuide canUseQuestionMark:nil arrays:self.shortcutBindings event:nil];
+	}
+	item.keyEquivalentModifierMask = 0;
+	item.keyEquivalent = available ? @"?" : @"";
+}
+
+- (void)menuDidClose:(NSMenu *)menu
+{
+	// An equivalent left on a closed menu can still match after the delegate declines a key.
+	if (menu == bookmarkMenuItem) {
+		[menu itemWithTag:COViewerNextBookmark].keyEquivalent = @"";
+		[menu itemWithTag:COViewerPreviousBookmark].keyEquivalent = @"";
+		return;
+	}
+	if (menu != NSApp.helpMenu) return;
+	NSInteger index = [menu indexOfItemWithTarget:self andAction:@selector(toggleShortcutGuide:)];
+	if (index >= 0) [menu itemAtIndex:index].keyEquivalent = @"";
+}
+
+- (BOOL)handleShortcutGuideKey:(NSEvent *)event
+{
+	NSString *text = event.charactersIgnoringModifiers;
+	if (shortcutGuide.visible && [text isEqual:@"\033"]) {
+		if (!event.isARepeat) [shortcutGuide dismiss];
+		return YES;
+	}
+	if ([text isEqual:@"?"]) {
+		NSWindow *host = [self shortcutHost];
+		if (!host) return NO;
+		// Dispatch a saved question-mark shortcut (or a physical position) first.
+		if ([ShortcutGuide canUseQuestionMark:[self shortcutContextForWindow:host] arrays:self.shortcutBindings event:event]) {
+			if (!event.isARepeat) [self toggleShortcutGuide:nil];
+			return YES;
+		}
+	}
+	if (shortcutGuide.visible) {
+		[shortcutGuide highlight:event];
+		[self refreshShortcutGuide];
+	}
+	return NO;
+}
+
+- (void)loadKeyboardBindings
 {
 	[keyArray release];
 	[keyArrayMode2 release];
 	[keyArrayMode3 release];
+	NSDictionary *bindings = [ShortcutMigration activeBindings:defaults];
+	keyArray = [COCommonKeys(bindings[@"KeyArray"], defaults) retain];
+	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:bindings[@"KeyArrayMode2"] ?: @[]];
+	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:bindings[@"KeyArrayMode3"] ?: @[]];
+}
+
+- (void)setPreferences
+{
+	[self loadKeyboardBindings];
 	[mouseArray release];
 	[mouseArrayMode2 release];
 	[mouseArrayMode3 release];
-	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
-	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
-	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
 	mouseArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArray"]];
 	mouseArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode2"]];
 	mouseArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode3"]];
@@ -3008,49 +3460,29 @@ static NSString *COShortBookTitle(NSString *name)
 	
 	int oldOpenRecentLimit = openRecentLimit;
 	openRecentLimit = (int)[defaults integerForKey:@"OpenRecentLimit"];
-	if (oldOpenRecentLimit!=openRecentLimit) {
-		if (openRecentLimit>0) {
-			int tmpOpenRecentLimit = openRecentLimit;
-			if ([imageView image]) {
-				tmpOpenRecentLimit++;
-			}
-			NSMutableArray *array;
-			if (![defaults arrayForKey:@"RecentItems"]) {
-				array = [NSMutableArray array];
-			} else {
-				array = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
-			}
-			while ([array count] > tmpOpenRecentLimit) {
-				[array removeLastObject];
-			}
-			[defaults setObject:array forKey:@"RecentItems"];
-			[self setOpenRecentMenu];
-			if ([imageView image]) {
-				NSMenu *menu=[openRecentMenuItem submenu];
-				[[menu itemAtIndex:0] setState:NSControlStateValueOn];
-				[[menu itemAtIndex:0] setEnabled:NO];
-			}
-		} else {
-			[defaults removeObjectForKey:@"RecentItems"];
-			[self setOpenRecentMenu];
-		}
+	if (oldOpenRecentLimit != openRecentLimit) {
+		BOOL showingCurrentBook = openRecentLimit > 0 && imageView.image;
+		[self.bookRecords limitRecentsToCount:(NSUInteger)MAX(0, openRecentLimit) + showingCurrentBook];
+		[self setOpenRecentMenu];
 	}
-	
+
 	/*cache*/
-	cacheSize = (int)[defaults integerForKey:@"ImageCache"];
-	[cacheArray trimToCapacity:cacheSize+4];
-	screenCache = (int)[defaults integerForKey:@"ScreenCache"];
-	[screenCacheArray trimToCapacity:screenCache+2];
+	cacheSize = MAX(0, (int)[defaults integerForKey:@"ImageCache"]);
+	[cacheArray trimToCapacity:cacheSize];
+	screenCache = MAX(0, (int)[defaults integerForKey:@"ScreenCache"]);
+	[screenCacheArray trimToCapacity:screenCache];
 	[thumController setmaxCacheCount:(int)[defaults integerForKey:@"ThumbnailCache"]];
 	
 	[fullImagePanel setFitMode:[defaults boolForKey:@"FitOriginal"]];
 	
-	bufferingMode = (int)[defaults integerForKey:@"BufferingMode"];
-	
-	
-
-	
-	[window disableFlushWindow];
+	int buffering = (int)[defaults integerForKey:@"BufferingMode"];
+	int quality = (int)[defaults integerForKey:@"Interpolation"];
+	int enlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
+	BOOL renderChanged = buffering != bufferingMode || quality != interpolation || enlargement != maxEnlargement;
+	bufferingMode = buffering;
+	maxEnlargement = enlargement;
+	if (interpolation != quality) [imageView setInterpolation:quality];
+	interpolation = quality;
 	
     BOOL useCalayer = [defaults boolForKey:@"UseCALayer"];
     [imageView setUseCalayer:useCalayer];
@@ -3067,19 +3499,9 @@ static NSString *COShortBookTitle(NSString *name)
         [[imageView enclosingScrollView] setBackgroundColor:viewBackGround];
     }
 	
-	if ([imageView image]) {
-		NSDictionary *saved = [self searchFromBookSettings:currentBookPath key:NULL];
-		if (!currentBookSetting[@"readMode"] && !saved[@"readMode"] && readMode != [defaults integerForKey:@"ReadMode"]) {
-			[self applyReadMode:(int)[defaults integerForKey:@"ReadMode"] rememberForBook:NO];
-		}
-		if (!currentBookSetting[@"sortMode"] && !currentBookSetting[@"sortDescending"] &&
-			!saved[@"sortMode"] && !saved[@"sortDescending"] &&
-			(sortMode != [defaults integerForKey:@"SortMode"] || sortDescending != [defaults boolForKey:@"SortDescending"])) {
-			[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
-			[self goTo:0 array:nil];
-		}
-	}
+	if (imageLoader && currentBookPath) [self applyReadingDefaultsResettingOverrides:NO];
 	if (singleSetting != [defaults integerForKey:@"SingleSetting"]) {
+		[self cancelSwitchback];
 		[self collectReadyPages];
 		singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
 		if (readerLoad && !readerLoad.prefetch) {
@@ -3094,32 +3516,13 @@ static NSString *COShortBookTitle(NSString *name)
 		}
 	}
 	
-	if (interpolation != [defaults integerForKey:@"Interpolation"]) {
-		if (maxEnlargement != [defaults integerForKey:@"MaxEnlargement"] ){
-			maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
-		}
-		interpolation = (int)[defaults integerForKey:@"Interpolation"];
-		[imageView setInterpolation:interpolation];
-		if ([imageView image]) {
-			if (secondImage) {
-				[self composeImage];
-			} else {
-				[imageView setImage:firstImage];
-			}
-			[self lookaheadAndCompose];
-		}
-	} else if (maxEnlargement != [defaults integerForKey:@"MaxEnlargement"]) {
-		maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
-		if ([imageView image]) {
-			if (secondImage) {
-				[self composeImage];
-			} else {
-				[imageView setImage:firstImage];
-			}
-			[self lookaheadAndCompose];
-		}
+	if (renderChanged && firstImage && !self.isBookShelf) {
+		[self clearComposedImage];
+		if (secondImage) [self composeImage];
+		else [imageView setImage:firstImage];
+		[self lookaheadAndCompose];
 	}
-	
+
 	pageBar = [defaults boolForKey:@"ShowPageBar"];
 	if (numberSwitch != [defaults boolForKey:@"ShowNumber"]) {
 		if (numberSwitch) {
@@ -3133,7 +3536,6 @@ static NSString *COShortBookTitle(NSString *name)
 	
 	[self applyLayoutSettings];
 	[imageView setPreferences];
-	[window enableFlushWindow];
 	[self co_updateSecondaryDisplayCoverWindows];
 	
 	
@@ -3142,57 +3544,179 @@ static NSString *COShortBookTitle(NSString *name)
 		[imageView wheelSetting:wheelSensitivity];
 		[thumController wheelSetting:wheelSensitivity];
 	
-	NSEnumerator *enu = [keyArray objectEnumerator];
-	id object;
-	/*
-	 NSMutableArray *array = [NSMutableArray array];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] < 2) {
-			[array addObject:object];
-		}
-	}
-	 */
-	NSMutableArray *array = [NSMutableArray arrayWithArray:keyArray];
+	[self applyInputBindings];
+}
 
-	[fullImagePanel setPageKey:array];
-	[thumController setPageKey:array];
-	
-	NSMutableArray *array2 = [NSMutableArray array];
-	enu = [mouseArrayMode2 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array2 addObject:object];
+#pragma mark Commands
+
+// Use the published history, without resolving an alias or touching an offline
+// volume when a menu or the shortcut guide asks about the command.
+- (BOOL)hasResumeCandidate
+{
+	if (!currentBookPath) return [defaults arrayForKey:@"RecentItems"].count > 0;
+	if (preservedCoverPage) return YES;
+	for (NSString *list in @[@"RecentItems", @"LastPages"]) {
+		for (NSDictionary *record in [defaults arrayForKey:list]) {
+			if (record[@"fileIdentity"] && currentBookReference[@"fileIdentity"]) {
+				if (![record[@"fileIdentity"] isEqual:currentBookReference[@"fileIdentity"]]) continue;
+			} else if (!COPathsEqualForHistoryLookup(record[@"temppath"], currentBookPath)) continue;
+			if (record[@"page"] || (self.isBookShelf && record[@"shelfItem"])) return YES;
 		}
 	}
-	[imageView setDragScroll:array2 mode:1];
-	
-	NSMutableArray *array3 = [NSMutableArray array];
-	enu = [mouseArrayMode3 objectEnumerator];
-	while (object = [enu nextObject]) {
-		if ([[object objectForKey:@"action"] intValue] == 41) {
-			[array3 addObject:object];
+	return NO;
+}
+
+// The grid owns its own selection. Passing it explicitly also keeps the
+// reader's current page out of a thumbnail command while the panel is open.
+- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid
+{
+	COInputSurface surface = grid ? COInputThumbnails : COInputReader;
+	BOOL waiting = NO;
+	COReadingPosition *position = nil;
+	if (grid && !COIsBookNavigation(action)) {
+		switch (action) {
+			case 0: case 1: waiting = grid.awaitingGridRange; break;
+			case 4: case 5: case 18: break;
+			case 19: if (!self.isBookShelf) return nil; break;
+			case 35: case 36: if (!grid.canMoveBetweenSections) return nil; break;
+			case 46: action = 18; break;
+			default: return nil;
+		}
+	} else {
+		switch (action) {
+			case COViewerNextFolder: case COViewerPreviousFolder: case COViewerFirstFolder: case COViewerLastFolder:
+				if (!currentBookPath || !readingSequence) return nil;
+				if (siblingOrder && [siblingOrder indexForAction:action] == NSNotFound) return nil;
+				waiting = !siblingOrder;
+				break;
+			case COViewerOpenSelectedItem:
+				if (!grid && imageView.pageMover) return nil;
+				position = grid ? grid.selectedOpenPosition : self.selectedPosition;
+				if (!position.openPath) return nil;
+				break;
+			case COViewerParentFolder:
+				if ((!grid && imageView.pageMover) || !self.parentBookName.length) return nil;
+				break;
+			case COViewerNextBookmark: case COViewerPreviousBookmark: case COViewerResume:
+				if (!readingSequence) {
+					if (![self canStartWithoutWindow]) return nil;
+					surface = COInputApplication;
+				}
+				if (action == COViewerResume ? ![self hasResumeCandidate] : ![self canMoveToBookmark]) return nil;
+				break;
+			case COViewerForwardOnePage: case COViewerBackOnePage:
+				if (![self currentDisplayRange].length) return nil;
+				// On a single page a one-page shortcut is another way to advance.
+				if (!imageLoader.supportsSpreads || (readMode >= 2 && !secondImage))
+					action = action == COViewerForwardOnePage ? 0 : 1;
+				break;
+			case COViewerRememberPosition: case COViewerSwitchback:
+				if (![self currentDisplayRange].length || (action == COViewerSwitchback && !readingSession.remembered)) return nil;
+				break;
+			case 10: if (imageLoader.showsEmptyPlaceholder) return nil; break;
+			case 11:
+				if (!imageLoader.supportsSpreads || self.pageCount < 2) return nil;
+				waiting = readerLoad && (!readerLoad.prefetch || readerLoad.pairingEnd || !imageMutableArray.count);
+				break;
+			case 15: case 22: case 43:
+				position = [imageView positionForSlot:COShelfRight];
+				if (!position) return nil;
+				break;
+			case 16: case 23: case 44:
+				position = [imageView positionForSlot:COShelfLeft];
+				if (!position) return nil;
+				break;
+			case 35: case 36: if (!readingSequence.hasMultipleFolders) return nil; break;
+			case 40: case 41: case 42: case 51: case 52: if (self.isBookShelf) return nil; break;
+			default: break;
 		}
 	}
-	[imageView setDragScroll:array3 mode:2];
-	[imageView setDragScroll:array3 mode:3];
+	return [COViewerCommand action:action surface:surface waiting:waiting position:position];
+}
+
+- (BOOL)performNavigationCommand:(COViewerCommand *)command
+{
+	if (command.state == COCommandUnavailable) return NO;
+	switch (command.action) {
+		case COViewerOpenSelectedItem:
+			return [self openPosition:command.position restorePage:command.surface == COInputThumbnails ?
+				command.position.index : self.restorePageForCurrentDisplay];
+		case COViewerParentFolder: [self openParentFolder]; return YES;
+		case COViewerNextFolder: case COViewerPreviousFolder: case COViewerFirstFolder: case COViewerLastFolder:
+			[self requestSibling:command.action start:COSiblingFirstPage surface:command.surface crossing:NO scrollToEnd:NO];
+			return YES;
+		default: return NO;
+	}
 }
 
 #pragma mark menu
 
 
 
+- (BOOL)thumbnailMenuActive
+{
+	return thumController.isVisible && (!NSApp.keyWindow || thumController.thumbnailWindow == NSApp.keyWindow);
+}
+
+- (void)openFirstBookmark:(id)sender
+{
+	[self moveToBookmarkForward:YES];
+}
+
+- (void)openLastBookmark:(id)sender
+{
+	[self moveToBookmarkForward:NO];
+}
+
+// With no key window there is no keyDown: responder. AppKit asks the menu
+// delegate even before the menu has been opened and its shortcuts displayed.
+- (BOOL)menuHasKeyEquivalent:(NSMenu *)menu forEvent:(NSEvent *)event target:(id *)target action:(SEL *)action
+{
+	if ((menu != bookmarkMenuItem && menu != NSApp.helpMenu) || ![self canStartWithoutWindow] || event.window ||
+		event.type != NSEventTypeKeyDown || event.isARepeat || !event.charactersIgnoringModifiers.length) return NO;
+	if (menu == NSApp.helpMenu) {
+		if (![event.charactersIgnoringModifiers isEqual:@"?"] || ![self canShowShortcutReference] ||
+			![ShortcutGuide canUseQuestionMark:nil arrays:self.shortcutBindings event:event]) return NO;
+		*target = self;
+		*action = @selector(toggleShortcutGuide:);
+		return YES;
+	}
+	unichar code = [ViewerActionResolver keyboardCode:[event.charactersIgnoringModifiers characterAtIndex:0]
+		surface:InputTriggerKindKeyboard];
+	ViewerActionResolution *match = [ViewerActionResolver resolveKeyActionWithCharacter:code
+		modifier:[ViewerActionResolver keyboardMask:event.modifierFlags code:code] bindings:keyArray ?: @[]
+		readFromLeft:(COReadingDefaults(defaults).readMode & 1) surface:InputTriggerKindKeyboard];
+	if (!match.executable) return NO;
+	COViewerCommand *command = [self commandForAction:match.action grid:nil];
+	if (command.surface != COInputApplication) return NO;
+	switch (command.action) {
+		case COViewerNextBookmark: *action = @selector(openFirstBookmark:); break;
+		case COViewerPreviousBookmark: *action = @selector(openLastBookmark:); break;
+		case COViewerResume: *action = @selector(openTheLastPage:); break;
+		default: return NO;
+	}
+	// The first keyDown belongs to the menu. Its repeats must not move the newly opened reader.
+	[self endKeyPress:event];
+	*target = self;
+	return YES;
+}
+
 - (void)updateShortcut:(NSMenuItem *)item action:(int)action
 {
 	// Even a disabled menu shortcut can consume a panel's keystroke.
-	if (NSApp.keyWindow && !window.isKeyWindow) {
+	BOOL grid = self.thumbnailMenuActive;
+	BOOL start = !readingSequence && (action == COViewerNextBookmark || action == COViewerPreviousBookmark);
+	if (!grid && NSApp.keyWindow && !window.isKeyWindow) {
 		item.keyEquivalent = @"";
 		item.keyEquivalentModifierMask = 0;
 		return;
 	}
-	NSArray *modeBindings = fitScreenMode == 1 ? keyArrayMode2 : (fitScreenMode >= 2 ? keyArrayMode3 : nil);
+	int layer = start ? 0 : [ViewerActionResolver layerForKind:(grid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard) mode:fitScreenMode];
+	NSArray *modeBindings = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
 	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
-														  readFromLeft:[self readFromLeft]];
+		readFromLeft:start ? (COReadingDefaults(defaults).readMode & 1) : self.readFromLeft
+		canUndo:bookmarkUndoManager.canUndo canRedo:bookmarkUndoManager.canRedo grid:grid];
 	int modifier = [binding[@"modifier"] intValue];
 	NSEventModifierFlags flags = 0;
 	if (modifier & COKeyModifierShift) flags |= NSEventModifierFlagShift;
@@ -3202,6 +3726,14 @@ static NSString *COShortBookTitle(NSString *name)
 	if (modifier & COKeyModifierNumeric) flags |= NSEventModifierFlagNumericPad;
 	item.keyEquivalent = [binding[@"key"] lowercaseString] ?: @"";
 	item.keyEquivalentModifierMask = flags;
+	if (action == 34 && self.isBookShelf && !flags && item.keyEquivalent.length == 1) {
+		for (int slot = 0; slot < self.shelfColumns; ++slot) {
+			if ([self positionKeyForShelfSlot:slot] == [item.keyEquivalent characterAtIndex:0]) {
+				item.keyEquivalent = @"";
+				break;
+			}
+		}
+	}
 }
 
 - (BOOL)currentSpreadHasBookmark
@@ -3209,339 +3741,168 @@ static NSString *COShortBookTitle(NSString *name)
 	return [self isBookmarkedPage:nowPage] || (secondImage && [self isBookmarkedPage:nowPage - 1]);
 }
 
+- (NSString *)subfolderTitleForward:(BOOL)forward grid:(BOOL)grid
+{
+	NSString *title = forward ? NSLocalizedString(@"Start of Next Subfolder", @"") : NSLocalizedString(@"Start of Previous Subfolder", @"");
+	int page = grid ? thumController.gridPage : nowPage - (!forward && secondImage ? 1 : 0);
+	if (page < 1 || page > self.pageCount || !imageLoader.hasMultipleFolders) return title;
+	int target = forward ? [imageLoader nextFolder:page] : [imageLoader prevFolder:page];
+	if (target < 0 || target >= completeMutableArray.count) return title;
+	NSString *path = completeMutableArray[target];
+	NSString *folder = path.stringByDeletingLastPathComponent;
+	NSString *prefix = [imageLoader.filePath stringByAppendingString:@"/"];
+	if (sortMode != 0 || !folder.length || [folder isEqual:imageLoader.filePath]) {
+		NSString *relative = [path hasPrefix:prefix] ? [path substringFromIndex:prefix.length] : path;
+		return [NSString stringWithFormat:forward ? NSLocalizedString(@"Forward to %@", @"") : NSLocalizedString(@"Back to %@", @""), relative];
+	}
+	if (!forward && target < page - 1 && [folder isEqual:[completeMutableArray[page - 1] stringByDeletingLastPathComponent]])
+		return NSLocalizedString(@"Start of This Subfolder", @"");
+	return title;
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
-	if (anItem.action == @selector(togglePositionKeys:)) {
-		anItem.state = self.showsPositionKeys ? NSControlStateValueOn : NSControlStateValueOff;
-		return YES;
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	BOOL grid = self.thumbnailMenuActive;
+	if (anItem.action == @selector(toggleShortcutGuide:)) {
+		anItem.state = shortcutGuide.visible ? NSControlStateValueOn : NSControlStateValueOff;
+		return [self shortcutHost] != nil || [self canShowShortcutReference];
 	}
-	if (!imageLoader.supportsSpreads && anItem.action == @selector(switchSingle:)) return NO;
-	if (self.isBookShelf && (anItem.action == @selector(fitToScreen:) ||
-		anItem.action == @selector(fitToScreenWidth:) || anItem.action == @selector(fitToScreenWidthDivide:) ||
-		anItem.action == @selector(noScale:) || anItem.action == @selector(rotateRight:) || anItem.action == @selector(rotateLeft:))) return NO;
 	if (anItem.action == @selector(goBookmark:)) {
 		return window.isVisible && [self pageForBookmarkMenuItem:anItem] > 0;
 	}
 	if (anItem.action == @selector(performViewerMenuAction:)) {
-		if (anItem.tag == COViewerRememberPosition || anItem.tag == COViewerSwitchback) {
-			if (anItem.tag == COViewerSwitchback) anItem.title = [self switchbackMenuTitle];
-			if (!window.isKeyWindow || ![self currentDisplayRange].length) {
-				anItem.keyEquivalent = @"";
-				anItem.keyEquivalentModifierMask = 0;
-				return NO;
-			}
-			[self updateShortcut:anItem action:(int)anItem.tag];
-			return anItem.tag == COViewerRememberPosition || switchbackRange.length > 0;
+		COViewerCommand *command = [self commandForAction:(int)anItem.tag grid:grid ? thumController : nil];
+		NSString *label = COReadingActionTitle(kind, anItem.tag, grid, numberSwitch);
+		if (anItem.tag == 10) label = [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
+		if (anItem.tag == 11) label = !command ? NSLocalizedString(@"Toggle Spread", @"") :
+			secondImage ? NSLocalizedString(@"Show This Page Alone", @"") :
+			nowPage == self.pageCount ? NSLocalizedString(@"Pair with Previous Page", @"") : NSLocalizedString(@"Pair with Next Page", @"");
+		if (anItem.tag == COViewerSwitchback) label = [self switchbackTitleIncludingDestination:!grid];
+		if (anItem.tag == 18) label = grid ? NSLocalizedString(@"Close Thumbnails", @"") : NSLocalizedString(@"Show Thumbnails", @"");
+		if (anItem.tag == 20) label = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
+		if (anItem.tag == 34) label = [imageView isLoupeVisible] ? NSLocalizedString(@"Hide Loupe", @"") : NSLocalizedString(@"Show Loupe", @"");
+		if (anItem.tag == 15 || anItem.tag == 16) {
+			BOOL left = anItem.tag == 16;
+			if (self.isBookShelf) label = left ? NSLocalizedString(@"Show Left Neighbor at Actual Size", @"") : NSLocalizedString(@"Show Right Neighbor at Actual Size", @"");
+			else if (secondImage) label = left ? NSLocalizedString(@"Show Left Image at Actual Size", @"") : NSLocalizedString(@"Show Right Image at Actual Size", @"");
+			else label = left ? NSLocalizedString(@"Show at Actual Size on Left", @"") : NSLocalizedString(@"Show at Actual Size on Right", @"");
 		}
-		[self updateShortcut:anItem action:(int)anItem.tag];
-		switch (anItem.tag) {
-			case 15: case 22: case 43:
-				return window.isKeyWindow && [imageView positionForSlot:COShelfRight] != nil;
-			case 16: case 23: case 44:
-				return window.isKeyWindow && [imageView positionForSlot:COShelfLeft] != nil;
-			case 11: return window.isKeyWindow && imageLoader.supportsSpreads;
-			case 40: case 41: case 42: case 51: case 52:
-				if (self.isBookShelf) return NO;
-				break;
-			case 21:
-				// Leave Return to keyAction: on a cover. A menu click still starts page entry.
-				if (window.isKeyWindow && ![imageView pageMover] && self.selectedPosition.openPath &&
-					([anItem.keyEquivalent isEqual:@"\r"] || [anItem.keyEquivalent isEqual:@"\003"]))
-					anItem.keyEquivalent = @"";
-				break;
-			case COViewerOpenSelectedItem:
-				return window.isKeyWindow && self.selectedPosition.openPath != nil;
-			case COViewerParentFolder:
-				return window.isKeyWindow && ![imageView pageMover] && ([self enclosingArchive] || [self parentChildPath]);
-			case 35: case 36:
-				return window.isKeyWindow && [imageLoader hasMultipleFolders];
-			case 8: case 9: case COViewerFirstFolder: case COViewerLastFolder:
-				return window.isKeyWindow && currentBookPath && [self siblingForAction:anItem.tag] != nil;
-			case 6:
-			case 7:
-				return window.isKeyWindow && [self bookmarkPageForward:anItem.tag == 6] != nil;
-			case 10:
-				if (imageLoader.showsEmptyPlaceholder) return NO;
-				anItem.title = [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
-				break;
-			case 12: anItem.state = numberSwitch; break;
-			case 20: anItem.state = pageBar; break;
-			case 34: anItem.state = [imageView isLoupeVisible]; break;
+		if (anItem.tag == 35 || anItem.tag == 36) label = [self subfolderTitleForward:anItem.tag == 35 grid:grid];
+		if (label) anItem.title = label;
+		BOOL enabled = command.state != COCommandUnavailable && command.action == anItem.tag &&
+			(grid || command.surface == COInputApplication || window.isKeyWindow);
+		if (!enabled) {
+			anItem.keyEquivalent = @"";
+			anItem.keyEquivalentModifierMask = 0;
+			return NO;
 		}
-		return window.isKeyWindow;
-	}
-	if (anItem.action == @selector(switchSingle:)) {
-		[self updateShortcut:anItem action:11];
-		return window.isKeyWindow;
+		// Bookmark equivalents are installed only while the menu is tracking.
+		if (anItem.tag != COViewerNextBookmark && anItem.tag != COViewerPreviousBookmark)
+			[self updateShortcut:anItem action:command.action];
+		// Leave Return to the selection. The menu can still start page entry.
+		if (anItem.tag == 21 && !imageView.pageMover && self.selectedPosition.openPath &&
+			([anItem.keyEquivalent isEqual:@"\r"] || [anItem.keyEquivalent isEqual:@"\003"]))
+			anItem.keyEquivalent = @"";
+		return YES;
 	}
 	if (anItem.action == @selector(fullscreen:)) {
-		[self updateShortcut:anItem action:49];
-		anItem.state = self.isFullScreen ? NSControlStateValueOn : NSControlStateValueOff;
-		return window.isVisible ? window.isKeyWindow : !window.isMiniaturized;
+		BOOL enabled = window.isVisible ? window.isKeyWindow : !window.isMiniaturized;
+		if (enabled && !grid) [self updateShortcut:anItem action:49];
+		else anItem.keyEquivalent = @"";
+		anItem.title = self.isFullScreen ? NSLocalizedString(@"Exit Full Screen", @"") : NSLocalizedString(@"Enter Full Screen", @"");
+		anItem.state = NSControlStateValueOff;
+		return enabled;
 	}
 	if (anItem.action == @selector(changeSlideshowInterval:) || anItem.action == @selector(customSlideshowInterval:)) {
 		[self validateSlideshowIntervalItem:anItem];
 		return YES;
 	}
 	if (anItem.action == @selector(slideshow:)) {
-		[self updateShortcut:anItem action:17];
+		anItem.title = timer ? NSLocalizedString(@"Stop Slideshow", @"") : NSLocalizedString(@"Start Slideshow", @"");
+		if (window.isKeyWindow && !grid) [self updateShortcut:anItem action:17];
+		else anItem.keyEquivalent = @"";
 		return window.isKeyWindow;
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Edit Bookmark...", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			//	return NO;
-			return YES;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Open the last page", @"")] == YES) {
-		if ([window isVisible] || [window isMiniaturized]) return [self savedPageForCurrentBook] != nil;
-		return [defaults arrayForKey:@"RecentItems"].count > 0;
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Delete Settings", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Right to Left", @"")] == YES) {
-		if (!self.isBookShelf && !imageLoader.supportsSpreads) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (self.isBookShelf ? !self.readFromLeft : readMode == 0) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Left to Right", @"")] == YES) {
-		if (!self.isBookShelf && !imageLoader.supportsSpreads) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (self.isBookShelf ? self.readFromLeft : readMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Right to Left (single)", @"")] == YES) {
-		if (self.isBookShelf) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (readMode == 2) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Left to Right (single)", @"")] == YES) {
-		if (self.isBookShelf) { anItem.state = NSControlStateValueOff; return NO; }
-		if ([window isVisible]) {
-			if (readMode == 3) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 0) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen Width", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"No Scale", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 2) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Fit to Screen Width(divide)", @"")] == YES) {
-		if ([window isVisible]) {
-			if (fitScreenMode == 3) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Rotate Left", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}	
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Rotate Right", @"")] == YES) {
-		if ([window isVisible]) {
-			return YES;
-		} else {
-			return NO;
-		}
-		
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Name", @"")] == YES) {
-		if ([window isVisible]) {
-			// While shuffling, show checkmark on the pre-shuffle sort mode
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 0) ? NSControlStateValueOn : NSControlStateValueOff];
-			return sortMode != 1;  // grayed out while shuffle is active
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Shuffle", @"")] == YES) {
-		if ([window isVisible]) {
-			if (sortMode == 1) {
-				[anItem setState:NSControlStateValueOn];
-			} else {
-				[anItem setState:NSControlStateValueOff];
-			}
-			return YES;
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Creation Date", @"")] == YES) {
-		if ([window isVisible]) {
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 2) ? NSControlStateValueOn : NSControlStateValueOff];
-			if (sortMode == 1) {
-				return NO;  // grayed out while shuffle is active
-			}
-			return [imageLoader canSortByDate];
-		} else {
-			return NO;
-		}
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Modification Date", @"")] == YES) {
-		if ([window isVisible]) {
-			int displayMode = (sortMode == 1) ? preShuffleSortMode : sortMode;
-			[anItem setState:(displayMode == 3) ? NSControlStateValueOn : NSControlStateValueOff];
-			if (sortMode == 1) {
-				return NO;  // grayed out while shuffle is active
-			}
-			return [imageLoader canSortByDate];
-		} else {
-			return NO;
-		} 
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Ascending", @"Sort order")] == YES) {
-		[anItem setState:sortDescending ? NSControlStateValueOff : NSControlStateValueOn];
-		return [window isVisible] && [self co_sortModeSupportsDescending:sortMode];
-	} else if ([[anItem title] isEqualToString:NSLocalizedString(@"Descending", @"Sort order")] == YES) {
-		[anItem setState:sortDescending ? NSControlStateValueOn : NSControlStateValueOff];
-		return [window isVisible] && [self co_sortModeSupportsDescending:sortMode];
-	} else {
-		/*contextMenu*/
-		if (anItem.action == @selector(contextAction:)) {
-			if ([anItem.title isEqualToString:NSLocalizedString(@"View at Original Size", @"")] ||
-				[anItem.title isEqualToString:NSLocalizedString(@"Show in Finder", @"")])
-				return [pointerPosition belongsTo:readingSequence];
-			if ([anItem.title isEqualToString:NSLocalizedString(@"Add Bookmark", @"")] ||
-				[anItem.title isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-				anItem.title = [self isBookmarkedPage:pointerPosition.index + 1] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
-				return [pointerPosition belongsTo:readingSequence];
-			}
-		}
-		NSRect left,right;
-		if (![self readFromLeft]) {
-			NSDivideRect ([[window contentView] frame], &left, &right, [[window contentView] frame].size.width/2, NSMinXEdge);
-		} else {
-			NSDivideRect ([[window contentView] frame], &right, &left, [[window contentView] frame].size.width/2, NSMinXEdge);
-		}
-		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")] 
-			|| [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-			BOOL bookmarked = [self currentSpreadHasBookmark];
-			if (bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Add Bookmark", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Remove Bookmark", @"")];
-			} else if (!bookmarked && [[anItem title]  isEqualToString:NSLocalizedString(@"Remove Bookmark", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Add Bookmark", @"")];
-			}
-		}
-		
-
-		if (NSPointInRect([[NSApp currentEvent] locationInWindow], left)) {
-			if ([[anItem title]  isEqualToString:NSLocalizedString(@"Previous Bookmark", @"")] ){
-				[anItem setTitle:NSLocalizedString(@"Next Bookmark", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Go to FirstPage", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Go to LastPage", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Previous Folder", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Next Folder", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"View at Original Size", @"")]) {
-				[anItem setTag:1];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Show in Finder", @"")]) {
-				[anItem setTag:1];
-			}
-		} else {
-			if ([[anItem title]  isEqualToString:NSLocalizedString(@"Next Bookmark", @"")] ){
-				[anItem setTitle:NSLocalizedString(@"Previous Bookmark", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Go to LastPage", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Go to FirstPage", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Next Folder", @"")]) {
-				[anItem setTitle:NSLocalizedString(@"Previous Folder", @"")];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"View at Original Size", @"")]) {
-				[anItem setTag:0];
-			} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Show in Finder", @"")]) {
-				[anItem setTag:0];
-			}
-		}
-		if ([[anItem title]  isEqualToString:NSLocalizedString(@"Start Slideshow", @"")]) {
-			if (timer) [anItem setTitle:NSLocalizedString(@"Stop Slideshow", @"")];
-		} else if ([[anItem title]  isEqualToString:NSLocalizedString(@"Stop Slideshow", @"")]) {
-			if (!timer) [anItem setTitle:NSLocalizedString(@"Start Slideshow", @"")];
-		}
+	} else if (anItem.action == @selector(editBookmark:)) {
 		return YES;
+	} else if (anItem.action == @selector(openTheLastPage:)) {
+		anItem.title = currentBookPath ? NSLocalizedString(@"Open the last page", @"") : NSLocalizedString(@"Open Previous Item", @"");
+		return [self commandForAction:COViewerResume grid:grid ? thumController : nil] != nil;
+	} else if (anItem.action == @selector(confirmResetReadingSettings:)) {
+		return window.isVisible && currentBookPath && !imageLoader.showsEmptyPlaceholder;
+	} else if (anItem.action == @selector(changeReadModeMenu:)) {
+		int selected = imageLoader.supportsSpreads ? readMode : readMode & 1;
+		anItem.state = window.isVisible && anItem.tag == selected ? NSControlStateValueOn : NSControlStateValueOff;
+		return window.isVisible && !anItem.hidden && (imageLoader.supportsSpreads || anItem.tag < 2);
+	} else if (anItem.action == @selector(changeSortModeMenu:)) {
+		BOOL checked = sortMode == 1 ? anItem.tag == 1 : anItem.tag == 4 ? !sortDescending :
+			anItem.tag == 5 ? sortDescending : anItem.tag == sortMode;
+		anItem.state = window.isVisible && checked ? NSControlStateValueOn : NSControlStateValueOff;
+		if (!window.isVisible || anItem.hidden) return NO;
+		return (anItem.tag != 2 && anItem.tag != 3) || imageLoader.canSortByDate;
+	} else if (anItem.action == @selector(fitToScreen:) || anItem.action == @selector(fitToScreenWidth:) ||
+		anItem.action == @selector(noScale:) || anItem.action == @selector(fitToScreenWidthDivide:)) {
+		int mode = anItem.action == @selector(fitToScreen:) ? 0 : anItem.action == @selector(fitToScreenWidth:) ? 1 :
+			anItem.action == @selector(noScale:) ? 2 : 3;
+		if (mode == 3) anItem.title = imageLoader.supportsSpreads ? NSLocalizedString(@"Split Spread", @"") : NSLocalizedString(@"Split Image", @"");
+		anItem.state = window.isVisible && !self.isBookShelf && mode == fitScreenMode ? NSControlStateValueOn : NSControlStateValueOff;
+		return window.isKeyWindow && !self.isBookShelf;
+	} else if (anItem.action == @selector(rotateLeft:) || anItem.action == @selector(rotateRight:)) {
+		return window.isKeyWindow && !self.isBookShelf;
 	}
+	if (anItem.action != @selector(contextAction:)) return YES;
+
+	// Keep the context menu's action stable across localization and title changes.
+	BOOL right = NSApp.currentEvent.locationInWindow.x >= NSMidX(window.contentView.bounds);
+	BOOL forward = right == self.readFromLeft;
+	switch (anItem.tag) {
+		case 4: case 5:
+			anItem.tag = forward ? 4 : 5;
+			anItem.title = COReadingActionTitle(kind, anItem.tag, NO, NO);
+			break;
+		case 6: case 7:
+			anItem.tag = forward ? 6 : 7;
+			anItem.title = forward ? NSLocalizedString(@"Next Bookmark", @"") : NSLocalizedString(@"Previous Bookmark", @"");
+			return [self commandForAction:(int)anItem.tag grid:nil] != nil;
+		case COViewerNextFolder: case COViewerPreviousFolder:
+			anItem.tag = forward ? COViewerNextFolder : COViewerPreviousFolder;
+			anItem.title = forward ? NSLocalizedString(@"Next Folder", @"") : NSLocalizedString(@"Previous Folder", @"");
+			return [self commandForAction:(int)anItem.tag grid:nil] != nil;
+		case 10:
+			if (![pointerPosition belongsTo:readingSequence]) return NO;
+			anItem.title = [self isBookmarkedPage:pointerPosition.index + 1] ?
+				NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
+			break;
+		case 15: case 16:
+			anItem.tag = right ? 15 : 16;
+			return [pointerPosition belongsTo:readingSequence];
+		case 17:
+			anItem.title = timer ? NSLocalizedString(@"Stop Slideshow", @"") : NSLocalizedString(@"Start Slideshow", @"");
+			break;
+		case 22:
+			return [pointerPosition belongsTo:readingSequence];
+	}
+	return YES;
 }
-
-
 
 - (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original
 {
-	// Opening a book from the panel can save a different book while the editor is open.
 	NSString *currentKey = nil;
-	if (currentBookPath) [self searchFromBookSettings:currentBookPath key:&currentKey];
-	NSMutableDictionary *books = nil;
+	if (currentBookPath) [self bookSettingsAtPath:currentBookPath key:&currentKey loader:imageLoader];
+	BOOL conflict = NO;
 	for (NSString *key in original) {
 		NSArray *before = original[key][@"bookmarks"];
 		NSArray *after = edited[key][@"bookmarks"];
 		if (!before || [before isEqual:after]) continue;
-
-		if (!books) books = [NSMutableDictionary dictionaryWithDictionary:[defaults dictionaryForKey:@"BookSettings"] ?: @{}];
-		if (!books[key]) continue;
-		NSDictionary *identity = original[key][@"fileIdentity"];
-		if (identity && ![identity isEqual:books[key][@"fileIdentity"]]) continue;
-		books[key] = [ViewerBookmarkBookList book:books[key] replacingBookmarks:after];
-		if ([key isEqualToString:currentKey]) {
-			[bookmarkArray setArray:imageLoader.mode == COImageLoaderModeDirectory ? [self mappedShelfBookmarks:after] : (after ?: @[])];
+		if (![self.bookRecords replaceBookmarks:after basedOn:[COBookmarkRevision revisionOfRecord:original[key]]
+			forKey:key reference:nil]) conflict = YES;
+		if (currentKey && [key isEqualToString:currentKey]) {
+			[bookmarkUndoManager removeAllActions];
+			[self adoptBookmarksFromRecord:[defaults dictionaryForKey:@"BookSettings"][key]];
 			[self setBookmarkMenu];
 		}
 	}
-	if (books) [defaults setObject:books forKey:@"BookSettings"];
+	if (conflict) [self setInfoString:NSLocalizedString(@"Bookmarks changed. Check the updated list.", @"")];
 }
 
 - (void)removeBookmarkPageItems
@@ -3551,8 +3912,23 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 }
 
+- (NSUndoManager *)bookmarkUndoManager
+{
+	if (!bookmarkUndoManager) {
+		bookmarkUndoManager = [NSUndoManager new];
+		bookmarkUndoManager.groupsByEvent = NO;
+	}
+	return bookmarkUndoManager;
+}
+
+- (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)sender
+{
+	return sender == window ? self.bookmarkUndoManager : nil;
+}
+
 - (void)setBookmarkMenu
 {
+	[self refreshShortcutGuide];
 	if (![window isVisible]) {
 		return;
 	}
@@ -3576,19 +3952,32 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)installSiblingPaths:(NSArray *)paths
 {
+	BOOL reuse = paths && paths == siblingOrder.paths;
+	COSiblingOrder *order = [[COSiblingOrder alloc] initWithPaths:paths currentPath:currentBookPath];
+	[siblingOrder release];
+	siblingOrder = order;
+	[self refreshShortcutGuide];
+	if (!reuse) {
+		[lastSameFolderMenuUpdate release];
+		lastSameFolderMenuUpdate = [[NSDate date] retain];
+	}
+	if (!openSameFolderMenuItem) return;
 	// The thumbnail panel may already hold this menu while discovery finishes.
 	NSMenu *menu = openSameFolderMenuItem.submenu ?: [[[NSMenu alloc] init] autorelease];
+	if (reuse && [[menu.itemArray valueForKey:@"representedObject"] isEqualToArray:order.paths]) {
+		for (NSInteger i = 0; i < menu.numberOfItems; ++i)
+			[menu itemAtIndex:i].state = i == order.current;
+		return;
+	}
 	[menu removeAllItems];
 	menu.autoenablesItems = NO;
-	for (NSString *path in paths) {
+	for (NSString *path in order.paths) {
 		NSMenuItem *item = [menu addItemWithTitle:path.lastPathComponent action:@selector(openFromSameDir:) keyEquivalent:@""];
 		item.target = self;
 		item.representedObject = path;
-		item.state = COPathsEqualForHistoryLookup(path, currentBookPath);
+		item.state = menu.numberOfItems - 1 == order.current;
 	}
 	if (openSameFolderMenuItem.submenu != menu) openSameFolderMenuItem.submenu = menu;
-	[lastSameFolderMenuUpdate release];
-	lastSameFolderMenuUpdate = [[NSDate date] retain];
 }
 
 - (void)setSameFolderMenu
@@ -3601,23 +3990,29 @@ static NSString *COShortBookTitle(NSString *name)
 	[siblingScan cancel];
 	[siblingScan release];
 	siblingScan = nil;
-	pendingSiblingAction = 0;
 }
 
 - (void)setSameFolderMenu:(BOOL)force
 {
 	[self cancelSiblingScan];
-	if (!openSameFolderMenuItem) return;
-	NSString *parent = [[openSameFolderMenuItem.submenu.itemArray.firstObject representedObject] stringByDeletingLastPathComponent];
-	if (!force && [parent isEqual:currentBookPath.stringByDeletingLastPathComponent]) {
-		NSString *path = [self pathForBookEntry:currentBookReference] ?: currentBookPath;
-		for (NSMenuItem *item in openSameFolderMenuItem.submenu.itemArray)
-			item.state = COPathsEqualForHistoryLookup(item.representedObject, path);
+	NSString *parent = currentBookPath.stringByDeletingLastPathComponent;
+	if (!COPathsEqualForHistoryLookup(parentOrder.path, parent)) {
+		[parentOrder release];
+		parentOrder = parent ? [[self folderOrderForPath:parent] retain] : nil;
+	}
+	if (!force && COPathsEqualForHistoryLookup(siblingOrder.paths.firstObject.stringByDeletingLastPathComponent, parent)) {
+		[self installSiblingPaths:siblingOrder.paths];
 		return;
 	}
-	[self installSiblingPaths:@[]];
-	if (!currentBookPath) return;
+	[siblingOrder release];
+	siblingOrder = nil;
+	[self refreshShortcutGuide];
+	if (openSameFolderMenuItem) [openSameFolderMenuItem.submenu removeAllItems];
+	if (!currentBookPath || (!openSameFolderMenuItem && !siblingMove)) return;
+	if (!openSameFolderMenuItem.submenu && openSameFolderMenuItem)
+		openSameFolderMenuItem.submenu = [[[NSMenu alloc] init] autorelease];
 	COImageLoader *loader = imageLoader;
+	COFolderOrder *order = parentOrder;
 	NSBlockOperation *scan = [NSBlockOperation new];
 	siblingScan = scan;
 	__block NSOperation *owner = scan;
@@ -3625,14 +4020,14 @@ static NSString *COShortBookTitle(NSString *name)
 		@autoreleasepool {
 			NSArray *paths = [loader siblingBookPathsForOperation:owner];
 			if (owner.cancelled) return;
+			paths = [order orderedPaths:paths];
+			if (owner.cancelled) return;
 			NSOperation *completed = owner;
 			[NSOperationQueue.mainQueue addOperationWithBlock:^{
 				if (siblingScan != completed || loader != imageLoader) return;
-				NSInteger action = pendingSiblingAction;
 				[self cancelSiblingScan];
 				[self installSiblingPaths:paths];
-				if (action) [self openSiblingForAction:action atCover:pendingSiblingAtCover
-					last:pendingSiblingLast scrollToEnd:pendingSiblingScroll];
+				[self openPendingSiblingIfReady];
 			}];
 		}
 	}];
@@ -3640,72 +4035,51 @@ static NSString *COShortBookTitle(NSString *name)
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [scan start]; });
 }
 
--(void)setOpenRecentMenu
+static NSString *CORecentLocation(NSDictionary *entry)
 {
-	NSMutableArray *array;
-	if (![defaults arrayForKey:@"RecentItems"]) {
-		array = [NSMutableArray array];
-	} else {
-		array = [NSMutableArray arrayWithArray:[defaults arrayForKey:@"RecentItems"]];
+	if ([entry[@"lastWasShelf"] boolValue]) return [entry[@"shelfItem"][@"temppath"] lastPathComponent];
+	if (!entry[@"page"]) return nil;
+	int page = [entry[@"page"] intValue] + 1;
+	if (COReadingKindForRecord(entry) == COReadingImages) {
+		NSString *item = entry[@"pageItem"][@"temppath"];
+		NSString *root = [entry[@"temppath"] stringByAppendingString:@"/"];
+		NSString *relative = root && [item hasPrefix:root] ? [item substringFromIndex:root.length] : item.lastPathComponent;
+		return relative.length ? relative : [NSString stringWithFormat:NSLocalizedString(@"Image %i", @""), page];
 	}
-	NSMenu *menu=[openRecentMenuItem submenu];
-	while ([menu numberOfItems] > 2) {
-		[menu removeItemAtIndex:0];
-	}
-	NSEnumerator *enumerator = [array reverseObjectEnumerator];
-	id object;
-	while (object = [enumerator nextObject]) {
-		NSString *path = [self pathForBookEntry:object];
-		if (path) {
-			if ([path isEqualToString:@"file not found"]) {
-				NSMenuItem *menuItem = [[NSMenuItem alloc] 
-                initWithTitle:[NSString stringWithFormat:@"file not found"]
-					   action:nil 
-                keyEquivalent:@""];
-				[menuItem setEnabled:NO];
-				[menuItem autorelease];
-				[menu insertItem:menuItem atIndex:0];
-			} else if ([object[@"lastWasShelf"] boolValue]) {
-				NSString *title = [NSString stringWithFormat:@"%@  —  %@", path.lastPathComponent, [object[@"shelfItem"][@"temppath"] lastPathComponent]];
-				NSMenuItem *item = [menu insertItemWithTitle:title action:@selector(openFromOpenRecent:) keyEquivalent:@"" atIndex:0];
-				item.target = self;
-				item.representedObject = object;
-			} else if ([object objectForKey:@"page"]) {
-				int page = [[object objectForKey:@"page"] intValue];
-				NSMenuItem *menuItem;
-				SEL selector = @selector(openFromOpenRecent:);
-				if ([[NSFileManager defaultManager] fileExistsAtPath:path]) {
-					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ (P%i)",[path lastPathComponent],page+1]
-														  action:selector
-												   keyEquivalent:@""];
-				} else {
-					menuItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ (P%i)",path,page+1]
-														  action:selector
-												   keyEquivalent:@""];
-					[menuItem setEnabled:NO];
-				}
-				[menuItem setRepresentedObject:object];
-				[menuItem autorelease];
-				[menuItem setTarget:self];
-				[menu insertItem:menuItem atIndex:0];
-			} else {
-				NSMenuItem *menuItem = [[NSMenuItem alloc] 
-                initWithTitle:[NSString stringWithFormat:@"%@ (-)",[path lastPathComponent]]
-					   action:nil 
-                keyEquivalent:@""];
-				[menuItem autorelease];
-				[menu insertItem:menuItem atIndex:0];
-			}
-		} else {
-			[array removeObject:object];
-			[defaults setObject:array forKey:@"RecentItems"];
-			[defaults synchronize];
+	return [NSString stringWithFormat:NSLocalizedString(@"Page %@", @""), @(page)];
+}
+
+- (void)setOpenRecentMenu
+{
+	NSMenu *menu = openRecentMenuItem.submenu;
+	while (menu.numberOfItems > 2) [menu removeItemAtIndex:0];
+	BOOL marked = NO;
+	NSInteger index = 0;
+	for (NSDictionary *entry in [defaults arrayForKey:@"RecentItems"]) {
+		NSString *path = [self pathForBookEntry:entry];
+		BOOL available = path.length && [NSFileManager.defaultManager fileExistsAtPath:path];
+		NSString *title = available ? path.lastPathComponent : path ?: NSLocalizedString(@"File unavailable", @"");
+		NSString *location = path ? CORecentLocation(entry) : nil;
+		if (location.length) title = [NSString stringWithFormat:@"%@  —  %@", title, location];
+		NSMenuItem *item = [menu insertItemWithTitle:title action:@selector(openFromOpenRecent:) keyEquivalent:@"" atIndex:index++];
+		item.target = self;
+		item.representedObject = entry;
+		// The first row need not be the open book after a failed reference
+		// lookup or an explicit edit of the history.
+		BOOL current = !marked && available && (entry[@"fileIdentity"] && currentBookReference[@"fileIdentity"]
+			? [entry[@"fileIdentity"] isEqual:currentBookReference[@"fileIdentity"]]
+			: COPathsEqualForHistoryLookup(path, currentBookPath));
+		item.enabled = available && !current;
+		if (current) {
+			item.state = NSControlStateValueOn;
+			marked = YES;
 		}
 	}
 }
+
 - (IBAction)clearRecent:(id)sender
 {
-	[defaults removeObjectForKey:@"RecentItems"];
+	[self.bookRecords limitRecentsToCount:0];
 	[defaults synchronize];
 	[self setOpenRecentMenu];
 }
@@ -3716,12 +4090,7 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)setPageTextField
 {
-	/*
-	if (timer) {
-		[imageView setSlideshow:YES];
-	} else {
-		[imageView setSlideshow:NO];
-	}*/
+	[self refreshShortcutGuide];
 	[imageView setPageString:[self pageTextFieldString]];
 }
 
@@ -3758,68 +4127,35 @@ static NSString *COShortBookTitle(NSString *name)
 }
 
 
-- (IBAction)changeReadModeMenu:(id)sender
+- (IBAction)changeReadModeMenu:(NSMenuItem *)sender
 {
-    if ([[sender title] isEqualToString:NSLocalizedString(@"Right to Left", @"")] == YES) {
-		[self changeReadMode:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Left to Right", @"")] == YES) {
-		[self changeReadMode:1];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Right to Left (single)", @"")] == YES) {
-		[self changeReadMode:2];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Left to Right (single)", @"")] == YES) {
-		[self changeReadMode:3];
-	}
+	if (sender.tag < 0 || sender.tag >= (imageLoader.supportsSpreads ? 4 : 2)) return;
+	[self changeReadMode:(int)sender.tag];
 }
 
-
-- (IBAction)changeSortModeMenu:(id)sender
+- (IBAction)changeSortModeMenu:(NSMenuItem *)sender
 {
-    if ([[sender title] isEqualToString:NSLocalizedString(@"Name", @"")] == YES) {
-		[self setSortMode:0 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Shuffle", @"")] == YES) {
-		if (sortMode == 1) {
-			// Deactivate Shuffle: restore the pre-shuffle sort mode and navigate to the same image
-			NSString *currentImagePath = nil;
-			int displayedIdx = (nowPage > 0 && nowPage <= (int)[completeMutableArray count]) ? nowPage - 1 : 0;
-			if ([completeMutableArray count] > 0) {
-				currentImagePath = [[[completeMutableArray objectAtIndex:displayedIdx] retain] autorelease];
-			}
-			int restoreMode = preShuffleSortMode;  // restore what was active before shuffle
-			[self setSortMode:restoreMode page:-1];
-			// p=-1 skips the settings save inside setSortMode, so save explicitly here
-			if (rememberBookSettings) {
-				[currentBookSetting setObject:[NSNumber numberWithInt:restoreMode] forKey:@"sortMode"];
-				[currentBookSetting setObject:[NSNumber numberWithBool:sortDescending] forKey:@"sortDescending"];
-			}
-			// Find the current image in the newly sorted array and go there
-			if (currentImagePath) {
-				NSInteger newIdx = [completeMutableArray indexOfObject:currentImagePath];
-				[self goTo:(newIdx != NSNotFound ? (int)newIdx : 0) array:nil];
-			} else {
-				[self goTo:0 array:nil];
-			}
-		} else {
-			// Activate Shuffle: remember current sort mode, then reshuffle
-			preShuffleSortMode = sortMode;
-			[self setSortMode:1 page:0];
-		}
-		// Restore the menu bar policy after the menu tracking loop unwinds.
-		[NSObject cancelPreviousPerformRequestsWithTarget:window
-												 selector:@selector(refreshMenuBarVisibility)
-												   object:nil];
-		[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.0];
-		[window performSelector:@selector(refreshMenuBarVisibility) withObject:nil afterDelay:0.5];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Creation Date", @"")] == YES) {
-		[self setSortMode:2 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Modification Date", @"")] == YES) {
-		[self setSortMode:3 page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Ascending", @"Sort order")] == YES) {
-		[self setSortDescending:NO page:0];
-	} else if ([[sender title] isEqualToString:NSLocalizedString(@"Descending", @"Sort order")] == YES) {
-		[self setSortDescending:YES page:0];
+	switch (sender.tag) {
+		case 0: case 2: case 3:
+			if (sender.tag == 0 || imageLoader.canSortByDate) [self setSortMode:(int)sender.tag page:0];
+			return;
+		case 4: case 5:
+			if (sortMode == 1) [self setSortMode:preShuffleSortMode descending:sender.tag == 5 page:0];
+			else [self setSortDescending:sender.tag == 5 page:0];
+			return;
+		case 1: break;
+		default: return;
+	}
+	if (sortMode == 1) {
+		// Leaving a temporary shuffle must not pin the inherited sort as an override.
+		COReadingPosition *selection = [self positionAtIndex:self.navigationPageIndex];
+		[self setSortMode:preShuffleSortMode page:-1];
+		NSUInteger index = selection ? [completeMutableArray indexOfObject:selection.item] : NSNotFound;
+		[self goTo:index == NSNotFound ? 0 : (int)index array:nil];
+	} else {
+		[self setSortMode:1 page:0];
 	}
 }
-
 
 - (BOOL)canGoToBookmarkPage:(int)page
 {
@@ -3829,10 +4165,8 @@ static NSString *COShortBookTitle(NSString *name)
 - (BOOL)bookmark:(NSDictionary *)bookmark matchesPage:(int)page
 {
 	if (page <= 0 || [bookmark[@"page"] intValue] != page || [bookmark[@"unresolvedImagePage"] boolValue]) return NO;
-	NSDictionary *identity = bookmark[@"shelfItem"][@"fileIdentity"];
 	// Outside the current range a saved number remains editable, never actionable.
-	if (!identity || ![self canGoToBookmarkPage:page]) return YES;
-	return [identity isEqual:COBookFileIdentity([self positionAtIndex:page - 1].item)];
+	return ![self canGoToBookmarkPage:page] || [COReadingSequence bookmark:bookmark belongsToItems:completeMutableArray];
 }
 
 - (int)pageForBookmarkMenuItem:(NSMenuItem *)item
@@ -3845,12 +4179,8 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (NSArray<NSDictionary *> *)availableBookmarks
 {
-	NSMutableArray *available = [NSMutableArray arrayWithCapacity:bookmarkArray.count];
-	for (NSDictionary *bookmark in bookmarkArray) {
-		int page = [bookmark[@"page"] intValue];
-		if ([self canGoToBookmarkPage:page] && [self bookmark:bookmark matchesPage:page]) [available addObject:bookmark];
-	}
-	return available;
+	return imageLoader.showsEmptyPlaceholder ? @[] :
+		[COReadingSequence availableBookmarks:bookmarkArray inItems:completeMutableArray];
 }
 
 - (void)goBookmark:(id)sender
@@ -3865,22 +4195,73 @@ static NSString *COShortBookTitle(NSString *name)
 - (IBAction)editBookmark:(id)sender
 {
 	[self stopSlideshow];
+	if (bookmarkMove) [self cancelPendingNavigation];
 	[self saveCurrentBookSettingsResettingOverrides:NO];
 	[bookmarkController editAllBookmark:([imageView image] ? currentBookPath : nil)];
 }
 
 
+- (COReadingSettings)readingSettingsForCurrentBook
+{
+	NSMutableDictionary *overrides = [NSMutableDictionary dictionaryWithDictionary:
+		[self searchFromBookSettings:currentBookPath key:NULL] ?: @{}];
+	[overrides addEntriesFromDictionary:currentBookSetting];
+	return COResolveReadingSettings(defaults, overrides, imageLoader);
+}
+
+- (void)applyReadingDefaultsResettingOverrides:(BOOL)reset
+{
+	COReadingSettings values = reset ? COResolveReadingSettings(defaults, nil, imageLoader) : self.readingSettingsForCurrentBook;
+	[self useSavedBookOrderDescending:values.descending];
+	if (!reset && (sortMode == 1 || (sortMode == values.sortMode && sortDescending == values.descending))) {
+		BOOL refresh = readMode != values.readMode || self.unshuffledSortMode != values.sortMode || sortDescending != values.descending;
+		// Editing preferences while shuffled only changes the order to return to.
+		if (sortMode == 1) preShuffleSortMode = values.sortMode;
+		sortDescending = values.descending;
+		[self applyReadMode:values.readMode rememberForBook:NO];
+		if (refresh) [thumController refreshReadingSettings];
+		return;
+	}
+
+	int page = [self restorePageForCurrentDisplay];
+	COReadingPosition *anchor = [self positionAtIndex:page];
+	if (reset) {
+		if (readingSession.bookShuffle) {
+			[self endBookShuffle];
+			[self setBookmarkMenu];
+		}
+		[marksArray removeAllObjects];
+	}
+	readMode = values.readMode;
+	[self setSortMode:values.sortMode descending:values.descending page:-1];
+	NSUInteger index = anchor ? [completeMutableArray indexOfObject:anchor.item] : NSNotFound;
+	[self goTo:index == NSNotFound ? MIN(page, MAX(0, self.pageCount - 1)) : (int)index array:nil];
+	if (reset) {
+		[self saveCurrentBookSettingsResettingOverrides:YES];
+		[self setInfoString:NSLocalizedString(@"Defaults Restored", @"")];
+	}
+}
+
 - (IBAction)deleteSettings:(id)sender
 {
 	if (!currentBookPath) return;
-	int page = [self restorePageForCurrentDisplay];
-	[self cancelInFlightLoad];
-	[marksArray removeAllObjects];
-	readMode = (int)[defaults integerForKey:@"ReadMode"];
-	[self setSortMode:(int)[defaults integerForKey:@"SortMode"] descending:[defaults boolForKey:@"SortDescending"] page:-1];
-	[self viewSet];
-	[self goTo:page array:nil];
-	[self saveCurrentBookSettingsResettingOverrides:YES];
+	[self applyReadingDefaultsResettingOverrides:YES];
+}
+
+- (IBAction)confirmResetReadingSettings:(id)sender
+{
+	if (!currentBookPath) return;
+	COReadingSequence *sequence = [[readingSequence retain] autorelease];
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Restore Defaults?", @"");
+	switch (COReadingKindForLoader(imageLoader)) {
+		case COReadingFolder: alert.informativeText = NSLocalizedString(@"Reset folder settings", @""); break;
+		case COReadingImages: alert.informativeText = NSLocalizedString(@"Reset image settings", @""); break;
+		default: alert.informativeText = NSLocalizedString(@"Reset book settings", @""); break;
+	}
+	[alert addButtonWithTitle:NSLocalizedString(@"Restore Defaults", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")].keyEquivalent = @"\e";
+	if ([alert runModal] == NSAlertFirstButtonReturn && sequence == readingSequence) [self deleteSettings:sender];
 }
 
 #pragma mark -
@@ -3902,25 +4283,26 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 	fitScreenMode = mode;
 	[imageView setScreenFitMode:mode];
+	[self refreshShortcutGuide];
 }
 
 - (void)changeFitMode:(int)mode message:(NSString *)message
 {
 	if (self.isBookShelf || fitScreenMode == mode) return;
-	[window disableFlushWindow];
 	[self setDisplayFitMode:mode];
 	if (secondImage) [self composeImage];
 	else [imageView setImage:firstImage];
 	if (bufferingMode == 0) [self lookaheadAndCompose];
-	[window enableFlushWindow];
-	[window flushWindowIfNeeded];
 	[imageView setInfoString:message];
 }
 
-- (IBAction)fitToScreen:(id)sender { [self changeFitMode:0 message:@"Fit to Screen"]; }
-- (IBAction)fitToScreenWidth:(id)sender { [self changeFitMode:1 message:@"Fit to Screen Width"]; }
-- (IBAction)fitToScreenWidthDivide:(id)sender { [self changeFitMode:3 message:@"Fit to Screen Width(Divide)"]; }
-- (IBAction)noScale:(id)sender { [self changeFitMode:2 message:@"No Scale"]; }
+- (IBAction)fitToScreen:(id)sender { [self changeFitMode:0 message:NSLocalizedString(@"Fit to Screen", @"")]; }
+- (IBAction)fitToScreenWidth:(id)sender { [self changeFitMode:1 message:NSLocalizedString(@"Fit to Screen Width", @"")]; }
+- (IBAction)fitToScreenWidthDivide:(id)sender
+{
+	[self changeFitMode:3 message:imageLoader.supportsSpreads ? NSLocalizedString(@"Split Spread", @"") : NSLocalizedString(@"Split Image", @"")];
+}
+- (IBAction)noScale:(id)sender { [self changeFitMode:2 message:NSLocalizedString(@"No Scale", @"")]; }
 
 - (IBAction)rotateRight:(id)sender
 {
@@ -3991,11 +4373,19 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)windowWillClose:(NSNotification *)aNotofication
 {
+	[shortcutGuide dismiss];
+	[bookmarkUndoManager removeAllActions];
 	[parentPreview cancel];
 	[self endKeyRepeats];
 	[self cancelPendingNavigation];
 	[self cancelSiblingScan];
-	[self clearSwitchback];
+	[siblingOrder release];
+	siblingOrder = nil;
+	[parentOrder release];
+	parentOrder = nil;
+	[readingAnchor release];
+	readingAnchor = nil;
+	[readingSession remember:nil];
 	[self cancelViewerActivation];
 	[self cancelRemoteInput];
 	[imageView cancelPointerInteraction];
@@ -4045,6 +4435,8 @@ static NSString *COShortBookTitle(NSString *name)
 			imageLoader = nil;
 		}
 	}
+	[readingSession release];
+	readingSession = nil;
 }
 
 - (void)windowDidMove:(NSNotification *)aNotification
@@ -4070,6 +4462,7 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)applicationWillTerminate:(NSNotification *)notification
 {
+	[COPreviewCache.sharedCache invalidate];
 	[parentPreview cancel];
 	[parentPreview release];
 	parentPreview = nil;
@@ -4109,23 +4502,10 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (void)openLink:(NSURL *)url
 {
-	if (openLinkMode==2) return;
-	
-	int result;
-	if (openLinkMode==0) {
-		result = (int)NSRunAlertPanel(NSLocalizedString(@"Open URL",@""),
-									 NSLocalizedString(@"Open '%@' in default browser?",@""),
-									 NSLocalizedString(@"OK",@""), 
-									 NSLocalizedString(@"Cancel",@""), 
-									 nil,
-                                     url);
-	} else {
-		result = NSAlertDefaultReturn;
-	}
-	
-	if(result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn) {
-		 [[NSWorkspace sharedWorkspace] openURL:url];
-	}
+	if (openLinkMode == 2 || !url) return;
+	if (openLinkMode == 0 && !COConfirm(NSLocalizedString(@"Open URL", @""),
+		[NSString localizedStringWithFormat:NSLocalizedString(@"Open '%@' in default browser?", @""), url])) return;
+	if (![NSWorkspace.sharedWorkspace openURL:url]) [self setInfoString:NSLocalizedString(@"Could not open the link.", @"")];
 }
 
 
@@ -4229,6 +4609,11 @@ static NSString *COShortBookTitle(NSString *name)
 	return sortMode;
 }
 
+- (int)unshuffledSortMode
+{
+	return sortMode == 1 ? preShuffleSortMode : sortMode;
+}
+
 - (BOOL)sortDescending
 {
 	return sortDescending;
@@ -4239,37 +4624,31 @@ static NSString *COShortBookTitle(NSString *name)
 	return mode != 1;
 }
 
-- (void)co_installSortMenuIfNeeded
+- (void)updateReadingMenus
 {
-	NSMenu *sortMenu = COFindSortMenu([NSApp mainMenu]);
-	if (!sortMenu) {
-		return;
+	[self refreshShortcutGuide];
+	COReadingKind kind = COReadingKindForLoader(imageLoader);
+	NSArray *titles = COReadingModes(kind);
+	readingDirectionMenu.title = COReadingDirectionTitle(kind);
+	NSMenu *parent = readingDirectionMenu.supermenu;
+	NSInteger parentIndex = [parent indexOfItemWithSubmenu:readingDirectionMenu];
+	if (parentIndex >= 0 && parentIndex < parent.numberOfItems) [parent itemAtIndex:parentIndex].title = readingDirectionMenu.title;
+	for (NSMenuItem *item in readingDirectionMenu.itemArray) {
+		item.hidden = item.tag >= (NSInteger)titles.count;
+		if (!item.hidden) item.title = titles[item.tag];
 	}
-	NSString *ascendingTitle = NSLocalizedString(@"Ascending", @"Sort order");
-	if ([sortMenu itemWithTitle:ascendingTitle]) {
-		return;
+	// Only a book's page order can be reversed. Date fields belong to files.
+	for (NSMenuItem *item in readingSortMenu.itemArray) {
+		if (item.tag == 4) {
+			item.title = kind == COReadingBook ? NSLocalizedString(@"Page Order (Ascending)", @"") : NSLocalizedString(@"Ascending", @"");
+			continue;
+		}
+		if (item.tag == 5) {
+			item.title = kind == COReadingBook ? NSLocalizedString(@"Page Order (Descending)", @"") : NSLocalizedString(@"Descending", @"");
+			break;
+		}
+		item.hidden = kind == COReadingBook;
 	}
-	int insertIndex = (int)[sortMenu numberOfItems];
-	NSMenuItem *shuffleItem = [sortMenu itemWithTitle:NSLocalizedString(@"Shuffle", @"")];
-	if (shuffleItem) {
-		insertIndex = (int)[sortMenu indexOfItem:shuffleItem];
-	}
-	// Build: [Ascending][Descending][separator][Shuffle]
-	// Insert in reverse order so each pushes the previous down
-	NSString *descendingTitle = NSLocalizedString(@"Descending", @"Sort order");
-
-	// 1. separator goes just before Shuffle
-	[sortMenu insertItem:[NSMenuItem separatorItem] atIndex:insertIndex];
-
-	// 2. Descending goes before separator
-	NSMenuItem *descendingItem = [[[NSMenuItem alloc] initWithTitle:descendingTitle action:@selector(changeSortModeMenu:) keyEquivalent:@""] autorelease];
-	[descendingItem setTarget:self];
-	[sortMenu insertItem:descendingItem atIndex:insertIndex];
-
-	// 3. Ascending goes before Descending
-	NSMenuItem *ascendingItem = [[[NSMenuItem alloc] initWithTitle:ascendingTitle action:@selector(changeSortModeMenu:) keyEquivalent:@""] autorelease];
-	[ascendingItem setTarget:self];
-	[sortMenu insertItem:ascendingItem atIndex:insertIndex];
 }
 
 - (int)openLinkMode
@@ -4308,137 +4687,43 @@ static NSString *COShortBookTitle(NSString *name)
 
 - (NSString *)pathForBookEntry:(NSDictionary *)entry
 {
+	if (![entry isKindOfClass:NSDictionary.class]) return nil;
 	NSString *path = [self pathFromAliasData:entry[@"alias"]];
 	NSDictionary *identity = entry[@"fileIdentity"];
-	if (!identity || !path || [identity isEqual:COBookFileIdentity(path)]) return path;
+	if (!path || !identity) return path;
+	NSString *stored = entry[@"temppath"];
+	if (![identity isKindOfClass:NSDictionary.class] || (stored && ![stored isKindOfClass:NSString.class])) return nil;
+	if (stored.isAbsolutePath && ![stored isEqual:path] &&
+		COPathsEqualForHistoryLookup(stored.lastPathComponent, path.lastPathComponent) &&
+		COPathsEqualForHistoryLookup(stored.stringByDeletingLastPathComponent.stringByStandardizingPath,
+			path.stringByDeletingLastPathComponent.stringByStandardizingPath)) path = stored;
+	if ([identity isEqual:COBookFileIdentity(path)]) return path;
 	NSString *renamed = CORenamedBookPath(entry);
 	if (renamed) return renamed;
-	// A missing path may still be useful for the user-confirmed recovery of a moved book.
-	return [NSFileManager.defaultManager fileExistsAtPath:path] ? @"file not found" : path;
+	// Never adopt a replacement at the original name. A missing leaf can
+	// still be used for confirmed recovery or checked by settings cleanup.
+	struct stat info;
+	return lstat(path.fileSystemRepresentation, &info) < 0 && errno == ENOENT ? path : nil;
 }
 
-- (NSString*)pathFromAliasData:(NSData*)data
+- (NSString *)pathFromAliasData:(NSData *)data
 {
-	return data.length ? [self pathFromAlias:[self aliasFromData:data]] : nil;
-}
-- (NSData*)aliasDataFromPath:(NSString*)path
-{
-	if (path == nil) {
-		return nil;
-	}
-	return [self dataFromAlias:[self aliasFromPath:path]];
-}
-- (AliasHandle)aliasFromPath:(NSString *)fullPath
-{
-	if (fullPath == nil) {
-		return nil;
-	}
-    OSStatus	anErr = noErr;
-    FSRef		ref;
-    
-    CFURLRef	tempURL = NULL;
-    Boolean	gotRef = false;
-    
-    tempURL = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, (CFStringRef)fullPath,
-                                            kCFURLPOSIXPathStyle, false);
-    
-    if (tempURL == NULL) {
-        return nil;
-    }
-    
-    gotRef = CFURLGetFSRef(tempURL, &ref);
-    
-    CFRelease(tempURL);
-    
-    if (gotRef == false) {
-        return nil;
-    }
-	
-    AliasHandle	alias = NULL;
-    
-    anErr = FSNewAlias(NULL, &ref, &alias);
-    
-    if (anErr != noErr) {
-        return nil;
-    }
-    return alias;
+	return COBookReferencePath(data);
 }
 
-- (NSData *)dataFromAlias:(AliasHandle)alias
-{	
-	CFDataRef	data = NULL;
-    CFIndex	len;
-    SInt8	handleState;
-    
-    if (alias == NULL) {
-        return NULL;
-    }
-    
-    len = GetHandleSize((Handle)alias);
-    
-    handleState = HGetState((Handle)alias);
-    
-    HLock((Handle)alias);
-    data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *) *alias, len);
-    
-    HSetState((Handle)alias, handleState);
-    
-	DisposeHandle((Handle) alias);
-	
-    return [(NSData*)data autorelease];
-}
-
-
-- (AliasHandle)aliasFromData:(NSData*)data
+- (NSData *)aliasDataFromPath:(NSString *)path
 {
-	CFIndex	len;
-    Handle	handle = NULL;
-    
-    if (data == NULL) {
-        return NULL;
-    }
-    /*
-    len = CFDataGetLength((CFDataRef)data);
-    
-    handle = NewHandle(len);
-    
-    if ((handle != NULL) && (len > 0)) {
-        HLock(handle);
-        //BlockMoveData(CFDataGetBytePtr((CFDataRef)data), *handle, len);
-        memmove((void *)CFDataGetBytePtr((CFDataRef)data), (void *)*handle, len);
-        HUnlock(handle);
-    }
-    */
-    len = CFDataGetLength((CFDataRef)data);
-    
-    PtrToHand(CFDataGetBytePtr((CFDataRef)data), (Handle*)&handle, len);
-    
-    return (AliasHandle)handle;
-}
-- (NSString *)pathFromAlias:(AliasHandle)alias
-{
-	if (!alias) return nil;
-	FSRef ref;
-	Boolean changed;
-	CFStringRef path = NULL;
-	if (FSResolveAliasWithMountFlags(NULL, alias, &ref, &changed, kResolveAliasFileNoUI) == noErr) {
-		CFURLRef url = CFURLCreateFromFSRef(NULL, &ref);
-		if (url) {
-			path = CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle);
-			CFRelease(url);
-		}
-	}
-	if (!path) FSCopyAliasInfo(alias, NULL, NULL, &path, NULL, NULL);
-	DisposeHandle((Handle)alias);
-	return path ? [(NSString *)path autorelease] : @"file not found";
+	return COBookReferenceData(path);
 }
 
 #pragma mark searchFrom
 
-- (BOOL)bookEntry:(NSDictionary *)entry matchesPath:(NSString *)path
+- (BOOL)bookEntry:(NSDictionary *)entry matchesPath:(NSString *)path loader:(COImageLoader *)loader
 {
 	NSDictionary *identity = entry[@"fileIdentity"];
-	if (identity && currentBookReference[@"fileIdentity"] && [currentBookPath isEqualToString:path]) {
+	// The outgoing loader still owns its original identity after a rename.
+	// A new loader at the same path must resolve its own settings and history.
+	if (loader && loader == imageLoader && identity && currentBookReference[@"fileIdentity"] && [currentBookPath isEqualToString:path]) {
 		if (![identity isEqual:currentBookReference[@"fileIdentity"]]) return NO;
 		if (COPathsEqualForHistoryLookup(entry[@"temppath"], path)) return YES;
 	}
@@ -4455,33 +4740,34 @@ static NSString *COShortBookTitle(NSString *name)
 	return updated;
 }
 
-- (id)searchFromBookSettings:(NSString *)path key:(NSString **)key
+// Lookup is also used while a different book is still on screen. Do not
+// repair stale aliases or change recents until the move is accepted.
+- (NSDictionary *)bookSettingsAtPath:(NSString *)path key:(NSString **)key loader:(COImageLoader *)loader
 {
 	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
 	if (key) *key = nil;
-	// Check cached paths first, then resolve entries that may have moved.
 	for (int pass = 0; pass < 2; pass++) {
 		for (NSString *name in books) {
 			NSDictionary *book = books[name];
-			COImageLoader *loader = [path isEqualToString:currentBookPath] ? imageLoader : nil;
 			if (loader ? ![COReadingSequence settings:book matchLoader:loader defaultRecursive:readSubFolder] :
 				(book[@"photoSequence"] || book[@"shelfReadSubFolder"] || (book[@"directoryRecursive"] && [book[@"directoryRecursive"] boolValue] != readSubFolder))) continue;
 			if (COPathsEqualForHistoryLookup(book[@"temppath"], path) != (pass == 0)) continue;
-			if (![self bookEntry:book matchesPath:path]) continue;
-			NSDictionary *updated = [self bookEntry:book updatedForPath:path];
-			if (updated != book) {
-				NSMutableDictionary *result = [NSMutableDictionary dictionaryWithDictionary:books];
-				result[name] = updated;
-				[defaults setObject:result forKey:@"BookSettings"];
-			}
+			if (![self bookEntry:book matchesPath:path loader:loader]) continue;
 			if (key) *key = name;
-			return updated;
+			return book;
 		}
 	}
 	return nil;
 }
 
-- (id)searchHistory:(NSString *)list path:(NSString *)path index:(int *)index
+- (id)searchFromBookSettings:(NSString *)path key:(NSString **)key
+{
+	COImageLoader *loader = [path isEqualToString:currentBookPath] ? imageLoader : nil;
+	NSDictionary *book = [self bookSettingsAtPath:path key:key loader:loader];
+	return book ? [self bookEntry:book updatedForPath:path] : nil;
+}
+
+- (NSDictionary *)historyEntry:(NSString *)list path:(NSString *)path loader:(COImageLoader *)loader index:(int *)index
 {
 	NSArray *items = [defaults arrayForKey:list];
 	if (index) *index = -1;
@@ -4489,18 +4775,18 @@ static NSString *COShortBookTitle(NSString *name)
 		for (NSUInteger i = 0; i < items.count; i++) {
 			NSDictionary *entry = items[i];
 			if (COPathsEqualForHistoryLookup(entry[@"temppath"], path) != (pass == 0)) continue;
-			if (![self bookEntry:entry matchesPath:path]) continue;
-			NSDictionary *updated = [self bookEntry:entry updatedForPath:path];
-			if (updated != entry) {
-				NSMutableArray *result = [NSMutableArray arrayWithArray:items];
-				result[i] = updated;
-				[defaults setObject:result forKey:list];
-			}
+			if (![self bookEntry:entry matchesPath:path loader:loader]) continue;
 			if (index) *index = (int)i;
-			return updated;
+			return entry;
 		}
 	}
 	return nil;
+}
+
+- (id)searchHistory:(NSString *)list path:(NSString *)path index:(int *)index
+{
+	NSDictionary *entry = [self historyEntry:list path:path loader:imageLoader index:index];
+	return entry ? [self bookEntry:entry updatedForPath:path] : nil;
 }
 
 - (id)searchFromRecentItems:(NSString *)path index:(int *)index
@@ -4513,47 +4799,66 @@ static NSString *COShortBookTitle(NSString *name)
 	return [self searchHistory:@"LastPages" path:path index:index];
 }
 
-- (id)searchFromBookSettings:(NSString *)path key:(NSString **)key more:(BOOL)allowRecovery
+- (COBookPresentation *)presentationForLoader:(COImageLoader *)loader overrides:(NSDictionary *)overrides
 {
-	NSDictionary *found = [self searchFromBookSettings:path key:key];
-	if (found || !allowRecovery) return found;
-
-	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
-	for (NSString *name in books) {
-		NSDictionary *saved = books[name];
-		if (![COReadingSequence settings:saved matchLoader:imageLoader defaultRecursive:readSubFolder]) continue;
-		if (saved[@"temppath"] && !COPathsEqualForHistoryLookup([saved[@"temppath"] lastPathComponent], path.lastPathComponent)) continue;
-		NSString *previous = [self pathForBookEntry:saved];
-		if (!COPathsEqualForHistoryLookup(previous.lastPathComponent, path.lastPathComponent) ||
-			[NSFileManager.defaultManager fileExistsAtPath:previous]) continue;
-
-		NSInteger result = NSRunAlertPanel(NSLocalizedString(@"Setting is not found", @""),
-			NSLocalizedString(@"Setting of %@ is not found.\nDo you want to use a setting of %@ ?", @""),
-			NSLocalizedString(@"OK", @""), NSLocalizedString(@"Cancel", @""), nil, path, previous);
-		if (result != NSAlertDefaultReturn && result != NSAlertFirstButtonReturn) continue;
-
-		NSDictionary *reference = [self bookReferenceForPath:path];
-		if (!reference) return nil;
-		for (NSString *list in @[@"LastPages", @"RecentItems"]) {
-			int index;
-			NSDictionary *entry = [self searchHistory:list path:previous index:&index];
-			if (!entry) continue;
-			NSMutableDictionary *updated = [NSMutableDictionary dictionaryWithDictionary:reference];
-			updated[@"page"] = entry[@"page"];
-			NSMutableArray *items = [NSMutableArray arrayWithArray:[defaults arrayForKey:list]];
-			items[index] = updated;
-			[defaults setObject:items forKey:list];
-		}
-		NSMutableDictionary *book = [NSMutableDictionary dictionaryWithDictionary:saved];
-		[book removeObjectForKey:@"fileIdentity"];
-		[book addEntriesFromDictionary:reference];
-		NSMutableDictionary *updatedBooks = [NSMutableDictionary dictionaryWithDictionary:books];
-		updatedBooks[name] = book;
-		[defaults setObject:updatedBooks forKey:@"BookSettings"];
-		if (key) *key = name;
-		return book;
+	NSString *path = loader.filePath, *key = nil, *recovery = nil;
+	NSDictionary *settings = [self bookSettingsAtPath:path key:&key loader:loader];
+	if (overrides.count) {
+		NSMutableDictionary *effective = [NSMutableDictionary dictionaryWithDictionary:settings ?: self.referenceForCurrentSettings];
+		[effective addEntriesFromDictionary:overrides];
+		if (!settings) effective[COPagesListFoldersKey] = @YES;
+		settings = effective;
 	}
-	return nil;
+	if (!settings) {
+		NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
+		for (NSString *name in books) {
+			NSDictionary *saved = books[name];
+			if (![COReadingSequence settings:saved matchLoader:loader defaultRecursive:readSubFolder]) continue;
+			if (saved[@"temppath"] && !COPathsEqualForHistoryLookup([saved[@"temppath"] lastPathComponent], path.lastPathComponent)) continue;
+			NSString *previous = [self pathForBookEntry:saved];
+			if (!COPathsEqualForHistoryLookup(previous.lastPathComponent, path.lastPathComponent) ||
+				[NSFileManager.defaultManager fileExistsAtPath:previous]) continue;
+
+			if (!COConfirm(NSLocalizedString(@"Setting is not found", @""), [NSString localizedStringWithFormat:
+				NSLocalizedString(@"Setting of %@ is not found.\nDo you want to use a setting of %@ ?", @""), path, previous])) continue;
+			NSDictionary *latest = [defaults dictionaryForKey:@"BookSettings"][name];
+			if (![[self pathForBookEntry:latest] isEqual:previous] ||
+				[NSFileManager.defaultManager fileExistsAtPath:previous]) continue;
+			key = name;
+			settings = latest;
+			recovery = previous;
+			break;
+		}
+	}
+	return [self presentationForLoader:loader settings:settings key:key recovery:recovery];
+}
+
+- (COBookPresentation *)presentationForLoader:(COImageLoader *)loader settings:(NSDictionary *)settings
+										 key:(NSString *)key recovery:(NSString *)recovery
+{
+	NSString *path = loader.filePath;
+	NSDictionary *reference = loader == imageLoader ? currentBookReference : nil;
+	NSArray *shuffle = COReadingKindForLoader(loader) == COReadingFolder ?
+		[readingSession shuffledNamesForFolder:path reference:reference] : nil;
+	COBookPresentation *presentation = [[[COBookPresentation alloc] initWithLoader:loader settings:settings
+		defaults:defaults folderShuffle:shuffle] autorelease];
+	if (recovery || COBookReferenceIsLegacy(settings[@"alias"]) || !COPathsEqualForHistoryLookup(settings[@"temppath"], path))
+		presentation.settingsKeyToRepair = key;
+	presentation.recoveryPath = recovery;
+	return presentation;
+}
+
+- (void)commitSettingsForPresentation:(COBookPresentation *)presentation
+{
+	NSString *name = presentation.settingsKeyToRepair;
+	if (!name || !currentBookReference) return;
+	if (![self.bookRecords repairReference:currentBookReference forKey:name fromRecord:presentation.settings]) return;
+	if (!presentation.recoveryPath) return;
+	for (NSString *list in @[@"LastPages", @"RecentItems"]) {
+		int index;
+		NSDictionary *entry = [self historyEntry:list path:presentation.recoveryPath loader:nil index:&index];
+		if (entry) [self.bookRecords repairHistoryReference:currentBookReference inList:list atIndex:index fromRecord:entry];
+	}
 }
 @end
 
@@ -4566,23 +4871,16 @@ static NSString *COShortBookTitle(NSString *name)
 		NSString *oldSuperPath = [currentBookPath stringByDeletingLastPathComponent];
 		
 		NSString *tmpCurrentPath = [self pathForBookEntry:currentBookReference];
+		if (!tmpCurrentPath.isAbsolutePath) return;
 		NSString *superPath = [tmpCurrentPath stringByDeletingLastPathComponent];
 		
 		BOOL updateMenu = NO;
 		if (![oldSuperPath isEqualToString:superPath]) {
 			
-			int result;
-			if (changeCurrentFolderMode==0) {
-				result = (int)NSRunAlertPanel(NSLocalizedString(@"Change current folder",@""),
-											 NSLocalizedString(@"The current opening book was moved. Are you sure you want to change current folder?",@""),
-											 NSLocalizedString(@"OK",@""), 
-											 NSLocalizedString(@"Cancel",@""), 
-											 nil);
-			} else {
-				result = NSAlertDefaultReturn;
-			}
-			
-			if(result == NSAlertDefaultReturn || result == NSAlertFirstButtonReturn) {
+			BOOL follow = changeCurrentFolderMode != 0 || COConfirm(NSLocalizedString(@"Change current folder", @""),
+				NSLocalizedString(@"The current opening book was moved. Are you sure you want to change current folder?", @""));
+			if (![[self pathForBookEntry:currentBookReference] isEqual:tmpCurrentPath]) return;
+			if (follow) {
 				updateMenu = YES;
 			} else {
 				NSEnumerator *enumerator = [[[openSameFolderMenuItem submenu] itemArray] objectEnumerator];

@@ -1,9 +1,20 @@
 #import "PreferenceController.h"
+#import "COAppearanceStore.h"
 #import "COPreviewCache.h"
 #import "COColorPopUpButton.h"
 #import "Controller.h"
 #import "AccessorySettingView.h"
 #import "cooViewer-Swift.h"
+#import "COBookRecords.h"
+
+// The settings surface can hold focus without adding a stop to Tab / Shift-Tab.
+@interface COSettingsContentView : NSView
+@end
+
+@implementation COSettingsContentView
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)canBecomeKeyView { return NO; }
+@end
 
 @interface COFontPreviewCell : NSTextFieldCell
 @end
@@ -18,29 +29,10 @@
 }
 @end
 
-@interface COSettingsCleanup : NSObject
-@property (copy) NSDictionary *books;
-@property (retain) NSEnumerator *keys;
-@property (copy) NSArray *pages;
-@property (retain) NSMutableDictionary *keptBooks;
-@property (retain) NSMutableArray *keptPages;
-@property NSUInteger processed;
-@end
-
-@implementation COSettingsCleanup
-- (void)dealloc
+@interface PreferenceController () <NSTabViewDelegate, NSFontChanging, NSWindowDelegate>
 {
-	[_books release];
-	[_keys release];
-	[_pages release];
-	[_keptBooks release];
-	[_keptPages release];
-	[super dealloc];
-}
-@end
-
-@interface PreferenceController ()
-{
+	NSPopUpButton *readingDirection, *sortField, *sortOrder;
+	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
@@ -50,28 +42,23 @@
 	BOOL clearingPreviews;
 }
 @property (retain) COSettingsCleanup *cleanup;
-@property (retain) NSDictionary *bindingBeingEdited;
-- (void)co_updateSortDescendingControl;
+- (void)co_installReadingControls;
 - (void)co_installAppearanceLayoutIfNeeded;
 - (void)co_installPreviewCacheControls;
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField;
 - (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
 - (NSTextField *)co_labelForControl:(NSView *)control maximumGap:(CGFloat)maximumGap;
-- (NSButton *)co_buttonToLeftOfView:(NSView *)view minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
-- (NSButton *)co_buttonToLeftOfView:(NSView *)view maximumGap:(CGFloat)maximumGap;
 - (BOOL)co_isStaticLabel:(NSView *)view;
 - (void)co_sizeLabelToFit:(NSTextField *)label;
 - (void)co_centerView:(NSView *)view onReferenceView:(NSView *)referenceView;
 - (void)co_placeView:(NSView *)view afterView:(NSView *)previousView spacing:(CGFloat)spacing;
-- (void)co_expandStaticLabelsInView:(NSView *)container minimumY:(CGFloat)minimumY maximumY:(CGFloat)maximumY rightMargin:(CGFloat)rightMargin;
-	- (void)co_installSecondaryDisplayControlsIfNeeded;
+- (void)co_installSecondaryDisplayControlsIfNeeded;
+- (void)beginSettingsCleanup;
+- (void)scheduleSettingsCleanup:(COSettingsCleanup *)job;
 @end
 
-
 @implementation PreferenceController
-
-static const int DIALOG_OK		= 128;
-static const int DIALOG_CANCEL	= 129;
+@synthesize keyActions;
 
 + (NSDictionary *)defaultFullscreenKeyBinding
 {
@@ -83,113 +70,37 @@ static const int DIALOG_CANCEL	= 129;
 			nil];
 }
 
-+ (BOOL)addDefaultFullscreenKeyBindingIfPossibleToArray:(NSMutableArray *)bindings
-{
-	for (NSDictionary *binding in bindings) {
-		if ([[binding objectForKey:@"action"] intValue] == 49) {
-			return NO;
-		}
-		NSString *key = [binding objectForKey:@"key"];
-		if ([[binding objectForKey:@"modifier"] intValue] == 0 &&
-			([key isEqualToString:@"f"] || [key isEqualToString:@"F"])) {
-			return NO;
-		}
-	}
-	[bindings addObject:[self defaultFullscreenKeyBinding]];
-	return YES;
-}
-
-+ (NSArray *)defaultSwitchbackKeyBindings
-{
-	return @[
-		@{@"action": @(COViewerRememberPosition), @"keyname": @"option+b", @"key": @"b", @"modifier": @(COKeyModifierOption)},
-		@{@"action": @(COViewerSwitchback), @"keyname": @"b", @"key": @"b", @"modifier": @0}
-	];
-}
-
 + (NSArray *)defaultHierarchyKeyBindings
 {
 	return @[
 		@{@"action": @(COViewerFirstFolder), @"keyname": @"option+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierOption)},
 		@{@"action": @(COViewerLastFolder), @"keyname": @"option+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierOption)},
 		@{@"action": @(COViewerOpenSelectedItem), @"keyname": @"command+down arrow", @"key": @"\uF701", @"modifier": @(COKeyModifierCommand)},
-		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)},
-		@{@"action": @(COViewerParentFolder), @"keyname": @"delete", @"key": @"\177", @"modifier": @0}
+		@{@"action": @(COViewerParentFolder), @"keyname": @"command+up arrow", @"key": @"\uF700", @"modifier": @(COKeyModifierCommand)}
 	];
 }
 
-+ (void)installBindings:(NSArray *)bindings once:(NSString *)installed inDefaults:(NSUserDefaults *)settings
+static NSDictionary *COLetterKey(NSString *letter, int modifier, int action)
 {
-	if ([settings boolForKey:installed]) return;
-	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
-	// Compare against the original assignments so both parent shortcuts can be installed together.
-	NSArray *groups = @[[NSArray arrayWithArray:common], [settings arrayForKey:@"KeyArrayMode2"] ?: @[], [settings arrayForKey:@"KeyArrayMode3"] ?: @[]];
-	for (NSDictionary *candidate in bindings) {
-		BOOL used = NO;
-		for (NSArray *group in groups) {
-			for (NSDictionary *binding in group) {
-				NSString *key = [binding[@"key"] lowercaseString];
-				if ([key isEqual:@"\b"]) key = @"\177";
-				if ([binding[@"action"] intValue] == [candidate[@"action"] intValue] ||
-					([binding[@"modifier"] intValue] == [candidate[@"modifier"] intValue] &&
-					 [key isEqualToString:candidate[@"key"]])) {
-					used = YES;
-					break;
-				}
-			}
-			if (used) break;
-		}
-		if (!used) [common addObject:candidate];
+	NSString *prefix = modifier == COKeyModifierShift ? @"shift+" : modifier == COKeyModifierOption ? @"option+" : @"";
+	return @{@"key": modifier == COKeyModifierShift ? letter.uppercaseString : letter,
+			 @"keyname": [prefix stringByAppendingString:letter], @"modifier": @(modifier), @"action": @(action)};
+}
+
+// Expand factory shortcuts only. The two sets remain independently editable after that.
+static NSArray *COWithNavigationLetters(NSArray *defaults)
+{
+	NSDictionary *directions = @{@"\uF700":@"w", @"\uF701":@"s", @"\uF702":@"a", @"\uF703":@"d"};
+	NSMutableArray *result = [NSMutableArray arrayWithArray:defaults];
+	for (NSDictionary *binding in defaults) {
+		NSString *letter = directions[binding[@"key"]];
+		int modifier = [binding[@"modifier"] intValue];
+		if (!letter || (modifier != 0 && modifier != COKeyModifierShift && modifier != COKeyModifierOption)) continue;
+		NSMutableDictionary *alias = [NSMutableDictionary dictionaryWithDictionary:binding];
+		[alias addEntriesFromDictionary:COLetterKey(letter, modifier, [binding[@"action"] intValue])];
+		[result addObject:alias];
 	}
-	[settings setObject:common forKey:@"KeyArray"];
-	[settings setBool:YES forKey:installed];
-}
-
-+ (void)installSwitchbackKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	[self installBindings:[self defaultSwitchbackKeyBindings] once:@"DidInstallSwitchbackKeyBindings" inDefaults:settings];
-}
-
-+ (void)installHierarchyKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	[self installBindings:[self defaultHierarchyKeyBindings] once:@"DidInstallHierarchyKeyBindings" inDefaults:settings];
-}
-
-+ (void)migrateVerticalKeyBindingsIfNeededInDefaults:(NSUserDefaults *)settings
-{
-	NSString *flag = @"DidMigrateVerticalKeyBindings";
-	if ([settings boolForKey:flag]) return;
-	NSMutableArray *common = [NSMutableArray arrayWithArray:[settings arrayForKey:@"KeyArray"]];
-	// Only the common table shipped these aliases. Mode-specific overrides are user choices.
-	NSDictionary *letters = @{@8:@"c", @9:@"d", @35:@"c", @36:@"d"};
-	for (NSDictionary *target in [self defaultKeyArray]) {
-		NSNumber *action = target[@"action"];
-		NSString *letter = letters[action];
-		if (!letter || ![@[@"\uF700", @"\uF701"] containsObject:target[@"key"]]) continue;
-		NSString *arrow = target[@"key"];
-		int modifier = [target[@"modifier"] intValue];
-		NSNumber *bookmark = [letter isEqual:@"c"] ? @6 : @7;
-		BOOL hasBookmarkLetter = NO;
-		NSDictionary *occupied = nil;
-		NSMutableArray *aliases = [NSMutableArray array];
-		for (NSDictionary *binding in common) {
-			NSString *key = [binding[@"key"] lowercaseString];
-			int mask = [binding[@"modifier"] intValue];
-			if (mask == modifier && [key isEqual:arrow]) occupied = binding;
-			if ([binding[@"switchAction"] boolValue]) continue;
-			if (!mask && [key isEqual:letter] && [binding[@"action"] isEqual:bookmark]) hasBookmarkLetter = YES;
-			if (mask == (modifier | COKeyModifierControl) && [binding[@"action"] isEqual:action] &&
-				([key isEqual:letter] || [key isEqual:arrow])) [aliases addObject:binding];
-		}
-		if (!aliases.count) continue;
-		[common removeObjectsInArray:aliases];
-		// The original bare arrows duplicated C/D. Never take the only bookmark shortcut.
-		if (!modifier && hasBookmarkLetter && [occupied[@"action"] isEqual:bookmark] && ![occupied[@"switchAction"] boolValue])
-			[common replaceObjectAtIndex:[common indexOfObject:occupied] withObject:target];
-		else if (!occupied) [common addObject:target];
-	}
-	[settings setObject:common forKey:@"KeyArray"];
-	[settings setBool:YES forKey:flag];
+	return result;
 }
 
 + (NSArray*)defaultKeyArray
@@ -289,16 +200,8 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithBool:YES],@"switchAction",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:6],@"action",
-				@"c",@"keyname", [NSString stringWithFormat:@"c"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:7],@"action",
-				@"d",@"keyname", [NSString stringWithFormat:@"d"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
+			COLetterKey(@"b", 0, 6),
+			COLetterKey(@"b", COKeyModifierShift, 7),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:8],@"action",
 				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
@@ -311,18 +214,9 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithInt:0],@"modifier",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:10],@"action",
-				@"a",@"keyname", [NSString stringWithFormat:@"a"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:11],@"action",
-				@"s",@"keyname", [NSString stringWithFormat:@"s"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
+			COLetterKey(@"b", COKeyModifierOption, 10),
+			COLetterKey(@"r", COKeyModifierShift, 11),
+			COLetterKey(@"v", 0, 42),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:12],@"action",
 				@"p",@"keyname", [NSString stringWithFormat:@"p"],@"key",
@@ -343,18 +237,8 @@ static const int DIALOG_CANCEL	= 129;
 				[NSNumber numberWithInt:10],@"value",
 				nil],
 			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:15],@"action",
-				@"w",@"keyname", [NSString stringWithFormat:@"w"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:16],@"action",
-				@"q",@"keyname", [NSString stringWithFormat:@"q"],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
+			COLetterKey(@"e", COKeyModifierShift, 15),
+			COLetterKey(@"q", COKeyModifierShift, 16),
 			[NSDictionary dictionaryWithObjectsAndKeys:
 				[NSNumber numberWithInt:17],@"action",
 				@"g",@"keyname", [NSString stringWithFormat:@"g"],@"key",
@@ -505,135 +389,62 @@ static const int DIALOG_CANCEL	= 129;
 			[PreferenceController defaultFullscreenKeyBinding],
 			
 			nil];
-	[bindings addObjectsFromArray:[self defaultSwitchbackKeyBindings]];
+	[bindings addObject:COLetterKey(@"c", COKeyModifierOption, COViewerRememberPosition)];
+	[bindings addObject:COLetterKey(@"c", 0, COViewerSwitchback)];
 	[bindings addObjectsFromArray:[self defaultHierarchyKeyBindings]];
-	return bindings;
-}
-+ (void)setDefaultKeyArray
-{
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArray] forKey:@"KeyArray"];
+	[bindings addObject:COLetterKey(@"e", 0, COViewerOpenSelectedItem)];
+	[bindings addObject:COLetterKey(@"q", 0, COViewerParentFolder)];
+	return COWithNavigationLetters(bindings);
 }
 
-+ (NSArray*)defaultKeyArrayMode2
-{		
-	return [NSMutableArray arrayWithObjects:
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:24],@"action",
-			@"page up",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageUpFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:25],@"action",
-			@"page down",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageDownFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:26],@"action",
-			@"shift+space",@"keyname", [NSString stringWithFormat:@"%C",(unichar)0x20],@"key",
-			[NSNumber numberWithInt:1],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:27],@"action",
-			@"space",@"keyname", [NSString stringWithFormat:@"%C",0x20],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:28],@"action",
-			@"home",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSHomeFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:29],@"action",
-			@"end",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSEndFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:30],@"action",
-			@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			[NSNumber numberWithInt:20],@"value",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:31],@"action",
-			@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-			[NSNumber numberWithInt:0],@"modifier",
-			[NSNumber numberWithInt:20],@"value",
-			nil],
-		
-		nil];
-}
-+ (void)setDefaultKeyArrayMode2
-{	
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArrayMode2] forKey:@"KeyArrayMode2"];
+static NSArray *COScrollKeys(BOOL horizontal)
+{
+	NSArray *vertical = @[
+		@{@"key":@"\uF72C", @"keyname":@"page up", @"modifier":@0, @"action":@24},
+		@{@"key":@"\uF72D", @"keyname":@"page down", @"modifier":@0, @"action":@25},
+		@{@"key":@" ", @"keyname":@"shift+space", @"modifier":@(COKeyModifierShift), @"action":@26},
+		@{@"key":@" ", @"keyname":@"space", @"modifier":@0, @"action":@27},
+		@{@"key":@"\uF729", @"keyname":@"home", @"modifier":@0, @"action":@28},
+		@{@"key":@"\uF72B", @"keyname":@"end", @"modifier":@0, @"action":@29},
+		@{@"key":@"\uF700", @"keyname":@"up arrow", @"modifier":@0, @"action":@30, @"value":@20},
+		@{@"key":@"\uF701", @"keyname":@"down arrow", @"modifier":@0, @"action":@31, @"value":@20}
+	];
+	if (!horizontal) return vertical;
+	return [vertical arrayByAddingObjectsFromArray:@[
+		@{@"key":@"\uF702", @"keyname":@"left arrow", @"modifier":@0, @"action":@32, @"value":@20},
+		@{@"key":@"\uF703", @"keyname":@"right arrow", @"modifier":@0, @"action":@33, @"value":@20}
+	]];
 }
 
-+ (NSArray*)defaultKeyArrayMode3
-{		
-	return [NSMutableArray arrayWithObjects:
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:24],@"action",
-				@"page up",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageUpFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:25],@"action",
-				@"page down",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSPageDownFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:26],@"action",
-				@"shift+space",@"keyname", [NSString stringWithFormat:@"%C",(unichar)0x20],@"key",
-				[NSNumber numberWithInt:1],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:27],@"action",
-				@"space",@"keyname", [NSString stringWithFormat:@"%C",0x20],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:28],@"action",
-				@"home",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSHomeFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:29],@"action",
-				@"end",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSEndFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				nil],
-			
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:30],@"action",
-				@"up arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSUpArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:31],@"action",
-				@"down arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSDownArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:32],@"action",
-				@"left arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSLeftArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			[NSDictionary dictionaryWithObjectsAndKeys:
-				[NSNumber numberWithInt:33],@"action",
-				@"right arrow",@"keyname", [NSString stringWithFormat:@"%C",(unichar)NSRightArrowFunctionKey],@"key",
-				[NSNumber numberWithInt:0],@"modifier",
-				[NSNumber numberWithInt:20],@"value",
-				nil],
-			nil];
-}
-+ (void)setDefaultKeyArrayMode3
++ (NSArray *)defaultKeyArrayMode2
 {
-	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultKeyArrayMode3] forKey:@"KeyArrayMode3"];
+	return COWithNavigationLetters(COScrollKeys(NO));
+}
+
++ (NSArray *)defaultKeyArrayMode3
+{
+	return COWithNavigationLetters(COScrollKeys(YES));
+}
+
++ (NSDictionary *)defaultKeyboardBindings
+{
+	return @{@"KeyArray": self.defaultKeyArray, @"KeyArrayMode2": self.defaultKeyArrayMode2,
+			 @"KeyArrayMode3": self.defaultKeyArrayMode3};
+}
+
++ (ShortcutMigration *)installMissingKeyArraysInDefaults:(NSUserDefaults *)settings
+{
+	NSDictionary *factory = self.defaultKeyboardBindings;
+	ShortcutMigration *choice = [ShortcutMigration prepare:settings factory:factory];
+	// A missing zoom table must not shadow letters from a saved common layout.
+	BOOL newLayout = [settings arrayForKey:@"KeyArray"] == nil;
+	if (newLayout) [settings setObject:factory[@"KeyArray"] forKey:@"KeyArray"];
+	if (![settings arrayForKey:@"KeyArrayMode2"])
+		[settings setObject:newLayout ? factory[@"KeyArrayMode2"] : COScrollKeys(NO) forKey:@"KeyArrayMode2"];
+	if (![settings arrayForKey:@"KeyArrayMode3"])
+		[settings setObject:newLayout ? factory[@"KeyArrayMode3"] : COScrollKeys(YES) forKey:@"KeyArrayMode3"];
+	if (!choice) [ShortcutMigration adoptInstalledBindings:settings factory:factory];
+	return choice;
 }
 
 + (NSArray*)defaultMouseArray
@@ -696,16 +507,6 @@ static const int DIALOG_CANCEL	= 129;
 			[NSNumber numberWithInt:2],@"button",
 			[NSNumber numberWithInt:0],@"modifier",
 			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:59],@"action",
-			[NSNumber numberWithInt:1],@"button",
-			[NSNumber numberWithInt:0],@"modifier",
-			nil],
-		[NSDictionary dictionaryWithObjectsAndKeys:
-			[NSNumber numberWithInt:59],@"action",
-			[NSNumber numberWithInt:0],@"button",
-			[NSNumber numberWithInt:4],@"modifier",
-			nil],
 		nil];
 }
 + (void)setDefaultMouseArray
@@ -753,40 +554,10 @@ static const int DIALOG_CANCEL	= 129;
 	[[NSUserDefaults standardUserDefaults] setObject:[PreferenceController defaultMouseArrayMode3] forKey:@"MouseArrayMode3"];
 }
 
-
 -(void)awakeFromNib
 {		
 	defaults = [NSUserDefaults standardUserDefaults];
-	[keyPanelTextView setTarget:self];
-    [keyPanelTextView setAction:@selector(keyConfigAction:)];
-	[keyPanelTextView setAlignment:NSTextAlignmentCenter];
-	[sortModePopUpButton setTarget:self];
-	[sortModePopUpButton setAction:@selector(sortModeChanged:)];
-	
-	NSRect sortFrame = [sortModePopUpButton frame];
-	NSButton *button = [[[NSButton alloc] initWithFrame:NSMakeRect(sortFrame.origin.x, sortFrame.origin.y, 80, sortFrame.size.height)] autorelease];
-	[button setButtonType:NSButtonTypeSwitch];
-	[button setControlSize:NSControlSizeSmall];
-	[button setTitle:NSLocalizedString(@"Descending", @"")];
-	[button sizeToFit];
-	NSRect buttonFrame = [button frame];
-	buttonFrame.origin.x = NSMaxX(sortFrame) + 6;
-	buttonFrame.origin.y = sortFrame.origin.y - 1;
-	[button setFrame:buttonFrame];
-	[[sortModePopUpButton superview] addSubview:button];
-	sortDescendingButton = button;
-	
-}
-
-- (IBAction)sortModeChanged:(id)sender
-{
-	[self co_updateSortDescendingControl];
-}
-
-- (void)co_updateSortDescendingControl
-{
-	BOOL enabled = [sortModePopUpButton indexOfSelectedItem] != 3;
-	[sortDescendingButton setEnabled:enabled];
+	[self co_installReadingControls];
 }
 
 - (BOOL)co_isStaticLabel:(NSView *)view
@@ -836,49 +607,6 @@ static const int DIALOG_CANCEL	= 129;
 	return bestLabel;
 }
 
-- (NSButton *)co_buttonToLeftOfView:(NSView *)view maximumGap:(CGFloat)maximumGap
-{
-	return [self co_buttonToLeftOfView:view minimumGap:0.0 maximumGap:maximumGap];
-}
-
-- (NSButton *)co_buttonToLeftOfView:(NSView *)view minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap
-{
-	NSView *container = [view superview];
-	NSRect sourceFrame = [view frame];
-	CGFloat sourceMidY = NSMidY(sourceFrame);
-	NSButton *bestButton = nil;
-	CGFloat bestScore = CGFLOAT_MAX;
-
-	for (NSView *candidate in [container subviews]) {
-		NSRect frame;
-		CGFloat gap;
-		CGFloat midDelta;
-		CGFloat score;
-
-		if (![candidate isKindOfClass:[NSButton class]]) {
-			continue;
-		}
-		if ([candidate isKindOfClass:[NSPopUpButton class]]) {
-			continue;
-		}
-
-		frame = [candidate frame];
-		gap = NSMinX(sourceFrame) - NSMaxX(frame);
-		midDelta = fabs(NSMidY(frame) - sourceMidY);
-		if (gap < minimumGap || gap > maximumGap || midDelta > 10.0) {
-			continue;
-		}
-
-		score = midDelta * 100.0 + gap;
-		if (score < bestScore) {
-			bestScore = score;
-			bestButton = (NSButton*)candidate;
-		}
-	}
-
-	return bestButton;
-}
-
 - (void)co_sizeLabelToFit:(NSTextField *)label
 {
 	NSRect frame;
@@ -921,25 +649,6 @@ static const int DIALOG_CANCEL	= 129;
 	frame = [view frame];
 	frame.origin.x = NSMaxX([previousView frame]) + spacing;
 	[view setFrame:frame];
-}
-
-- (void)co_expandStaticLabelsInView:(NSView *)container minimumY:(CGFloat)minimumY maximumY:(CGFloat)maximumY rightMargin:(CGFloat)rightMargin
-{
-	for (NSView *candidate in [container subviews]) {
-		NSRect frame;
-
-		if (![self co_isStaticLabel:candidate]) {
-			continue;
-		}
-
-		frame = [candidate frame];
-		if (NSMinY(frame) < minimumY || NSMinY(frame) > maximumY) {
-			continue;
-		}
-
-		frame.size.width = MAX(frame.size.width, NSWidth([container bounds]) - rightMargin - NSMinX(frame));
-		[candidate setFrame:frame];
-	}
 }
 
 - (void)co_installSecondaryDisplayControlsIfNeeded
@@ -1045,13 +754,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 	NSTextField *advancedImageCacheLabel;
 	NSTextField *advancedThumbnailCacheLabel;
 	NSTextField *advancedOpenLinkLabel;
-	NSTextField *inputPrevPageActionLabel;
 	NSArray *appearanceColorPopUpButtons;
-	NSButton *keyResetButton;
-	NSButton *mouseResetButton;
-	NSView *inputRootView;
-	NSView *keyboardInputView;
-	NSView *mouseInputView;
 
 	if (didInstallAppearanceLayout) {
 		return;
@@ -1079,12 +782,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 	advancedImageCacheLabel = [self co_labelForControl:imageCacheTextField minimumGap:-10.0 maximumGap:140.0];
 	advancedThumbnailCacheLabel = [self co_labelForControl:thumbnailCacheTextField minimumGap:-30.0 maximumGap:200.0];
 	advancedOpenLinkLabel = [self co_labelForControl:openLinkPopUpButton maximumGap:320.0];
-	inputPrevPageActionLabel = [self co_labelForControl:prevPageActionPopUpButton maximumGap:340.0];
-	keyResetButton = [self co_buttonToLeftOfView:keyModePopUpButton minimumGap:-24.0 maximumGap:120.0];
-	mouseResetButton = [self co_buttonToLeftOfView:mouseModePopUpButton minimumGap:-24.0 maximumGap:120.0];
-	inputRootView = [inputTabView superview];
-	keyboardInputView = [[inputTabView tabViewItemAtIndex:0] view];
-	mouseInputView = [[inputTabView tabViewItemAtIndex:1] view];
 	appearanceColorPopUpButtons = [NSArray arrayWithObjects:
 								   viewBackGroundColor,
 								   pageColor,
@@ -1198,379 +895,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[self co_placeView:openLinkPopUpButton afterView:advancedOpenLinkLabel spacing:6.0];
 	}
 
-	// Unlike the field blocks above, these three don't go through
-	// co_placeView:/co_centerView: - the popup they anchor to sits at a
-	// fixed distance from its container's trailing edge rather than
-	// after another control, so the label/button on its other side has
-	// to grow or shrink to fill whatever room is left. See #114.
-	if (inputPrevPageActionLabel && inputRootView) {
-		NSRect popupFrame = [prevPageActionPopUpButton frame];
-
-		// Anchor the popup 17pt from the input tab's trailing edge...
-		popupFrame.origin.x = NSWidth([inputRootView bounds]) - 17.0 - popupFrame.size.width;
-		[prevPageActionPopUpButton setFrame:popupFrame];
-		[self co_centerView:inputPrevPageActionLabel onReferenceView:prevPageActionPopUpButton];
-
-		// ...then stretch the label (fixed at the tab's leading edge) to
-		// fill the remaining space up to 8pt before the popup.
-		popupFrame = [inputPrevPageActionLabel frame];
-		popupFrame.size.width = NSMinX([prevPageActionPopUpButton frame]) - 8.0 - NSMinX(popupFrame);
-		[inputPrevPageActionLabel setFrame:popupFrame];
-	}
-
-	if (keyResetButton) {
-		NSRect popupFrame = [keyModePopUpButton frame];
-		// Only push the popup right if the reset button (to its left, at
-		// a fixed position) would otherwise overlap it; never move it
-		// left of its XIB-authored position.
-		CGFloat minimumX = NSMaxX([keyResetButton frame]) + 8.0;
-		CGFloat maximumWidth = NSWidth([keyboardInputView bounds]) - 12.0 - minimumX;
-
-		popupFrame.origin.x = MAX(popupFrame.origin.x, minimumX);
-		popupFrame.size.width = MIN(popupFrame.size.width, maximumWidth);
-		[keyModePopUpButton setFrame:popupFrame];
-	}
-
-	if (mouseResetButton) {
-		NSRect popupFrame = [mouseModePopUpButton frame];
-		// Same idea as keyModePopUpButton above, but the mouse popup is
-		// always placed right after its reset button (unconditionally,
-		// not just when it would otherwise overlap) - the two controls
-		// were laid out closer together in the XIB for this tab.
-		CGFloat minimumX = NSMaxX([mouseResetButton frame]) + 8.0;
-		CGFloat maximumWidth = NSWidth([mouseInputView bounds]) - 12.0 - minimumX;
-
-		popupFrame.origin.x = minimumX;
-		popupFrame.size.width = MIN(popupFrame.size.width, maximumWidth);
-		[mouseModePopUpButton setFrame:popupFrame];
-	}
-
-	[self co_expandStaticLabelsInView:keyboardInputView minimumY:20.0 maximumY:30.0 rightMargin:12.0];
-	[self co_expandStaticLabelsInView:mouseInputView minimumY:130.0 maximumY:150.0 rightMargin:12.0];
-
 	didInstallAppearanceLayout = YES;
-}
-#pragma mark Table Delegate:
-
-
-- (BOOL)tableView:(NSTableView *)aTableView shouldSelectRow:(int)rowIndex
-{
-	return YES;
-}
-/*
-- (void)tableView:(NSTableView *)aTableView willDisplayCell:(id)aCell forTableColumn:(NSTableColumn *)aTableColumn row:(int)rowIndex
-{
-	[aCell setDrawsBackground:YES];
-	[aCell setBackgroundColor:[NSColor whiteColor]];
-	
-	if([[aTableColumn identifier] isEqualToString:@"action"]) {
-		NSLog(@"%@",[aCell stringValue]);
-		if (![[aCell stringValue] isEqualToString:@""]) {
-			[aCell setBackgroundColor:[NSColor lightGrayColor]];
-		}
-	}
-}
-*/
-
-#pragma mark tableDataSource
-- (int)numberOfRowsInTableView:(NSTableView *)aTableView
-{
-	if (aTableView == inputTableView) {
-		return (int)[currentKeyArray count];
-	} else if (aTableView == mouseTableView) {
-		return (int)[currentMouseArray count];
-	}
-	return 0;
-}
-
-- (id)tableView:(NSTableView *)aTableView
-    objectValueForTableColumn:(NSTableColumn *)aTableColumn 
-			row:(int)rowIndex
-{
-	if (aTableView == inputTableView) {
-		if (rowIndex >= [currentKeyArray count]) {
-			return @"error";
-		}
-		if([[aTableColumn identifier] isEqualToString:@"action"]) {
-			NSString *string;
-			int action = [[[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"action"] intValue];
-			if (rowIndex > 0) {
-				if (action == [[[currentKeyArray objectAtIndex:rowIndex-1] objectForKey:@"action"] intValue]) {
-					return @"";
-				}
-			}
-			switch (action) {
-				case 0: string = NSLocalizedString(@"NextPage", @""); break;
-				case 1: string = NSLocalizedString(@"PreviousPage", @""); break;
-				case 2: string = NSLocalizedString(@"HalfNextPage", @""); break;
-				case 3: string = NSLocalizedString(@"HalfPreviousPage", @""); break;
-				case 4: string = NSLocalizedString(@"Go to LastPage", @""); break;
-				case 5: string = NSLocalizedString(@"Go to FirstPage", @""); break;
-				case 6: string = NSLocalizedString(@"NextBookmark", @""); break;
-				case 7: string = NSLocalizedString(@"PreviousBookmark", @""); break;
-				case 8: string = NSLocalizedString(@"NextFolder(Archive)", @""); break;
-				case 9: string = NSLocalizedString(@"PreviousFolder(Archive)", @""); break;
-				case 10: string = NSLocalizedString(@"Add/RemoveBookmark", @""); break;
-				case 11: string = NSLocalizedString(@"SwitchSingle/Bind", @""); break;
-				case 12: string = NSLocalizedString(@"ShowNumber", @""); break;
-				case 13: string = NSLocalizedString(@"Skip", @""); break;
-				case 14: string = NSLocalizedString(@"BackSkip", @""); break;
-				case 15: string = NSLocalizedString(@"ViewOriginal(right)", @""); break;
-				case 16: string = NSLocalizedString(@"ViewOriginal(left)", @""); break;
-				case 17: string = NSLocalizedString(@"Slideshow", @""); break;
-				case 18: string = NSLocalizedString(@"Show Thumbnail", @""); break;
-				case 19: string = NSLocalizedString(@"ChangeReadMode", @""); break;
-				case 20: string = NSLocalizedString(@"ShowPageBar", @""); break;
-				case 21: string = NSLocalizedString(@"Go to Page", @""); break;
-				case 22: string = NSLocalizedString(@"Show in Finder(right)", @""); break;
-				case 23: string = NSLocalizedString(@"Show in Finder(left)", @""); break;
-				case 24: string = NSLocalizedString(@"PageUp", @""); break;
-				case 25: string = NSLocalizedString(@"PageDown", @""); break;
-				case 26: string = NSLocalizedString(@"PageUp + PrevPage", @""); break;
-				case 27: string = NSLocalizedString(@"PageDown + NextPage", @""); break;
-				case 28: string = NSLocalizedString(@"ScrollToTop", @""); break;
-				case 29: string = NSLocalizedString(@"ScrollToEnd", @""); break;
-				case 30: string = NSLocalizedString(@"ScrollUp", @""); break;
-				case 31: string = NSLocalizedString(@"ScrollDown", @""); break;
-				case 32: string = NSLocalizedString(@"ScrollLeft", @""); break;
-				case 33: string = NSLocalizedString(@"ScrollRight", @""); break;
-				case 34: string = NSLocalizedString(@"ShowLoupe", @""); break;
-				case 35: string = NSLocalizedString(@"NextSubFolder(Archive)", @""); break;
-				case 36: string = NSLocalizedString(@"PreviousSubFolder(Archive)", @""); break;
-				case 37: string = NSLocalizedString(@"LoupePower+", @""); break;
-				case 38: string = NSLocalizedString(@"LoupePower-", @""); break;
-				case 39: string = NSLocalizedString(@"Go to %", @""); break;
-				case 40: string = NSLocalizedString(@"Rotate Right", @""); break;
-				case 41: string = NSLocalizedString(@"Rotate Left", @""); break;
-				case 42: string = NSLocalizedString(@"ChangeViewMode", @""); break;
-				case 43: string = NSLocalizedString(@"Move to Trash(right)", @""); break;
-				case 44: string = NSLocalizedString(@"Move to Trash(left)", @""); break;
-				case 45: string = NSLocalizedString(@"ChangeSortMode", @""); break;
-				case 46: string = NSLocalizedString(@"Close", @""); break;
-				case 47: string = NSLocalizedString(@"Shuffle", @""); break;
-				case 48: string = NSLocalizedString(@"Open the last page", @""); break;
-				case 49: string = NSLocalizedString(@"SwitchFullscreen", @""); break;
-				case 50: string = NSLocalizedString(@"MinimizeWindow", @""); break;
-				case 51: string = NSLocalizedString(@"EnlargeViewMode", @""); break;
-				case 52: string = NSLocalizedString(@"ReduceViewMode", @""); break;
-				case COViewerRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
-				case COViewerSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
-				case COViewerFirstFolder: string = NSLocalizedString(@"First Folder", @""); break;
-				case COViewerLastFolder: string = NSLocalizedString(@"Last Folder", @""); break;
-				case COViewerOpenSelectedItem: string = NSLocalizedString(@"Open Selected Item", @""); break;
-				case COViewerParentFolder: string = NSLocalizedString(@"Enclosing Folder", @""); break;
-				default: string = NSLocalizedString(@"unknown", @""); break;
-			}
-			return string;
-		} else if([[aTableColumn identifier] isEqualToString:@"keyname"]) {
-			return [[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"keyname"];
-		} else if([[aTableColumn identifier] isEqualToString:@"value"]) {
-			return [[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"value"];
-		} else if([[aTableColumn identifier] isEqualToString:@"switchAction"]) {
-			if ([[[currentKeyArray objectAtIndex:rowIndex] objectForKey:@"switchAction"] boolValue] == YES) {
-				return @"*";
-			}
-			return nil;
-		}
-	} else if (aTableView == mouseTableView) {
-		if (rowIndex >= [currentMouseArray count]) {
-			return @"error";
-		}
-		if([[aTableColumn identifier] isEqualToString:@"action"]) {
-			NSString *string;
-			int action = [[[currentMouseArray objectAtIndex:rowIndex] objectForKey:@"action"] intValue];
-			if (rowIndex > 0) {
-				if (action == [[[currentMouseArray objectAtIndex:rowIndex-1] objectForKey:@"action"] intValue]) {
-					return @"";
-				}
-			}
-			switch (action) {
-				case 0: string = NSLocalizedString(@"Next/PrevPage**", @""); break;
-				case 1: string = NSLocalizedString(@"HalfNext/PrevPage**", @""); break;
-				case 2: string = NSLocalizedString(@"Last/TopPage**", @""); break;
-				case 3: string = NSLocalizedString(@"Next/PrevBookmark**", @""); break;
-				case 4: string = NSLocalizedString(@"Next/PrevFolder(Archive)**", @""); break;
-				case 5: string = NSLocalizedString(@"Skip/BackSkip**", @""); break;
-				case 6: string = NSLocalizedString(@"NextPage", @""); break;
-				case 7: string = NSLocalizedString(@"PreviousPage", @""); break;
-				case 8: string = NSLocalizedString(@"HalfNextPage", @""); break;
-				case 9: string = NSLocalizedString(@"HalfPreviousPage", @""); break;
-				case 10: string = NSLocalizedString(@"Go to LastPage", @""); break;
-				case 11: string = NSLocalizedString(@"Go to FirstPage", @""); break;
-				case 12: string = NSLocalizedString(@"NextBookmark", @""); break;
-				case 13: string = NSLocalizedString(@"PreviousBookmark", @""); break;
-				case 14: string = NSLocalizedString(@"NextFolder(Archive)", @""); break;
-				case 15: string = NSLocalizedString(@"PreviousFolder(Archive)", @""); break;
-				case 16: string = NSLocalizedString(@"Add/RemoveBookmark", @""); break;
-				case 17: string = NSLocalizedString(@"SwitchSingle/Bind", @""); break;
-				case 18: string = NSLocalizedString(@"ShowNumber", @""); break;
-				case 19: string = NSLocalizedString(@"Skip", @""); break;
-				case 20: string = NSLocalizedString(@"BackSkip", @""); break;
-				case 21: string = NSLocalizedString(@"ViewOriginal(right)", @""); break;
-				case 22: string = NSLocalizedString(@"ViewOriginal(left)", @""); break;
-				case 23: string = NSLocalizedString(@"Slideshow", @""); break;
-				case 24: string = NSLocalizedString(@"Show Thumbnail", @""); break;
-				case 25: string = NSLocalizedString(@"ChangeReadMode", @""); break;
-				case 26: string = NSLocalizedString(@"ShowPageBar", @""); break;
-				case 27: string = NSLocalizedString(@"ViewOriginal(L/R)**", @""); break;
-				case 28: string = NSLocalizedString(@"Show in Finder(left)", @""); break;
-				case 29: string = NSLocalizedString(@"Show in Finder(right)", @""); break;
-				case 30: string = NSLocalizedString(@"Show in Finder(L/R)**", @""); break;
-				case 31: string = NSLocalizedString(@"PageUp", @""); break;
-				case 32: string = NSLocalizedString(@"PageDown", @""); break;
-				case 33: string = NSLocalizedString(@"PageUp + PrevPage", @""); break;
-				case 34: string = NSLocalizedString(@"PageDown + NextPage", @""); break;
-				case 35: string = NSLocalizedString(@"ScrollToTop", @""); break;
-				case 36: string = NSLocalizedString(@"ScrollToEnd", @""); break;
-				case 37: string = NSLocalizedString(@"ScrollUp", @""); break;
-				case 38: string = NSLocalizedString(@"ScrollDown", @""); break;
-				case 39: string = NSLocalizedString(@"ScrollLeft", @""); break;
-				case 40: string = NSLocalizedString(@"ScrollRight", @""); break;
-				case 41: string = NSLocalizedString(@"DragScroll", @""); break;
-				case 42: string = NSLocalizedString(@"PageUp/Down + Prev/NextPage**", @""); break;
-				case 43: string = NSLocalizedString(@"ShowLoupe", @""); break;
-				case 44: string = NSLocalizedString(@"NextSubFolder(Archive)", @""); break;
-				case 45: string = NSLocalizedString(@"PreviousSubFolder(Archive)", @""); break;
-				case 46: string = NSLocalizedString(@"Next/PrevSubFolder(Archive)**", @""); break;
-				case 47: string = NSLocalizedString(@"LoupePower+", @""); break;
-				case 48: string = NSLocalizedString(@"LoupePower-", @""); break;
-				case 49: string = NSLocalizedString(@"Rotate Right", @""); break;
-				case 50: string = NSLocalizedString(@"Rotate Left", @""); break;
-				case 51: string = NSLocalizedString(@"ChangeViewMode", @""); break;
-				case 52: string = NSLocalizedString(@"Move to Trash(right)", @""); break;
-				case 53: string = NSLocalizedString(@"Move to Trash(left)", @""); break;
-				case 54: string = NSLocalizedString(@"Move to Trash(L/R)**", @""); break;
-				case 55: string = NSLocalizedString(@"Rotate(L/R)**", @""); break;
-				case 56: string = NSLocalizedString(@"ChangeSortMode", @""); break;
-				case 57: string = NSLocalizedString(@"Close", @""); break;
-				case 58: string = NSLocalizedString(@"Shuffle", @""); break;
-				case 59: string = NSLocalizedString(@"ContextualMenu", @""); break;
-				case 60: string = NSLocalizedString(@"Open the last page", @""); break;
-				case 61: string = NSLocalizedString(@"SwitchFullscreen", @""); break;
-				case 62: string = NSLocalizedString(@"MinimizeWindow", @""); break;
-				case 63: string = NSLocalizedString(@"EnlargeViewMode", @""); break;
-				case 64: string = NSLocalizedString(@"ReduceViewMode", @""); break;
-				case COMouseRememberPosition: string = NSLocalizedString(@"Remember This Position", @""); break;
-				case COMouseSwitchback: string = NSLocalizedString(@"Switchback", @""); break;
-				case COMouseFirstFolder: string = NSLocalizedString(@"First Folder", @""); break;
-				case COMouseLastFolder: string = NSLocalizedString(@"Last Folder", @""); break;
-				case COMouseOpenSelectedItem: string = NSLocalizedString(@"Open Selected Item", @""); break;
-				case COMouseParentFolder: string = NSLocalizedString(@"Enclosing Folder", @""); break;
-				default: string = NSLocalizedString(@"unknown", @""); break;
-			}
-			return string;
-		} else if([[aTableColumn identifier] isEqualToString:@"button"]) {
-			NSString *mouseName = [[currentMouseArray objectAtIndex:rowIndex] objectForKey:@"button"];
-			if ([mouseName intValue]>=1000) {
-				switch ([mouseName intValue]) {
-					case 1000:
-						mouseName = @"swipe right";
-						break;
-					case 2000:
-						mouseName = @"swipe left";
-						break;
-					case 3000:
-						mouseName = @"swipe up";
-						break;
-					case 4000:
-						mouseName = @"swipe down";
-						break;
-					case 5000:
-						mouseName = @"pinch in";
-						break;
-					case 6000:
-						mouseName = @"pinch out";
-						break;
-					case 7000:
-						mouseName = @"rotate right";
-						break;
-					case 8000:
-						mouseName = @"rotate left";
-						break;
-					default:
-						break;
-				}
-			} else {
-				mouseName = [NSString stringWithFormat:@"button%@",mouseName];
-			}
-			
-			int temp = [[[currentMouseArray objectAtIndex:rowIndex] objectForKey:@"modifier"] intValue];
-			if (temp >= 500) {
-				mouseName = [NSString stringWithFormat:@"%@ drag down",mouseName];
-				temp -= 500;
-			} else if (temp >= 400) {
-				mouseName = [NSString stringWithFormat:@"%@ drag up",mouseName];
-				temp -= 400;
-			} else if (temp >= 300) {
-				mouseName = [NSString stringWithFormat:@"%@ drag right",mouseName];
-				temp -= 300;
-			} else if (temp >= 200) {
-				mouseName = [NSString stringWithFormat:@"%@ drag left",mouseName];
-				temp -= 200;
-			} else if (temp >= 100) {
-				mouseName = [NSString stringWithFormat:@"%@ drag",mouseName];
-				temp -= 100;
-			}
-			
-			switch (temp) {
-				case 0: mouseName = [NSString stringWithFormat:@"%@",mouseName];
-					break;
-				case 1: mouseName = [NSString stringWithFormat:@"shift+%@",mouseName];
-					break;
-				case 2: mouseName = [NSString stringWithFormat:@"option+%@",mouseName];
-					break;
-				case 4: mouseName = [NSString stringWithFormat:@"control+%@",mouseName];
-					break;
-				case 3: mouseName = [NSString stringWithFormat:@"shift+option+%@",mouseName];
-					break;
-				case 5: mouseName = [NSString stringWithFormat:@"shift+control+%@",mouseName];
-					break;
-				case 6: mouseName = [NSString stringWithFormat:@"option+control+%@",mouseName];
-					break;
-				case 7: mouseName = [NSString stringWithFormat:@"shift+option+control+%@",mouseName];
-					break;	
-				default:break;				
-			}
-			return mouseName;
-		} else if([[aTableColumn identifier] isEqualToString:@"value"]) {
-			return [[currentMouseArray objectAtIndex:rowIndex] objectForKey:@"value"];
-		} else if([[aTableColumn identifier] isEqualToString:@"switchAction"]) {
-			if ([[[currentMouseArray objectAtIndex:rowIndex] objectForKey:@"switchAction"] boolValue] == YES) {
-				return @"*";
-			}
-			return nil;
-		}
-	}
-	return nil;
-}
-
-- (void)tableView:(NSTableView *)aTableView 
-   setObjectValue:(id)anObject 
-   forTableColumn:(NSTableColumn *)aTableColumn 
-			  row:(int)rowIndex
-{
-}
-
-
-#pragma mark preferences
-// Shared by -preferences' DIALOG_CANCEL, DIALOG_OK, and NSRunAbortedResponse branches, which
-// each released and nil'd out this same set of key/mouse binding arrays identically.
-- (void)co_releaseInputArrays
-{
-	[keyArray release];
-	keyArray = nil;
-	[keyArrayMode2 release];
-	keyArrayMode2 = nil;
-	[keyArrayMode3 release];
-	keyArrayMode3 = nil;
-	[mouseArray release];
-	mouseArray = nil;
-	[mouseArrayMode2 release];
-	mouseArrayMode2 = nil;
-	[mouseArrayMode3 release];
-	mouseArrayMode3 = nil;
-	currentKeyArray = nil;
-	currentMouseArray = nil;
 }
 
 /*
@@ -1628,7 +953,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[self co_centerView:previewLimitField onReferenceView:storePreviewsCheck];
 	[pane addSubview:previewLimitField];
 
-	NSTextField *unit = [NSTextField labelWithString:@"MB"];
+	NSTextField *unit = [NSTextField labelWithString:NSLocalizedString(@"MB", @"Preview storage unit")];
 	[unit sizeToFit];
 	[self co_placeView:unit afterView:previewLimitField spacing:4];
 	[self co_centerView:unit onReferenceView:storePreviewsCheck];
@@ -1741,13 +1066,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_loadViewSettings
 {
-	NSColor *viewBackGround;
-	if ([defaults objectForKey:@"ViewBackGroundColor"]) {
-		viewBackGround = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"ViewBackGroundColor"]];
-	} else {
-		viewBackGround = [NSColor blackColor];
-	}
-	[viewBackGroundColor setCurrentColor:viewBackGround];
+	viewBackGroundColor.currentColor = COStoredColor(defaults, @"ViewBackGroundColor", NSColor.blackColor);
 	if ([defaults objectForKey:@"SyncSecondaryDisplayBackground"] != nil) {
 		[secondaryDisplayBackgroundSyncCheck setState:[defaults boolForKey:@"SyncSecondaryDisplayBackground"] ? NSControlStateValueOn : NSControlStateValueOff];
 	} else {
@@ -1757,53 +1076,66 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_saveViewSettings
 {
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[viewBackGroundColor currentColor]] forKey:@"ViewBackGroundColor"];
+	COStoreAppearance(defaults, @"ViewBackGroundColor", viewBackGroundColor.currentColor);
 	[defaults setBool:([secondaryDisplayBackgroundSyncCheck state] == NSControlStateValueOn) forKey:@"SyncSecondaryDisplayBackground"];
 }
 
-- (void)co_loadSortSettings
+static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *titles, CGFloat width)
 {
-	switch ([defaults integerForKey:@"SortMode"]) {
-		case 0:
-			[sortModePopUpButton selectItemAtIndex:0];
-			break;
-		case 1:
-			[sortModePopUpButton selectItemAtIndex:3];
-			break;
-		case 2:
-			[sortModePopUpButton selectItemAtIndex:1];
-			break;
-		case 3:
-			[sortModePopUpButton selectItemAtIndex:2];
-			break;
-		default:
-			[sortModePopUpButton selectItemAtIndex:0];
-			break;
-	}
-	[sortDescendingButton setState:[defaults boolForKey:@"SortDescending"] ? NSControlStateValueOn : NSControlStateValueOff];
-	[self co_updateSortDescendingControl];
+	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
+	menu.controlSize = NSControlSizeSmall;
+	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	menu.accessibilityLabel = label;
+	[menu addItemsWithTitles:titles];
+	[menu.widthAnchor constraintEqualToConstant:width].active = YES;
+	return menu;
 }
 
-- (void)co_saveSortSettings
+- (void)co_installReadingControls
 {
-	switch ([sortModePopUpButton indexOfSelectedItem]) {
-		case 0:
-			[defaults setInteger:0 forKey:@"SortMode"];
-			break;
-		case 1:
-			[defaults setInteger:2 forKey:@"SortMode"];
-			break;
-		case 2:
-			[defaults setInteger:3 forKey:@"SortMode"];
-			break;
-		case 3:
-			[defaults setInteger:1 forKey:@"SortMode"];
-			break;
-		break;
-	default:
-		break;
-	}
-	[defaults setBool:([sortDescendingButton state] == NSControlStateValueOn) forKey:@"SortDescending"];
+	NSView *pane = readingBox.contentView;
+	if (!pane || readingDirection) return;
+	NSString *direction = NSLocalizedString(@"Reading Direction", @"");
+	NSString *order = NSLocalizedString(@"Sort Order", @"");
+	readingDirection = COReadingPopup(direction, COReadingDirections(), 152);
+	showBookSpreads = [NSButton checkboxWithTitle:NSLocalizedString(@"Show books as spreads", @"") target:nil action:NULL];
+	showBookSpreads.controlSize = NSControlSizeSmall;
+	showBookSpreads.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+	sortField = COReadingPopup(NSLocalizedString(@"Sort By", @""), @[NSLocalizedString(@"Name", @""),
+		NSLocalizedString(@"Creation Date", @""), NSLocalizedString(@"Modification Date", @"")], 152);
+	[sortField itemAtIndex:1].tag = 2;
+	[sortField itemAtIndex:2].tag = 3;
+	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 113);
+	NSGridView *grid = [NSGridView gridViewWithViews:@[
+		@[COLayoutLabel(direction), readingDirection, showBookSpreads],
+		@[COLayoutLabel(order), sortField, sortOrder]
+	]];
+	grid.columnSpacing = 12;
+	grid.rowSpacing = 9;
+	grid.xPlacement = NSGridCellPlacementLeading;
+	grid.yPlacement = NSGridCellPlacementCenter;
+	grid.translatesAutoresizingMaskIntoConstraints = NO;
+	[pane addSubview:grid];
+	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor constant:14].active = YES;
+	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:11].active = YES;
+}
+
+- (void)co_loadReadingSettings
+{
+	COReadingSettings values = COReadingDefaults(defaults);
+	[readingDirection selectItemAtIndex:values.readMode & 1];
+	showBookSpreads.state = (values.readMode & 2) ? NSControlStateValueOff : NSControlStateValueOn;
+	[sortField selectItemWithTag:values.sortMode];
+	[sortOrder selectItemAtIndex:values.descending ? 1 : 0];
+}
+
+- (void)co_saveReadingSettings
+{
+	COSaveReadingDefaults(defaults, (COReadingSettings){
+		.readMode = (int)readingDirection.indexOfSelectedItem | (showBookSpreads.state == NSControlStateValueOn ? 0 : 2),
+		.sortMode = (int)sortField.selectedTag,
+		.descending = sortOrder.indexOfSelectedItem == 1
+	});
 }
 
 - (void)co_loadHistorySettings
@@ -1830,221 +1162,108 @@ static NSTextField *COLayoutLabel(NSString *string)
 	}
 	[defaults setInteger:[[numberOfOpenRecentTextField stringValue] intValue] forKey:@"OpenRecentLimit"];
 
-
 	[defaults setInteger:[goToLastPopUpButton indexOfSelectedItem] forKey:@"GoToLastPage"];
 }
 
 - (void)co_loadPageNumberSettings
 {
-	if ([defaults boolForKey:@"ShowNumber"]) {
-		[showPageNumCheck setState:NSControlStateValueOn];
-	} else {
-		[showPageNumCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults boolForKey:@"PageNumAutoHide"]) {
-		[pageNumAutoHideCheck setState:NSControlStateValueOn];
-	} else {
-		[pageNumAutoHideCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults objectForKey:@"TextFont"]) {
-		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextFont"]] forTextField:fontTextField];
-	} else {
-		[self co_setPreviewFont:[ViewerAccessoryGeometry defaultPageNumberFont] forTextField:fontTextField];
-	}
-
-	NSColor *textColor;
-	if ([defaults objectForKey:@"TextColor"]) {
-		textColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextColor"]];
-	} else {
-		textColor = [NSColor whiteColor];
-	}
-	[pageColor setCurrentColor:textColor];
-	[fontTextField setTextColor:textColor];
-	NSColor *textBGColor;
-	if ([defaults objectForKey:@"TextBGColor"]) {
-		textBGColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBGColor"]];
-	} else {
-		textBGColor = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBGColor setCurrentColor:textBGColor];
-	[fontTextField setBackgroundColor:textBGColor];
-	NSColor *textBorderColor;
-	if ([defaults objectForKey:@"TextBorderColor"]) {
-		textBorderColor = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"TextBorderColor"]];
-	} else {
-		textBorderColor = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBorderColor setCurrentColor:textBorderColor];
+	showPageNumCheck.state = [defaults boolForKey:@"ShowNumber"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageNumAutoHideCheck.state = [defaults boolForKey:@"PageNumAutoHide"] ? NSControlStateValueOn : NSControlStateValueOff;
+	NSColor *backdrop = [NSColor.blackColor colorWithAlphaComponent:0.8];
+	[self co_setPreviewFont:COStoredFont(defaults, @"TextFont", [ViewerAccessoryGeometry defaultPageNumberFont])
+			   forTextField:fontTextField];
+	pageColor.currentColor = COStoredColor(defaults, @"TextColor", NSColor.whiteColor);
+	pageBGColor.currentColor = COStoredColor(defaults, @"TextBGColor", backdrop);
+	pageBorderColor.currentColor = COStoredColor(defaults, @"TextBorderColor", backdrop);
+	fontTextField.textColor = pageColor.currentColor;
+	fontTextField.backgroundColor = pageBGColor.currentColor;
 }
 
 - (void)co_savePageNumberSettings
 {
-	int accessoryPlacement = [accessorySettingView pageNumPosition];
-	NSDictionary *zeroAccessoryMargin = [NSDictionary dictionaryWithObjectsAndKeys:
-										[NSNumber numberWithInt:0],@"x",
-										[NSNumber numberWithInt:0],@"y",nil];
-	[defaults setInteger:accessoryPlacement forKey:@"PageNumPosition"];
-	[defaults setObject:zeroAccessoryMargin forKey:@"Margin_Page"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[fontTextField font]] forKey:@"TextFont"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageColor currentColor]] forKey:@"TextColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBGColor currentColor]] forKey:@"TextBGColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBorderColor currentColor]] forKey:@"TextBorderColor"];
-	if ([showPageNumCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ShowNumber"];
-	} else {
-		[defaults setBool:NO forKey:@"ShowNumber"];
-	}
-
-	if ([pageNumAutoHideCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageNumAutoHide"];
-	} else {
-		[defaults setBool:NO forKey:@"PageNumAutoHide"];
-	}
+	[defaults setInteger:[accessorySettingView pageNumPosition] forKey:@"PageNumPosition"];
+	[defaults setObject:@{@"x": @0, @"y": @0} forKey:@"Margin_Page"];
+	COStoreAppearance(defaults, @"TextFont", fontTextField.font);
+	COStoreAppearance(defaults, @"TextColor", pageColor.currentColor);
+	COStoreAppearance(defaults, @"TextBGColor", pageBGColor.currentColor);
+	COStoreAppearance(defaults, @"TextBorderColor", pageBorderColor.currentColor);
+	[defaults setBool:showPageNumCheck.state == NSControlStateValueOn forKey:@"ShowNumber"];
+	[defaults setBool:pageNumAutoHideCheck.state == NSControlStateValueOn forKey:@"PageNumAutoHide"];
 }
 
 - (void)co_loadPageBarSettings
 {
-	if ([defaults boolForKey:@"ShowPageBar"]) {
-		[showPageBarCheck setState:NSControlStateValueOn];
-	} else {
-		[showPageBarCheck setState:NSControlStateValueOff];
-	}
-
-	if ([defaults boolForKey:@"PageBarAutoHide"]) {
-		[pageBarAutoHideCheck setState:NSControlStateValueOn];
-	} else {
-		[pageBarAutoHideCheck setState:NSControlStateValueOff];
-	}
-	if ([defaults boolForKey:@"PageBarShowThumbnail"]) {
-		[pageBarShowThumbCheck setState:NSControlStateValueOn];
-	} else {
-		[pageBarShowThumbCheck setState:NSControlStateValueOff];
-	}
-
-	NSColor *pageBarBG;
-	if ([defaults objectForKey:@"PageBarBGColor"]) {
-		pageBarBG = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBGColor"]];
-	} else {
-		pageBarBG = [[NSColor blackColor] colorWithAlphaComponent:0.8];
-	}
-	[pageBarBGColor setCurrentColor:pageBarBG];
-	[pageBarFontTextField setBackgroundColor:pageBarBG];
-	NSColor *pageBarBorder;
-	if ([defaults objectForKey:@"PageBarBorderColor"]) {
-		pageBarBorder = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarBorderColor"]];
-	} else {
-		pageBarBorder = [NSColor whiteColor];
-	}
-	[pageBarBorderColor setCurrentColor:pageBarBorder];
-	NSColor *pageBarReaded;
-	if ([defaults objectForKey:@"PageBarReadedColor"]) {
-		pageBarReaded = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarReadedColor"]];
-	} else {
-		pageBarReaded = [[NSColor whiteColor] colorWithAlphaComponent:0.5];
-	}
-	[pageBarReadedColor setCurrentColor:pageBarReaded];
-	NSColor *pageBarFont;
-	if ([defaults objectForKey:@"PageBarFontColor"]) {
-		pageBarFont = [NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarFontColor"]];
-	} else {
-		pageBarFont = [NSColor whiteColor];
-	}
-	[pageBarFontColor setCurrentColor:pageBarFont];
-	[pageBarFontTextField setTextColor:pageBarFont];
-	if ([defaults objectForKey:@"PageBarTextFont"]) {
-		[self co_setPreviewFont:[NSUnarchiver unarchiveObjectWithData:[defaults objectForKey:@"PageBarTextFont"]] forTextField:pageBarFontTextField];
-	} else {
-		[self co_setPreviewFont:[NSFont userFontOfSize:14] forTextField:pageBarFontTextField];
-	}
+	showPageBarCheck.state = [defaults boolForKey:@"ShowPageBar"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageBarAutoHideCheck.state = [defaults boolForKey:@"PageBarAutoHide"] ? NSControlStateValueOn : NSControlStateValueOff;
+	pageBarShowThumbCheck.state = [defaults boolForKey:@"PageBarShowThumbnail"] ? NSControlStateValueOn : NSControlStateValueOff;
+	[self co_setPreviewFont:COStoredFont(defaults, @"PageBarTextFont", [NSFont userFontOfSize:14])
+			   forTextField:pageBarFontTextField];
+	pageBarBGColor.currentColor = COStoredColor(defaults, @"PageBarBGColor", [NSColor.blackColor colorWithAlphaComponent:0.8]);
+	pageBarBorderColor.currentColor = COStoredColor(defaults, @"PageBarBorderColor", NSColor.whiteColor);
+	pageBarReadedColor.currentColor = COStoredColor(defaults, @"PageBarReadedColor", [NSColor.whiteColor colorWithAlphaComponent:0.5]);
+	pageBarFontColor.currentColor = COStoredColor(defaults, @"PageBarFontColor", NSColor.whiteColor);
+	pageBarFontTextField.textColor = pageBarFontColor.currentColor;
+	pageBarFontTextField.backgroundColor = pageBarBGColor.currentColor;
 }
 
 - (void)co_savePageBarSettings
 {
-	int accessoryPlacement = [accessorySettingView pageNumPosition];
-	NSDictionary *zeroAccessoryMargin = [NSDictionary dictionaryWithObjectsAndKeys:
-										[NSNumber numberWithInt:0],@"x",
-										[NSNumber numberWithInt:0],@"y",nil];
-	[defaults setInteger:accessoryPlacement forKey:@"PageBarPosition"];
-	[defaults setObject:zeroAccessoryMargin forKey:@"Margin_PageBar"];
+	[defaults setInteger:[accessorySettingView pageNumPosition] forKey:@"PageBarPosition"];
+	[defaults setObject:@{@"x": @0, @"y": @0} forKey:@"Margin_PageBar"];
 	[defaults setObject:[accessorySettingView pageBarSize] forKey:@"PageBarSize"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarBGColor currentColor]] forKey:@"PageBarBGColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarBorderColor currentColor]] forKey:@"PageBarBorderColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarReadedColor currentColor]] forKey:@"PageBarReadedColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarFontColor currentColor]] forKey:@"PageBarFontColor"];
-	[defaults setObject:[NSArchiver archivedDataWithRootObject:[pageBarFontTextField font]] forKey:@"PageBarTextFont"];
-	if ([showPageBarCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ShowPageBar"];
-	} else {
-		[defaults setBool:NO forKey:@"ShowPageBar"];
-	}
+	COStoreAppearance(defaults, @"PageBarBGColor", pageBarBGColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarBorderColor", pageBarBorderColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarReadedColor", pageBarReadedColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarFontColor", pageBarFontColor.currentColor);
+	COStoreAppearance(defaults, @"PageBarTextFont", pageBarFontTextField.font);
+	[defaults setBool:showPageBarCheck.state == NSControlStateValueOn forKey:@"ShowPageBar"];
+	[defaults setBool:pageBarAutoHideCheck.state == NSControlStateValueOn forKey:@"PageBarAutoHide"];
+	[defaults setBool:pageBarShowThumbCheck.state == NSControlStateValueOn forKey:@"PageBarShowThumbnail"];
+}
 
-	if ([pageBarAutoHideCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageBarAutoHide"];
-	} else {
-		[defaults setBool:NO forKey:@"PageBarAutoHide"];
-	}
-	if ([pageBarShowThumbCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"PageBarShowThumbnail"];
-	} else {
-		[defaults setBool:NO forKey:@"PageBarShowThumbnail"];
-	}
+- (void)dealloc
+{
+	[secondaryDisplayBackgroundSyncCheck release];
+	[inputView release];
+	[inputEditor release];
+	[_cleanup release];
+	[super dealloc];
 }
 
 - (void)co_loadInputSettings
 {
-	keyArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArray"]];
-	keyArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode2"]];
-	keyArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"KeyArrayMode3"]];
-	mouseArray = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArray"]];
-	mouseArrayMode2 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode2"]];
-	mouseArrayMode3 = [[NSMutableArray alloc] initWithArray:[defaults arrayForKey:@"MouseArrayMode3"]];
-	switch ([keyModePopUpButton indexOfSelectedItem]) {
-		case 0:
-			currentKeyArray = keyArray;
-			break;
-		case 1:
-			currentKeyArray = keyArrayMode2;
-			break;
-		case 2:
-			currentKeyArray = keyArrayMode3;
-			break;
-		default:break;
+	[controller cancelRemoteInput];
+	if (!inputEditor) {
+		inputEditor = [[InputBindingEditor alloc] init];
+		inputView = [[InputPreferencesView alloc] initWithFrame:inputTab.view.bounds];
+		[inputTab.view addSubview:inputView];
+		__block Controller *owner = controller; // Non-retaining under MRC.
+		[inputView configure:inputEditor keys:keyActions mouse:mouseActions
+			scroll:canScrollActionPopUpButton wheel:wheelSlider
+			cancelRemote:^{ [owner cancelRemoteInput]; }];
 	}
-	switch ([mouseModePopUpButton indexOfSelectedItem]) {
-		case 0:
-			currentMouseArray = mouseArray;
-			break;
-		case 1:
-			currentMouseArray = mouseArrayMode2;
-			break;
-		case 2:
-			currentMouseArray = mouseArrayMode3;
-			break;
-		default:break;
-
-	}
-	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-	[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
-
-	[inputTableView setDataSource:(id)self];
-	[inputTableView setDelegate:(id)self];
-	[inputTableView reloadData];
-
-	[mouseTableView setDataSource:(id)self];
-	[mouseTableView setDelegate:(id)self];
-	[mouseTableView reloadData];
+	NSDictionary *factory = @{
+		@"KeyArray": [PreferenceController defaultKeyArray],
+		@"KeyArrayMode2": [PreferenceController defaultKeyArrayMode2],
+		@"KeyArrayMode3": [PreferenceController defaultKeyArrayMode3],
+		@"MouseArray": [PreferenceController defaultMouseArray],
+		@"MouseArrayMode2": [PreferenceController defaultMouseArrayMode2],
+		@"MouseArrayMode3": [PreferenceController defaultMouseArrayMode3]
+	};
+	NSMutableDictionary *arrays = [NSMutableDictionary dictionaryWithDictionary:[ShortcutMigration activeBindings:defaults]];
+	for (NSString *key in factory) if (!arrays[key]) arrays[key] = [defaults arrayForKey:key] ?: @[];
+	[inputEditor begin:arrays];
+	[inputView start:factory defaults:defaults];
 }
 
-- (void)co_saveInputSettings
+- (BOOL)isRecordingRemote
 {
-	[defaults setObject:keyArray forKey:@"KeyArray"];
-	[defaults setObject:keyArrayMode2 forKey:@"KeyArrayMode2"];
-	[defaults setObject:keyArrayMode3 forKey:@"KeyArrayMode3"];
-	[defaults setObject:mouseArray forKey:@"MouseArray"];
-	[defaults setObject:mouseArrayMode2 forKey:@"MouseArrayMode2"];
-	[defaults setObject:mouseArrayMode3 forKey:@"MouseArrayMode3"];
+	return NSApp.modalWindow == preferences && inputTab.tabView.selectedTabViewItem == inputTab && inputView.recordingRemote;
+}
+
+- (void)recordRemote:(NSString *)characters
+{
+	if ([self isRecordingRemote]) [inputView recordRemote:characters];
 }
 
 - (void)co_loadGeneralSettings
@@ -2055,7 +1274,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 	int loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 
 	int maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
-	//int skipPage = [defaults integerForKey:@"SkipPage"];
 	int singleSetting = (int)[defaults integerForKey:@"SingleSetting"];
 	BOOL readSubFolder = [defaults boolForKey:@"ReadSubFolder"];
 	float wheelSensitivity = [defaults floatForKey:@"WheelSensitivity"];
@@ -2067,17 +1285,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 	[prevPageActionPopUpButton selectItemAtIndex:prevPageAction];
 	[canScrollActionPopUpButton selectItemAtIndex:canScrollAction];
-
-	if ([defaults boolForKey:@"ChangeOpenWith"]) {
-		[changeOpenWithCheck setState:NSControlStateValueOn];
-	} else {
-		[changeOpenWithCheck setState:NSControlStateValueOff];
-	}
-	if ([defaults boolForKey:@"ChangeCreator"]) {
-		[changeCreatorCheck setState:NSControlStateValueOn];
-	} else {
-		[changeCreatorCheck setState:NSControlStateValueOff];
-	}
 
 	[hideMenubarCheck setState:[defaults boolForKey:@"DontHideMenuBar"] ? NSControlStateValueOff : NSControlStateValueOn];
 	if ([defaults boolForKey:@"ShowThumbnailWhenOpen"]) {
@@ -2107,15 +1314,11 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[fitOriginalCheck setState:NSControlStateValueOff];
 	}
 
-
-	//[skipPageTextField setStringValue:[NSString stringWithFormat:@"%d", skipPage]];
-
 	if (wheelSensitivity == 0.0) {
 		[wheelSlider setFloatValue:0.0];
 	} else {
 		[wheelSlider setFloatValue:(2.1-wheelSensitivity)];
 	}
-
 
 	if (rememberBookSettings) {
 		[rememberBookSettingsCheck setState:NSControlStateValueOn];
@@ -2123,13 +1326,11 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[rememberBookSettingsCheck setState:NSControlStateValueOff];
 	}
 
-
 	if (openLastFolder == YES) {
 		[openLastFolderCheck setState:NSControlStateValueOn];
 	} else {
 		[openLastFolderCheck setState:NSControlStateValueOff];
 	}
-
 
     if (useCalayer == YES) {
         [useCalayerCheck setState:NSControlStateValueOn];
@@ -2137,18 +1338,15 @@ static NSTextField *COLayoutLabel(NSString *string)
         [useCalayerCheck setState:NSControlStateValueOff];
     }
 
-
 	[self co_loadLayoutSettings];
 
 	[singleSettingTextField setStringValue:[NSString stringWithFormat:@"%i", singleSetting]];
-
 
 	if (readSubFolder == YES) {
 		[readSubFolderCheck setState:NSControlStateValueOn];
 	} else {
 		[readSubFolderCheck setState:NSControlStateValueOff];
 	}
-
 
 	if (loopCheck == 0) {
 		//loop
@@ -2162,31 +1360,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 	} else if (loopCheck == 3) {
 		//none
 		[loopPopUpButton selectItemAtIndex:3];
-	}
-
-
-	switch ([defaults integerForKey:@"ReadMode"]) {
-		case 0:
-			[readRightButton setState:NSControlStateValueOff];
-			[readLeftButton setState:NSControlStateValueOn];
-			[readSingleCheckButton setState:NSControlStateValueOff];
-			break;
-		case 1:
-			[readRightButton setState:NSControlStateValueOn];
-			[readLeftButton setState:NSControlStateValueOff];
-			[readSingleCheckButton setState:NSControlStateValueOff];
-			break;
-		case 2:
-			[readRightButton setState:NSControlStateValueOff];
-			[readLeftButton setState:NSControlStateValueOn];
-			[readSingleCheckButton setState:NSControlStateValueOn];
-			break;
-		case 3:
-			[readRightButton setState:NSControlStateValueOn];
-			[readLeftButton setState:NSControlStateValueOff];
-			[readSingleCheckButton setState:NSControlStateValueOn];
-			break;
-		default:break;
 	}
 
 	if (maxEnlargement == 0) {
@@ -2228,9 +1401,7 @@ static NSTextField *COLayoutLabel(NSString *string)
 		rememberBookSettings = NO;
 	}
 
-
 	[defaults setBool:rememberBookSettings forKey:@"RememberBookSettings"];
-
 
 	BOOL openLastFolder;
 	if ([openLastFolderCheck state] == NSControlStateValueOn) {
@@ -2269,30 +1440,8 @@ static NSTextField *COLayoutLabel(NSString *string)
 	}
 	[defaults setInteger:loopCheck forKey:@"LoopCheck"];
 
-
-
-	int readMode;
-	if ([readLeftButton state] == NSControlStateValueOn) {
-		if ([readSingleCheckButton state] == NSControlStateValueOn) {
-			readMode = 2;
-		} else {
-			readMode = 0;
-		}
-	} else /*if ([readRightButton state] == NSControlStateValueOn)*/ {
-		if ([readSingleCheckButton state] == NSControlStateValueOn) {
-			readMode = 3;
-		} else {
-			readMode = 1;
-		}
-	}
-	[defaults setInteger:readMode forKey:@"ReadMode"];
-
-
-
-
 	int singleSetting = [[singleSettingTextField stringValue] intValue];
 	[defaults setInteger:singleSetting forKey:@"SingleSetting"];
-
 
 	int interpolationIndex = (int)[interpolationPopUpButton indexOfSelectedItem];
 	[defaults setInteger:interpolationIndex forKey:@"Interpolation"];
@@ -2323,32 +1472,14 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 	[defaults setFloat:wheelSensitivity forKey:@"WheelSensitivity"];
 
-
-
-
-	//skipPage = [[skipPageTextField stringValue] intValue];
-	//[defaults setInteger:skipPage forKey:@"SkipPage"];
-
 	[self co_saveLayoutSettings];
 
 	[defaults setDouble:COSlideshowDelay(slideshowTextField.doubleValue) forKey:@"SlideshowDelay"];
-
 
 	int prevPageAction = (int)[prevPageActionPopUpButton indexOfSelectedItem];
 	int canScrollAction = (int)[canScrollActionPopUpButton indexOfSelectedItem];
 	[defaults setInteger:prevPageAction forKey:@"PrevPageMode"];
 	[defaults setInteger:canScrollAction forKey:@"CanScrollMode"];
-
-	if ([changeOpenWithCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ChangeOpenWith"];
-	} else {
-		[defaults setBool:NO forKey:@"ChangeOpenWith"];
-	}
-	if ([changeCreatorCheck state]==NSControlStateValueOn) {
-		[defaults setBool:YES forKey:@"ChangeCreator"];
-	} else {
-		[defaults setBool:NO forKey:@"ChangeCreator"];
-	}
 
 	[defaults setBool:([hideMenubarCheck state] != NSControlStateValueOn) forKey:@"DontHideMenuBar"];
 	if ([showThumbnailCheck state]==NSControlStateValueOn) {
@@ -2362,6 +1493,16 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[defaults setInteger:[changeCurrentFolderPopUpButton indexOfSelectedItem] forKey:@"ChangeCurrentFolder"];
 }
 
+- (BOOL)tabView:(NSTabView *)tabView shouldSelectTabViewItem:(NSTabViewItem *)item
+{
+	// Move focus out of the outgoing pane before AppKit transfers it to the next field.
+	NSWindow *panel = tabView.window;
+	NSResponder *focus = panel.firstResponder;
+	if (item == tabView.selectedTabViewItem || ![focus isKindOfClass:NSView.class] ||
+		![(NSView *)focus isDescendantOf:tabView.selectedTabViewItem.view]) return YES;
+	return [panel makeFirstResponder:panel.contentView];
+}
+
 - (void)preferences
 {
 	[accessorySettingView setPreferences];
@@ -2369,78 +1510,46 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 	[self co_loadInputSettings];
 	[self co_loadGeneralSettings];
-	[self co_loadSortSettings];
-
-	/*history*/
+	[self co_loadReadingSettings];
 	[self co_loadHistorySettings];
-
-	/*pageBar*/
 	[self co_loadPageBarSettings];
-
 	[self co_loadLoupeSettings];
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
-
-	/*pagenumber*/
 	[self co_loadPageNumberSettings];
 
-	if ([window isVisible]) {
-		[preferences setLevel:NSModalPanelWindowLevel];
-	}
-	int result;
-	result = (int)[[NSApplication sharedApplication] runModalForWindow:preferences];
+	if (window.visible) preferences.level = NSModalPanelWindowLevel;
+	[preferences makeFirstResponder:preferences.contentView];
+	NSModalResponse result = [NSApp runModalForWindow:preferences];
+	[inputView finish];
 	[preferences orderOut:self];
-	
-	if(result == DIALOG_CANCEL) {
-		[self co_releaseInputArrays];
-        return;
-    } else if(result == DIALOG_OK) {
-		[self co_saveGeneralSettings];
-
-		[self co_saveInputSettings];
-
-		/*
-		[accessorySettingView pageBarPosition];
-		[accessorySettingView pageBarMargin];
-		[accessorySettingView pageBarSize];
-		[accessorySettingView pageStringPosition];
-		[accessorySettingView pageMargin];
-		*/
-
-		/*pageNum*/
-		[self co_savePageNumberSettings];
-		/*pageBar*/
-		[self co_savePageBarSettings];
-
-		[self co_saveLoupeSettings];
-		[self co_saveCacheSettings];
-		[self co_saveViewSettings];
-
-		[self co_saveSortSettings];
-
-		[self co_saveHistorySettings];
-
-		[defaults synchronize];
-		
-		
-		
-		[self co_releaseInputArrays];
-		
-		
-		if ([window isVisible]) {
-			[[NSApp keyWindow] makeKeyAndOrderFront:self];
-		}
-		[controller setPreferences];
+	if (result != NSModalResponseOK) {
+		[inputEditor cancel];
+		if (result == NSModalResponseAbort) [NSApp.keyWindow makeKeyAndOrderFront:self];
 		return;
-    } else if(result == NSRunAbortedResponse) {
-		[self co_releaseInputArrays];
-		[[NSApp keyWindow] makeKeyAndOrderFront:self];
-		return;
-    }
+	}
+
+	[self co_saveGeneralSettings];
+	if (inputEditor.hasChanges && ![inputEditor commitTo:defaults]) {
+		NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+		alert.messageText = NSLocalizedString(@"Input.SaveFailed", @"");
+		[alert runModal];
+	}
+	[inputEditor cancel];
+	[self co_savePageNumberSettings];
+	[self co_savePageBarSettings];
+	[self co_saveLoupeSettings];
+	[self co_saveCacheSettings];
+	[self co_saveViewSettings];
+	[self co_saveReadingSettings];
+	[self co_saveHistorySettings];
+	if (window.visible) [NSApp.keyWindow makeKeyAndOrderFront:self];
+	[controller setPreferences];
 }
 
 - (IBAction)sheetOk:(id)sender
 {
+	if (preferences.attachedSheet) return;
 	if (previewLimitField.currentEditor && ![preferences makeFirstResponder:nil]) return;
 	if (storePreviewsCheck.state == NSControlStateValueOn && ![self co_previewByteLimit]) {
 		[advancedTab.tabView selectTabViewItem:advancedTab];
@@ -2450,12 +1559,13 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[previewLimitField selectText:nil];
 		return;
 	}
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_OK];
+	[NSApp stopModalWithCode:NSModalResponseOK];
 }
 
 - (IBAction)sheetCancel:(id)sender
 {
-	[[NSApplication sharedApplication] stopModalWithCode:DIALOG_CANCEL];
+	if (preferences.attachedSheet) return;
+	[NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
 - (IBAction)setValueToSlider:(id)sender
@@ -2477,173 +1587,40 @@ static NSTextField *COLayoutLabel(NSString *string)
 	}
 }
 
-- (BOOL)validateMenuItem:(NSMenuItem *)anItem
-{
-	if ([inputTabView indexOfTabViewItem:[inputTabView selectedTabViewItem]] == 0) {
-		if ([keyModePopUpButton indexOfSelectedItem] == 0) {
-			if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollToTop", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollToEnd", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageUp", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageDown", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageUp + PrevPage", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageDown + NextPage", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollUp", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollDown", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollLeft", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollRight", @"")] == YES) {
-				return NO;
-			}
-		} else if ([keyModePopUpButton indexOfSelectedItem] == 1) {
-			if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollLeft", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollRight", @"")] == YES) {
-				return NO;
-			}
-		}
-		return YES;
-	} else {
-		if ([mouseModePopUpButton indexOfSelectedItem] == 0) {
-			if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollToTop", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollToEnd", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageUp", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageDown", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageUp + PrevPage", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageDown + NextPage", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollUp", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollDown", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollLeft", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollRight", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"PageUp/Down + Prev/NextPage", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"DragScroll", @"")] == YES) {
-				return NO;
-			}
-		} else if ([mouseModePopUpButton indexOfSelectedItem] == 1) {
-			if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollLeft", @"")] == YES) {
-				return NO;
-			} else if ([[anItem title] isEqualToString:NSLocalizedString(@"ScrollRight", @"")] == YES) {
-				return NO;
-			}
-		}
-		if ([mouseModePopUpButton indexOfSelectedItem] != 0) {
-			if ([mousePanelClickPopUpButton indexOfSelectedItem] != 1) {
-				if ([[anItem title] isEqualToString:NSLocalizedString(@"DragScroll", @"")] == YES) {
-					return NO;
-				}
-			}
-		}
-		return YES;
-	}
-}
-
-- (IBAction)selectedKeyMode:(id)sender
-{
-	switch ([sender indexOfSelectedItem]) {
-		case 0:
-			currentKeyArray = keyArray;
-			break;
-		case 1:
-			currentKeyArray = keyArrayMode2;
-			break;
-		case 2:
-			currentKeyArray = keyArrayMode3;
-			break;
-		default:break;
-	}
-	
-	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-	[inputTableView reloadData];
-}
-
-- (IBAction)selectedMouseMode:(id)sender
-{
-	
-	switch ([sender indexOfSelectedItem]) {
-		case 0:
-			currentMouseArray = mouseArray;
-			break;
-		case 1:
-			currentMouseArray = mouseArrayMode2;
-			break;
-		case 2:
-			currentMouseArray = mouseArrayMode3;
-			break;
-		default:break;
-	}
-	[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
-	[mouseTableView reloadData];
-}
-
-
-
-- (IBAction)dummyAction:(id)sender
-{
-	if (sender == mousePanelButtonPopUpButton) {
-		if ([mousePanelButtonPopUpButton selectedTag]>=1000) {
-			[mousePanelClickPopUpButton setEnabled:NO];
-		} else {
-			[mousePanelClickPopUpButton setEnabled:YES];
-		}
-	}
-	[[mousePanelActionPopUpButton menu] update];
-	[[mousePanelButtonPopUpButton menu] update];
-	[[mousePanelClickPopUpButton menu] update];
-}
-
 - (IBAction)disposeSettings:(id)sender
 {
-    NSBeginAlertSheet(NSLocalizedString(@"Disposing of settings",@""),
-					  NSLocalizedString(@"OK",@""), 
-					  NSLocalizedString(@"Cancel",@""), 
-					  nil, 
-					  preferences, 
-					  self, 
-					  @selector(sureDisposeSettingAlertSheetDidEnd:returnCode:contextInfo:), 
-					  nil, 
-					  nil, 
-					  NSLocalizedString(@"Are you sure you want to delete the setting which file is not found?",@""));
+	if (preferences.attachedSheet || self.cleanup) return;
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	alert.messageText = NSLocalizedString(@"Disposing of settings", @"");
+	alert.informativeText = NSLocalizedString(@"Remove settings, bookmarks, and reading positions for deleted books?", @"");
+	[alert addButtonWithTitle:NSLocalizedString(@"Remove", @"")];
+	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")];
+	[alert beginSheetModalForWindow:preferences completionHandler:^(NSModalResponse response) {
+		if (response == NSAlertFirstButtonReturn) [self beginSettingsCleanup];
+	}];
 }
-- (void)sureDisposeSettingAlertSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
+
+- (void)beginSettingsCleanup
 {
-    [sheet orderOut:self];
-	
-	if(returnCode == NSAlertDefaultReturn) {
-		[[NSApplication sharedApplication] beginSheet:disposeSettingPanel 
-									   modalForWindow:preferences 
-										modalDelegate:self 
-									   didEndSelector:@selector(disposeSettingSheetDidEnd:returnCode:contextInfo:) 
-										  contextInfo:nil];
-		
-		COSettingsCleanup *job = [[[COSettingsCleanup alloc] init] autorelease];
-		job.books = [defaults dictionaryForKey:@"BookSettings"];
-		job.keys = job.books.keyEnumerator;
-		job.pages = [defaults arrayForKey:@"LastPages"];
-		job.keptBooks = [NSMutableDictionary dictionary];
-		job.keptPages = [NSMutableArray array];
-		self.cleanup = job;
-		[disposeSettingProgress setMaxValue:job.books.count + job.pages.count];
-		[disposeSettingProgress setDoubleValue:0];
-		[self scheduleSettingsCleanup:job];
-	}
+	COBookRecords *records = [[[COBookRecords alloc] initWithDefaults:defaults] autorelease];
+	COSettingsCleanup *job = [records settingsCleanup];
+	self.cleanup = job;
+	disposeSettingProgress.maxValue = job.count;
+	disposeSettingProgress.doubleValue = 0;
+	[preferences beginSheet:disposeSettingPanel completionHandler:^(NSModalResponse response) {
+		[disposeSettingPanel orderOut:self];
+		if (self.cleanup == job) self.cleanup = nil;
+		NSAlert *result = [[[NSAlert alloc] init] autorelease];
+		if (response == NSModalResponseOK) {
+			result.messageText = NSLocalizedString(@"Disposing of settings was completed", @"");
+			result.informativeText = [NSString localizedStringWithFormat:
+				NSLocalizedString(@"Records removed: %lu. Deferred: %lu.", @""), (unsigned long)job.removed, (unsigned long)job.deferred];
+		} else {
+			result.messageText = NSLocalizedString(@"Disposing of settings was canceled", @"");
+		}
+		[result beginSheetModalForWindow:preferences completionHandler:nil];
+	}];
+	[self scheduleSettingsCleanup:job];
 }
 
 - (void)scheduleSettingsCleanup:(COSettingsCleanup *)job
@@ -2656,63 +1633,27 @@ static NSTextField *COLayoutLabel(NSString *string)
 - (void)disposeSettingMethod:(COSettingsCleanup *)job
 {
 	if (job != self.cleanup) return;
-	NSUInteger total = job.books.count + job.pages.count;
-	if (job.processed < total) {
-		id key = [job.keys nextObject];
-		NSDictionary *entry = key ? job.books[key] : job.pages[job.processed - job.books.count];
-		NSString *path = [controller pathForBookEntry:entry];
-		if (path && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
-			if (key) job.keptBooks[key] = entry;
-			else [job.keptPages addObject:entry];
-		}
-		job.processed++;
-		[disposeSettingProgress setDoubleValue:job.processed];
-		if (job != self.cleanup) return;
+	BOOL finished = [job advanceWithResolver:^NSString *(NSDictionary *entry) {
+		return [controller pathForBookEntry:entry];
+	}];
+	if (job != self.cleanup) return;
+	disposeSettingProgress.doubleValue = job.processed;
+	if (!finished) {
 		[self scheduleSettingsCleanup:job];
 		return;
 	}
 	self.cleanup = nil;
-	[defaults setObject:job.keptBooks forKey:@"BookSettings"];
-	[defaults setObject:job.keptPages forKey:@"LastPages"];
-	[defaults synchronize];
-	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_OK];
+	[preferences endSheet:disposeSettingPanel returnCode:NSModalResponseOK];
 }
 
 - (IBAction)disposeSettingsCancel:(id)sender
 {
 	if (!self.cleanup) return;
+	[self.cleanup cancel];
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(disposeSettingMethod:) object:self.cleanup];
 	self.cleanup = nil;
-	[[NSApplication sharedApplication] endSheet:disposeSettingPanel returnCode:DIALOG_CANCEL];
+	[preferences endSheet:disposeSettingPanel returnCode:NSModalResponseCancel];
 }
-
-- (void)disposeSettingSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-	self.cleanup = nil;
-	[disposeSettingPanel orderOut:self];
-	
-	NSString *message;
-	if (returnCode==DIALOG_CANCEL) {
-		message = NSLocalizedString(@"Disposing of settings was canceled",@"");
-	} else {
-		message = NSLocalizedString(@"Disposing of settings was completed",@"");
-	}
-	
-    NSBeginAlertSheet(NSLocalizedString(@"Disposing of settings",@""),
-					  NSLocalizedString(@"OK",@""), 
-					  nil, 
-					  nil, 
-					  preferences, 
-					  self, 
-					  @selector(completeDisposeSettingAlertSheetDidEnd:returnCode:contextInfo:), 
-					  nil, 
-					  nil, 
-                      @"%@", message);
-}
-- (void)completeDisposeSettingAlertSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-    [sheet orderOut:self];
-}
-
 
 #pragma mark fontConfig
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField
@@ -2722,88 +1663,60 @@ static NSTextField *COLayoutLabel(NSString *string)
 	NSString *name = [font displayName] ?: [font fontName];
 	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
 	[button setTitle:name];
-	[button setToolTip:[NSString localizedStringWithFormat:@"%@ · %g pt", name, [font pointSize]]];
+	[button setToolTip:[NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize]];
 }
 
-
-/*
- The Page Number and Page Bar font-panel controls (-showFontPanel:/
- -showPageBarFontPanel:, -changeFont:/-changePageBarFont:, and the color
- setters below) are structurally identical, differing only in which text
- field they target - and, for the panel-opening pair, which selector
- NSFontManager should call back on. Shared here rather than duplicated.
- */
 - (void)co_showFontPanelForTextField:(NSTextField *)textField changeAction:(SEL)changeAction
 {
 	NSFontPanel *fontPanel = [[NSFontManager sharedFontManager] fontPanel:YES];
 	[[NSFontManager sharedFontManager] setSelectedFont:[textField font] isMultiple:NO];
 	[fontPanel setLevel:NSMainMenuWindowLevel];
-	[fontPanel setDelegate:(id)self];
+	[fontPanel setDelegate:self];
 	[[NSFontManager sharedFontManager] setAction:changeAction];
 	[fontPanel makeKeyAndOrderFront:self];
 }
 
-- (void)co_changeFont:(id)fontManager forTextField:(NSTextField *)textField
+- (void)co_changeFont:(NSFontManager *)fontManager forTextField:(NSTextField *)textField
 {
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
 	[self co_setPreviewFont:newFont forTextField:textField];
 }
 
-- (void)co_setTextColor:(NSColor *)color forTextField:(NSTextField *)textField
-{
-	[textField setTextColor:color];
-}
-
-- (void)co_setBackgroundColor:(NSColor *)color forTextField:(NSTextField *)textField
-{
-	[textField setBackgroundColor:color];
-}
-
 - (IBAction)showFontPanel:(id)sender
 {
 	[self co_showFontPanelForTextField:fontTextField changeAction:@selector(changeFont:)];
 }
-- (void)changeFont:(id)fontManager
+- (void)changeFont:(NSFontManager *)fontManager
 {
 	[self co_changeFont:fontManager forTextField:fontTextField];
 }
 - (IBAction)changeFontColor:(id)sender
 {
-	[self co_setTextColor:[sender currentColor] forTextField:fontTextField];
+	fontTextField.textColor = [sender currentColor];
 }
 - (IBAction)changeFontBGColor:(id)sender
 {
-	[self co_setBackgroundColor:[sender currentColor] forTextField:fontTextField];
+	fontTextField.backgroundColor = [sender currentColor];
 }
-
 
 - (IBAction)showPageBarFontPanel:(id)sender
 {
 	[self co_showFontPanelForTextField:pageBarFontTextField changeAction:@selector(changePageBarFont:)];
 }
-- (void)changePageBarFont:(id)fontManager
+- (void)changePageBarFont:(NSFontManager *)fontManager
 {
 	[self co_changeFont:fontManager forTextField:pageBarFontTextField];
 }
 - (IBAction)changePageBarFontColor:(id)sender
 {
-	[self co_setTextColor:[sender currentColor] forTextField:pageBarFontTextField];
+	pageBarFontTextField.textColor = [sender currentColor];
 }
 - (IBAction)changePageBarBGColor:(id)sender
 {
-	[self co_setBackgroundColor:[sender currentColor] forTextField:pageBarFontTextField];
+	pageBarFontTextField.backgroundColor = [sender currentColor];
 }
 
-/*
- Shared reset-to-defaults plumbing for -resetPageNumberAppearance:/
- -resetPageBarAppearance:: set a font on a text field, then restore its
- text/background colors along with the matching color-swatch buttons,
- and a separate border-color swatch. The two callers differ in which
- checkboxes they flip on, which font/colors they reset to, and (Page
- Bar only) an extra "read" color swatch, so those stay in each
- IBAction - only this text-field/color-swatch part is identical.
- */
 - (void)co_resetTextField:(NSTextField *)textField
 					  font:(NSFont *)font
 				 fontColor:(NSColor *)fontColor
@@ -2851,786 +1764,10 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[pageBarReadedColor setCurrentColor:[[NSColor whiteColor] colorWithAlphaComponent:0.5]];
 }
 
-- (NSFontPanelModeMask) validModesForFontPanel : (NSFontPanel *) fontPanel
+- (NSFontPanelModeMask)validModesForFontPanel:(NSFontPanel *)fontPanel
 {
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 1040
-	if([NSObject respondsToSelector:@selector(finalize)]){
-		return (NSFontPanelAllModesMask - NSFontPanelAllEffectsModeMask);
-	}
-#endif
-	
-	return NSFontPanelStandardModesMask;
+	return NSFontPanelModeMaskFace | NSFontPanelModeMaskSize | NSFontPanelModeMaskCollection;
 }
-- (BOOL)commitInputToBindings:(NSMutableArray *)bindings
-{
-	if (!self.bindingBeingEdited) {
-		[bindings addObject:lastInput];
-	} else {
-		NSUInteger index = [bindings indexOfObjectIdenticalTo:self.bindingBeingEdited];
-		if (index == NSNotFound) {
-			NSBeep();
-			return NO;
-		}
-		[bindings replaceObjectAtIndex:index withObject:lastInput];
-		self.bindingBeingEdited = nil;
-	}
-	return YES;
-}
-
-#pragma mark mouseConfig
-- (IBAction)mouseConfig:(id)sender
-{
-	self.bindingBeingEdited = nil;
-	NSArray *menuArray = [[mousePanelActionPopUpButton menu] itemArray];
-	NSArray *subMenuArray;
-	int i,ii;
-	for (i=0;i<[menuArray count];i++) {
-		if ([[menuArray objectAtIndex:i] hasSubmenu]) {
-			subMenuArray = [[[menuArray objectAtIndex:i] submenu] itemArray];
-			for (ii=0;ii<[subMenuArray count];ii++) {
-				[[subMenuArray objectAtIndex:ii] setTarget:self];
-				[[subMenuArray objectAtIndex:ii] setAction:@selector(mousePanelActionPopUpButtonAction:)];
-			}
-		} else {
-			[[menuArray objectAtIndex:i] setTarget:self];
-			[[menuArray objectAtIndex:i] setAction:@selector(mousePanelActionPopUpButtonAction:)];
-		}
-	}
-	
-	[mousePanelActionPopUpButton setTitle:@"Action"];
-	[mousePanelClickPopUpButton selectItemAtIndex:0];
-	[mousePanelButtonPopUpButton selectItemAtIndex:0];
-	[mousePanelSwitchActionCheck setEnabled:NO];
-	[mouseValueTextField setEnabled:NO];
-	lastInput = nil;
-	[[NSApplication sharedApplication] beginSheet:mouseConfigPanel 
-								   modalForWindow:preferences 
-									modalDelegate:self 
-								   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:) 
-									  contextInfo:nil];
-}
-
-
-- (IBAction)mouseConfigDelete:(id)sender
-{
-	if ([mouseTableView selectedRow] >= 0) {
-		[currentMouseArray removeObjectAtIndex:[mouseTableView selectedRow]];
-		[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
-		[mouseTableView reloadData];
-	} else {
-		NSBeep();
-	}
-}
-
-- (IBAction)mousePanelOk:(id)sender
-{
-	if (!lastInput) {
-		NSBeep();
-		return;
-	}
-	
-	NSMutableDictionary *mouse = lastInput;
-	int action = [[lastInput objectForKey:@"action"] intValue];
-	if (action < 0) {
-		NSBeep();
-		return;
-	}
-	switch (action) {
-		case 5: case 19: case 20: case 37: case 38: case 39: case 40:
-			[mouse setObject:[NSNumber numberWithInt:[[mouseValueTextField stringValue] intValue]] forKey:@"value"];
-			break;
-		case 47: case 48:
-			[mouse setObject:[NSNumber numberWithFloat:[[mouseValueTextField stringValue] floatValue]] forKey:@"value"];
-			break;
-		default:
-			break;
-			
-	}
-	
-	[mouse setObject:[NSNumber numberWithInt:(int)[mousePanelButtonPopUpButton selectedTag]] forKey:@"button"];
-	int cMod = 0;
-	if ([mousePanelShiftCheck state] == NSControlStateValueOn) {
-		cMod += 1;
-	}
-	if ([mousePanelOptionCheck state] == NSControlStateValueOn) {
-		cMod += 2;
-	}
-	if ([mousePanelControlCheck state] == NSControlStateValueOn) {
-		cMod += 4;
-	}
-	if ([mousePanelClickPopUpButton isEnabled]) {
-		switch ([mousePanelClickPopUpButton indexOfSelectedItem]) {
-			case 1:
-				cMod += 100;
-				break;
-			case 2:
-				cMod += 200;
-				break;
-			case 3:
-				cMod += 300;
-				break;
-			case 4:
-				cMod += 400;
-				break;
-			case 5:
-				cMod += 500;
-				break;
-			case 6:
-				cMod += 600;
-				break;
-			case 7:
-				cMod += 700;
-				break;
-			case 8:
-				cMod += 800;
-				break;
-			case 9:
-				cMod += 900;
-				break;
-			case 10:
-				cMod += 1000;
-				break;
-			default:break;
-		}
-	}
-	[mouse setObject:[NSNumber numberWithInt:cMod] forKey:@"modifier"];
-	
-	if ([mousePanelSwitchActionCheck isEnabled] && [mousePanelSwitchActionCheck state] == NSControlStateValueOn) {
-		[mouse setObject:[NSNumber numberWithBool:YES] forKey:@"switchAction"];
-	} else {
-		[mouse removeObjectForKey:@"switchAction"];
-	}
-	
-	if (![self commitInputToBindings:currentMouseArray]) return;
-	[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
-	[mouseTableView reloadData];
-    [mouseTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:[currentMouseArray indexOfObject:mouse]] byExtendingSelection:NO];
-	[mouseTableView scrollRowToVisible:[currentMouseArray indexOfObject:mouse]];
-	[[NSApplication sharedApplication] endSheet:mouseConfigPanel returnCode:DIALOG_OK];
-	[lastInput release];
-	lastInput = nil;
-}
-
-- (IBAction)mousePanelCancel:(id)sender
-{
-	self.bindingBeingEdited = nil;
-	if (lastInput) {
-		[lastInput release];
-		lastInput = nil;
-	}
-	[[NSApplication sharedApplication] endSheet:mouseConfigPanel returnCode:DIALOG_CANCEL];
-}
-
-- (IBAction)mousePanelActionPopUpButtonAction:(id)sender
-{
-	NSNumberFormatter *fo = [mouseValueTextField formatter];
-	switch ([sender tag]) {
-		case 5: case 19: case 20:
-			[fo setFormat:@"0;0;(0)"];
-			[mouseValueTextField setEnabled:YES];
-			[mouseValueTextField setStringValue:[NSString stringWithFormat:@"%i", 10]];
-			break;
-		case 37: case 38: case 39: case 40:
-			[fo setFormat:@"0;0;(0)"];
-			[mouseValueTextField setEnabled:YES];
-			[mouseValueTextField setStringValue:[NSString stringWithFormat:@"%i", 20]];
-			break;
-		case 47: case 48:
-			[fo setFormat:@"0.00;0.00;(0.00)"];
-			//[fo setFormat:@"$#,###.00;0.00;($#,##0.00)"];
-			[mouseValueTextField setEnabled:YES];
-			[mouseValueTextField setStringValue:[NSString stringWithFormat:@"%f", 1.0]];
-			break;
-		default:
-			[fo setFormat:@"0;0;(0)"];
-			[mouseValueTextField setEnabled:NO];
-			break;
-	}
-	switch ([sender tag]) {
-		case 6: case 7:
-		case 8: case 9:
-		case 10: case 11:
-		case 12: case 13:
-		case 14: case 15:
-		case 19: case 20:
-		case 33: case 34:
-		case 44: case 45:
-			[mousePanelSwitchActionCheck setEnabled:YES];
-			break;
-		default:
-			[mousePanelSwitchActionCheck setEnabled:NO];
-			break;
-	}
-	
-	[mousePanelActionPopUpButton setTitle:[sender title]];
-	
-	if (lastInput) {
-		[lastInput setObject:[NSNumber numberWithInt:(int)[sender tag]] forKey:@"action"];
-	} else {
-		lastInput = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
-			[NSNumber numberWithInt:(int)[sender tag]],@"action",
-			nil];
-	}
-}
-
-
-
-// Shared by -mouseReset:/-keyReset:, which differ only in which mode popup they read and in
-// which of two already-localized message/title string pairs they use. The message/title
-// NSLocalizedString calls stay in each caller (rather than being merged into one templated
-// string here) since ja.lproj has separate translations keyed on the exact original English
-// strings; templating them would silently fall back to English for existing translations.
-- (NSString*)co_modeLabelForResetModeIndex:(int)mode
-{
-	switch (mode) {
-		case 0: return NSLocalizedString(@"Fit to Screen",@"");
-		case 1: return NSLocalizedString(@"Fit to Screen Width",@"");
-		case 2: return NSLocalizedString(@"No Scale",@"");
-		default: return nil;
-	}
-}
-
-- (void)co_showResetConfirmationWithTitle:(NSString*)title message:(NSString*)message context:(NSString*)context
-{
-	NSBeginAlertSheet(title,
-					  NSLocalizedString(@"OK",@""),
-					  NSLocalizedString(@"Cancel",@""),
-					  nil,
-					  preferences,
-					  self,
-					  @selector(runAlertSheetDidEnd:returnCode:contextInfo:),
-					  nil,
-					  context,
-                      @"%@", message);
-}
-
-- (IBAction)mouseReset:(id)sender
-{
-	int mode = (int)[mouseModePopUpButton indexOfSelectedItem];
-	NSString *modeLabel = [self co_modeLabelForResetModeIndex:mode];
-	if (!modeLabel) {
-		NSBeep();
-		return;
-	}
-	NSString *message = [NSString stringWithFormat:NSLocalizedString(@"Are you sure you want to reset the %@ mode mouse setting?",@""), modeLabel];
-	NSString *title = [NSString stringWithFormat:NSLocalizedString(@"Reset mouse setting",@"")];
-	[self co_showResetConfirmationWithTitle:title message:message context:@"mouse"];
-}
-
-#pragma mark keyConfig
-
-- (BOOL)inKeyEdit
-{
-	if ([keyConfigPanel isKeyWindow] && [[keyPanelTextView backgroundColor] isEqualTo:[NSColor lightGrayColor]]) {
-		return YES;
-	}
-	return NO;
-}
-- (void)setKeyCharacters:(NSString*)characters
-{
-    unichar character = [characters characterAtIndex: 0];
-	NSString *keyName;
-	switch(character) {
-		case kRemoteButtonPlus:
-			keyName = @"AppleRemote Volume up";			
-			break;
-		case kRemoteButtonMinus:
-			keyName = @"AppleRemote Volume down";
-			break;			
-		case kRemoteButtonMenu:
-			keyName = @"AppleRemote Menu";
-			break;			
-		case kRemoteButtonPlay:
-			keyName = @"AppleRemote Play";
-			break;			
-		case kRemoteButtonRight:	
-			keyName = @"AppleRemote Right";
-			break;			
-		case kRemoteButtonLeft:
-			keyName = @"AppleRemote Left";
-			break;			
-		case kRemoteButtonRight_Hold:
-			//keyName = @"AppleRemote Right holding";	
-			keyName = @"AppleRemote Right";
-			break;	
-		case kRemoteButtonLeft_Hold:
-			//keyName = @"AppleRemote Left holding";	
-			keyName = @"AppleRemote Left";	
-			break;			
-		case kRemoteButtonPlus_Hold:
-			//keyName = @"AppleRemote Volume up holding";	
-			keyName = @"AppleRemote Volume up";	
-			break;				
-		case kRemoteButtonMinus_Hold:			
-			//keyName = @"AppleRemote Volume down holding";
-			keyName = @"AppleRemote Volume down";	
-			break;				
-		case kRemoteButtonPlay_Hold:
-			//keyName = @"AppleRemote Play (sleep mode)";
-			keyName = @"AppleRemote Play";
-			break;			
-		case kRemoteButtonMenu_Hold:
-			//keyName = @"AppleRemote Menu (long)";
-			keyName = @"AppleRemote Menu";
-			break;
-		case kRemoteControl_Switched:
-			keyName = @"AppleRemote Remote Control Switched";
-			break;
-		default:
-			keyName = [NSString stringWithFormat:@"AppleRemote button%@",characters];
-			break;
-	}
-	
-	unsigned int cMod = 100;
-	
-	if (lastInput) {
-		[lastInput setObject:keyName forKey:@"keyname"];
-		[lastInput setObject:characters forKey:@"key"];
-		[lastInput setObject:[NSNumber numberWithInt:cMod] forKey:@"modifier"];
-	} else {
-		lastInput = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
-			[NSNumber numberWithInt:-1],@"action",
-			keyName,@"keyname",
-			characters,@"key",
-			[NSNumber numberWithInt:cMod],@"modifier",
-			nil];
-	}
-	[keyPanelTextView setString:keyName];
-	
-	[keyPanelPopUpButton setEnabled:YES];
-}
-
-- (IBAction)keyConfig:(id)sender
-{		
-	self.bindingBeingEdited = nil;
-	NSArray *menuArray = [[keyPanelPopUpButton menu] itemArray];
-	NSArray *subMenuArray;
-	int i,ii;
-	for (i=0;i<[menuArray count];i++) {
-		if ([[menuArray objectAtIndex:i] hasSubmenu]) {
-			subMenuArray = [[[menuArray objectAtIndex:i] submenu] itemArray];
-			for (ii=0;ii<[subMenuArray count];ii++) {
-				[[subMenuArray objectAtIndex:ii] setTarget:self];
-				[[subMenuArray objectAtIndex:ii] setAction:@selector(keyPanelPopUpButtonAction:)];
-			}
-		} else {
-			[[menuArray objectAtIndex:i] setTarget:self];
-			[[menuArray objectAtIndex:i] setAction:@selector(keyPanelPopUpButtonAction:)];
-		}
-	}
-	
-	[keyPanelPopUpButton setTitle:@"Action"];
-	[keyValueTextField setEnabled:NO];
-	[keyPanelPopUpButton setEnabled:NO];
-	[keyPanelSwitchActionCheck setEnabled:NO];
-	lastInput = nil;
-	[keyPanelTextView setString:@"Push any key..."];
-	[[NSApplication sharedApplication] beginSheet:keyConfigPanel 
-								   modalForWindow:preferences 
-									modalDelegate:self 
-								   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:) 
-									  contextInfo:nil];
-}
-
-
-
-
-- (void)keyConfigAction:(id)sender
-{
-	NSString *keyName;
-	NSString *characters = [sender charactersIgnoringModifiers];
-	if (!characters.length) return;
-	unichar character = [characters characterAtIndex:0];
-	if (character == NSLeftArrowFunctionKey) {
-		keyName = @"left arrow";
-	} else if (character == NSRightArrowFunctionKey) {
-		keyName = @"right arrow";
-	} else if (character == NSUpArrowFunctionKey) {
-		keyName = @"up arrow";
-	} else if (character == NSDownArrowFunctionKey) {
-		keyName = @"down arrow";
-	} else if (character == NSPageUpFunctionKey) {
-		keyName = @"page up";
-	} else if (character == NSPageDownFunctionKey) {
-		keyName = @"page down";
-	} else if (character == NSHomeFunctionKey) {
-		keyName = @"home";
-	} else if (character == NSEndFunctionKey) {
-		keyName = @"end";
-	} else if (character == NSTabCharacter || character == NSBackTabCharacter) {
-		keyName = @"tab";
-	} else if (character == NSDeleteFunctionKey) {
-		keyName = @"Fwd Delete";
-	} else if (character == NSDeleteCharacter || character == NSBackspaceCharacter) {
-		characters = @"\177";
-		keyName = @"delete";
-	} else if (character == NSHomeFunctionKey) {
-		keyName = @"home";
-	} else if (character == NSClearLineFunctionKey) {
-		keyName = @"clear";
-	} else if (character == NSHelpFunctionKey) {
-		keyName = @"help";
-	} else if (character == NSEnterCharacter) {
-		keyName = @"enter";
-	} else if (character == 0x20){
-		keyName = @"space";
-	} else if (character == NSCarriageReturnCharacter){
-		keyName = @"return";
-	} else if (character == NSF1FunctionKey) {
-		keyName = @"F1";
-	} else if (character == NSF2FunctionKey) {
-		keyName = @"F2";
-	} else if (character == NSF3FunctionKey) {
-		keyName = @"F3";
-	} else if (character == NSF4FunctionKey) {
-		keyName = @"F4";
-	} else if (character == NSF5FunctionKey) {
-		keyName = @"F5";
-	} else if (character == NSF6FunctionKey) {
-		keyName = @"F6";
-	} else if (character == NSF7FunctionKey) {
-		keyName = @"F7";
-	} else if (character == NSF8FunctionKey) {
-		keyName = @"F8";
-	} else if (character == NSF9FunctionKey) {
-		keyName = @"F9";
-	} else if (character == NSF10FunctionKey) {
-		keyName = @"F10";
-	} else if (character == NSF11FunctionKey) {
-		keyName = @"F11";
-	} else if (character == NSF12FunctionKey) {
-		keyName = @"F12";
-	} else if (character == NSF13FunctionKey) {
-		keyName = @"F13";
-	} else if (character == NSF14FunctionKey) {
-		keyName = @"F14";
-	} else if (character == NSF15FunctionKey) {
-		keyName = @"F15";
-	} else if (character == NSF16FunctionKey) {
-		keyName = @"F16";
-	} else if (character == 0x1B) {
-		[self keyPanelCancel:self];
-		return;
-	} else {
-		keyName = characters;
-	}
-	
-	
-	NSMutableString *tempKeyName = [NSMutableString string]; 
-	unsigned int cMod = COKeyModifierMaskForEvent(sender, character, YES);
-	if (cMod & COKeyModifierShift) {
-		[tempKeyName appendString:@"shift+"];
-	}
-	if (cMod & COKeyModifierOption) {
-		[tempKeyName appendString:@"option+"];
-	}
-	if (cMod & COKeyModifierControl) {
-		[tempKeyName appendString:@"control+"];
-	}
-	if (cMod & COKeyModifierCommand) {
-		[tempKeyName appendString:@"command+"];
-	}
-	if (cMod & COKeyModifierNumeric) {
-		[tempKeyName appendString:@"num "];
-	}
-	keyName = [NSString stringWithFormat:@"%@%@",tempKeyName,keyName];
-	
-	if (lastInput) {
-		[lastInput setObject:keyName forKey:@"keyname"];
-		[lastInput setObject:characters forKey:@"key"];
-		[lastInput setObject:[NSNumber numberWithInt:cMod] forKey:@"modifier"];
-	} else {
-		lastInput = [[NSMutableDictionary alloc] initWithObjectsAndKeys:
-			[NSNumber numberWithInt:-1],@"action",
-			keyName,@"keyname",
-			characters,@"key",
-			[NSNumber numberWithInt:cMod],@"modifier",
-			nil];
-	}
-	[keyPanelTextView setString:keyName];
-	
-	
-	[keyPanelPopUpButton setEnabled:YES];
-}
-
-- (IBAction)keyPanelOk:(id)sender
-{
-	if (!lastInput) {
-		NSBeep();
-		return;
-	}
-	int action = [[lastInput objectForKey:@"action"] intValue];
-	if (action < 0) {
-		NSBeep();
-		return;
-	}
-	switch (action) {
-		case 13: case 14: case 30: case 31: case 32: case 33: case 39:
-			[lastInput setObject:[NSNumber numberWithInt:[[keyValueTextField stringValue] intValue]] forKey:@"value"];
-			break;
-		case 37: case 38:
-			[lastInput setObject:[NSNumber numberWithFloat:[[keyValueTextField stringValue] floatValue]] forKey:@"value"];
-			break;
-		default:
-			break;
-			
-	}
-	if ([keyPanelSwitchActionCheck isEnabled] && [keyPanelSwitchActionCheck state] == NSControlStateValueOn) {
-		[lastInput setObject:[NSNumber numberWithBool:YES] forKey:@"switchAction"];
-	} else {
-		[lastInput removeObjectForKey:@"switchAction"];
-	}
-	
-	if (![self commitInputToBindings:currentKeyArray]) return;
-	[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-	[inputTableView reloadData];
-    [inputTableView selectRowIndexes:[NSIndexSet indexSetWithIndex:[currentKeyArray indexOfObject:lastInput]] byExtendingSelection:NO];
-	[inputTableView scrollRowToVisible:[currentKeyArray indexOfObject:lastInput]];
-	[[NSApplication sharedApplication] endSheet:keyConfigPanel returnCode:DIALOG_OK];
-	[lastInput release];
-	lastInput = nil;
-}
-
-- (IBAction)keyPanelCancel:(id)sender
-{
-	self.bindingBeingEdited = nil;
-	if (lastInput) {
-		[lastInput release];
-		lastInput = nil;
-	}
-	[[NSApplication sharedApplication] endSheet:keyConfigPanel returnCode:DIALOG_CANCEL];
-}
-
-- (IBAction)keyConfigDelete:(id)sender
-{
-	if ([inputTableView selectedRow] >= 0) {
-		[currentKeyArray removeObjectAtIndex:[inputTableView selectedRow]];
-		[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-		[inputTableView reloadData];
-	} else {
-		NSBeep();
-	}
-}
-
-- (IBAction)keyPanelPopUpButtonAction:(id)sender
-{
-	NSNumberFormatter *fo = [keyValueTextField formatter];
-	switch ([sender tag]) {
-		case 13: case 14: case 39:
-			[fo setFormat:@"0;0;(0)"];
-			[keyValueTextField setEnabled:YES];
-			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%i", 10]];
-			break;
-		case 30: case 31: case 32: case 33:
-			[fo setFormat:@"0;0;(0)"];
-			[keyValueTextField setEnabled:YES];
-			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%i", 20]];
-			break;
-		case 37: case 38:
-			[fo setFormat:@"0.00;0.00;(0.00)"];
-			[keyValueTextField setEnabled:YES];
-			[keyValueTextField setStringValue:[NSString stringWithFormat:@"%f", 1.0]];
-			break;
-		default:
-			[fo setFormat:@"0;0;(0)"];
-			[keyValueTextField setEnabled:NO];
-			break;
-	}
-	switch ([sender tag]) {
-		case 0: case 1: case 2:
-		case 3: case 4: case 5:
-		case 6: case 7: case 8:
-		case 9: case 13: case 14:
-		case 26: case 27:
-		case 35: case 36:
-			[keyPanelSwitchActionCheck setEnabled:YES];
-			break;
-		default:
-			[keyPanelSwitchActionCheck setEnabled:NO];
-			break;
-	}
-	[keyPanelPopUpButton setTitle:[sender title]];
-	
-	if (lastInput) {
-		[lastInput setObject:[NSNumber numberWithInt:(int)[sender tag]] forKey:@"action"];
-	}
-}
-
-- (IBAction)keyReset:(id)sender
-{
-	int mode = (int)[keyModePopUpButton indexOfSelectedItem];
-	NSString *modeLabel = [self co_modeLabelForResetModeIndex:mode];
-	if (!modeLabel) {
-		NSBeep();
-		return;
-	}
-	NSString *message = [NSString stringWithFormat:NSLocalizedString(@"Are you sure you want to reset the %@ mode key setting?",@""), modeLabel];
-	NSString *title = [NSString stringWithFormat:NSLocalizedString(@"Reset key setting",@"")];
-	[self co_showResetConfirmationWithTitle:title message:message context:@"key"];
-}
-#pragma mark key&mouseEdit
-/*
- Walks an input-config popup's menu (and one level of submenu), wiring
- every item's target/action and, for the item whose tag matches the
- stored action, performing it and restoring its saved value into
- valueTextField. Shared by the key/mouse branches of
- -tableView:shouldEditTableColumn:row:, which differed only in which
- popup, action selector, and value field they used.
- */
-- (void)co_configureActionMenu:(NSMenu *)menu action:(SEL)action tag:(int)tag lastInput:(NSDictionary *)lastInput valueTextField:(NSTextField *)valueTextField
-{
-	NSArray *menuArray = [menu itemArray];
-	NSArray *subMenuArray;
-	int i,ii;
-	for (i=0;i<[menuArray count];i++) {
-		if ([[menuArray objectAtIndex:i] hasSubmenu]) {
-			subMenuArray = [[[menuArray objectAtIndex:i] submenu] itemArray];
-			for (ii=0;ii<[subMenuArray count];ii++) {
-				[[subMenuArray objectAtIndex:ii] setTarget:self];
-				[[subMenuArray objectAtIndex:ii] setAction:action];
-				if ([[subMenuArray objectAtIndex:ii] tag] == tag) {
-					if (![[[subMenuArray objectAtIndex:ii] title] isEqualToString:@""]) {
-						[[[menuArray objectAtIndex:i] submenu] performActionForItemAtIndex:ii];
-						if ([lastInput objectForKey:@"value"]) [valueTextField setStringValue:[[lastInput objectForKey:@"value"] stringValue]];
-					}
-				}
-			}
-		} else {
-			[[menuArray objectAtIndex:i] setTarget:self];
-			[[menuArray objectAtIndex:i] setAction:action];
-		}
-	}
-}
-
-- (BOOL)tableView:(NSTableView *)aTableView shouldEditTableColumn:(NSTableColumn *)aTableColumn row:(int)rowIndex
-{
-	if (aTableView == inputTableView) {
-		if (rowIndex < 0 || rowIndex >= currentKeyArray.count) return NO;
-		self.bindingBeingEdited = currentKeyArray[rowIndex];
-
-		lastInput = [[NSMutableDictionary dictionaryWithDictionary:[currentKeyArray objectAtIndex:rowIndex]] retain];
-
-		int tag = [[lastInput objectForKey:@"action"] intValue];
-
-		[self co_configureActionMenu:[keyPanelPopUpButton menu] action:@selector(keyPanelPopUpButtonAction:) tag:tag lastInput:lastInput valueTextField:keyValueTextField];
-		if ([[lastInput objectForKey:@"switchAction"] boolValue] == YES) {
-			[keyPanelSwitchActionCheck setState:NSControlStateValueOn];
-		} else {
-			[keyPanelSwitchActionCheck setState:NSControlStateValueOff];
-		}
-
-		[keyPanelPopUpButton setEnabled:YES];
-		[keyPanelTextView setString:[lastInput objectForKey:@"keyname"]];
-		[[NSApplication sharedApplication] beginSheet:keyConfigPanel
-									   modalForWindow:preferences
-										modalDelegate:self
-									   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
-										  contextInfo:nil];
-	} else if (aTableView == mouseTableView) {
-		if (rowIndex < 0 || rowIndex >= currentMouseArray.count) return NO;
-		self.bindingBeingEdited = currentMouseArray[rowIndex];
-
-		lastInput = [[NSMutableDictionary dictionaryWithDictionary:[currentMouseArray objectAtIndex:rowIndex]] retain];
-		int tag = [[lastInput objectForKey:@"action"] intValue];
-
-		[self co_configureActionMenu:[mousePanelActionPopUpButton menu] action:@selector(mousePanelActionPopUpButtonAction:) tag:tag lastInput:lastInput valueTextField:mouseValueTextField];
-
-		ViewerMouseBinding *binding = [ViewerMouseBinding decodeModifier:[[lastInput objectForKey:@"modifier"] intValue]];
-		[mousePanelClickPopUpButton selectItemAtIndex:[binding clickIndex]];
-		[mousePanelShiftCheck setState:[binding shift] ? NSControlStateValueOn : NSControlStateValueOff];
-		[mousePanelOptionCheck setState:[binding option] ? NSControlStateValueOn : NSControlStateValueOff];
-		[mousePanelControlCheck setState:[binding control] ? NSControlStateValueOn : NSControlStateValueOff];
-
-		[mousePanelButtonPopUpButton selectItemWithTag:[[lastInput objectForKey:@"button"] intValue]];
-		if ([mousePanelButtonPopUpButton selectedTag]>=1000) {
-			[mousePanelClickPopUpButton setEnabled:NO];
-		} else {
-			[mousePanelClickPopUpButton setEnabled:YES];
-		}
-		if ([[lastInput objectForKey:@"switchAction"] boolValue] == YES) {
-			[mousePanelSwitchActionCheck setState:NSControlStateValueOn];
-		} else {
-			[mousePanelSwitchActionCheck setState:NSControlStateValueOff];
-		}
-		[[NSApplication sharedApplication] beginSheet:mouseConfigPanel
-									   modalForWindow:preferences
-										modalDelegate:self
-									   didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
-										  contextInfo:nil];
-
-	}
-    return NO;
-}
-
-#pragma mark key&mouseConfig
-- (void)sheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-	if (sheet == keyConfigPanel) [controller cancelRemoteInput];
-	if ([keyConfigPanel isVisible]) {
-		[keyConfigPanel orderOut:self];
-	} else if ([mouseConfigPanel isVisible]) {
-		[mouseConfigPanel orderOut:self];
-	}
-	
-	if(returnCode == DIALOG_OK) {
-    }
-}
-
-- (void)runAlertSheetDidEnd:(NSWindow*)sheet returnCode:(int)returnCode contextInfo:(void*)contextInfo
-{
-	[sheet orderOut:self];
-	
-	if(returnCode == NSAlertDefaultReturn) {
-		if ([(NSString*)contextInfo isEqualToString:@"mouse"]) {
-			int mode = (int)[mouseModePopUpButton indexOfSelectedItem];
-			switch (mode) {
-				case 0:
-					[mouseArray removeAllObjects];
-					[mouseArray addObjectsFromArray:[PreferenceController defaultMouseArray]];
-					currentMouseArray = mouseArray;
-					break;
-				case 1:
-					[mouseArrayMode2 removeAllObjects];
-					[mouseArrayMode2 addObjectsFromArray:[PreferenceController defaultMouseArrayMode2]];
-					currentMouseArray = mouseArrayMode2;
-					break;
-				case 2:
-					[mouseArrayMode3 removeAllObjects];
-					[mouseArrayMode3 addObjectsFromArray:[PreferenceController defaultMouseArrayMode3]];
-					currentMouseArray = mouseArrayMode3;
-					break;
-				default:
-					break;
-			}
-			[currentMouseArray sortUsingSelector:@selector(mouseArrayCompare:)];
-			[mouseTableView reloadData];
-		} else if ([(NSString*)contextInfo isEqualToString:@"key"]) {
-			int mode = (int)[keyModePopUpButton indexOfSelectedItem];	
-			switch (mode) {
-				case 0:
-					[keyArray removeAllObjects];
-					[keyArray addObjectsFromArray:[PreferenceController defaultKeyArray]];
-					currentKeyArray = keyArray;
-					break;
-				case 1:
-					[keyArrayMode2 removeAllObjects];
-					[keyArrayMode2 addObjectsFromArray:[PreferenceController defaultKeyArrayMode2]];
-					currentKeyArray = keyArrayMode2;
-					break;
-				case 2:
-					[keyArrayMode3 removeAllObjects];
-					[keyArrayMode3 addObjectsFromArray:[PreferenceController defaultKeyArrayMode3]];
-					currentKeyArray = keyArrayMode3;
-					break;
-				default:
-					break;
-			}
-			[currentKeyArray sortUsingSelector:@selector(keyArrayCompare:)];
-			[inputTableView reloadData];
-		}
-    }
-}
-
 
 #pragma mark setPageString&PageBarPosition
 - (IBAction)setPosition:(id)sender
@@ -3638,9 +1775,8 @@ static NSTextField *COLayoutLabel(NSString *string)
 	[accessorySettingPanel setWorksWhenModal:YES];
 	[accessorySettingPanel setBackgroundColor:[viewBackGroundColor currentColor]];
 	[accessorySettingPanel setLevel:NSMainMenuWindowLevel];
-	[accessorySettingPanel setDelegate:(id)self];
-	
-	
+	[accessorySettingPanel setDelegate:self];
+
 	[accessorySettingView setPageBarBGColor:[pageBarBGColor currentColor]];
 	[accessorySettingView setPageBarBorderColor:[pageBarBorderColor currentColor]];
 	[accessorySettingView setPageBarReadedColor:[pageBarReadedColor currentColor]];
@@ -3671,6 +1807,5 @@ static NSTextField *COLayoutLabel(NSString *string)
 	//showFontPanelとsetPositionで使ってる
 	[[aNotification object] orderOut:self];
 }
-
 
 @end

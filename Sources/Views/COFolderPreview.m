@@ -5,6 +5,7 @@
 static const NSInteger COShelfTileLimit = 320;
 
 @interface COFolderPreview ()
+@property (nonatomic) NSNumber *itemCount;
 @property (nonatomic, copy) NSArray<NSImage *> *samples;
 @property (nonatomic, copy) NSArray<COImageSource *> *tiles;
 // Pending and paused previews accept observers. A complete one is immutable.
@@ -170,6 +171,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 
 @implementation COFolderPreviewCache {
 	NSCache<NSArray *, COFolderPreview *> *_previews;
+	NSMutableDictionary<NSArray *, COFolderPreview *> *_visibleShelf;
 	NSOperationQueue *_queue;
 	NSMutableDictionary<NSArray *, COFolderPreview *> *_loading;
 }
@@ -179,6 +181,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 	if ((self = [super init])) {
 		_previews = [NSCache new];
 		_previews.countLimit = 24;
+		_visibleShelf = [NSMutableDictionary new];
 		_loading = [NSMutableDictionary new];
 		_queue = [NSOperationQueue new];
 		_queue.maxConcurrentOperationCount = 2;
@@ -191,13 +194,19 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 {
 	[_queue cancelAllOperations];
 	[_loading removeAllObjects];
+	[_visibleShelf removeAllObjects];
 	[_previews removeAllObjects];
+}
+
+- (COFolderPreview *)previewForKey:(NSArray *)key
+{
+	return _loading[key] ?: _visibleShelf[key] ?: [_previews objectForKey:key];
 }
 
 - (NSArray<COImageSource *> *)shelfTilesForItem:(NSString *)item
 {
 	NSArray *key = @[item, @(COShelfTileLimit)];
-	return (_loading[key] ?: [_previews objectForKey:key]).tiles;
+	return [self previewForKey:key].tiles;
 }
 
 - (void)storeTiles:(NSArray<COImageSource *> *)tiles forKey:(NSArray *)key complete:(BOOL)complete
@@ -215,6 +224,11 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 
 - (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view
 {
+	if (view && ![view isKindOfClass:NSMatrix.class]) {
+		for (NSArray *key in _visibleShelf.allKeys) {
+			if (![paths containsObject:key.firstObject]) [_visibleShelf removeObjectForKey:key];
+		}
+	}
 	for (NSArray *key in _loading.allKeys) {
 		if ([paths containsObject:key.firstObject]) continue;
 		COFolderPreview *preview = _loading[key];
@@ -238,17 +252,22 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 	// A dense grid can keep hundreds of cells alive at once. Decode just
 	// enough pixels for a tile, without lowering the resolution of the shelf.
 	NSInteger limit = COShelfTileLimit;
-	if ([view isKindOfClass:NSMatrix.class]) {
+	BOOL grid = [view isKindOfClass:NSMatrix.class];
+	if (grid) {
 		NSSize cell = [(NSMatrix *)view cellSize];
 		CGFloat side = MAX(cell.width / 3, cell.height / 2) * MAX(1, view.window.backingScaleFactor);
 		limit = MIN(COShelfTileLimit, MAX(48, ceil(side)));
 	}
 	NSArray *key = @[path, @(limit)];
-	COFolderPreview *preview = _loading[key] ?: [_previews objectForKey:key];
+	COFolderPreview *preview = [self previewForKey:key];
 	if (!preview) {
 		preview = [[COFolderPreview alloc] initWithSamples:nil];
 		[_previews setObject:preview forKey:key];
 	}
+	// Grid cells retain their own preview. The shelf draws directly, so its
+	// visible row must survive NSCache eviction and a change of display order.
+	if (view && !grid && start) _visibleShelf[key] = preview;
+	preview.itemCount = [loader folderItemCountForItem:path];
 	// The worker can be released before the main queue accepts its last row.
 	if (start && !_loading[key] && preview.observers) {
 		NSBlockOperation *load = [loader.requests newPreviewOperation];
@@ -263,6 +282,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 				typeof(self) cache = weakSelf;
 				if (!cache || cache->_loading[key] != preview) return;
 				preview.tiles = tiles;
+				preview.itemCount = [loader folderItemCountForItem:path];
 				for (NSView *observer in preview.observers) observer.needsDisplay = YES;
 				if (finished) {
 					[cache->_loading removeObjectForKey:key];
