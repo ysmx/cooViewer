@@ -197,10 +197,6 @@
 - (BOOL)isKeyWindow { return YES; }
 @end
 
-@interface ThumbnailPanel (ReadingPositionTesting)
-- (void)setTarget:(ThumbnailController *)target;
-@end
-
 @interface BookmarkOpeningWindow : CustomWindow
 @property NSUInteger presentations;
 @end

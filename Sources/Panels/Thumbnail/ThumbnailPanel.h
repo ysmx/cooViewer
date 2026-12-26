@@ -10,4 +10,7 @@
 	ThumbnailController *target;
 	float setting;
 }
++ (NSRect)frameForScreen:(NSScreen *)screen;
+- (void)setTarget:(ThumbnailController *)controller;
+- (void)wheelSetting:(float)value;
 @end

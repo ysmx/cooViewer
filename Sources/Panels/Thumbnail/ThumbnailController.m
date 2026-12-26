@@ -1,4 +1,5 @@
 #import "ThumbnailController.h"
+#import "ThumbnailPanel.h"
 #import "Controller.h"
 #import "ThumbnailMatrix.h"
 #import "COCoverDrawing.h"
@@ -1108,7 +1109,8 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	[matrix setPrototype:prototype];
 	while (matrix.numberOfRows) [matrix removeRow:0];
 	
-	[panel setFrame:[[NSScreen mainScreen] frame] display:NO];
+	NSScreen *screen = controller.viewerScreen;
+	if (screen) [panel setFrame:[ThumbnailPanel frameForScreen:screen] display:NO];
 	[matrix renewRows:rows columns:columns];
 	
 	NSRect rect = [matrix frame];

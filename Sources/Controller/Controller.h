@@ -349,6 +349,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 
 - (IBAction)fullscreen:(id)sender;
 - (BOOL)isFullScreen;
+@property (nonatomic, readonly) NSScreen *viewerScreen;
 - (BOOL)isSlideshowRunning;
 - (void)refreshSecondaryDisplayCoverWindows;
 - (void)viewSet;

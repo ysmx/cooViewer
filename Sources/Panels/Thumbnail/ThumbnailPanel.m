@@ -44,18 +44,21 @@
 	[super resignKeyWindow];
 }
 
-
--(NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)aScreen
++ (NSRect)frameForScreen:(NSScreen *)screen
 {
-	if ([NSMenu menuBarVisible]) {
-		NSRect result = [[NSScreen mainScreen] frame];
-		result.size.height -= 6;
-		return result;
-	}
-	return [super constrainFrameRect:[[NSScreen mainScreen] frame] toScreen:aScreen];
+	NSRect frame = screen.frame;
+	// Keep the toolbar below the menu even when it only appears at the top edge.
+	CGFloat topInset = MAX(NSMaxY(frame) - NSMaxY(screen.visibleFrame), NSApp.mainMenu.menuBarHeight);
+	if (@available(macOS 12.0, *)) topInset = MAX(topInset, screen.safeAreaInsets.top);
+	frame.size.height -= topInset;
+	return frame;
 }
 
-
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen
+{
+	screen = screen ?: self.screen ?: NSScreen.mainScreen;
+	return screen ? [ThumbnailPanel frameForScreen:screen] : frameRect;
+}
 
 - (void)performClose:(id)sender
 {

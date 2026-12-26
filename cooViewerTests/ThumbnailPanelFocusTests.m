@@ -51,7 +51,7 @@
 	[self.grid setValue:self.viewer forKey:@"controller"];
 	self.panel = [[ThumbnailPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
 		styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
-	[self.panel setValue:self.grid forKey:@"target"];
+	[self.panel setTarget:self.grid];
 	[self.grid setValue:self.panel forKey:@"panel"];
 }
 
@@ -67,6 +67,49 @@
 {
 	[self.panel becomeKeyWindow];
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
+}
+
+- (void)testThumbnailPanelUsesTheTargetScreensTopInsetAndKeepsItsOtherEdges
+{
+	for (NSScreen *screen in NSScreen.screens) {
+		NSRect frame = [self.panel constrainFrameRect:self.panel.frame toScreen:screen];
+		XCTAssertEqual(NSMinX(frame), NSMinX(screen.frame));
+		XCTAssertEqual(NSMinY(frame), NSMinY(screen.frame));
+		XCTAssertEqual(NSWidth(frame), NSWidth(screen.frame));
+		XCTAssertLessThanOrEqual(NSMaxY(frame), NSMaxY(screen.visibleFrame));
+		XCTAssertLessThanOrEqual(NSMaxY(frame), NSMaxY(screen.frame) - screen.safeAreaInsets.top);
+		XCTAssertTrue(NSEqualRects([self.panel constrainFrameRect:frame toScreen:screen], frame));
+	}
+}
+
+- (void)testThumbnailToolbarClearsTheMenuBarWhenTheGridIsRebuilt
+{
+	Controller *viewer = (Controller *)NSApp.delegate;
+	ThumbnailController *grid = [viewer valueForKey:@"thumController"];
+	NSWindow *panel = grid.thumbnailWindow;
+	NSMatrix *matrix = [grid valueForKey:@"matrix"];
+	int rows = (int)matrix.numberOfRows, columns = (int)matrix.numberOfColumns;
+	@try {
+		for (NSNumber *options in @[@(NSApplicationPresentationDefault),
+				@(NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock)]) {
+			NSApp.presentationOptions = options.unsignedIntegerValue;
+			[grid applyRows:3 columns:5];
+			NSScreen *screen = viewer.viewerScreen;
+			CGFloat top = MIN(NSMaxY(screen.visibleFrame), NSMaxY(screen.frame) - NSApp.mainMenu.menuBarHeight);
+			NSArray<NSView *> *controls = panel.contentView.subviews;
+			XCTAssertTrue([controls containsObject:[grid valueForKey:@"sortPopUpButton"]]);
+			for (NSView *control in controls) {
+				if (![control isKindOfClass:NSButton.class] && ![control isKindOfClass:COPopUpTextField.class]) continue;
+				NSRect rect = [panel convertRectToScreen:[control convertRect:control.bounds toView:nil]];
+				XCTAssertLessThanOrEqual(NSMaxY(rect), top, @"%@ with options %@", control, options);
+			}
+			NSRect constrained = [panel constrainFrameRect:panel.frame toScreen:screen];
+			XCTAssertTrue(NSEqualRects(panel.frame, constrained));
+		}
+	} @finally {
+		NSApp.presentationOptions = self.originalOptions;
+		[grid applyRows:rows columns:columns];
+	}
 }
 
 - (void)testSortControlsUseLightTextOnTheDarkThumbnailToolbar
