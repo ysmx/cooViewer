@@ -1171,13 +1171,94 @@
 		}
 		for (NSInteger device = 0; device <= 1; device++) {
 			[self select:@"devices" segment:device];
+			NSPopUpButton *sections = [self control:@"section.0"];
+			NSInteger modesIndex = [sections indexOfItemWithTitle:term];
+			XCTAssertGreaterThanOrEqual(modesIndex, 0);
+			XCTAssertEqual([sections indexOfItemWithTitle:NSLocalizedString(@"Input.Display", @"")], modesIndex + 1);
 			[self filter:term];
 			NSTextField *cycle = [self control:device ? @"label.51" : @"label.42"];
 			XCTAssertEqualObjects(cycle.stringValue, NSLocalizedString(@"ChangeViewMode", @""));
 			XCTAssertGreaterThanOrEqual(NSWidth(cycle.frame), cycle.cell.cellSize.width);
 			XCTAssertEqualObjects([[self control:device ? @"label.63" : @"label.51"] stringValue], NSLocalizedString(@"EnlargeViewMode", @""));
 			XCTAssertEqualObjects([[self control:device ? @"label.64" : @"label.52"] stringValue], NSLocalizedString(@"ReduceViewMode", @""));
+			XCTAssertNil([self find:device ? @"label.24" : @"label.18" in:self.pane]);
+			if (device) XCTAssertNil([self find:@"fixed.⌘1" in:self.pane]);
 		}
+	} save:NO];
+}
+
+- (void)testCycleKeySearchIncludesDirectChoicesButDirectKeySearchIsSpecific
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		[self filter:@"V"];
+		[self control:@"binding.0.118.0"];
+		XCTAssertEqualObjects([[self control:@"section.0"] titleOfSelectedItem], NSLocalizedString(@"Input.DisplayMode", @""));
+		CGFloat y = NSMinY([[self control:@"label.42"] frame]);
+		for (NSString *key in @[@"⌘1", @"⌘2", @"⌘3", @"⌘4"]) {
+			NSView *choice = [self control:[@"fixed." stringByAppendingString:key]];
+			XCTAssertGreaterThan(NSMinY(choice.frame), y);
+			y = NSMinY(choice.frame);
+		}
+		for (NSString *identifier in @[@"label.51", @"label.52", @"label.18", @"fixed.⌘5"]) {
+			XCTAssertNil([self find:identifier in:self.pane]);
+		}
+		for (NSString *term in @[@"⌘2", @"cmd+2"]) {
+			[self filter:term];
+			[self control:@"fixed.⌘2"];
+			for (NSString *identifier in @[@"label.42", @"fixed.⌘1", @"fixed.⌘3", @"fixed.⌘4"]) {
+				XCTAssertNil([self find:identifier in:self.pane]);
+			}
+		}
+	} save:NO];
+}
+
+- (void)testChangingTheCycleKeyUpdatesTheSearchBeforeSaving
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		[self filter:@"V"];
+		[self open:@"binding.0.118.0"];
+		[self click:@"trigger"];
+		XCTAssertTrue([self.sheet consume:[self key:@"y" flags:0 window:self.sheet]]);
+		[self end:@"apply"];
+		XCTAssertEqualObjects([[self control:@"search"] stringValue], @"V");
+		XCTAssertNil([self find:@"fixed.⌘1" in:self.pane]);
+		[self filter:@"Y"];
+		[self control:@"binding.0.121.0"];
+		[self control:@"fixed.⌘1"];
+	} save:NO];
+	XCTAssertEqual(self.settings.bindingWrites, 0U);
+}
+
+- (void)testDirectChoicesFollowTheActiveCustomizedCycleKey
+{
+	NSDictionary *cycle = @{@"key":@"y", @"modifier":@0, @"action":@42};
+	NSDictionary *other = @{@"key":@"v", @"modifier":@0, @"action":@18};
+	NSDictionary *override = @{@"key":@"y", @"modifier":@0, @"action":@12};
+	[self.settings setObject:@[cycle, other] forKey:@"KeyArray"];
+	[self.settings setObject:@[override, cycle] forKey:@"KeyArrayMode2"];
+	[self.settings setObject:@[@{@"key":@"j", @"modifier":@4, @"action":@42}] forKey:@"KeyArrayMode3"];
+	[self modal:^{
+		[self filter:@"V"];
+		[self control:@"binding.0.118.0"];
+		XCTAssertNil([self find:@"fixed.⌘1" in:self.pane]);
+		[self filter:@"Ｙ"];
+		[self control:@"binding.0.121.0"];
+		[self control:@"fixed.⌘1"];
+		[self select:@"modes" segment:1];
+		[self control:@"label.12"];
+		XCTAssertNil([self find:@"fixed.⌘1" in:self.pane]);
+		[self select:@"modes" segment:2];
+		[self control:@"binding.0.121.0"];
+		[self control:@"fixed.⌘1"];
+		[self filter:@"ctrl+j"];
+		[self control:@"binding.2.106.4"];
+		[self control:@"fixed.⌘4"];
+		[self select:@"modes" segment:3];
+		[self control:@"fixed.⌘4"];
+		[self select:@"modes" segment:0];
+		XCTAssertNil([self find:@"fixed.⌘4" in:self.pane]);
 	} save:NO];
 }
 
@@ -1213,7 +1294,7 @@
 		XCTAssertEqualWithAccuracy(NSMidX(space.frame), NSMidX([[self control:@"binding.0.32.1"] frame]), 1);
 		XCTAssertLessThan(NSMidX([[self control:@"binding.0.13.0"] frame]), NSMidX([[self control:@"binding.0.3.8"] frame]));
 		CGFloat y = -1;
-		for (NSNumber *code in @[@0,@1,@9,@8,@58,@57,@2,@3,@13,@14,@5,@4,@55,@56,@35,@36,@30,@21,@39,@10,@6,@7,@53,@54,@18,@42,@51,@52,@49,@41,@19,@48]) {
+		for (NSNumber *code in @[@0,@1,@9,@8,@58,@57,@2,@3,@13,@14,@5,@4,@55,@56,@35,@36,@30,@21,@39,@10,@6,@7,@53,@54,@42,@51,@52,@18,@12,@20,@49,@41,@19,@48]) {
 			NSControl *label = [self control:[@"label." stringByAppendingString:code.stringValue]];
 			XCTAssertGreaterThan(NSMinY(label.frame), y, @"%@", code);
 			y = NSMinY(label.frame);

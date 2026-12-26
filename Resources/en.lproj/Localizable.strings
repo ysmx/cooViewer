@@ -655,7 +655,7 @@
 "Input.ForwardBy" = "Forward %@ Pages";
 "Input.BackBy" = "Back %@ Pages";
 "Input.AtPercent" = "Go to %@%%";
-"Input.DisplayMode" = "View mode";
+"Input.DisplayMode" = "View Modes";
 "Input.ParentPreview" = "Preview Enclosing Folder";
 "Input.HoldCommand" = "Hold ⌘";
 "Input.HoldAlias" = "Hold Command";

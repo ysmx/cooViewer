@@ -27,7 +27,8 @@ struct InputSection {
 		.init(name: "JumpTo", keys: [21, 39], mouse: []),
 		.init(name: "Bookmarks", keys: [10, 6, 7], mouse: [16, 12, 13, 3]),
 		.init(name: "Switchback", keys: [53, 54], mouse: [65, 66]),
-		.init(name: "Display", keys: [18, 42, 51, 52, 12, 20, 49], mouse: [24, 51, 63, 64, 18, 26, 61]),
+		.init(name: "DisplayMode", keys: [InputReference.modeCycleAction, 51, 52], mouse: [51, 63, 64]),
+		.init(name: "Display", keys: [18, 12, 20, 49], mouse: [24, 18, 26, 61]),
 		.init(name: "Image", keys: [41, 40, 16, 15, 34, 37, 38], mouse: [50, 49, 55, 22, 21, 27, 43, 47, 48]),
 		.init(name: "Reading", keys: [19, 11, 45, 47, 17], mouse: [25, 17, 56, 58, 23]),
 		.init(name: "Files", keys: [48, 23, 22, 44, 43, 50, 46], mouse: [60, 29, 28, 30, 53, 52, 54, 62, 57, 59])
@@ -160,9 +161,8 @@ struct InputReference {
 		self.aliases = aliases
 	}
 
-	static let modes = zip(InputCatalog.modeNames, ShortcutKey.modeKeys).map {
-		InputReference($0.0, $0.1.label, aliases: [inputString("DisplayMode")])
-	}
+	static let modeCycleAction: Int32 = 42
+	static let modes = zip(InputCatalog.modeNames, ShortcutKey.modeKeys).map { InputReference($0.0, $0.1.label) }
 	static let parent = InputReference(inputString("ParentPreview"), inputString("HoldCommand"), .other,
 									   aliases: [inputString("HoldAlias"), "command"])
 

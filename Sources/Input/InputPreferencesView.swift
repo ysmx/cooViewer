@@ -231,8 +231,8 @@ import AppKit
 					started = true
 				}
 			}
-			func reference(_ ref: InputReference) {
-				guard showAll || query.matches(ref.title) || query.matchesKey(ref.key)
+			func reference(_ ref: InputReference, related: Bool = false) {
+				guard showAll || related || query.matches(ref.title) || query.matchesKey(ref.key)
 					|| ref.aliases.contains(where: query.matches) || query.matches(inputString("Fixed")) else { return }
 				header()
 				var cols = [[NSView]](repeating: [], count: 3)
@@ -240,7 +240,6 @@ import AppKit
 				list.append(ref.title, columns: cols)
 			}
 			for code in section.codes(domain) {
-				if device == .keyboard && code == 42 { InputReference.modes.forEach(reference) }
 				let values = byCode[code] ?? []
 				guard !values.isEmpty || ActionSpec(domain: domain, fields: ["action": code]).allowedNewLayers.contains(layer) else { continue }
 				let groups = Dictionary(grouping: values, by: { $0.group.value })
@@ -251,7 +250,6 @@ import AppKit
 					let fixed = InputReference.fixedShortcuts(for: code, device: device)
 					let match = showAll || query.matches(name) || query.matches(catalog.displayName(code))
 						|| (all.isEmpty && fixed.isEmpty && query.matches(inputString("Unassigned")))
-						|| (domain == .key && code == 42 && query.matches(inputString("DisplayMode")))
 					var cols = [[NSView]](repeating: [], count: device == .keyboard ? 3 : 1)
 					for key in fixed where match || query.matchesKey(key) || query.matches(inputString("Fixed")) {
 						cols[0].append(fixedLabel(key, action: name))
@@ -278,6 +276,13 @@ import AppKit
 					preset["value"] = all.first?.fields["value"]
 					let add = addButton(name, id: "add.\(code)" + (value.map { ".\($0)" } ?? ""), layer: layer, preset: preset)
 					list.append(name, columns: cols, add: add, code: code)
+				}
+				if device == .keyboard && code == InputReference.modeCycleAction {
+					// Only a working cycle shortcut should reveal its direct choices.
+					let cycleKeyMatch = !showAll && values.contains { entry in
+						query.matchesKey(InputCatalog.triggerName(entry)) && entry.winner(in: profile, at: layer)?.id == entry.id
+					}
+					for ref in InputReference.modes { reference(ref, related: cycleKeyMatch) }
 				}
 			}
 			if device == .keyboard && section.name == "Hierarchy" { reference(.parent) }

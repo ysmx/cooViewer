@@ -60,6 +60,25 @@ import XCTest
 		XCTAssertEqual(qwertz.map(\.index), [2, 3])
 	}
 
+	func testViewModesGroupKeepsTheDirectChoicesBesideTheCycleKey() throws {
+		let c = ShortcutContext()
+		c.splitTitle = "Split Image"
+		var data = arrays
+		data["KeyArray"]! += [key("y", 42), key("u", 51), key("i", 52), key("p", 12)]
+		let sections = map(c, data).sections
+		let modes = try XCTUnwrap(sections.firstIndex { $0.name == "DisplayMode" })
+		XCTAssertEqual(sections[modes].rows.map(\.keys), [["Y"], ["⌘1"], ["⌘2"], ["⌘3"], ["⌘4"], ["U"], ["I"]])
+		XCTAssertEqual(sections[modes].rows.first { $0.keys == ["⌘4"] }?.title, c.splitTitle)
+		let display = try XCTUnwrap(sections.firstIndex { $0.name == "Display" })
+		XCTAssertEqual(display, modes + 1)
+		XCTAssertEqual(sections[display].rows.map(\.keys), [["T"], ["P"]])
+		let direct = try XCTUnwrap(map(c).sections.first { $0.name == "DisplayMode" })
+		XCTAssertEqual(direct.rows.flatMap(\.keys), ["⌘1", "⌘2", "⌘3", "⌘4"])
+		c.shelf = true
+		c.unavailable = IndexSet([42, 51, 52])
+		XCTAssertFalse(map(c, data).sections.contains { $0.name == "DisplayMode" })
+	}
+
 	func testShelfAndGridReserveOnlyVisiblePositionsAndOverrideNumberEntry() {
 		let c = ShortcutContext()
 		c.shelf = true

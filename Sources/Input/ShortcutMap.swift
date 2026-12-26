@@ -184,7 +184,7 @@ struct ShortcutChanges {
 			(catalog.displayName(53), [53]), (catalog.displayName(54), [54]),
 			(catalog.displayName(10), [10]), (inputString("ChangeMarks"), [6, 7]),
 			(catalog.displayName(11), [11]), (inputString("ChangeSides"), [16, 15]),
-			(catalog.displayName(42), [42])
+			(catalog.displayName(InputReference.modeCycleAction), [InputReference.modeCycleAction])
 		]
 		let featured = Set(groups.flatMap(\.1))
 		for action in InputSection.all.flatMap(\.keys) where !featured.contains(action) {
@@ -352,7 +352,7 @@ struct ShortcutMap: Equatable {
 		var sections = InputSection.sections(for: .key, layer: c.original ? .mode3 : c.grid ? .base : layer)
 		// Keep context-specific commands above the fold. Preserve the same
 		// action groups and ordering as the editor within each section.
-		let order = ["Navigation", "Hierarchy", "Display", "Switchback", "Bookmarks"]
+		let order = ["Navigation", "Hierarchy", "DisplayMode", "Display", "Switchback", "Bookmarks"]
 		sections.sort { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }
 		for section in sections {
 			var rows: [ShortcutRow] = []
@@ -387,7 +387,7 @@ struct ShortcutMap: Equatable {
 					keys += fixed.filter { !keys.contains($0) }
 					if !keys.isEmpty { rows.append(ShortcutRow(name(action, value), keys, action: action)) }
 				}
-				if action == 42 && regular && !c.shelf {
+				if action == InputReference.modeCycleAction && regular && !c.shelf {
 					for (index, ref) in InputReference.modes.enumerated() {
 						rows.append(ShortcutRow(index == 3 ? c.splitTitle ?? ref.title : ref.title, [ref.key]))
 					}
