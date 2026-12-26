@@ -127,22 +127,79 @@ final class ShortcutCluster: NSView {
 	var aliases: [NSNumber: NSNumber] = [:]
 	var titles: [NSNumber: String] = [:]
 	var splitTitle: String?
-	var positions: [[String]] = []
-	var reservedPositions: [String] = []
 	var undoTitle: String?
 	var redoTitle: String?
+
+	// A position follows the hardware key. Its current character is only
+	// needed to display the legend and suppress conflicting bindings.
+	struct Position: Equatable {
+		let code: UInt16
+		let key: ShortcutKey
+	}
+	private(set) var positions: [[Position?]] = []
+	private(set) var reserved = Set<ShortcutKey>()
+	func beginPositionRow() { positions.append([]) }
+
+	@objc(addPositionCode:character:visible:)
+	func addPosition(code: UInt16, character: UInt16, visible: Bool) {
+		if positions.isEmpty { beginPositionRow() }
+		let key = ShortcutKey(character)
+		if character != 0 { reserved.insert(key) }
+		positions[positions.count - 1].append(visible && character != 0 ? Position(code: code, key: key) : nil)
+	}
 }
 
 struct ShortcutRow: Equatable {
-	let title: String
-	let keys: [String]
-	let action: Int32?
-	var positionRows: [[String]] = []
+	enum Cap: Equatable {
+		case key(ShortcutKey)
+		case digits(Set<ShortcutKey>)
+		case position(ShortcutContext.Position)
+		case numberEntry, deleteDigit
+		case reference(String)
 
-	init(_ title: String, _ keys: [String], action: Int32? = nil) {
+		var label: String {
+			switch self {
+			case .key(let key): return key.label
+			case .digits, .numberEntry: return "0–9"
+			case .position(let position): return position.key.label
+			case .deleteDigit: return ShortcutKey(127).label
+			case .reference(let label): return label
+			}
+		}
+
+		func matches(_ key: ShortcutKey, hardwareCode: UInt16) -> Bool {
+			switch self {
+			case .key(let shortcut): return key == shortcut
+			case .digits(let shortcuts): return shortcuts.contains(key)
+			case .position(let position): return key.modifiers == 0 && position.code == hardwareCode
+			case .numberEntry, .deleteDigit: return key.numberEntry == self
+			case .reference: return false
+			}
+		}
+	}
+
+	let title: String
+	let caps: [Cap]
+	var keys: [String] { caps.map(\.label) }
+	let command: ShortcutMatch?
+	var action: Int32? { command?.action }
+	var positionRows: [[ShortcutContext.Position?]] = []
+
+	init(_ title: String, _ caps: [Cap], command: ShortcutMatch? = nil) {
 		self.title = title
-		self.keys = keys
-		self.action = action
+		self.caps = caps
+		self.command = command
+	}
+}
+
+private extension ShortcutKey {
+	// The number field consumes digits and Backspace before dispatching
+	// custom shortcuts. Fixed AppKit equivalents run before the field.
+	var numberEntry: ShortcutRow.Cap? {
+		if code == 127 { return .deleteDigit }
+		guard let scalar = Unicode.Scalar(code), CharacterSet.decimalDigits.contains(scalar),
+			  !claimedByMenu(undo: false, redo: false) else { return nil }
+		return .numberEntry
 	}
 }
 
@@ -291,6 +348,29 @@ struct ShortcutMap: Equatable {
 	let grid: Bool
 	let original: Bool
 	let shelf: Bool
+	private let undo, redo: Bool
+
+	// Keep the resolved command across redraws. The same event may mean
+	// something else after switching surfaces, modes or bindings.
+	enum Target {
+		case pair(ShortcutPair)
+		case command(ShortcutMatch?, ShortcutRow.Cap)
+	}
+
+	func target(for event: NSEvent) -> (key: ShortcutKey, target: Target)? {
+		let surface: InputTriggerKind = original ? .fullImagePanel : grid ? .thumbnail : .keyboard
+		guard let raw = ShortcutKey(event: event, surface: surface) else { return nil }
+		let key = raw.menuEquivalent(undo: undo, redo: redo) ?? raw
+		if let pair = pairs.first(where: { $0.contains(key) }) { return (key, .pair(pair)) }
+		for section in sections {
+			for row in section.rows {
+				if let cap = row.caps.first(where: { $0.matches(key, hardwareCode: event.keyCode) }) {
+					return (key, .command(row.command, cap))
+				}
+			}
+		}
+		return nil
+	}
 
 	static func bindings(_ arrays: BindingArrays, context: ShortcutContext) -> [BindingFields] {
 		let base = arrays[BindingDomain.key.defaultsKey(.base)] ?? []
@@ -306,19 +386,18 @@ struct ShortcutMap: Equatable {
 	// override must not let a lower-priority binding appear in the reference.
 	static func resolved(_ bindings: [BindingFields], context c: ShortcutContext) -> [(ShortcutKey, ShortcutMatch)] {
 		var result: [(ShortcutKey, ShortcutMatch)] = []
-		let positions = Set(c.positions.joined().map { $0.uppercased() }).union(c.reservedPositions)
 		let context = Keymap.Context(readFromLeft: c.readFromLeft, surface: c.original ? .fullImagePanel : c.grid ? .thumbnail : .keyboard,
 									 undo: c.undoTitle != nil, redo: c.redoTitle != nil)
 		for entry in Keymap.effective(bindings, context: context) {
 			let key = entry.key, match = entry.match
-			if key.modifiers == 0 && positions.contains(key.label) { continue }
-			if c.opensSelection && [3, 13].contains(key.code) && [0, 8].contains(key.modifiers) { continue }
+			if c.reserved.contains(key) { continue }
+			if c.opensSelection && !c.enteringNumber && [3, 13].contains(key.code) && [0, 8].contains(key.modifiers) { continue }
 			if c.grid {
 				if !c.gridActions.contains(Int(match.action)) { continue }
 			} else if c.original {
 				if key.handledByOriginalPanel || ![0, 1, 30, 31, 32, 33, 46].contains(match.action) { continue }
 			} else {
-				if c.enteringNumber && ((48...57).contains(key.code) || key.code == 127) { continue }
+				if c.enteringNumber && key.numberEntry != nil { continue }
 				if c.unavailable.contains(Int(match.action)) { continue }
 			}
 			let action = c.aliases[NSNumber(value: match.action)]?.int32Value ?? match.action
@@ -341,7 +420,7 @@ struct ShortcutMap: Equatable {
 	static func canUseQuestionMark(_ bindings: [BindingFields], context: ShortcutContext, event: NSEvent? = nil) -> Bool {
 		let flags = event.map { InputTrigger.keyboardMask($0.modifierFlags, code: 63) }
 		if flags == nil || flags == 0 {
-			if context.positions.joined().contains("?") || context.reservedPositions.contains("?") { return false }
+			if context.reserved.contains(ShortcutKey(63)) { return false }
 		}
 		return !(flags.map { [$0] } ?? [0, 1]).contains { modifier in
 			ViewerActionResolver.resolveKeyAction(character: 63, modifier: modifier, bindings: bindings,
@@ -355,6 +434,8 @@ struct ShortcutMap: Equatable {
 		let byKey = Dictionary(uniqueKeysWithValues: matches)
 		let pairs = ShortcutPair.pairs(physical: physical) { byKey[$0] }
 		self.pairs = pairs
+		undo = c.undoTitle != nil
+		redo = c.redoTitle != nil
 		grid = c.grid
 		original = c.original
 		shelf = c.shelf
@@ -380,8 +461,8 @@ struct ShortcutMap: Equatable {
 		sections.sort { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }
 		for section in sections {
 			var rows: [ShortcutRow] = []
-			if section.name == "Hierarchy", c.positions.joined().contains(where: { !$0.isEmpty }) {
-				var row = ShortcutRow(inputString("Position"), c.positions.joined().filter { !$0.isEmpty })
+			if section.name == "Hierarchy", c.positions.joined().contains(where: { $0 != nil }) {
+				var row = ShortcutRow(inputString("Position"), c.positions.joined().compactMap { $0.map(ShortcutRow.Cap.position) })
 				row.positionRows = c.positions
 				rows.append(row)
 			}
@@ -391,43 +472,52 @@ struct ShortcutMap: Equatable {
 				if action == 39, group.count == 10, group.allSatisfy({ key, match in
 					key.modifiers == 0 && (48...57).contains(key.code) && match.value == Double(Int(key.code) - 48) * 10
 				}) {
-					rows.append(ShortcutRow(inputString("PercentDigits"), ["0–9"], action: action))
+					rows.append(ShortcutRow(inputString("PercentDigits"), [.digits(Set(group.map(\.0)))], command: ShortcutMatch(action)))
 					continue
 				}
-				var fixed: [String] = []
+				var fixed: ShortcutKey?
 				if action == 46 && !regular {
 					if c.grid { continue }
-					fixed = ["⌘W"]
+					fixed = .close
 				} else if action == 18 && c.grid {
-					fixed = ["⌘W"]
+					fixed = .close
 				} else if regular && !c.unavailable.contains(Int(action)) {
-					fixed = InputReference.fixedShortcuts(for: action, device: .keyboard)
+					fixed = ShortcutKey.menuKeys[action]
 				}
 				let values: [Double?] = byValue.isEmpty ? [nil] : byValue.keys.sorted { ($0 ?? 0) < ($1 ?? 0) }
 				for value in values {
 					var keys = (byValue[value] ?? []).map(\.0).filter { key in
 						!pairs.contains { $0.contains(key) }
-					}.sorted { $0.displayRank < $1.displayRank }.map(\.label)
-					keys += fixed.filter { !keys.contains($0) }
-					if !keys.isEmpty { rows.append(ShortcutRow(name(action, value), keys, action: action)) }
+					}.sorted { $0.displayRank < $1.displayRank }
+					if let fixed { keys.append(fixed) }
+					if !keys.isEmpty {
+						rows.append(ShortcutRow(name(action, value), keys.map(ShortcutRow.Cap.key),
+												command: ShortcutMatch(action, value: value)))
+					}
 				}
 				if action == InputReference.modeCycleAction && regular && !c.shelf {
-					for (index, ref) in InputReference.modes.enumerated() {
-						rows.append(ShortcutRow(index == 3 ? c.splitTitle ?? ref.title : ref.title, [ref.key]))
+					for (index, key) in ShortcutKey.modeKeys.enumerated() {
+						let title = InputCatalog.modeNames[index]
+						rows.append(ShortcutRow(index == 3 ? c.splitTitle ?? title : title, [.key(key)]))
 					}
 				}
 			}
 			if section.name == "Hierarchy" && c.preview {
-				rows.append(ShortcutRow(InputReference.parent.title, [InputReference.parent.key]))
+				rows.append(ShortcutRow(InputReference.parent.title, [.reference(InputReference.parent.key)]))
 			}
-			if section.name == "Navigation" && c.grid { rows.append(ShortcutRow(inputString("GridRange"), ["0–9"])) }
-			if section.name == "Image" && regular { rows.append(ShortcutRow(inputString("GuideFilters"), ["⇧⌘F"])) }
+			if section.name == "Navigation" && c.grid {
+				let bound = Set(bindings.compactMap(ShortcutKey.init(binding:)))
+				let digits = (UInt16(48)...57).flatMap { [ShortcutKey($0), ShortcutKey($0, 8)] }
+					.filter { $0.selectsGridNumber(hasBinding: bound.contains($0)) }
+				rows.append(ShortcutRow(inputString("GridRange"), [.digits(Set(digits))]))
+			}
+			if section.name == "Image" && regular { rows.append(ShortcutRow(inputString("GuideFilters"), [.key(.filters)])) }
 			if section.name == "JumpTo" && c.enteringNumber {
-				rows += [ShortcutRow(inputString("Digits"), ["0–9"]), ShortcutRow(inputString("DeleteDigit"), ["⌫"])]
+				rows += [ShortcutRow(inputString("Digits"), [.numberEntry]), ShortcutRow(inputString("DeleteDigit"), [.deleteDigit])]
 			}
 			if section.name == "Bookmarks" {
-				if let undo = c.undoTitle { rows.append(ShortcutRow(undo, ["⌘Z"])) }
-				if let redo = c.redoTitle { rows.append(ShortcutRow(redo, ["⇧⌘Z"])) }
+				if let undo = c.undoTitle { rows.append(ShortcutRow(undo, [.key(.undo)])) }
+				if let redo = c.redoTitle { rows.append(ShortcutRow(redo, [.key(.redo)])) }
 			}
 			if !rows.isEmpty { output.append(ShortcutSection(name: section.name, rows: rows)) }
 		}

@@ -264,19 +264,16 @@
 	[controller refreshShortcutGuide];
 }
 
-- (NSArray<NSArray<NSString *> *> *)shortcutPositionRows
+- (void)populateShortcutPositions:(ShortcutContext *)context
 {
-	NSMutableArray *rows = [NSMutableArray array];
 	for (NSInteger row = 0; row < matrix.numberOfRows; ++row) {
-		NSMutableArray *keys = [NSMutableArray array];
+		[context beginPositionRow];
 		for (NSInteger column = 0; column < matrix.numberOfColumns; ++column) {
 			COThumbnailCell *cell = [matrix cellAtRow:row column:column];
-			unichar c = cell.positionKey;
-			[keys addObject:c ? [NSString stringWithCharacters:&c length:1].uppercaseString : @""];
+			NSNumber *code = cell.positionKey ? [positionCells allKeysForObject:cell].firstObject : nil;
+			[context addPositionCode:code.unsignedShortValue character:cell.positionKey visible:code != nil];
 		}
-		[rows addObject:keys];
 	}
-	return rows;
 }
 
 - (void)assignPositionKeysFrom:(NSInteger)first count:(NSInteger)count current:(NSInteger)current
@@ -1357,9 +1354,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	}
 	ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
 		modifier:cMod bindings:keyArray ?: @[] readFromLeft:[controller readFromLeft] surface:InputTriggerKindThumbnail];
-	// AppKit marks keypad digits even with no modifier key held. Preserve
-	// their number entry unless the user assigned that keypad key separately.
-	if (!binding && cMod == COKeyModifierNumeric && character >= '0' && character <= '9') {
+	if ([ViewerActionResolver selectsGridNumber:character modifier:cMod hasBinding:binding != nil]) {
 		[self browseGridAtOrdinal:character - '0'];
 		return;
 	}
@@ -1459,8 +1454,6 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		/*esc*/
 		[panel performClose:self];
 
-	} else if (!cMod && character >= '0' && character <= '9') {
-		[self browseGridAtOrdinal:character - '0'];
 	} else {
 		COThumbnailCell *cell = cMod == 0 ? positionCells[@(event.keyCode)] : nil;
 		if (cell.positionKey) {

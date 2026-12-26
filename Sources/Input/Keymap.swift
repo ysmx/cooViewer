@@ -120,7 +120,7 @@ struct Keymap: Equatable {
 			guard (0...31).contains(key.modifiers), key.code != 27,
 				  InputTrigger.eventCode(key.code, device: .keyboard, surface: surface) == key.code,
 				  !key.claimedByMenu(undo: undo, redo: redo) else { return false }
-			return surface != .thumbnail || !key.selectsGridNumber
+			return surface != .thumbnail || !key.selectsGridNumber(hasBinding: true)
 		}
 	}
 

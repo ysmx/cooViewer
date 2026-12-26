@@ -55,9 +55,11 @@
 
 @interface ShortcutGrid : ThumbnailController
 @property NSInteger lastAction;
+@property NSInteger lastOrdinal;
 @end
 
 @implementation ShortcutGrid
+- (void)browseGridAtOrdinal:(int)ordinal { self.lastOrdinal = ordinal; }
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
 {
 	self.lastAction = action;
@@ -228,6 +230,32 @@
 			XCTAssertEqualObjects(@(grid.lastAction), expected[key], @"%@", key);
 		}
 	}
+}
+
+- (void)testGridDigitsUseTheKeypadFallbackOnlyWhenUnassigned
+{
+	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[grid setPageKey:@[
+		@{@"key":@"9", @"modifier":@0, @"action":@0},
+		@{@"key":@"8", @"modifier":@8, @"action":@1},
+		@{@"key":@"7", @"modifier":@8, @"action":@999},
+		@{@"key":@"7", @"modifier":@8, @"action":@0},
+		@{@"key":@"8", @"modifier":@2, @"action":@0}
+	]];
+	void (^check)(NSString *, NSEventModifierFlags, NSInteger, NSInteger) =
+		^(NSString *key, NSEventModifierFlags flags, NSInteger ordinal, NSInteger action) {
+			grid.lastOrdinal = grid.lastAction = -1;
+			[grid action:[self key:key flags:flags]];
+			XCTAssertEqual(grid.lastOrdinal, ordinal, @"%@ %lu", key, flags);
+			XCTAssertEqual(grid.lastAction, action, @"%@ %lu", key, flags);
+		};
+	check(@"9", 0, 9, -1);
+	check(@"9", NSEventModifierFlagNumericPad, 9, -1);
+	check(@"8", NSEventModifierFlagNumericPad, -1, 1);
+	check(@"7", NSEventModifierFlagNumericPad, -1, -1);
+	check(@"9", NSEventModifierFlagOption, -1, -1);
+	check(@"8", NSEventModifierFlagOption, -1, 0);
 }
 
 - (void)testOriginalImageUsesEditableActualSizeScrollKeysAndCommonPageKeys

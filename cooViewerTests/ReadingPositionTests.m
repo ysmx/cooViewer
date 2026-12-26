@@ -1,5 +1,6 @@
 #import <XCTest/XCTest.h>
 #import "BookmarkController.h"
+#import "MenuTestSupport.h"
 #import "CustomImageView.h"
 #import "CustomWindow.h"
 #import "AccessoryView.h"
@@ -365,9 +366,13 @@
 // Keep the real tables, selection callbacks and edits, without running a modal event loop.
 @interface ReadingPositionEditor : BookmarkController
 @property (nonatomic, copy) BOOL (^interaction)(BookmarkController *editor, NSTableView *books, NSTableView *marks);
+@property (nonatomic, copy) BOOL (^confirmUnregister)(NSString *);
+@property (nonatomic, copy) NSString *revealedPath;
 @end
 
 @implementation ReadingPositionEditor
+- (BOOL)confirmUnregisterBook:(NSString *)name { return self.confirmUnregister && self.confirmUnregister(name); }
+- (void)revealBookAtPath:(NSString *)path { self.revealedPath = path; }
 - (BOOL)runBookmarkPanel
 {
 	return self.interaction(self, allBookNameTableView, allBookmarkTableView);
@@ -460,6 +465,7 @@
 - (void)tearDown
 {
 	self.editor.interaction = nil;
+	self.editor.confirmUnregister = nil;
 	[self.canvas finishShelfMotion];
 	[self.viewer waitForInFlightLoad];
 	[self.previewStore invalidate];
@@ -1658,25 +1664,185 @@
 	XCTAssertEqualObjects([preferences dictionaryForKey:@"BookSettings"][@"A.zip"][@"bookmarks"][0][@"name"], @"latest");
 }
 
-- (void)testBookmarkMenuValidationUsesActionsEvenWithDifferentTranslations
+// Exercise the table classes and menu connections from the nib with an isolated draft.
+- (void)installBookmarkContextMenus
 {
+	BookmarkController *native = [(id)NSApp.delegate valueForKey:@"bookmarkController"];
+	NSTableView *books = [native valueForKey:@"allBookNameTableView"];
+	NSTableView *marks = [native valueForKey:@"allBookmarkTableView"];
+	self.books = [[books class] new];
+	self.marks = [[marks class] new];
+	self.marks.allowsMultipleSelection = marks.allowsMultipleSelection;
+	[self.books addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"folder"]];
+	[self.marks addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"name"]];
+	[self.editor setValue:self.books forKey:@"allBookNameTableView"];
+	[self.editor setValue:self.marks forKey:@"allBookmarkTableView"];
+	self.books.menu = [books.menu copy];
+	NSMenu *markMenu = [[native valueForKey:@"contextMenuItem"] copy];
+	for (NSMenu *menu in @[self.books.menu, markMenu]) {
+		for (NSMenuItem *item in menu.itemArray) {
+			if (!item.action) continue;
+			XCTAssertEqual(item.target, native);
+			item.target = self.editor;
+		}
+	}
+	[self.editor setValue:markMenu forKey:@"contextMenuItem"];
+}
+
+- (NSMenu *)contextMenuInTable:(NSTableView *)table row:(NSInteger)row
+{
+	return [self contextMenuInTable:table row:row controlClick:NO];
+}
+
+- (NSMenu *)contextMenuInTable:(NSTableView *)table row:(NSInteger)row controlClick:(BOOL)control
+{
+	NSWindow *host = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 360, 220)
+		styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+	host.releasedWhenClosed = NO;
+	host.contentView = table;
+	NSPoint point = NSMakePoint(30, row < 0 ? 200 : NSMidY([table rectOfRow:row]));
+	XCTAssertEqual([table rowAtPoint:point], row);
+	NSEvent *event = [NSEvent mouseEventWithType:control ? NSEventTypeLeftMouseDown : NSEventTypeRightMouseDown
+		location:[table convertPoint:point toView:nil] modifierFlags:control ? NSEventModifierFlagControl : 0
+		timestamp:1 windowNumber:host.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];
+	NSMenu *menu = [table menuForEvent:event];
+	[menu update];
+	host.contentView = nil;
+	[host close];
+	return menu;
+}
+
+- (void)exerciseBookmarkMenu:(BOOL (^)(BookmarkController *, NSTableView *, NSTableView *))interaction
+{
+	self.editor.interaction = interaction;
+	@try {
+		[self.viewer editBookmark:nil];
+	} @finally {
+		self.editor.interaction = nil;
+		self.editor.confirmUnregister = nil;
+	}
+}
+
+- (void)testBookmarkMenuActsOnTheClickedRowAndRejectsStaleRows
+{
+	[self installBookmarkContextMenus];
 	[self open:self.book];
-	[self.viewer addBookmark];
-	self.editor.interaction = ^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
-		NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"A changed translation" action:@selector(deleteRow:) keyEquivalent:@""];
+	for (int page = 1; page <= 3; ++page) [self.viewer addBookmarkWithPage:page];
+	[self exerciseBookmarkMenu:^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		[marks selectRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)] byExtendingSelection:NO];
+		XCTAssertNil([self contextMenuInTable:marks row:-1]);
+		NSMenuItem *earlier = COTestMenuItem([self contextMenuInTable:marks row:0], editor, @selector(deleteRow:));
+		XCTAssertTrue([editor validateMenuItem:earlier]);
+		NSMenu *menu = [self contextMenuInTable:marks row:2];
+		NSMenuItem *item = COTestMenuItem(menu, editor, @selector(deleteRow:));
+		XCTAssertTrue(item.enabled);
+		item.title = @"A changed translation";
+		XCTAssertTrue([editor validateMenuItem:item]);
+		if (item) [menu performActionForItemAtIndex:[menu indexOfItem:item]];
+		XCTAssertEqual(marks.numberOfRows, 2);
+		XCTAssertEqualObjects(marks.selectedRowIndexes, [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)]);
+		XCTAssertFalse([editor validateMenuItem:earlier]);
+		[editor deleteRow:earlier];
+		return YES;
+	}];
+	XCTAssertEqualObjects([self.viewer.bookmarkArray valueForKey:@"page"], (@[@"1", @"2"]));
+}
+
+- (void)testBookmarkMenuPreservesTheClickedSelectionAndDeleteUsesTheLiveSelection
+{
+	[self installBookmarkContextMenus];
+	[self open:self.book];
+	for (int page = 1; page <= 3; ++page) [self.viewer addBookmarkWithPage:page];
+	[self exerciseBookmarkMenu:^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		[marks selectRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 2)] byExtendingSelection:NO];
+		NSMenuItem *item = COTestMenuItem([self contextMenuInTable:marks row:1], editor, @selector(deleteRow:));
+		NSString *title = [NSString localizedStringWithFormat:NSLocalizedString(@"Delete %ld Bookmarks", @""), 2L];
+		XCTAssertEqualObjects(item.title, title);
 		[marks deselectAll:nil];
-		XCTAssertFalse([editor validateMenuItem:item]);
+		XCTAssertTrue([editor validateMenuItem:item]);
+		[editor deleteRow:item];
+		XCTAssertEqual(marks.numberOfRows, 1);
+		return YES;
+	}];
+	XCTAssertEqualObjects([self.viewer.bookmarkArray valueForKey:@"page"], (@[@"1"]));
+	[self.viewer addBookmarkWithPage:2];
+	[self exerciseBookmarkMenu:^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
 		[marks selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
-		XCTAssertTrue([editor validateMenuItem:item]);
-		item.action = @selector(deleteBookRow:);
-		XCTAssertTrue([editor validateMenuItem:item]);
-		item.action = @selector(openInFinder:);
-		XCTAssertTrue([editor validateMenuItem:item]);
+		XCTAssertNotNil([self contextMenuInTable:marks row:1]);
+		[editor deleteRow:nil];
+		return YES;
+	}];
+	XCTAssertEqualObjects([self.viewer.bookmarkArray valueForKey:@"page"], (@[@"2"]));
+}
+
+- (void)testBookMenuRevealsAndUnregistersTheClickedBookOnly
+{
+	[self installBookmarkContextMenus];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:2];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:1];
+	[self exerciseBookmarkMenu:^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		XCTAssertEqual(books.selectedRow, 0);
+		XCTAssertNil([self contextMenuInTable:books row:-1]);
+		NSMenu *menu = [self contextMenuInTable:books row:1];
+		NSMenuItem *reveal = COTestMenuItem(menu, editor, @selector(openInFinder:));
+		NSMenuItem *remove = COTestMenuItem(menu, editor, @selector(deleteBookRow:));
+		XCTAssertTrue(reveal.enabled);
+		XCTAssertTrue(remove.enabled);
+		remove.title = @"A changed translation";
+		XCTAssertTrue([editor validateMenuItem:remove]);
+		[editor openInFinder:reveal];
+		XCTAssertEqualObjects(self.editor.revealedPath, self.other);
+		__block BOOL confirmed = NO;
+		self.editor.confirmUnregister = ^BOOL(NSString *name) {
+			XCTAssertEqualObjects(name, @"B.zip");
+			confirmed = YES;
+			return YES;
+		};
+		[editor deleteBookRow:remove];
+		XCTAssertTrue(confirmed);
+		XCTAssertEqual(books.numberOfRows, 1);
+		XCTAssertEqual(books.selectedRow, 0);
+		XCTAssertFalse([editor validateMenuItem:reveal]);
+		XCTAssertFalse([editor validateMenuItem:remove]);
 		[books deselectAll:nil];
-		XCTAssertFalse([editor validateMenuItem:item]);
-		return NO;
-	};
-	[self.viewer editBookmark:nil];
+		XCTAssertNotNil([self contextMenuInTable:books row:0]);
+		return YES;
+	}];
+	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+	XCTAssertNil([self.viewer searchFromBookSettings:self.other key:NULL][@"bookmarks"]);
+}
+
+- (void)testBookMenuRechecksChangesDuringConfirmationAndTracksTheRemainingBook
+{
+	[self installBookmarkContextMenus];
+	[self open:self.book];
+	[self.viewer addBookmarkWithPage:1];
+	[self open:self.other];
+	[self.viewer addBookmarkWithPage:2];
+	[self exerciseBookmarkMenu:^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		XCTAssertEqual(books.selectedRow, 1);
+		NSMenuItem *stale = COTestMenuItem([self contextMenuInTable:books row:1], editor, @selector(deleteBookRow:));
+		self.editor.confirmUnregister = ^BOOL(NSString *name) {
+			[marks.dataSource tableView:marks setObjectValue:@"Changed" forTableColumn:marks.tableColumns.firstObject row:0];
+			return YES;
+		};
+		[editor deleteBookRow:stale];
+		XCTAssertEqual(books.numberOfRows, 2);
+		XCTAssertFalse([editor validateMenuItem:stale]);
+		NSMenu *menu = [self contextMenuInTable:books row:0 controlClick:YES];
+		NSMenuItem *remove = COTestMenuItem(menu, editor, @selector(deleteBookRow:));
+		XCTAssertTrue(remove.enabled);
+		self.editor.confirmUnregister = ^BOOL(NSString *name) { return [name isEqualToString:@"A.zip"]; };
+		[editor deleteBookRow:remove];
+		XCTAssertEqual(books.numberOfRows, 1);
+		XCTAssertEqual(books.selectedRow, 0);
+		XCTAssertEqual(marks.numberOfRows, 1);
+		return YES;
+	}];
+	XCTAssertEqualObjects(self.viewer.bookmarkArray.firstObject[@"name"], @"Changed");
+	XCTAssertNil([self.viewer searchFromBookSettings:self.book key:NULL][@"bookmarks"]);
 }
 
 - (void)testEditorReordersMultipleRowsFromItsOwnTableOnly
@@ -2518,8 +2684,9 @@
 	[self.viewer setValue:@[@{@"key":@"i", @"modifier":@0, @"action":@18}] forKey:@"keyArrayMode3"];
 	[self.viewer setValue:@2 forKey:@"fitScreenMode"];
 	NSMenu *help = NSApp.helpMenu;
-	NSInteger index = [help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)];
-	NSMenuItem *item = [help itemAtIndex:index];
+	NSMenuItem *item = COTestMenuItem(help, NSApp.delegate, @selector(toggleShortcutGuide:));
+	XCTAssertNotNil(item);
+	if (!item) return;
 	XCTAssertEqualObjects(item.title, NSLocalizedString(@"Input.Guide", @""));
 	id previousTarget = item.target;
 	NSWindow *reference = nil;
@@ -2527,7 +2694,7 @@
 		item.target = self.viewer;
 		[help update];
 		XCTAssertTrue(item.enabled);
-		[help performActionForItemAtIndex:index];
+		[help performActionForItemAtIndex:[help indexOfItem:item]];
 		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
 		reference = guide.window;
 		XCTAssertTrue(reference.visible);
@@ -2595,7 +2762,8 @@
 	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
 	[self.viewer setValue:PreferenceController.defaultKeyArray forKey:@"keyArray"];
 	NSMenu *help = NSApp.helpMenu;
-	NSMenuItem *item = [help itemAtIndex:[help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)]];
+	NSMenuItem *item = COTestMenuItem(help, NSApp.delegate, @selector(toggleShortcutGuide:));
+	XCTAssertNotNil(item);
 	id previousTarget = item.target;
 	id previousDelegate = help.delegate;
 	NSEvent *question = [self navigationKey:'?' flags:NSEventModifierFlagShift];
@@ -2822,12 +2990,69 @@
 	}
 }
 
+- (void)testMenuRotationKeysShowTheActionThatAppKitActuallyInvokes
+{
+	[self open:self.book];
+	KeyReaderHost *host = [[KeyReaderHost alloc] initWithContentRect:self.canvas.frame
+		styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+	host.releasedWhenClosed = NO;
+	[host setValue:self.viewer forKey:@"controller"];
+	self.viewer.testShortcutHost = host;
+	[self.viewer setValue:host forKey:@"window"];
+	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
+	[self.viewer setValue:PreferenceController.defaultKeyArray forKey:@"keyArray"];
+	NSMenuItem *left = COTestMainMenuItem(@selector(rotateLeft:));
+	NSMenuItem *right = COTestMainMenuItem(@selector(rotateRight:));
+	XCTAssertNotNil(left);
+	XCTAssertNotNil(right);
+	@try {
+		if (!left || !right) return;
+		left.target = right.target = self.viewer;
+		[host orderFront:nil];
+		[left.menu update];
+		[self.viewer toggleShortcutGuide:nil];
+		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+		NSTextField *feedback = nil;
+		for (NSView *view in guide.subviews)
+			if ([view.identifier isEqual:@"guide.feedback"]) feedback = (NSTextField *)view;
+		XCTAssertNotNil(feedback);
+		for (NSMenuItem *item in @[left, right]) {
+			NSString *digit = item == left ? @"5" : @"6";
+			NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+				modifierFlags:NSEventModifierFlagCommand timestamp:1 windowNumber:host.windowNumber
+				context:nil characters:digit charactersIgnoringModifiers:digit isARepeat:NO
+				keyCode:item == left ? kVK_ANSI_5 : kVK_ANSI_6];
+			// Menu notifications use NSApp.currentEvent, established by dequeueing.
+			[NSApp postEvent:event atStart:YES];
+			NSEvent *next = [NSApp nextEventMatchingMask:NSEventMaskKeyDown untilDate:NSDate.distantPast
+				inMode:NSDefaultRunLoopMode dequeue:YES];
+			XCTAssertNotNil(next);
+			if (!next) return;
+			XCTAssertEqual(next.windowNumber, host.windowNumber);
+			XCTAssertEqual(next.keyCode, event.keyCode);
+			XCTAssertEqualObjects(next.charactersIgnoringModifiers, digit);
+			XCTAssertEqual(next.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask, NSEventModifierFlagCommand);
+			// Exercise AppKit's menu dispatch even when another XCTest worker has focus.
+			XCTAssertTrue([NSApp.mainMenu performKeyEquivalent:next], @"⌘%@", digit);
+			XCTAssertEqualObjects([self.viewer valueForKey:@"rotateMode"], item == left ? @1 : @0);
+			NSString *expected = [NSString stringWithFormat:@"⌘%@   %@", digit, item.title];
+			XCTAssertEqualObjects(feedback.stringValue, expected, @"current event type %lu", (unsigned long)NSApp.currentEvent.type);
+		}
+	} @finally {
+		left.target = right.target = NSApp.delegate;
+		if ([[self.viewer valueForKey:@"shortcutGuide"] superview]) [self.viewer toggleShortcutGuide:nil];
+		[self.viewer setValue:nil forKey:@"window"];
+		[host close];
+	}
+}
+
 - (void)testGuidePreservesFirstResponderNavigationAndCustomQuestionMark
 {
 	[self open:self.book];
 	NSWindow *host = [self makeShortcutWindow];
 	NSMenu *help = NSApp.helpMenu;
-	NSMenuItem *item = [help itemAtIndex:[help indexOfItemWithTarget:NSApp.delegate andAction:@selector(toggleShortcutGuide:)]];
+	NSMenuItem *item = COTestMenuItem(help, NSApp.delegate, @selector(toggleShortcutGuide:));
+	XCTAssertNotNil(item);
 	id previousTarget = item.target;
 	@try {
 		item.target = self.viewer;
@@ -3200,7 +3425,10 @@
 		[thumb setmaxCacheCount:6];
 		for (int pass = 0; pass < 2; ++pass) {
 			for (int page = 1; page <= 6; ++page) {
+				// An uncached jump keeps the previous spread visible until its originals arrive.
 				[self.viewer goTo:page - 1 array:nil];
+				[self.viewer waitForInFlightLoad];
+				XCTAssertEqual([self.viewer displayedPositionAtIndex:0].index, page - 1);
 				BOOL paired = page == 2 || page == 3;
 				XCTAssertEqual(self.viewer.hasSecondImage, paired);
 				[thumb showThumbnail:page];
@@ -4644,12 +4872,14 @@
 
 - (NSMenu *)onePageMenu
 {
-	NSMenu *root = NSApp.mainMenu;
-	NSMenu *go = [root itemAtIndex:[root indexOfItemWithTitle:NSLocalizedString(@"View", @"")] + 3].submenu;
+	NSMenu *go = COTestViewerMenu(COViewerForwardOnePage);
 	NSMenu *menu = [NSMenu new];
 	menu.delegate = self.viewer;
 	for (NSNumber *tag in @[@(COViewerForwardOnePage), @(COViewerBackOnePage)]) {
 		NSMenuItem *item = [[go itemWithTag:tag.integerValue] copy];
+		XCTAssertEqual(item.action, @selector(performViewerMenuAction:));
+		XCTAssertEqual(item.target, NSApp.delegate);
+		if (!item) return nil;
 		item.target = self.viewer;
 		[menu addItem:item];
 	}
@@ -4664,7 +4894,7 @@
 	VisibleReadingWindow *window = [VisibleReadingWindow new];
 	[self.viewer setValue:window forKey:@"window"];
 	NSMenu *menu = [self onePageMenu];
-	NSMenuItem *forward = [menu itemAtIndex:0], *back = [menu itemAtIndex:1];
+	NSMenuItem *forward = [menu itemWithTag:COViewerForwardOnePage], *back = [menu itemWithTag:COViewerBackOnePage];
 	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	XCTAssertEqualObjects(forward.title, japanese ? @"1ページ進む" : @"Forward One Page");
 	XCTAssertEqualObjects(back.title, japanese ? @"1ページ戻る" : @"Back One Page");
@@ -9409,7 +9639,9 @@
 	[self.viewer setValue:@0 forKey:@"goToLastPageMode"];
 	NSMenu *menu = [self bookmarkMenu];
 	NSMenu *original = [(id)NSApp.delegate valueForKey:@"bookmarkMenuItem"];
-	NSMenuItem *parent = [original.supermenu itemAtIndex:[original.supermenu indexOfItemWithSubmenu:original]];
+	NSMenuItem *parent = COTestParentItem(original);
+	XCTAssertNotNil(parent);
+	if (!parent) return;
 	@try {
 		parent.submenu = menu;
 		XCTAssertFalse(host.visible);
@@ -9446,7 +9678,9 @@
 	[self.viewer setValue:@[@{@"key":@"u", @"modifier":@0, @"action":@48}] forKey:@"keyArray"];
 	NSMenu *menu = [self bookmarkMenu];
 	NSMenu *original = [(id)NSApp.delegate valueForKey:@"bookmarkMenuItem"];
-	NSMenuItem *parent = [original.supermenu itemAtIndex:[original.supermenu indexOfItemWithSubmenu:original]];
+	NSMenuItem *parent = COTestParentItem(original);
+	XCTAssertNotNil(parent);
+	if (!parent) return;
 	@try {
 		parent.submenu = menu;
 		XCTAssertNil(NSApp.keyWindow);

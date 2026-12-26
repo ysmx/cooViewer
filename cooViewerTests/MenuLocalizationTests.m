@@ -1,4 +1,5 @@
 #import <XCTest/XCTest.h>
+#import "MenuTestSupport.h"
 
 @interface MenuLocalizationTests : XCTestCase
 @end
@@ -15,30 +16,61 @@
 	return [NSDictionary dictionaryWithContentsOfFile:path];
 }
 
-- (void)testViewLookupMatchesLocalizedMainMenuTitle
+- (void)testInitialMenuTitlesMatchBothLocalizations
 {
-	NSDictionary *expectedTitles = @{@"ja": @"表示", @"en": @"View"};
-	for (NSString *localization in expectedTitles) {
-		NSDictionary *localizable = [self stringsNamed:@"Localizable" localization:localization];
-
-		XCTAssertEqualObjects([localizable objectForKey:@"View"],
-						  [expectedTitles objectForKey:localization],
-						  @"%@ localization must let runtime menu lookup find the View menu", localization);
+	// English ships in the base nib. Inspect the source before AppKit can
+	// replace any title through menu validation, even during app launch.
+	NSString *root = @(__FILE__).stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+	NSURL *url = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"Resources/Base.lproj/MainMenu.xib"]];
+	NSError *error = nil;
+	NSXMLDocument *base = [[NSXMLDocument alloc] initWithContentsOfURL:url options:0 error:&error];
+	XCTAssertNotNil(base, @"%@", error);
+	if (!base) return;
+	NSDictionary *ja = [self stringsNamed:@"MainMenu" localization:@"ja"];
+	NSDictionary *english = [self stringsNamed:@"Localizable" localization:@"en"];
+	NSDictionary *japanese = [self stringsNamed:@"Localizable" localization:@"ja"];
+	// XIB identifier, runtime string key, English, Japanese.
+	for (NSArray<NSString *> *expected in @[
+		@[@"1665", @"View", @"View", @"表示"],
+		@[@"image-tools", @"Image", @"Image", @"画像"],
+		@[@"1525", @"Browse", @"Browse", @"閲覧"],
+		@[@"23", @"Minimize", @"Minimize", @"しまう"],
+		@[@"1667", @"Fit to Screen", @"Fit to Screen", @"全体表示"],
+		@[@"1668", @"Fit to Screen Width", @"Fit to Width", @"幅に合わせる"],
+		@[@"1746", @"No Scale", @"Actual Size", @"実寸表示"],
+		@[@"nav-item-42", @"ChangeViewMode", @"Cycle View Modes", @"ビューモードを切り替える"],
+		@[@"nav-item-53", @"Place Checkpoint", @"Place Checkpoint", @"チェックポイントを置く"],
+		@[@"nav-item-54", @"Switch Back to Checkpoint", @"Switch Back to Checkpoint", @"チェックポイントにスイッチバック"],
+		@[@"interval-top", @"Slide Interval", @"Slide Interval", @"スライドの間隔"],
+		@[@"1513", @"Open the last page", @"Return to Last Position", @"前回の位置に戻る"],
+		@[@"926", @"Enter Full Screen", @"Enter Full Screen", @"フルスクリーンにする"],
+	]) {
+		NSString *xpath = [NSString stringWithFormat:@"//menuItem[@id='%@']/@title", expected[0]];
+		NSArray<NSXMLNode *> *titles = [base nodesForXPath:xpath error:&error];
+		XCTAssertEqual(titles.count, 1U, @"%@ %@", xpath, error);
+		XCTAssertEqualObjects(titles.firstObject.stringValue, expected[2], @"Base %@", expected[0]);
+		XCTAssertEqualObjects(ja[[expected[0] stringByAppendingString:@".title"]], expected[3], @"ja %@", expected[0]);
+		XCTAssertEqualObjects(english[expected[1]], expected[2], @"en %@", expected[1]);
+		XCTAssertEqualObjects(japanese[expected[1]], expected[3], @"ja %@", expected[1]);
 	}
+	XCTAssertNil([NSApp.mainMenu itemWithTitle:@"設定"]);
+	XCTAssertNil([NSApp.mainMenu itemWithTitle:@"Setting"]);
 }
 
-- (void)testFullscreenLookupMatchesLocalizedMainMenuItemTitle
+- (void)testAlternativeMenuTitlesInBothLanguages
 {
-	NSDictionary *expectedTitles = @{
-		@"ja": @"フルスクリーンにする",
-		@"en": @"Enter Full Screen"
+	NSDictionary *titles = @{
+		@"Exit Full Screen": @"フルスクリーンを解除",
+		@"Open Previous Item": @"前回の項目を開く",
+		@"Switch Back to Previous Position": @"元の位置にスイッチバック",
+		@"Unregister “%@”?": @"「%@」の登録を解除しますか？",
+		@"Delete %ld Bookmarks": @"%ld件のブックマークを削除",
 	};
-	for (NSString *localization in expectedTitles) {
-		NSDictionary *localizable = [self stringsNamed:@"Localizable" localization:localization];
-
-		XCTAssertEqualObjects([localizable objectForKey:@"Fullscreen"],
-						  [expectedTitles objectForKey:localization],
-						  @"%@ localization must let runtime menu lookup find the fullscreen item", localization);
+	NSDictionary *english = [self stringsNamed:@"Localizable" localization:@"en"];
+	NSDictionary *japanese = [self stringsNamed:@"Localizable" localization:@"ja"];
+	for (NSString *key in titles) {
+		XCTAssertEqualObjects(english[key], key, @"en %@", key);
+		XCTAssertEqualObjects(japanese[key], titles[key], @"ja %@", key);
 	}
 }
 
@@ -54,8 +86,12 @@
 	id preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
 	for (NSString *outlet in @[@"keyActions", @"mouseActions"]) {
 		NSMenu *menu = [preferences valueForKey:outlet];
-		NSMenu *navigation = [menu itemAtIndex:1].submenu;
 		NSInteger tag = [outlet isEqualToString:@"keyActions"] ? 53 : 65;
+		NSMenu *navigation = nil;
+		for (NSMenuItem *section in menu.itemArray) {
+			if ([section.submenu itemWithTag:tag]) { navigation = section.submenu; break; }
+		}
+		XCTAssertNotNil(navigation);
 		XCTAssertEqualObjects([navigation itemWithTag:tag].title, remember);
 		XCTAssertEqualObjects([navigation itemWithTag:tag + 1].title, back);
 	}
