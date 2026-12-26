@@ -14,7 +14,8 @@
 	IBOutlet Controller *controller;
 	NSTimer *cursorTimer;
 	BOOL hideMenuBar;
-	BOOL managesMenuBar;
+	BOOL thumbnailsVisible;
+	BOOL managesPresentation;
 	NSApplicationPresentationOptions savedMenuAndDockOptions;
 	BOOL resizable;
 	NSUInteger windowedStyleMask;
@@ -29,6 +30,7 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame);
 - (BOOL)isFullScreen;
 
 - (void)setHideMenuBar:(BOOL)b;
+- (void)setThumbnailsVisible:(BOOL)visible;
 - (void)performMiniaturize:(id)sender;
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)aScreen;
 - (void)keyDown:(NSEvent *)theEvent;

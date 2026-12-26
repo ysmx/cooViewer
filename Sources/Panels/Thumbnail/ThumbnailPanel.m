@@ -1,4 +1,5 @@
 #import "ThumbnailPanel.h"
+#import "CustomWindow.h"
 
 @implementation ThumbnailPanel
 
@@ -29,6 +30,17 @@
 
 -(void)awakeFromNib
 {
+	self.backgroundColor = NSColor.blackColor;
+	self.opaque = YES;
+	self.hasShadow = NO;
+	self.level = NSFloatingWindowLevel;
+
+	// Size the existing toolbar and matrix together inside the full-screen backdrop.
+	NSView *grid = [self.contentView retain];
+	self.contentView = [[[NSView alloc] initWithFrame:grid.bounds] autorelease];
+	grid.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	[self.contentView addSubview:grid];
+	[grid release];
 	[self setAcceptsMouseMovedEvents:YES];
 	[self makeFirstResponder:matrix];
 }
@@ -44,20 +56,35 @@
 	[super resignKeyWindow];
 }
 
-+ (NSRect)frameForScreen:(NSScreen *)screen
+- (void)fitToViewer
 {
-	NSRect frame = screen.frame;
-	// Keep the toolbar below the menu even when it only appears at the top edge.
-	CGFloat topInset = MAX(NSMaxY(frame) - NSMaxY(screen.visibleFrame), NSApp.mainMenu.menuBarHeight);
+	NSScreen *screen = viewerWindow.screen ?: NSScreen.mainScreen;
+	if (!screen) return;
+	[self setFrame:screen.frame display:NO];
+	NSRect content = self.contentView.bounds;
+	CGFloat topInset = MAX(NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame), NSApp.mainMenu.menuBarHeight);
 	if (@available(macOS 12.0, *)) topInset = MAX(topInset, screen.safeAreaInsets.top);
-	frame.size.height -= topInset;
-	return frame;
+	content.size.height -= topInset;
+	matrix.superview.frame = content;
 }
 
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen
 {
 	screen = screen ?: self.screen ?: NSScreen.mainScreen;
-	return screen ? [ThumbnailPanel frameForScreen:screen] : frameRect;
+	return screen ? screen.frame : frameRect;
+}
+
+- (void)makeKeyAndOrderFront:(id)sender
+{
+	[viewerWindow setThumbnailsVisible:YES];
+	[self fitToViewer];
+	[super makeKeyAndOrderFront:sender];
+}
+
+- (void)close
+{
+	[super close];
+	[viewerWindow setThumbnailsVisible:NO];
 }
 
 - (void)performClose:(id)sender

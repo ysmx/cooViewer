@@ -4,13 +4,16 @@
 #import "ThumbnailController.h"
 #import "ThumbnailMatrix.h"
 
+@class CustomWindow;
+
 @interface ThumbnailPanel : NSPanel
 {
+	IBOutlet CustomWindow *viewerWindow;
     IBOutlet ThumbnailMatrix *matrix;
 	ThumbnailController *target;
 	float setting;
 }
-+ (NSRect)frameForScreen:(NSScreen *)screen;
+- (void)fitToViewer;
 - (void)setTarget:(ThumbnailController *)controller;
 - (void)wheelSetting:(float)value;
 @end

@@ -143,8 +143,6 @@
 	maxCacheCount = 0;
 	thumImageArray = [[NSMutableArray allocWithZone:NULL] init];
 	
-	[panel setBackgroundColor:[NSColor clearColor]];
-	[panel setOpaque:NO];
 	[panel setTarget:self];
 	onlyBookmarkButton.accessibilityLabel = NSLocalizedString(@"AX.BookmarksOnly", @"");
 	comicModeButton.accessibilityLabel = NSLocalizedString(@"AX.ShowSpreads", @"");
@@ -1109,8 +1107,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	[matrix setPrototype:prototype];
 	while (matrix.numberOfRows) [matrix removeRow:0];
 	
-	NSScreen *screen = controller.viewerScreen;
-	if (screen) [panel setFrame:[ThumbnailPanel frameForScreen:screen] display:NO];
+	[panel fitToViewer];
 	[matrix renewRows:rows columns:columns];
 	
 	NSRect rect = [matrix frame];

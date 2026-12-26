@@ -180,7 +180,7 @@
 	if (self.closesPanel) [sender panelDidClose];
 }
 - (void)wheelSetting:(float)value {}
-- (void)setFrame:(NSRect)rect display:(BOOL)display {}
+- (void)fitToViewer {}
 @end
 
 @interface KeyReadingWindow : NSWindow
