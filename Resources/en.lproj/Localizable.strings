@@ -20,7 +20,7 @@
 "ChangeSortMode" = "Cycle Sort Order";
 
 /* No comment provided by engineer. */
-"ChangeViewMode" = "ChangeViewMode";
+"ChangeViewMode" = "Cycle View Modes";
 
 /* No comment provided by engineer. */
 "Close" = "Close";
@@ -53,7 +53,7 @@
 "Fit to Screen Width" = "Fit to Width";
 
 /* No comment provided by engineer. */
-"Fit to Screen Width(divide)" = "Fit to Screen Width(divide)";
+"Fit to Screen Width(divide)" = "One Side at a Time";
 
 /* No comment provided by engineer. */
 "Fullscreen" = "Enter Full Screen";
@@ -353,7 +353,7 @@
 "OK" = "OK";
 
 /* No comment provided by engineer. */
-"EnlargeViewMode" = "EnlargeViewMode";
+"EnlargeViewMode" = "Larger View Mode";
 
 /* No comment provided by engineer. */
 "HalfNext/PrevPage**" = "Move by One**";
@@ -380,7 +380,7 @@
 "PageUp/Down + Prev/NextPage**" = "Scroll or Navigate**";
 
 /* No comment provided by engineer. */
-"ReduceViewMode" = "ReduceViewMode";
+"ReduceViewMode" = "Smaller View Mode";
 
 /* No comment provided by engineer. */
 "Rotate(L/R)**" = "Rotate(L/R)**";
@@ -589,7 +589,7 @@
 "Input.Gesture7" = "Rotate clockwise";
 "Input.Gesture8" = "Rotate counterclockwise";
 "Input.Layer0" = "Common";
-"Input.Layer1" = "Fit Width";
+"Input.Layer1" = "Fit to Width";
 "Input.Layer2" = "Actual Size / One Side";
 "Input.Volume up" = "Volume +";
 "Input.Volume down" = "Volume −";
@@ -624,8 +624,8 @@
 "通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ" = "Normal reading, right to left — Left half: Scroll down or advance / Right half: Scroll up or go back";
 "通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ" = "Normal reading, right to left — Left half: Next subfolder / Right half: Previous subfolder";
 "通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転" = "Normal reading, right to left — Left half: Rotate left / Right half: Rotate right";
-"Input.Divided" = "One Side at a Time";
-"Input.Shortcuts" = "Assignments by display mode";
+"Input.Divided" = "One Side";
+"Input.Shortcuts" = "Assignments by view mode";
 "Input.RemoteButtons" = "Apple Remote Buttons";
 "Input.Search" = "Search actions or keys";
 "Input.SearchInput" = "Search actions or inputs";
@@ -642,7 +642,7 @@
 "Input.JumpTo" = "Number and Percentage";
 "Input.RestorePrevious" = "Restore Previous…";
 "Input.RestoreConfirm" = "Restore the key assignments you used before updating to 1.8?";
-"Input.RestoreScope" = "This replaces any customizations made since the update in all display modes.";
+"Input.RestoreScope" = "This replaces any customizations made since the update in all view modes.";
 "Input.RestoreKeyboard" = "Restore Previous";
 "Input.Folders" = "Books and Folders";
 "Input.Scrolling" = "Scrolling";
@@ -655,7 +655,7 @@
 "Input.ForwardBy" = "Forward %@ Pages";
 "Input.BackBy" = "Back %@ Pages";
 "Input.AtPercent" = "Go to %@%%";
-"Input.DisplayMode" = "Display mode";
+"Input.DisplayMode" = "View mode";
 "Input.ParentPreview" = "Preview Enclosing Folder";
 "Input.HoldCommand" = "Hold ⌘";
 "Input.HoldAlias" = "Hold Command";
@@ -668,7 +668,7 @@
 "Input.ResetAssignments" = "Reset Assignments…";
 "Input.ResetShortcutsConfirm" = "Reset key assignments to their defaults?";
 "Input.ResetConfirm" = "Reset %@ assignments?";
-"Input.ResetScope" = "This removes customizations in all display modes.";
+"Input.ResetScope" = "This removes customizations in all view modes.";
 "Input.ActionLabel" = "Action";
 "Input.Amount" = "Value";
 "Input.Key" = "Key";
@@ -684,7 +684,7 @@
 "Input.ListenRemote" = "Press a button";
 "Input.Begin" = "Start Input";
 "Input.Stop" = "Stop";
-"Input.CommonScope" = "Also used in other display modes unless overridden.";
+"Input.CommonScope" = "Also used in other view modes unless overridden.";
 "Input.ConflictMessage" = "%@ is already assigned to “%@”.";
 "Input.Fallback" = "The common binding for %@ is “%@”.";
 "Input.OriginalFallback" = "In the separate Actual Size window, %@ keeps its common action “%@”.";
@@ -705,9 +705,9 @@
 "Input.CarryOver" = "Keep existing customizations";
 "Input.UpdateConflicts" = "Choose an action for each conflicting key.";
 "Input.ExistingCustomizations" = "Existing Customizations";
-"Input.AllModes" = "All display modes";
+"Input.AllModes" = "All view modes";
 "Input.ExceptMode" = "All except %@";
-"Input.OtherModes" = "Other display modes";
+"Input.OtherModes" = "Other view modes";
 "Input.AfterUpdate" = "After";
 "Input.UpdateRestoreHint" = "Restore your previous assignments anytime in Settings → Input → Keyboard.";
 "Input.UpdateSaveHint" = "Click OK in Settings to save your changes.";

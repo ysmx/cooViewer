@@ -588,7 +588,7 @@
 "2442.title" = "Rotate Left";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2443"; */
-"2443.title" = "Cycle Display Modes";
+"2443.title" = "Cycle View Modes";
 
 /* Class = "NSMenuItem"; title = "Cycle Sort Order"; ObjectID = "2444"; */
 "2444.title" = "Cycle Sort Order";
@@ -825,7 +825,7 @@
 "2752.title" = "Rotate Left";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2753"; */
-"2753.title" = "Cycle Display Modes";
+"2753.title" = "Cycle View Modes";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(right)"; ObjectID = "2755"; */
 "2755.title" = "Move Right Image to Trash";
@@ -930,16 +930,16 @@
 "3510.title" = "Return to Last Position";
 
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3703"; */
-"3703.title" = "Larger Display Mode";
+"3703.title" = "Larger View Mode";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3704"; */
-"3704.title" = "Smaller Display Mode";
+"3704.title" = "Smaller View Mode";
 
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3888"; */
-"3888.title" = "Larger Display Mode";
+"3888.title" = "Larger View Mode";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3889"; */
-"3889.title" = "Smaller Display Mode";
+"3889.title" = "Smaller View Mode";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "4258"; */
 "4258.title" = "OtherViews";
@@ -1176,7 +1176,7 @@
 "mouse-remember.title" = "Place Checkpoint";
 "mouse-switchback.title" = "Switch Back to Checkpoint";
 "nav-item-6.title" = "Next Bookmark";
-"nav-item-42.title" = "Cycle Display Modes";
+"nav-item-42.title" = "Cycle View Modes";
 "nav-item-7.title" = "Previous Bookmark";
 "nav-item-8.title" = "Next Book or Folder";
 "nav-item-9.title" = "Previous Book or Folder";

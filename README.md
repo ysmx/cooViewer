@@ -27,7 +27,7 @@ See the [user guide (Japanese)](docs/usage.md#スイッチバックで2か所を
 
 ### Arrow keys and WASD
 
-By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle display modes.
+By default, `W`, `A`, `S`, and `D` work like `↑`, `←`, `↓`, and `→`, including with Shift or Option. Press `V` to cycle view modes.
 
 Use `B` and `⇧B` to cycle forward and backward through bookmarks across books and folders. With no windows open, press `B` to open the first bookmark or `⇧B` to open the last. Press `⌥B` to add or remove a bookmark.
 
@@ -40,7 +40,7 @@ In **Settings → Appearance → Layout**, choose the number of slots in the fol
 - `E`, `⌘↓`, or `Return` opens the center item on the shelf. `Q` or `⌘↑` goes back up one level
 - When images from subfolders are shown together, `⇧↓` / `⇧↑` jump to the start of the next or current subfolder. Press `⇧↑` at the start to go back one more subfolder
 
-Press `?` or choose **Help → Keyboard Controls** to see the key assignments for each display mode, even with no file open. While reading, the guide shows the keys available in the current view. Customize key assignments in **Settings → Input**.
+Press `?` or choose **Help → Keyboard Controls** to see the key assignments for each view mode, even with no file open. While reading, the guide shows the keys available in the current view. Customize key assignments in **Settings → Input**.
 
 On first launch after updating, press `Return` to use the new key assignments with your existing customizations. For each conflicting key, your current action stays selected unless you choose the new default. To use all new defaults, clear **Keep existing customizations**. You can restore your previous key assignments in **Settings → Input → Keyboard**. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
 
@@ -55,7 +55,7 @@ On first launch after updating, press `Return` to use the new key assignments wi
 - Set the shared reading direction and sort order in **Settings → General → Viewing Defaults**
 - Choose **Shuffle** in **Browse → Sort By** or in the thumbnail toolbar. Each folder keeps its shuffled order until you close the viewer window
 - Use **Go** to move between images, pages, items, and folders. Use **Bookmarks** to jump to saved positions
-- Menu shortcuts reflect your key bindings, reading direction, and zoom level
+- Menu shortcuts reflect your key bindings, reading direction, and view mode
 - Change the slideshow interval in **Browse → Slide Interval** or choose **Default** to use the interval in Settings
 - More position and color options for the position counter and navigation bar
 

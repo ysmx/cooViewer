@@ -252,7 +252,7 @@ extension ShortcutChanges {
 @objc final class ShortcutReferenceWindow: NSWindow {
 	private let guide: ShortcutGuide
 	private let context = ShortcutContext()
-	fileprivate let modes = NSSegmentedControl(labels: InputCatalog.modeNames, trackingMode: .selectOne,
+	fileprivate let modes = NSSegmentedControl(labels: InputCatalog.modeLabels, trackingMode: .selectOne,
 											 target: nil, action: nil)
 
 	@objc init(guide: ShortcutGuide) {

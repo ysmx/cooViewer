@@ -12,7 +12,7 @@ import AppKit
 	private var device: InputDevice = .keyboard
 	private let devices = NSSegmentedControl(labels: [inputString("Keyboard"), inputString("Mouse"), "Apple Remote"],
 											 trackingMode: .selectOne, target: nil, action: nil)
-	private let modes = NSSegmentedControl(labels: InputCatalog.modeNames, trackingMode: .selectOne, target: nil, action: nil)
+	private let modes = NSSegmentedControl(labels: InputCatalog.modeLabels, trackingMode: .selectOne, target: nil, action: nil)
 	private let heading = NSTextField(labelWithString: "")
 	private let search = NSSearchField()
 	private let legend = NSTextField(labelWithString: "")
@@ -33,6 +33,7 @@ import AppKit
 		autoresizingMask = [.width, .height]
 		devices.identifier = .init("devices")
 		modes.identifier = .init("modes")
+		modes.setAccessibilityLabel(inputString("DisplayMode"))
 		for control in [devices, modes] {
 			control.target = self
 			control.action = #selector(selectPane(_:))
@@ -112,8 +113,7 @@ import AppKit
 			modes.segmentCount = device == .mouse ? 3 : 4
 			modes.selectedSegment = min(max(0, old), modes.segmentCount - 1)
 			for i in 0..<modes.segmentCount {
-				let ref = InputReference.modes[i]
-				modes.setLabel(ref.title + "  " + ref.key, forSegment: i)
+				modes.setLabel(InputCatalog.modeLabels[i] + "  " + InputReference.modes[i].key, forSegment: i)
 				modes.setWidth(0, forSegment: i)
 			}
 		}

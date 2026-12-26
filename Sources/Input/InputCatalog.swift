@@ -61,7 +61,14 @@ extension InputProfile {
 struct InputCatalog {
 	let domain: BindingDomain
 	let names: [Int32: String]
-	static let modeNames = ["Base", "Width", "Actual", "Divided"].map(inputString)
+	private static let modeStrings = [
+		(name: "Fit to Screen", label: "Base"),
+		(name: "Fit to Screen Width", label: "Width"),
+		(name: "No Scale", label: "Actual"),
+		(name: "Fit to Screen Width(divide)", label: "Divided")
+	]
+	static let modeNames = modeStrings.map { NSLocalizedString($0.name, comment: "") }
+	static let modeLabels = modeStrings.map { inputString($0.label) }
 	static let remoteCodes: [Int32] = [2, 4, 64, 32, 8, 16]
 	static let remoteNames = ["Volume up", "Volume down", "Left", "Right", "Menu", "Play"]
 

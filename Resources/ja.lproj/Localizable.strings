@@ -31,7 +31,7 @@
 "ChangeSortMode" = "並び順を切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"ChangeViewMode" = "表示モードを切り替え";
+"ChangeViewMode" = "ビューモードを切り替える";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Close" = "閉じる";
@@ -69,19 +69,19 @@
 "Edit Bookmark..." = "ブックマークを編集...";
 
 /* No comment provided by engineer. */
-"EnlargeViewMode" = "表示モードを拡大";
+"EnlargeViewMode" = "ビューモードを拡大";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "File" = "ファイル";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Fit to Screen" = "画面内に収める";
+"Fit to Screen" = "全体表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Fit to Screen Width" = "横幅に合わせる";
+"Fit to Screen Width" = "幅に合わせる";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Fit to Screen Width(divide)" = "見開き分割";
+"Fit to Screen Width(divide)" = "片側ずつ表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Fullscreen" = "フルスクリーンにする";
@@ -217,7 +217,7 @@
 "NextSubFolder(Archive)" = "次のサブフォルダの先頭へ";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"No Scale" = "拡大・縮小しない";
+"No Scale" = "実寸表示";
 
 /* No comment provided by engineer.No comment provided by engineer. */
 "OK" = "OK";
@@ -274,7 +274,7 @@
 "PreviousSubFolder(Archive)" = "前のサブフォルダの先頭へ";
 
 /* No comment provided by engineer. */
-"ReduceViewMode" = "表示モードを縮小";
+"ReduceViewMode" = "ビューモードを縮小";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "Remove Bookmark" = "ブックマークを削除";
@@ -564,7 +564,7 @@
 "Hide Filters" = "フィルターを隠す";
 "Page Order (Ascending)" = "ページ順（昇順）";
 "Page Order (Descending)" = "ページ順（降順）";
-"Basic (Fit to Screen)" = "基本（画面内に収める）";
+"Basic (Fit to Screen)" = "基本（全体表示）";
 "Add Shortcut…" = "割り当てを追加…";
 "Remove" = "削除";
 "Navigation" = "移動";
@@ -579,11 +579,11 @@
 /* Input */
 "Input.Keyboard" = "キーボード";
 "Input.Mouse" = "マウス・トラックパッド";
-"Input.Base" = "画面内に収める";
-"Input.Width" = "横幅に合わせる";
-"Input.Actual" = "拡大・縮小しない";
+"Input.Base" = "全体";
+"Input.Width" = "幅に合わせる";
+"Input.Actual" = "実寸";
 "Input.MouseScope" = "⌘4のクリックは⌘2、ドラッグとジェスチャは⌘3と共用";
-"Input.KeyScope" = "「拡大・縮小しない」と「片側ずつ表示」で共用します。";
+"Input.KeyScope" = "「実寸表示」と「片側ずつ表示」で共用します。";
 "Input.Scroll" = "スクロールできるとき";
 "Input.Sensitivity" = "ページ送りの感度";
 "Input.Reverse" = "⇄ 左から右に読むときに反転";
@@ -611,7 +611,7 @@
 "Input.Gesture7" = "右回転";
 "Input.Gesture8" = "左回転";
 "Input.Layer0" = "共通";
-"Input.Layer1" = "横幅";
+"Input.Layer1" = "幅に合わせる";
 "Input.Layer2" = "実寸・片側";
 "Input.Volume up" = "音量＋";
 "Input.Volume down" = "音量−";
@@ -646,8 +646,8 @@
 "通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ" = "通常閲覧時・右から左のとき：画面左半分クリック＝下へスクロール／次のページ / 画面右半分クリック＝上へスクロール／前のページ";
 "通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ" = "通常閲覧時・右から左のとき：画面左半分クリック＝次のサブフォルダ / 画面右半分クリック＝前のサブフォルダ";
 "通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転" = "通常閲覧時・右から左のとき：画面左半分クリック＝左回転 / 画面右半分クリック＝右回転";
-"Input.Divided" = "片側ずつ表示";
-"Input.Shortcuts" = "表示方法別の割り当て";
+"Input.Divided" = "片側ずつ";
+"Input.Shortcuts" = "ビューモード別の割り当て";
 "Input.RemoteButtons" = "Apple Remoteのボタン";
 "Input.Search" = "動作またはキーを検索";
 "Input.SearchInput" = "動作または入力を検索";
@@ -664,7 +664,7 @@
 "Input.JumpTo" = "番号・割合で移動";
 "Input.RestorePrevious" = "更新前に戻す…";
 "Input.RestoreConfirm" = "キーの割り当てを1.8への更新前に戻しますか？";
-"Input.RestoreScope" = "すべての表示方法で、更新後のカスタマイズが置き換わります。";
+"Input.RestoreScope" = "すべてのビューモードで、更新後のカスタマイズが置き換わります。";
 "Input.RestoreKeyboard" = "更新前に戻す";
 "Input.Folders" = "本とフォルダ";
 "Input.Scrolling" = "スクロール";
@@ -677,20 +677,20 @@
 "Input.ForwardBy" = "%@ページ進む";
 "Input.BackBy" = "%@ページ戻る";
 "Input.AtPercent" = "%@%% の位置へ";
-"Input.DisplayMode" = "表示方法の切り替え";
+"Input.DisplayMode" = "ビューモード";
 "Input.ParentPreview" = "親フォルダをプレビュー";
 "Input.HoldCommand" = "⌘長押し";
 "Input.HoldAlias" = "コマンドキーを長押し";
 "Input.Fixed" = "固定の割り当て";
 "Input.Unassigned" = "未設定";
-"Input.Specific" = "この表示方法のみ";
+"Input.Specific" = "このビューモードのみ";
 "Input.SharedWith" = "「%@」と共用";
 "Input.ReverseLegend" = "⇄ 読み方向で反転";
 "Input.ResetShortcuts" = "キーの割り当てを初期設定に戻す…";
 "Input.ResetAssignments" = "割り当てを初期設定に戻す…";
 "Input.ResetShortcutsConfirm" = "キーの割り当てを初期設定に戻しますか？";
 "Input.ResetConfirm" = "%@の割り当てを初期設定に戻しますか？";
-"Input.ResetScope" = "すべての表示方法でカスタマイズが解除されます。";
+"Input.ResetScope" = "すべてのビューモードでカスタマイズが解除されます。";
 "Input.ActionLabel" = "動作";
 "Input.Amount" = "数値";
 "Input.Key" = "キー";
@@ -706,7 +706,7 @@
 "Input.ListenRemote" = "ボタンを押してください";
 "Input.Begin" = "入力を開始";
 "Input.Stop" = "中止";
-"Input.CommonScope" = "個別の割り当てがない表示方法でも使います。";
+"Input.CommonScope" = "個別の割り当てがないビューモードでも使います。";
 "Input.ConflictMessage" = "%@ は「%@」で使用中です。";
 "Input.Fallback" = "共通では %@ は「%@」です。";
 "Input.OriginalFallback" = "実寸の別ウィンドウでは %@ は共通の「%@」のままです。";
@@ -727,9 +727,9 @@
 "Input.CarryOver" = "既存のカスタマイズを引き継ぐ";
 "Input.UpdateConflicts" = "以下のキーは割り当てが重複します。使う操作を選んでください。";
 "Input.ExistingCustomizations" = "既存のカスタマイズ";
-"Input.AllModes" = "すべての表示方法";
+"Input.AllModes" = "すべてのビューモード";
 "Input.ExceptMode" = "「%@」以外";
-"Input.OtherModes" = "その他の表示方法";
+"Input.OtherModes" = "その他のビューモード";
 "Input.AfterUpdate" = "移行後";
 "Input.UpdateRestoreHint" = "あとから「設定」→「入力」→「キーボード」で更新前の割り当てに戻せます。";
 "Input.UpdateSaveHint" = "「設定」で「OK」を押すと変更が保存されます。";

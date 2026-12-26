@@ -1152,6 +1152,35 @@
 	} save:NO];
 }
 
+- (void)testViewModeSearchShowsTheCycleKeyAndAllFourDirectShortcuts
+{
+	[self loadKeyboardDefaults];
+	[self modal:^{
+		NSSegmentedControl *modes = [self control:@"modes"];
+		NSString *term = NSLocalizedString(@"Input.DisplayMode", @"");
+		XCTAssertEqualObjects(modes.accessibilityLabel, term);
+		[self filter:term];
+		[self control:@"binding.0.118.0"];
+		NSArray *labels = @[@"Input.Base", @"Input.Width", @"Input.Actual", @"Input.Divided"];
+		NSArray *names = @[@"Fit to Screen", @"Fit to Screen Width", @"No Scale", @"Fit to Screen Width(divide)"];
+		for (NSInteger i = 0; i < 4; i++) {
+			NSString *key = [NSString stringWithFormat:@"⌘%ld", (long)i + 1];
+			XCTAssertTrue([[modes labelForSegment:i] containsString:NSLocalizedString(labels[i], @"")]);
+			NSTextField *shortcut = [self control:[@"fixed." stringByAppendingString:key]];
+			XCTAssertTrue([shortcut.accessibilityLabel containsString:NSLocalizedString(names[i], @"")]);
+		}
+		for (NSInteger device = 0; device <= 1; device++) {
+			[self select:@"devices" segment:device];
+			[self filter:term];
+			NSTextField *cycle = [self control:device ? @"label.51" : @"label.42"];
+			XCTAssertEqualObjects(cycle.stringValue, NSLocalizedString(@"ChangeViewMode", @""));
+			XCTAssertGreaterThanOrEqual(NSWidth(cycle.frame), cycle.cell.cellSize.width);
+			XCTAssertEqualObjects([[self control:device ? @"label.63" : @"label.51"] stringValue], NSLocalizedString(@"EnlargeViewMode", @""));
+			XCTAssertEqualObjects([[self control:device ? @"label.64" : @"label.52"] stringValue], NSLocalizedString(@"ReduceViewMode", @""));
+		}
+	} save:NO];
+}
+
 - (void)testActionOrderColumnsAndFixedOperations
 {
 	[self loadKeyboardDefaults];

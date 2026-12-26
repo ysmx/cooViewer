@@ -2535,11 +2535,14 @@
 		}
 		XCTAssertEqual(modes.segmentCount, 4);
 		XCTAssertEqual(modes.selectedSegment, 0);
+		XCTAssertEqualObjects(modes.accessibilityLabel, NSLocalizedString(@"Input.DisplayMode", @""));
+		NSArray *modeLabels = @[@"Input.Base", @"Input.Width", @"Input.Actual", @"Input.Divided"];
 		[reference setContentSize:reference.contentMinSize];
 		XCTAssertTrue(NSEqualRects(guide.frame, reference.contentView.bounds));
 		XCTAssertTrue(NSContainsRect(guide.bounds, modes.frame));
 		XCTAssertGreaterThanOrEqual(modes.frame.size.width, modes.intrinsicContentSize.width);
 		for (NSInteger mode = 0; mode < 4; ++mode) {
+			XCTAssertEqualObjects([modes labelForSegment:mode], NSLocalizedString(modeLabels[mode], @""));
 			modes.selectedSegment = mode;
 			[modes sendAction:modes.action to:modes.target];
 			NSArray *labels = nil;

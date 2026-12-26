@@ -213,7 +213,7 @@
                                     <action selector="fitToScreenWidthDivide:" target="484" id="2304"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Cycle Display Modes" tag="42" id="nav-item-42">
+                            <menuItem title="Cycle View Modes" tag="42" id="nav-item-42">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-42"/>
                                 </connections>
@@ -2391,9 +2391,9 @@ Gw
                             <menuItem isSeparatorItem="YES" title=" " tag="-1" id="2762">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Cycle Display Modes" tag="42" id="2443"/>
-                            <menuItem title="Larger Display Mode" tag="51" id="3888"/>
-                            <menuItem title="Smaller Display Mode" tag="52" id="3889"/>
+                            <menuItem title="Cycle View Modes" tag="42" id="2443"/>
+                            <menuItem title="Larger View Mode" tag="51" id="3888"/>
+                            <menuItem title="Smaller View Mode" tag="52" id="3889"/>
                         </items>
                     </menu>
                 </menuItem>
@@ -2564,9 +2564,9 @@ Gw
                             <menuItem isSeparatorItem="YES" id="2761">
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                             </menuItem>
-                            <menuItem title="Cycle Display Modes" tag="51" id="2753"/>
-                            <menuItem title="Larger Display Mode" tag="63" id="3703"/>
-                            <menuItem title="Smaller Display Mode" tag="64" id="3704"/>
+                            <menuItem title="Cycle View Modes" tag="51" id="2753"/>
+                            <menuItem title="Larger View Mode" tag="63" id="3703"/>
+                            <menuItem title="Smaller View Mode" tag="64" id="3704"/>
                         </items>
                     </menu>
                 </menuItem>

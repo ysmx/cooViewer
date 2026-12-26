@@ -252,6 +252,10 @@
 	XCTAssertNil([go itemWithTag:59]);
 	XCTAssertEqualObjects([go itemWithTag:COViewerRememberPosition].title, NSLocalizedString(@"Place Checkpoint", @""));
 	XCTAssertEqualObjects([go itemWithTag:COViewerSwitchback].title, NSLocalizedString(@"Switch Back to Checkpoint", @""));
+	XCTAssertEqualObjects([view itemWithTag:42].title, NSLocalizedString(@"ChangeViewMode", @""));
+	for (NSString *name in @[@"Fit to Screen", @"Fit to Screen Width", @"No Scale"]) {
+		XCTAssertNotNil([view itemWithTitle:NSLocalizedString(name, @"")]);
+	}
 	for (NSNumber *tag in @[@18, @42, @12, @20])
 		XCTAssertEqual([view itemWithTag:tag.integerValue].action, @selector(performViewerMenuAction:));
 	for (NSNumber *tag in @[@15, @16, @34])

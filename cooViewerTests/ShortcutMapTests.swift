@@ -269,7 +269,8 @@ import XCTest
 		XCTAssertEqual(try detail(), "⌃J   " + inputString("AllModes"))
 		old["KeyArrayMode3"] = [key("j", 13, 4, step: 19)]
 		next["KeyArrayMode3"] = old["KeyArrayMode3"]
-		XCTAssertEqual(try detail(), "⌃J   " + inputString("Base") + " / " + inputString("Width"))
+		let names = ["Fit to Screen", "Fit to Screen Width"].map { NSLocalizedString($0, comment: "") }
+		XCTAssertEqual(try detail(), "⌃J   " + names.joined(separator: " / "))
 	}
 
 	func testComparisonAlwaysShowsBothHalvesOfABookmarkPair() throws {

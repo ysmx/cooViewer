@@ -302,13 +302,13 @@
 "1666.title" = "表示";
 
 /* Class = "NSMenuItem"; title = "Fit to Screen"; ObjectID = "1667"; */
-"1667.title" = "画面内に収める";
+"1667.title" = "全体表示";
 
 /* Class = "NSMenuItem"; title = "Fit to Width"; ObjectID = "1668"; */
-"1668.title" = "横幅に合わせる";
+"1668.title" = "幅に合わせる";
 
 /* Class = "NSMenuItem"; title = "Actual Size"; ObjectID = "1746"; */
-"1746.title" = "拡大・縮小しない";
+"1746.title" = "実寸表示";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "1863"; */
 "1863.title" = "OtherViews";
@@ -599,7 +599,7 @@
 "2442.title" = "左に回転";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2443"; */
-"2443.title" = "表示方法を順に切り替える";
+"2443.title" = "ビューモードを切り替える";
 
 /* Class = "NSMenuItem"; title = "Cycle Sort Order"; ObjectID = "2444"; */
 "2444.title" = "並び順を切り替える";
@@ -836,7 +836,7 @@
 "2752.title" = "左に回転";
 
 /* Class = "NSMenuItem"; title = "ChangeViewMode"; ObjectID = "2753"; */
-"2753.title" = "表示方法を順に切り替える";
+"2753.title" = "ビューモードを切り替える";
 
 /* Class = "NSMenuItem"; title = "Move to Trash(right)"; ObjectID = "2755"; */
 "2755.title" = "右の画像をゴミ箱に移動";
@@ -941,16 +941,16 @@
 "3510.title" = "前回の位置に戻る";
 
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3703"; */
-"3703.title" = "表示方法を拡大";
+"3703.title" = "ビューモードを拡大";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3704"; */
-"3704.title" = "表示方法を縮小";
+"3704.title" = "ビューモードを縮小";
 
 /* Class = "NSMenuItem"; title = "EnlargeViewMode"; ObjectID = "3888"; */
-"3888.title" = "表示方法を拡大";
+"3888.title" = "ビューモードを拡大";
 
 /* Class = "NSMenuItem"; title = "ReduceViewMode"; ObjectID = "3889"; */
-"3889.title" = "表示方法を縮小";
+"3889.title" = "ビューモードを縮小";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "4258"; */
 "4258.title" = "OtherViews";
@@ -1211,7 +1211,7 @@
 "mouse-remember.title" = "チェックポイントを置く";
 "mouse-switchback.title" = "チェックポイントにスイッチバック";
 "nav-item-6.title" = "次のブックマーク";
-"nav-item-42.title" = "表示方法を順に切り替える";
+"nav-item-42.title" = "ビューモードを切り替える";
 "nav-item-7.title" = "前のブックマーク";
 "nav-item-8.title" = "次の本・フォルダ";
 "nav-item-9.title" = "前の本・フォルダ";
