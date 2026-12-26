@@ -202,7 +202,7 @@ static id COMigratePath(id entry, COBookPathResolver resolve)
 static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 {
 	if (!reference) return;
-	for (NSString *key in @[@"alias", @"temppath", @"fileIdentity", @"shelfReadSubFolder", @"photoSequence", @"directoryRecursive"])
+	for (NSString *key in @[@"alias", @"temppath", @"fileIdentity", @"shelfReadSubFolder", @"photoSequence", @"directoryRecursive", @"imageFolderBook"])
 		book[key] = reference[key];
 }
 
@@ -213,7 +213,7 @@ static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 	NSDictionary *previous = books[key];
 	if (!previous && !changes.count) return;
 	NSMutableDictionary *book = [previous mutableCopy] ?: [NSMutableDictionary new];
-	for (NSString *field in @[@"readMode", @"sortMode", @"sortDescending", @"marks"]) {
+	for (NSString *field in @[@"readMode", @"sortMode", @"sortDescending", @"marks", @"imagePairings"]) {
 		if (reset || changes[field]) book[field] = reset ? nil : changes[field];
 	}
 	COSetReference(book, reference);

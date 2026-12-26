@@ -148,7 +148,19 @@ static BOOL COIsListableFile(COFileKind kind)
 		_showsEmptyPlaceholder = YES;
 		emptyDisplayPaths = [[NSMutableArray alloc] initWithObjects:@"", nil];
 	}
-	_isBookShelf = mode == COImageLoaderModeDirectory && !photosOnly && self.realItemCount > 0;
+	return self;
+}
+
+- (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
+		openImageFoldersAsBooks:(BOOL)openBooks
+{
+	if (!(self = [self initWithPath:path readSubFolder:recursive controller:owner])) return nil;
+	// Use the entire direct listing, never the bounded sample shown in the parent.
+	if (openBooks && self.isBookShelf && !self.listedFolders.count) {
+		for (NSString *item in contentPathArray)
+			if (![COImageLoader isPhotoPath:item]) return self;
+		_isImageFolderBook = YES;
+	}
 	return self;
 }
 
@@ -234,9 +246,14 @@ static BOOL COIsListableFile(COFileKind kind)
 	return [self.listedFolders containsObject:path] || [COImageLoader isBookPath:path];
 }
 
+- (BOOL)isBookShelf
+{
+	return mode == COImageLoaderModeDirectory && !_isPhotoSequence && !_isImageFolderBook && self.realItemCount > 0;
+}
+
 - (BOOL)supportsSpreads
 {
-	return mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
+	return _isImageFolderBook || mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
 }
 
 - (int)coverPageCountAtIndex:(int)index
@@ -299,7 +316,7 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)canSortByDate
 {
-	return mode == COImageLoaderModeDirectory || mode == COImageLoaderModeSavedSearch;
+	return (mode == COImageLoaderModeDirectory && !_isImageFolderBook) || mode == COImageLoaderModeSavedSearch;
 }
 
 // Fresh loaders already have natural order. Restoring saved order, including

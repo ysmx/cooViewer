@@ -15,6 +15,8 @@
 #import "MenuTestSupport.h"
 
 @interface PreferenceController (ReadingSettingsTests)
+- (void)co_loadGeneralSettings;
+- (void)co_saveGeneralSettings;
 - (void)co_loadReadingSettings;
 - (void)co_saveReadingSettings;
 @end
@@ -153,6 +155,44 @@
 	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 160, 100, 0)];
 	XCTAssertEqual(viewer.advances, 3U);
 	XCTAssertEqual(viewer.menus, 8U);
+}
+
+- (void)testImageFolderPreferenceIsOnByDefaultAndIndependentOfRecursionAndLoop
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	NSButton *books = [editor valueForKey:@"openImageFoldersAsBooksCheck"];
+	NSButton *recursive = [editor valueForKey:@"readSubFolderCheck"];
+	XCTAssertNotNil(books);
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	XCTAssertEqualObjects(books.title, japanese ? @"画像だけのフォルダを本として開く" : @"Open image-only folders as books");
+	XCTAssertEqual(books.superview, recursive.superview);
+	XCTAssertFalse(NSIntersectsRect(books.frame, recursive.frame));
+	for (NSButton *button in @[books, recursive]) {
+		XCTAssertTrue(NSContainsRect(button.superview.bounds, button.frame));
+		XCTAssertLessThanOrEqual(button.intrinsicContentSize.width, NSWidth(button.frame));
+	}
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSUserDefaults *original = [editor valueForKey:@"defaults"];
+	[editor setValue:settings forKey:@"defaults"];
+	@try {
+		[settings setInteger:COLoopContinueReading forKey:@"LoopCheck"];
+		[settings setBool:YES forKey:@"ReadSubFolder"];
+		[editor co_loadGeneralSettings];
+		XCTAssertEqual(books.state, NSControlStateValueOn);
+		books.state = NSControlStateValueOff;
+		[editor co_saveGeneralSettings];
+		XCTAssertFalse(COOpenImageFoldersAsBooks(settings));
+		XCTAssertTrue([settings boolForKey:@"ReadSubFolder"]);
+		XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
+		books.state = NSControlStateValueOn;
+		[editor co_loadGeneralSettings];
+		XCTAssertEqual(books.state, NSControlStateValueOff);
+	} @finally {
+		[editor setValue:original forKey:@"defaults"];
+		[editor co_loadGeneralSettings];
+		[settings removePersistentDomainForName:suite];
+	}
 }
 
 - (void)testGeneralSettingsShareOneDirectionAndSortOrderWithoutShuffle

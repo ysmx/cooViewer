@@ -66,7 +66,7 @@ import Foundation
 
 	@objc(retainedBook:)
 	static func retainedBook(_ book: NSDictionary) -> NSDictionary? {
-		let metadata: Set<String> = ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive", "photoSequence"]
+		let metadata: Set<String> = ["alias", "temppath", "fileIdentity", "pagesListFolders", "shelfReadSubFolder", "directoryRecursive", "photoSequence", "imageFolderBook"]
 		return book.allKeys.allSatisfy { metadata.contains($0 as? String ?? "") } ? nil : book
 	}
 

@@ -390,7 +390,8 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	if ([[self bookmarkAtRow:row][@"unresolvedImagePage"] boolValue]) { NSBeep(); return; }
 	[controller stopSlideshow];
 	NSDictionary *settings = [self selectedBook];
-	if (settings[@"directoryRecursive"] || settings[@"shelfReadSubFolder"] || [self bookmarkAtRow:row][@"shelfItem"]) {
+	if (settings[@"directoryRecursive"] || settings[@"shelfReadSubFolder"] || [settings[@"imageFolderBook"] boolValue] ||
+		[self bookmarkAtRow:row][@"shelfItem"]) {
 		[controller openDirectoryAtPath:path bookmark:[self bookmarkAtRow:row] settings:settings];
 	} else if (row >= 0) {
 		[controller openBookmarkAtPath:path page:[[self bookmarkAtRow:row][@"page"] intValue]];

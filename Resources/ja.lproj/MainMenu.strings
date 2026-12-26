@@ -970,6 +970,8 @@
 /* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
 "4277.title" = "サブフォルダを読み込む";
 
+"image-folder-books-cell.title" = "画像だけのフォルダを本として開く";
+
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "起動時に前回の項目を開く";
 

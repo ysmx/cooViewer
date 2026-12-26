@@ -959,6 +959,8 @@
 /* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
 "4277.title" = "Read nested folders";
 
+"image-folder-books-cell.title" = "Open image-only folders as books";
+
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "Reopen the last item on launch";
 

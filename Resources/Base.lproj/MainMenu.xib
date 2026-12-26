@@ -677,9 +677,17 @@
                                             </popUpButtonCell>
                                         </popUpButton>
                                         <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="969">
-                                            <rect key="frame" x="18" y="168" width="423" height="18"/>
+                                            <rect key="frame" x="18" y="168" width="232" height="18"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <buttonCell key="cell" type="check" title="Read nested folders" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4277">
+                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
+                                                <font key="font" metaFont="system"/>
+                                            </buttonCell>
+                                        </button>
+                                        <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="image-folder-books">
+                                            <rect key="frame" x="260" y="168" width="310" height="18"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <buttonCell key="cell" type="check" title="Open image-only folders as books" bezelStyle="regularSquare" imagePosition="left" alignment="left" state="on" inset="2" id="image-folder-books-cell">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>
@@ -2255,6 +2263,7 @@ Gw
                 <outlet property="preferences" destination="448" id="1796"/>
                 <outlet property="prevPageActionPopUpButton" destination="1868" id="1878"/>
                 <outlet property="readSubFolderCheck" destination="969" id="1709"/>
+                <outlet property="openImageFoldersAsBooksCheck" destination="image-folder-books" id="image-folder-books-outlet"/>
                 <outlet property="rememberBookSettingsCheck" destination="2850" id="2851"/>
                 <outlet property="screenCacheTextField" destination="2059" id="2091"/>
                 <outlet property="showPageBarCheck" destination="2838" id="2841"/>

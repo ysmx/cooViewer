@@ -6,9 +6,11 @@
 // A book's saved page numbers refer to its regular order. The reader and
 // thumbnail grid use a temporary permutation of exactly those pages.
 @interface COBookShuffle : NSObject
-@property (nonatomic, readonly) NSArray<NSString *> *orderedPages, *orderedPairings;
+@property (nonatomic, readonly) NSArray<NSString *> *orderedPages;
+// Documents use page-number marks, image folders use original file references.
+@property (nonatomic, readonly) NSArray *orderedPairings;
 - (instancetype)initWithOrderedPages:(NSArray<NSString *> *)ordered descending:(BOOL)descending
-					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings;
+					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray *)pairings;
 - (int)savedIndexForDisplayIndex:(int)index;
 - (int)displayIndexForSavedIndex:(int)index;
 - (BOOL)useSavedOrderDescending:(BOOL)descending;
@@ -29,7 +31,7 @@
 @property (nonatomic) int fitMode;
 @property (nonatomic, copy) NSValue *scroll;
 @property (nonatomic) BOOL targetsLastPage;
-@property (nonatomic, copy) NSArray<NSString *> *shuffledPairings;
+@property (nonatomic, copy) NSArray *shuffledPairings;
 // Before the first decode the two candidate pages are known, but their
 // aspect ratios can still make this a single page.
 @property (nonatomic) BOOL backwardPair;
@@ -59,6 +61,8 @@
 // saved locations carry their own identity across changes of order.
 @interface COReadingSession : NSObject
 @property (nonatomic, strong) COBookShuffle *bookShuffle;
+// Each manual single or spread names its original file(s) in reading order.
+@property (nonatomic, copy) NSArray<NSArray<NSDictionary *> *> *imagePairings;
 @property (nonatomic) NSRange targetRange;
 @property (nonatomic, readonly) NSRange displayedRange;
 - (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence;

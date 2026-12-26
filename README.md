@@ -36,7 +36,9 @@ Edit key and mouse assignments directly in “Settings → Input”. On first la
 
 ### Folders and thumbnails
 
-Folders open in a horizontal row of their immediate books, subfolders, and images; archives and PDFs support two-page spreads while images step one at a time. Books read in spread mode also appear as spreads in thumbnails (`T`). Choose folder slots (default 3) and thumbnail columns / rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
+Image-only folders open as books by default. Like archives and PDFs, they support two-page spreads in both the reader and the thumbnail grid (`T`). To browse the images in a horizontal row, turn off “Settings → General → Open image-only folders as books”.
+
+In the parent folder, each subfolder still occupies one slot with a preview of up to six images. Choose folder slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
 
 ### Switchback
 

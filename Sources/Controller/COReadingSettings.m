@@ -1,6 +1,13 @@
 #import "COReadingSettings.h"
 #import "COImageLoader.h"
 
+NSString *const COOpenImageFoldersAsBooksKey = @"OpenImageFoldersAsBooks";
+
+BOOL COOpenImageFoldersAsBooks(NSUserDefaults *defaults)
+{
+	return [[defaults objectForKey:COOpenImageFoldersAsBooksKey] ?: @YES boolValue];
+}
+
 COReadingKind COReadingKindForLoader(COImageLoader *loader)
 {
 	if (!loader || loader.supportsSpreads) return COReadingBook;
@@ -10,6 +17,7 @@ COReadingKind COReadingKindForLoader(COImageLoader *loader)
 
 COReadingKind COReadingKindForRecord(NSDictionary *record)
 {
+	if ([record[@"imageFolderBook"] boolValue]) return COReadingBook;
 	if ([record[@"lastWasShelf"] boolValue]) return COReadingFolder;
 	if ([record[@"photoSequence"] boolValue] || record[@"pageItem"] ||
 		([record[@"directoryRecursive"] boolValue] && !record[@"shelfReadSubFolder"])) return COReadingImages;

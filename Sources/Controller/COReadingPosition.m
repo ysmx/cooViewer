@@ -37,6 +37,8 @@
 
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive
 {
+	if (loader.isImageFolderBook || [settings[@"imageFolderBook"] boolValue])
+		return loader.isImageFolderBook && [settings[@"imageFolderBook"] boolValue];
 	NSNumber *traversal = settings[@"directoryRecursive"];
 	// The same directory can back a shelf and a separate sequence of photos.
 	// Before b16 a recursive directory with no shelf flag was a continuous read.
@@ -68,19 +70,24 @@
 
 // A temporary error image can be drawn but cannot stand in for a page
 // in the reusable composite. This test never touches the disk.
-- (BOOL)canCacheSpreadWithFirstImage:(NSImage *)first secondImage:(NSImage *)second
+- (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second
 {
+	NSArray *a = [COImageSource versionOfImage:first], *b = [COImageSource versionOfImage:second];
+	if (!a || !b || !_loader.supportsSpreads) return nil;
+	if (_loader.isImageFolderBook) return @[a, b];
 	NSArray *version = _loader.documentVersion;
-	return _loader.supportsSpreads && [version isEqual:[COImageSource versionOfImage:first]] &&
-		[version isEqual:[COImageSource versionOfImage:second]];
+	return [version isEqual:a] && [version isEqual:b] ? version : nil;
 }
 
 // Explicit pairing changes a saved preference. Only current originals
 // can authorize the edit, including the enclosing book of a nested archive.
-- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second
+- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index
 {
-	return [self canCacheSpreadWithFirstImage:first secondImage:second] &&
-		[_loader.documentVersion isEqual:COFileVersion(_root)] &&
+	NSArray *version = [self spreadVersionForFirstImage:first secondImage:second];
+	if (!version || index < 0 || (NSUInteger)index + 1 >= _items.count) return NO;
+	if (_loader.isImageFolderBook)
+		return [version[0] isEqual:COFileVersion(_items[index])] && [version[1] isEqual:COFileVersion(_items[index + 1])];
+	return [version isEqual:COFileVersion(_root)] &&
 		(!_outerArchive || [_outerVersion isEqual:COFileVersion(_outerArchive)]);
 }
 

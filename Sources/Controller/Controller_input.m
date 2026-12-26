@@ -1968,15 +1968,37 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	}
 }
 
+- (void)recordImagePairingAtPage:(int)first paired:(BOOL)paired
+{
+	NSDictionary *a = [self shelfItemAtIndex:first - 1], *b = paired ? [self shelfItemAtIndex:first] : nil;
+	if (!a || (paired && !b)) return;
+	NSArray *edit = paired ? @[a, b] : @[a];
+	NSMutableArray *pairings = [NSMutableArray array];
+	for (NSArray *pair in readingSession.imagePairings) {
+		BOOL superseded = NO;
+		for (NSDictionary *item in pair) {
+			id key = item[@"fileIdentity"] ?: item[@"temppath"];
+			if ([key isEqual:a[@"fileIdentity"] ?: a[@"temppath"]] ||
+				[key isEqual:b[@"fileIdentity"] ?: b[@"temppath"]]) superseded = YES;
+		}
+		if (!superseded) [pairings addObject:pair];
+	}
+	[pairings addObject:edit];
+	readingSession.imagePairings = pairings;
+}
+
 - (void)recordPairingAtPage:(int)first paired:(BOOL)paired
 {
 	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
 	[marksArray addObject:COPagePairingMark(first, paired)];
 	[Controller removeSupersededPagePairingsFrom:marksArray];
+	if (imageLoader.isImageFolderBook) [self recordImagePairingAtPage:first paired:paired];
 	if (readingSession.bookShuffle) {
-		[readingSession.remembered updatePairings:marksArray inSequence:readingSequence];
-		[readingSession.returnLocation updatePairings:marksArray inSequence:readingSequence];
-	} else if (rememberBookSettings) currentBookSetting[@"marks"] = [NSArray arrayWithArray:marksArray];
+		[readingSession.remembered updatePairings:self.currentPagePairings inSequence:readingSequence];
+		[readingSession.returnLocation updatePairings:self.currentPagePairings inSequence:readingSequence];
+	} else if (rememberBookSettings) {
+		currentBookSetting[imageLoader.isImageFolderBook ? @"imagePairings" : @"marks"] = [NSArray arrayWithArray:self.currentPagePairings];
+	}
 	[thumController didChangePairingInRange:NSMakeRange(first - 1, paired ? 2 : 1)];
 }
 
@@ -1995,6 +2017,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	}
 	if (!firstImage) return;
 	if (secondImage) {
+		if (imageLoader.isImageFolderBook && ![readingSequence canPairImage:firstImage withImage:secondImage atIndex:nowPage - 2]) return;
 		[imageMutableArray insertObject:secondImage atIndex:0];
 		[secondImage release];
 		secondImage = nil;
@@ -2013,7 +2036,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 			readerLoad.pairOnArrival = !readerLoad.pairOnArrival;
 			return;
 		}
-		if (![readingSequence canPairImage:firstImage withImage:imageMutableArray.firstObject]) return;
+		if (![readingSequence canPairImage:firstImage withImage:imageMutableArray.firstObject atIndex:nowPage - 1]) return;
 		secondImage = [[imageMutableArray objectAtIndex:0] retain];
 		[imageMutableArray removeObjectAtIndex:0];
 		// The composed-image cache is keyed by the last page of the spread.

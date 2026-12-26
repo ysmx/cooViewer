@@ -87,6 +87,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet NSPanel *preferences;
     IBOutlet NSPopUpButton *prevPageActionPopUpButton;
     IBOutlet NSButton *readSubFolderCheck;
+    IBOutlet NSButton *openImageFoldersAsBooksCheck;
     IBOutlet NSButton *rememberBookSettingsCheck;
     IBOutlet NSTextField *singleSettingTextField;
     IBOutlet NSSlider *slideshowSlider;

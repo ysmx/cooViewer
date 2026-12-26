@@ -54,6 +54,8 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 + (BOOL)isArchivePath:(NSString *)path;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
+- (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
+		openImageFoldersAsBooks:(BOOL)openBooks;
 - (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
@@ -82,6 +84,8 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 @property (nonatomic, readonly) BOOL hasSubfolderContent;
 @property (nonatomic, readonly) BOOL isBookShelf;
 @property (nonatomic, readonly) BOOL isPhotoSequence;
+// Directory pages keep their own originals, even when read as one book.
+@property (nonatomic, readonly) BOOL isImageFolderBook;
 @property (nonatomic, readonly) BOOL supportsSpreads;
 - (BOOL)isCoverAtIndex:(int)index;
 // Available after decoding a book cover. Zero means unknown or not a book.

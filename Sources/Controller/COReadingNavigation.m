@@ -85,7 +85,8 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		NSDictionary *settings = nil;
 		for (NSDictionary *record in [defaults dictionaryForKey:@"BookSettings"].allValues) {
-			if (![record[@"temppath"] isEqual:normalized] || [record[@"photoSequence"] boolValue]) continue;
+			if (![record[@"temppath"] isEqual:normalized] || [record[@"photoSequence"] boolValue] ||
+				[record[@"imageFolderBook"] boolValue]) continue;
 			if ([record[@"directoryRecursive"] boolValue] && !record[@"shelfReadSubFolder"]) continue;
 			settings = record;
 			break;

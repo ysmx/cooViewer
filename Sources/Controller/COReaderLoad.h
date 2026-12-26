@@ -19,7 +19,7 @@ typedef NS_ENUM(NSInteger, COReaderStep) {
 @property (atomic, copy, readonly) NSArray<NSImage *> *pages;
 @property (atomic, strong, readonly) NSImage *spread;
 @property (nonatomic, copy) NSString *compositionKey;
-@property (nonatomic, copy) NSImage *(^compose)(NSImage *, NSImage *);
+@property (nonatomic, copy) NSImage *(^compose)(NSImage *, NSImage *, NSArray *version);
 - (instancetype)initWithSequence:(COReadingSequence *)sequence index:(int)index
 							initial:(NSArray<NSImage *> *)initial count:(NSInteger)count prefetch:(BOOL)prefetch;
 // Fetch the missing neighbor without moving the cursor off the visible page.

@@ -74,6 +74,60 @@
 
 #pragma mark - Directory mode
 
+- (void)testImageFolderBookUsesTheWholeDirectListingAndPreservesTheSourceType
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *files = NSFileManager.defaultManager;
+	COImageLoader *(^openFolder)(void) = ^COImageLoader *{
+		return [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil openImageFoldersAsBooks:YES];
+	};
+	for (NSString *leaf in @[@"notes.txt", @".DS_Store"])
+		XCTAssertTrue([NSData.data writeToFile:[root stringByAppendingPathComponent:leaf] atomically:YES]);
+	NSString *source = [root stringByAppendingPathComponent:@"01.png"];
+	for (int i = 4; i <= 8; i++) {
+		NSString *leaf = [NSString stringWithFormat:@"%d.PNG", i];
+		XCTAssertTrue([files copyItemAtPath:source toPath:[root stringByAppendingPathComponent:leaf] error:nil]);
+	}
+
+	COImageLoader *book = openFolder();
+	XCTAssertEqual(book.mode, COImageLoaderModeDirectory);
+	XCTAssertTrue(book.isImageFolderBook);
+	XCTAssertTrue(book.supportsSpreads);
+	XCTAssertFalse(book.isBookShelf);
+	XCTAssertFalse(book.isPhotoSequence);
+	XCTAssertFalse(book.readSubFolder);
+	XCTAssertFalse(book.canSortByDate);
+	XCTAssertNil(book.documentVersion);
+	XCTAssertEqual(book.itemCount, 8);
+	XCTAssertEqualObjects([book itemPathAtIndex:0], source);
+	XCTAssertTrue([[COImageLoader alloc] initForParentPreview:root operation:nil].isBookShelf);
+	XCTAssertTrue([[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil openImageFoldersAsBooks:NO].isBookShelf);
+
+	for (NSString *leaf in @[@"z.cbz", @"z.pdf", @"z.jpg"]) {
+		NSString *extra = [root stringByAppendingPathComponent:leaf];
+		if ([leaf isEqual:@"z.jpg"]) {
+			XCTAssertTrue([files createDirectoryAtPath:extra withIntermediateDirectories:NO attributes:nil error:nil]);
+			XCTAssertTrue([files copyItemAtPath:source toPath:[extra stringByAppendingPathComponent:@"page.png"] error:nil]);
+		} else {
+			XCTAssertTrue([NSData.data writeToFile:extra atomically:YES]);
+		}
+		COImageLoader *mixed = openFolder();
+		XCTAssertTrue(mixed.isBookShelf);
+		XCTAssertFalse(mixed.supportsSpreads);
+		XCTAssertEqual(mixed.itemCount, 9);
+		XCTAssertTrue([files removeItemAtPath:extra error:nil]);
+	}
+	for (NSString *page in book.pathArray) {
+		if (![page isEqual:source]) XCTAssertTrue([files removeItemAtPath:page error:nil]);
+	}
+	XCTAssertTrue(openFolder().isImageFolderBook);
+	XCTAssertTrue([files removeItemAtPath:source error:nil]);
+	COImageLoader *empty = openFolder();
+	XCTAssertEqual(empty.loadState, COImageLoadEmpty);
+	XCTAssertFalse(empty.isImageFolderBook);
+	XCTAssertFalse(empty.isBookShelf);
+}
+
 - (void)testUnreadableFolderCannotBecomeAnEmptyShelfOrPhotoSequence
 {
 	NSString *directory = [self makeTempDirectoryWithSampleImages];
@@ -83,6 +137,7 @@
 		XCTSkipIf([manager contentsOfDirectoryAtPath:directory error:nil] != nil, @"Account bypasses directory permissions");
 		for (COImageLoader *loader in @[
 			[[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil],
+			[[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil openImageFoldersAsBooks:YES],
 			[[COImageLoader alloc] initForPhotosInDirectory:directory readSubFolder:YES controller:nil]
 		]) {
 			XCTAssertEqual(loader.loadState, COImageLoadFailed);

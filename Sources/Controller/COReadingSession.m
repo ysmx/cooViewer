@@ -10,7 +10,7 @@
 }
 
 - (instancetype)initWithOrderedPages:(NSArray<NSString *> *)ordered descending:(BOOL)descending
-					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings
+					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray *)pairings
 {
 	if (!(self = [super init]) || !ordered.count || ordered.count != displayed.count) return nil;
 	_descending = descending;
@@ -65,6 +65,7 @@
 	__weak COReadingSequence *_boundSequence;
 	COImageLoaderMode _mode;
 	NSArray<NSString *> *_items;
+	NSArray *_imageIdentities;
 	NSArray<NSString *> *_order;
 }
 
@@ -89,6 +90,11 @@
 	_range = range;
 	_order = shuffled && !sequence.listing ? sequence.items : nil;
 	_items = [sequence.items subarrayWithRange:range];
+	if (sequence.loader.isImageFolderBook) {
+		NSMutableArray *identities = [NSMutableArray arrayWithCapacity:range.length];
+		for (NSString *path in _items) [identities addObject:COBookFileIdentity(path) ?: NSNull.null];
+		_imageIdentities = identities;
+	}
 }
 
 - (BOOL)isBoundToSequence:(COReadingSequence *)sequence
@@ -110,7 +116,7 @@
 
 - (BOOL)matchesModeOfLoader:(COImageLoader *)loader
 {
-	return loader && loader.mode == _mode && loader.isPhotoSequence == _photoSequence &&
+	return loader && loader.mode == _mode && COReadingKindForLoader(loader) == _kind &&
 		(loader.mode != COImageLoaderModeDirectory || loader.readSubFolder == _recursive);
 }
 
@@ -138,6 +144,10 @@
 	NSArray *paths = loader.pathArray;
 	if (loader.showsEmptyPlaceholder || _range.length > paths.count) return NSMakeRange(0, 0);
 	NSArray *items = [self items:_items underRoot:loader.filePath];
+	// Replacing one side of a remembered spread can leave both names intact.
+	for (NSUInteger i = 0; i < _imageIdentities.count; i++)
+		if (_imageIdentities[i] != NSNull.null && ![_imageIdentities[i] isEqual:COBookFileIdentity(items[i])])
+			return NSMakeRange(0, 0);
 	if (NSMaxRange(_range) <= paths.count && [[paths subarrayWithRange:_range] isEqualToArray:items]) return _range;
 	if (relocate) {
 		for (NSUInteger i = 0; i + _range.length <= paths.count; i++) {

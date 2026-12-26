@@ -54,6 +54,15 @@
 	@autoreleasepool {
 		NSMutableArray *pages = [self.pages mutableCopy];
 		COImageRequests *requests = _sequence.loader.requests;
+		// Cached folder pages can change independently. Validate hits on the
+		// worker before considering a composite made from these two originals.
+		if (_sequence.loader.isImageFolderBook) {
+			for (NSUInteger i = 0; i < pages.count; i++) {
+				if ([[COImageSource versionOfImage:pages[i]] isEqual:COFileVersion(_sequence.items[_index + i])]) continue;
+				[pages removeObjectsInRange:NSMakeRange(i, pages.count - i)];
+				break;
+			}
+		}
 		while (!self.cancelled && pages.count < _count) {
 			NSString *item = _sequence.items[_index + pages.count];
 			COImageSource *source = [requests sourceForItem:item
@@ -65,9 +74,9 @@
 			[pages addObject:image];
 		}
 		self.pages = pages;
-		if (!self.cancelled && _compose && pages.count >= 2 &&
-			[_sequence canCacheSpreadWithFirstImage:pages[0] secondImage:pages[1]]) {
-			self.spread = _compose(pages[0], pages[1]);
+		if (!self.cancelled && _compose && pages.count >= 2) {
+			NSArray *version = [_sequence spreadVersionForFirstImage:pages[0] secondImage:pages[1]];
+			if (version) self.spread = _compose(pages[0], pages[1], version);
 		}
 	}
 }

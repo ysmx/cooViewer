@@ -263,6 +263,7 @@ static const NSSize COPageBarPreviewSize = {200, 200};
 - (void)openDirectoryAtPath:(NSString *)path bookmark:(NSDictionary *)bookmark settings:(NSDictionary *)settings;
 - (NSDictionary *)shelfItemAtIndex:(int)index;
 - (void)remapShelfPositions;
+- (NSArray *)currentPagePairings;
 - (void)beginBookShuffleFromPages:(NSArray *)pages pairings:(NSArray *)pairings;
 - (void)endBookShuffle;
 - (void)renewReadingSequence;
