@@ -151,6 +151,30 @@ struct ShortcutSection: Equatable {
 	let rows: [ShortcutRow]
 }
 
+// Only releases that change the default keys have a guide page. Migration
+// and restore can still use the saved keyboard in any later release.
+struct ShortcutChangeNotice {
+	let title: String
+	private let baseline: (version: String, defaults: Keymap.Legacy)
+
+	init?(version: String?) {
+		guard let version else { return nil }
+		let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+		guard parts.count == 2 || (parts.count == 3 && parts[2].first?.isNumber == true) else { return nil }
+		let series = parts.prefix(2).joined(separator: ".")
+		switch series {
+		case "1.8": baseline = ("1.7.9", .hierarchy)
+		default: return nil
+		}
+		title = String(format: inputString("Changes"), series)
+	}
+
+	func comparison(previous: BindingArrays?, standard: BindingArrays, catalog: InputCatalog) -> ShortcutChanges {
+		ShortcutChanges(previous: previous ?? baseline.defaults.keymap.bindings, standard: standard, catalog: catalog,
+						previousTitle: previous == nil ? baseline.version : inputString("PreviousLayout"))
+	}
+}
+
 // Compare what will actually run, independently of the open book. Filtering
 // applies to a whole row so an unchanged half of a pair stays visible.
 struct ShortcutChanges {
@@ -158,10 +182,10 @@ struct ShortcutChanges {
 	typealias Row = (title: String, previous: String, standard: String)
 	let rows: [Row]
 
-	init(previous: BindingArrays?, standard: BindingArrays, catalog: InputCatalog,
+	init(previous: BindingArrays, standard: BindingArrays, catalog: InputCatalog, previousTitle: String = inputString("PreviousLayout"),
 		 choices: Keymap.Edits? = nil, customizations: Keymap.Edits = []) {
-		let source = previous.map(Keymap.init) ?? ShortcutMigration.reference.keymap
-		previousTitle = previous == nil ? ShortcutMigration.reference.version : inputString("PreviousLayout")
+		let source = Keymap(previous)
+		self.previousTitle = previousTitle
 		let target = Keymap(standard)
 		let oldBase = source.actions(in: .base), newBase = target.actions(in: .base)
 

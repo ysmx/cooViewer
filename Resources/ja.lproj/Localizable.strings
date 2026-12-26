@@ -715,8 +715,7 @@
 "Input.PercentRange" = "0〜100の整数を入力してください。";
 
 "Input.Guide" = "キーボード操作";
-"Input.Changes" = "割り当ての変更点";
-"Input.ToChanges" = "割り当ての変更点";
+"Input.Changes" = "%@で変わったキー";
 "Input.ToCurrent" = "現在のキー操作";
 "Input.ChangeHeading" = "主な変更";
 "Input.PreviousLayout" = "更新前";

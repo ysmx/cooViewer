@@ -693,8 +693,7 @@
 "Input.PercentRange" = "Enter an integer between 0 and 100.";
 
 "Input.Guide" = "Keyboard Controls";
-"Input.Changes" = "Key Assignment Changes";
-"Input.ToChanges" = "Changes to Default Keys";
+"Input.Changes" = "Key Changes in %@";
 "Input.ToCurrent" = "Current Controls";
 "Input.ChangeHeading" = "Main Changes";
 "Input.PreviousLayout" = "Before";

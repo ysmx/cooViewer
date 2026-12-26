@@ -127,7 +127,6 @@ extension Keymap {
 		KeymapStore(defaults).activeRows
 	}
 
-	static let reference = (version: "1.7.9", keymap: Keymap.Legacy.hierarchy.keymap)
 	let plan: Keymap.Merge
 	private let initial: Keymap
 	private let legacy: Keymap.Legacy

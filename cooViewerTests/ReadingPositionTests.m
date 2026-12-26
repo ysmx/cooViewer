@@ -2498,6 +2498,18 @@
 	return nil;
 }
 
+- (NSButton *)shortcutChangesButton
+{
+	NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
+	NSButton *button = nil;
+	for (NSView *view in guide.subviews) {
+		if ([view.identifier isEqual:@"guide.changes"]) button = (NSButton *)view;
+	}
+	NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+	XCTAssertEqual(button != nil, [version isEqual:@"1.8"] || [version hasPrefix:@"1.8."]);
+	return button;
+}
+
 - (void)testHelpShowsSavedShortcutsByDisplayModeWithoutOpeningABook
 {
 	[self.viewer setValue:[(id)NSApp.delegate valueForKey:@"prefController"] forKey:@"prefController"];
@@ -2528,10 +2540,8 @@
 		XCTAssertTrue(reference.styleMask & NSWindowStyleMaskClosable);
 		XCTAssertFalse(reference.restorable);
 		NSSegmentedControl *modes = nil;
-		NSButton *change = nil;
 		for (NSView *view in guide.subviews) {
 			if ([view isKindOfClass:NSSegmentedControl.class]) modes = (NSSegmentedControl *)view;
-			if ([view.identifier isEqual:@"guide.changes"]) change = (NSButton *)view;
 		}
 		XCTAssertEqual(modes.segmentCount, 4);
 		XCTAssertEqual(modes.selectedSegment, 0);
@@ -2555,9 +2565,12 @@
 			XCTAssertFalse([labels containsObject:@"T"]);
 		}
 		XCTAssertEqualObjects([self.viewer valueForKey:@"fitScreenMode"], @2);
-		[change performClick:nil];
-		XCTAssertTrue(modes.hidden);
-		[change performClick:nil];
+		NSButton *change = self.shortcutChangesButton;
+		if (change) {
+			[change performClick:nil];
+			XCTAssertTrue(modes.hidden);
+			[change performClick:nil];
+		}
 		XCTAssertFalse(modes.hidden);
 		XCTAssertEqual(modes.selectedSegment, 3);
 		[reference performClose:nil];
@@ -2696,24 +2709,25 @@
 		XCTAssertNil([[self.viewer valueForKey:@"shortcutGuide"] superview]);
 		[self.viewer toggleShortcutGuide:nil];
 		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
-		for (NSView *view in guide.subviews) {
-			if ([view.identifier isEqual:@"guide.changes"]) [(NSButton *)view performClick:nil];
-		}
-		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
+		NSButton *change = self.shortcutChangesButton;
+		[change performClick:nil];
+		XCTAssertEqual([[guide valueForKey:@"showingChanges"] boolValue], change != nil);
 		XCTAssertEqual(guide.superview, host.contentView);
-		NSMutableArray *labels = [NSMutableArray array];
-		for (NSView *view in self.shortcutGuideList.subviews) {
-			if ([view isKindOfClass:NSTextField.class]) [labels addObject:[(NSTextField *)view stringValue]];
+		if (change) {
+			NSMutableArray *labels = [NSMutableArray array];
+			for (NSView *view in self.shortcutGuideList.subviews) {
+				if ([view isKindOfClass:NSTextField.class]) [labels addObject:[(NSTextField *)view stringValue]];
+			}
+			XCTAssertTrue([labels containsObject:NSLocalizedString(@"Place Checkpoint", @"")]);
+			XCTAssertTrue([labels containsObject:NSLocalizedString(@"Switch Back to Checkpoint", @"")]);
+			XCTAssertTrue([labels containsObject:NSLocalizedString(@"Input.PreviousLayout", @"")]);
+			XCTAssertFalse([labels containsObject:@"1.7.9"]);
+			XCTAssertTrue([labels containsObject:@"⌥B"]);
+			XCTAssertTrue([labels containsObject:@"⌥C"]);
+			XCTAssertTrue([labels containsObject:@"C / D"]);
+			XCTAssertTrue([labels containsObject:@"B / ⇧B"]);
+			XCTAssertTrue([labels containsObject:@"⌘↑  ⌫"]);
 		}
-		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Place Checkpoint", @"")]);
-		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Switch Back to Checkpoint", @"")]);
-		XCTAssertTrue([labels containsObject:NSLocalizedString(@"Input.PreviousLayout", @"")]);
-		XCTAssertFalse([labels containsObject:@"1.7.9"]);
-		XCTAssertTrue([labels containsObject:@"⌥B"]);
-		XCTAssertTrue([labels containsObject:@"⌥C"]);
-		XCTAssertTrue([labels containsObject:@"C / D"]);
-		XCTAssertTrue([labels containsObject:@"B / ⇧B"]);
-		XCTAssertTrue([labels containsObject:@"⌘↑  ⌫"]);
 		XCTAssertFalse([self.preferences boolForKey:@"ShowNavigationShortcutChanges"]);
 		[self.viewer keyAction:[self navigationKey:27 flags:0]];
 		[self open:self.book];
@@ -2827,19 +2841,19 @@
 		[self.viewer keyAction:question];
 		NSView *guide = [self.viewer valueForKey:@"shortcutGuide"];
 		XCTAssertEqual(guide.superview, host.contentView);
-		NSButton *change = nil;
+		NSButton *change = self.shortcutChangesButton;
 		NSTextField *feedback = nil;
 		for (NSView *view in guide.subviews) {
-			if ([view.identifier isEqual:@"guide.changes"]) change = (NSButton *)view;
 			if ([view.identifier isEqual:@"guide.feedback"]) feedback = (NSTextField *)view;
 		}
-		XCTAssertNotNil(change);
-		[change performClick:nil];
-		XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
-		XCTAssertTrue([self.shortcutGuideList.subviews indexOfObjectPassingTest:^BOOL(NSView *view, NSUInteger i, BOOL *stop) {
-			return [view isKindOfClass:NSTextField.class] && [[(NSTextField *)view stringValue] isEqual:@"1.7.9"];
-		}] != NSNotFound);
-		[change performClick:nil];
+		if (change) {
+			[change performClick:nil];
+			XCTAssertTrue([[guide valueForKey:@"showingChanges"] boolValue]);
+			XCTAssertTrue([self.shortcutGuideList.subviews indexOfObjectPassingTest:^BOOL(NSView *view, NSUInteger i, BOOL *stop) {
+				return [view isKindOfClass:NSTextField.class] && [[(NSTextField *)view stringValue] isEqual:@"1.7.9"];
+			}] != NSNotFound);
+			[change performClick:nil];
+		}
 		XCTAssertFalse([[guide valueForKey:@"showingChanges"] boolValue]);
 		XCTAssertEqual(first, host.firstResponder);
 		int firstPage = self.viewer.nowPage;

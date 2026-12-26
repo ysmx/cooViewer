@@ -314,7 +314,8 @@ extension ShortcutChanges {
 	private let scroll = NSScrollView()
 	private let list = GuideList()
 	private var catalog: InputCatalog!
-	private var comparison: ShortcutChanges!
+	private let notice: ShortcutChangeNotice?
+	private var comparison: ShortcutChanges?
 	private var arrays: BindingArrays = [:]
 	private var physical: [UInt16] = []
 	private var map: ShortcutMap?
@@ -328,7 +329,12 @@ extension ShortcutChanges {
 	@objc var canToggleWithQuestionMark: Bool { map?.hasQuestionShortcut == true }
 	override var isFlipped: Bool { true }
 
-	override init(frame: NSRect) {
+	override convenience init(frame: NSRect) {
+		self.init(frame: frame, version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+	}
+
+	init(frame: NSRect, version: String?) {
+		notice = ShortcutChangeNotice(version: version)
 		super.init(frame: frame)
 		identifier = .init("shortcutGuide")
 		// AppKit skips resize(withOldSuperviewSize:) for a fixed-size subview.
@@ -369,7 +375,8 @@ extension ShortcutChanges {
 		scroll.contentView.postsBoundsChangedNotifications = true
 		NotificationCenter.default.addObserver(self, selector: #selector(updateScrollEdges),
 			name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-		for v in [scroll, title, feedback, close, change, hint] as [NSView] { addSubview(v) }
+		for v in [scroll, title, feedback, close, hint] as [NSView] { addSubview(v) }
+		if notice != nil { addSubview(change) }
 	}
 
 	required init?(coder: NSCoder) { fatalError() }
@@ -386,12 +393,14 @@ extension ShortcutChanges {
 
 	@objc func configure(_ menu: NSMenu, arrays: BindingArrays, previous: BindingArrays?, standard: BindingArrays) {
 		catalog = InputCatalog(menu: menu, domain: .key)
-		comparison = ShortcutChanges(previous: previous, standard: standard, catalog: catalog)
+		comparison = notice?.comparison(previous: previous, standard: standard, catalog: catalog)
 		self.arrays = arrays
 		physical = ShortcutPair.physicalKeys()
+		if showingChanges { relayout(reset: false, rebuild: true) }
 	}
 
-	@objc func present(in host: NSView, context: ShortcutContext, changes: Bool) {
+	@objc func present(in host: NSView, context: ShortcutContext, changes requestedChanges: Bool) {
+		let changes = requestedChanges && comparison != nil
 		let newHost = host !== superview
 		if newHost, let reference = window as? ShortcutReferenceWindow { reference.close() }
 		let newMap = ShortcutMap(arrays: arrays, context: context, catalog: catalog, physical: physical)
@@ -427,6 +436,7 @@ extension ShortcutChanges {
 	}
 
 	@objc private func switchPage() {
+		guard comparison != nil else { return }
 		showingChanges.toggle()
 		relayout(reset: true, rebuild: true)
 	}
@@ -443,9 +453,11 @@ extension ShortcutChanges {
 		let width = reference == nil ? min(showingChanges ? 502 : 638, max(1, size.width - inset * 2)) : size.width
 		let viewport = max(1, width - 28)
 		let contentWidth = max(showingChanges ? 270 : 210, viewport)
+		let header: CGFloat = 44
+		let footer: CGFloat = notice == nil ? 26 : 42
 		let savedY = scroll.contentView.bounds.minY
 		if rebuild || contentWidth != lastWidth {
-			if showingChanges { list.changes(comparison, width: contentWidth) }
+			if showingChanges, let comparison { list.changes(comparison, width: contentWidth) }
 			else { list.show(map, width: contentWidth) }
 			list.highlight(activeKey)
 			lastWidth = contentWidth
@@ -458,7 +470,7 @@ extension ShortcutChanges {
 			reference.modes.frame = NSRect(x: 18, y: 10, width: width - 36, height: 24)
 		} else {
 			let maxHeight = size.height - (size.height > 500 ? 114 : 16)
-			let fullHeight = list.frame.height + 86
+			let fullHeight = list.frame.height + header + footer
 			height = min(max(96, maxHeight), showingChanges ? fullHeight : min(fullHeight, 524))
 			var origin = NSPoint(x: size.width - width - inset, y: (size.height - height) / 2)
 			if let fraction {
@@ -467,17 +479,23 @@ extension ShortcutChanges {
 			frame = NSRect(origin: origin, size: NSSize(width: width, height: height)).integral
 		}
 		title.isHidden = reference != nil && !showingChanges
-		title.stringValue = inputString(showingChanges ? "Changes" : "Guide")
+		title.stringValue = (showingChanges ? notice?.title : nil) ?? inputString("Guide")
 		title.frame = NSRect(x: 20, y: 14, width: max(0, min(width - 58, title.intrinsicContentSize.width + 4)), height: 20)
 		feedback.frame = NSRect(x: title.frame.maxX + 4, y: 15, width: max(0, width - title.frame.maxX - 51), height: 19)
 		feedback.isHidden = showingChanges || reference != nil
 		close.frame = NSRect(x: width - 40, y: 9, width: 29, height: 27)
 		scroll.hasHorizontalScroller = contentWidth > viewport
-		scroll.frame = NSRect(x: 14, y: 44, width: viewport, height: max(1, height - 86))
-		change.title = inputString(showingChanges ? "ToCurrent" : "ToChanges") + "  ›"
-		change.frame = NSRect(x: 18, y: height - 35, width: max(0, min(width - 34, change.intrinsicContentSize.width + 8)), height: 26)
+		scroll.frame = NSRect(x: 14, y: header, width: viewport, height: max(1, height - header - footer))
+		var hintStart: CGFloat = 18
+		if let notice {
+			let label = showingChanges ? inputString("ToCurrent") : notice.title
+			change.title = label + "  ›"
+			change.setAccessibilityLabel(label)
+			change.frame = NSRect(x: 18, y: height - 35, width: max(0, min(width - 34, change.intrinsicContentSize.width + 8)), height: 26)
+			hintStart = change.frame.maxX + 4
+		}
 		hint.stringValue = map.hasQuestionShortcut ? "?   " + inputString("ToggleHint") : "Esc   " + NSLocalizedString("Close", comment: "")
-		hint.frame = NSRect(x: change.frame.maxX + 4, y: height - 29, width: max(0, width - change.frame.maxX - 25), height: 18)
+		hint.frame = NSRect(x: hintStart, y: height - footer / 2 - 9, width: max(0, width - hintStart - 21), height: 18)
 		hint.isHidden = hint.intrinsicContentSize.width > hint.frame.width
 		list.scroll(NSPoint(x: 0, y: reset ? 0 : min(savedY, max(0, list.frame.height - scroll.contentSize.height))))
 		updateScrollEdges()
@@ -512,8 +530,10 @@ extension ShortcutChanges {
 
 	override func draw(_ dirtyRect: NSRect) {
 		NSColor(white: 1, alpha: 0.14).setFill()
-		for y in [CGFloat(43), bounds.height - 42] {
-			NSRect(x: 18, y: y, width: max(0, bounds.width - 36), height: 1).fill()
+		let width = max(0, bounds.width - 36)
+		NSRect(x: 18, y: scroll.frame.minY - 1, width: width, height: 1).fill()
+		if notice != nil {
+			NSRect(x: 18, y: scroll.frame.maxY, width: width, height: 1).fill()
 		}
 	}
 

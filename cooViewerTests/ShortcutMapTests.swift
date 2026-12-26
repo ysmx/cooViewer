@@ -302,6 +302,74 @@ import XCTest
 		XCTAssertEqual(pair.standard, "B / ⇧B")
 	}
 
+	func testChangeNoticeBelongsOnlyToTheReleaseSeriesWithNewDefaults() throws {
+		let title = String(format: inputString("Changes"), "1.8")
+		for version in ["1.8", "1.8.0", "1.8.12", "1.8.0b16"] {
+			let notice = try XCTUnwrap(ShortcutChangeNotice(version: version))
+			XCTAssertEqual(notice.title, title)
+		}
+		for version in [nil, "", "1", "1..8", "1.8.", "1.8.x", "1.7.9", "1.80", "11.8.0", "1.9", "1.9.0", "2.0.0"] {
+			XCTAssertNil(ShortcutChangeNotice(version: version), version ?? "nil")
+		}
+	}
+
+	func testGuideUsesTheSameVersionedTitleForTheButtonAndTheComparison() throws {
+		let guide = ShortcutGuide(frame: .zero, version: "1.8.0b16")
+		let host = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 480))
+		guide.configure(NSMenu(), arrays: arrays, previous: nil, standard: arrays)
+		guide.present(in: host, context: ShortcutContext(), changes: false)
+		defer { guide.dismiss() }
+		let change = try XCTUnwrap(guide.subviews.first { $0.identifier?.rawValue == "guide.changes" } as? NSButton)
+		let title = String(format: inputString("Changes"), "1.8")
+		XCTAssertTrue(change.title.hasPrefix(title))
+		XCTAssertEqual(change.accessibilityLabel(), title)
+		change.performClick(nil)
+		XCTAssertTrue(guide.showingChanges)
+		XCTAssertTrue(guide.subviews.contains { ($0 as? NSTextField)?.stringValue == title && !$0.isHidden })
+		let list = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
+		XCTAssertTrue(list.subviews.contains { ($0 as? NSTextField)?.stringValue == "1.7.9" })
+		guide.configure(NSMenu(), arrays: arrays, previous: arrays, standard: arrays)
+		XCTAssertFalse(list.subviews.contains { ($0 as? NSTextField)?.stringValue == "1.7.9" })
+		XCTAssertTrue(list.subviews.contains { ($0 as? NSTextField)?.stringValue == inputString("PreviousLayout") })
+		change.performClick(nil)
+		XCTAssertFalse(guide.showingChanges)
+	}
+
+	func testUnannouncedReleaseGivesTheListMoreRoomEvenWithSavedCustomizations() throws {
+		for windowed in [false, true] {
+			var heights = [CGFloat]()
+			for version in ["1.8.0", "1.9.0"] {
+				let guide = ShortcutGuide(frame: .zero, version: version)
+				let previous: BindingArrays = ["KeyArray": [key("n", 0, 4)]]
+				guide.configure(NSMenu(), arrays: arrays, previous: previous, standard: arrays)
+				let size = NSSize(width: 540, height: 320)
+				let reference = windowed ? ShortcutReferenceWindow(guide: guide) : nil
+				reference?.setContentSize(size)
+				let host = reference?.contentView ?? NSView(frame: NSRect(origin: .zero, size: size))
+				let context = ShortcutContext()
+				context.preview = windowed
+				guide.present(in: host, context: context, changes: false)
+				defer { guide.dismiss() }
+				let scroll = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSScrollView }.first)
+				heights.append(scroll.frame.height)
+				guard version == "1.9.0" else { continue }
+				XCTAssertFalse(guide.subviews.contains { $0.identifier?.rawValue == "guide.changes" })
+				guide.present(in: host, context: context, changes: true)
+				XCTAssertFalse(guide.showingChanges)
+				XCTAssertTrue(scroll.documentView?.subviews.contains { $0.identifier?.rawValue == "guide.action.18" } == true)
+				let hint = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("?") })
+				XCTAssertFalse(hint.isHidden)
+				XCTAssertTrue(guide.bounds.contains(hint.frame))
+				XCTAssertFalse(hint.frame.intersects(scroll.frame))
+				if windowed {
+					let modes = try XCTUnwrap(guide.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+					XCTAssertFalse(modes.isHidden)
+				}
+			}
+			XCTAssertGreaterThan(heights[1], heights[0])
+		}
+	}
+
 	func testChangesCompareOldBindingsWithFactoryKeysEvenAfterEditing() throws {
 		let old = [key("c", 6), key("d", 7), key("\u{f701}", 6), key("\u{f700}", 7),
 				   key("d", 9, 4), key("\u{f700}", 9, 4), key("c", 6), key("a", 10)]
@@ -310,7 +378,7 @@ import XCTest
 		let comparison = ShortcutChanges(previous: ["KeyArray": old], standard: ["KeyArray": standard], catalog: InputCatalog(menu: NSMenu(), domain: .key))
 		XCTAssertEqual(comparison.rows.first { $0.standard == "⌥C" }?.previous, "—")
 		XCTAssertEqual(comparison.rows.first { $0.standard == "C" }?.previous, "—")
-		let guide = ShortcutGuide(frame: .zero)
+		let guide = ShortcutGuide(frame: .zero, version: "1.8.0")
 		guide.configure(NSMenu(), arrays: ["KeyArray": [key("j", 54)]], previous: ["KeyArray": old], standard: ["KeyArray": standard])
 		let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
 		guide.present(in: host, context: ShortcutContext(), changes: true)
