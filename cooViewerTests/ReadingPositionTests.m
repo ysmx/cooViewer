@@ -257,6 +257,8 @@
 @end
 
 @interface ThumbnailController (ReadingPositionTesting) <NSMenuItemValidation>
+- (void)setImageCellWithInfo:(NSDictionary *)info;
+- (void)addThumbnailBackwards:(BOOL)back bookmark:(NSDictionary *)bookmark;
 - (void)finishGridFill;
 @end
 
@@ -330,13 +332,13 @@
 		return;
 	}
 	now = page - 1;
-	[self setImageToCellAtRow:0 column:0 back:NO];
+	[self addThumbnailBackwards:NO bookmark:nil];
 }
 
 - (void)showThumbnailEndingAt:(int)page
 {
 	now = page - 1;
-	[self setImageToCellAtRow:0 column:0 back:YES];
+	[self addThumbnailBackwards:YES bookmark:nil];
 }
 
 - (void)showBookmarkThumbnail
@@ -9458,6 +9460,133 @@
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
 
+// Cell ranges use the same one-based page numbers as the status field.
+- (void)checkThreeByThree:(ReadingThumbnails *)thumb fromPage:(int)page
+		ends:(NSArray<NSNumber *> *)ends left:(BOOL)left
+{
+	XCTAssertEqualObjects(thumb.status.stringValue,
+		([NSString stringWithFormat:@"%d-%d/%d", page, ends.lastObject.intValue, (int)self.viewer.pageCount]));
+	for (int slot = 0; slot < 9; ++slot) {
+		int row = slot / 3, column = left ? slot % 3 : 2 - slot % 3;
+		COThumbnailCell *cell = [thumb.grid cellAtRow:row column:column];
+		XCTAssertEqual(cell.hasPage, slot < ends.count, @"row %d column %d", row, column);
+		if (slot >= ends.count) {
+			XCTAssertNil(cell.position);
+			XCTAssertNil(cell.pairedPosition);
+			XCTAssertFalse(cell.current);
+			XCTAssertEqual(cell.positionKey, 0);
+			continue;
+		}
+		int last = ends[slot].intValue;
+		XCTAssertEqual(cell.position.index, page - 1, @"row %d column %d", row, column);
+		XCTAssertEqual(cell.paired, last != page);
+		if (last != page) XCTAssertEqual(cell.pairedPosition.index, last - 1);
+		XCTAssertEqual(cell.current, page <= thumb.gridPage && thumb.gridPage <= last);
+		XCTAssertEqual(cell.positionKey, "uiojklm,."[row * 3 + column]);
+		page = last + 1;
+	}
+}
+
+- (void)checkShortGridAcrossBooks:(int)mode
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:mode forKey:@"ReadMode"];
+	[self.viewer setValue:@(COLoopContinueReading) forKey:@"loopCheck"];
+	[self open:self.book];
+	BOOL left = mode & 1, spreads = mode < 2;
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:3 columns:3];
+	NSArray *forward = spreads ? @[@2, @3] : @[@1, @2, @3];
+	[self checkThreeByThree:thumb fromPage:1 ends:forward left:left];
+	thumb.filled = [self expectationWithDescription:@"Next book from the first page"];
+	[self loadBook:^{ [thumb next:nil]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.other);
+	[self checkThreeByThree:thumb fromPage:1 ends:forward left:left];
+	thumb.filled = [self expectationWithDescription:@"Previous book at the last page"];
+	[self loadBook:^{ [thumb prev:nil]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.book);
+	XCTAssertEqual(self.viewer.co_secondImagePageIndex, 2);
+	XCTAssertEqual(self.viewer.hasSecondImage, spreads);
+	XCTAssertEqual(thumb.gridPage, 3);
+	[self checkThreeByThree:thumb fromPage:1 ends:spreads ? @[@1, @3] : forward left:left];
+	[thumb.grid selectCellAtRow:0 column:left ? 0 : 2];
+	[thumb imageSelected:thumb.grid];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(thumb.visibleWindow.closeCount, 1U);
+	XCTAssertEqual(self.viewer.co_firstImagePageIndex, 0);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testShortGridCrossesBooksRightToLeft { [self checkShortGridAcrossBooks:2]; }
+- (void)testShortGridCrossesBooksLeftToRight { [self checkShortGridAcrossBooks:3]; }
+- (void)testShortSpreadGridCrossesBooksRightToLeft { [self checkShortGridAcrossBooks:0]; }
+- (void)testShortSpreadGridCrossesBooksLeftToRight { [self checkShortGridAcrossBooks:1]; }
+
+- (void)checkUnpairedPagesInSpreadGrid:(int)mode
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:mode forKey:@"ReadMode"];
+	[self.viewer setValue:@(COLoopContinueReading) forKey:@"loopCheck"];
+	NSString *wide = [self imageBookWithWidths:@[@1200, @1300, @1400]];
+	[self open:wide];
+	BOOL left = mode & 1;
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:3 columns:3];
+	[self checkThreeByThree:thumb fromPage:1 ends:@[@1,@2,@3] left:left];
+	thumb.filled = [self expectationWithDescription:@"Next book"];
+	[self loadBook:^{ [thumb action:[self navigationKey:left ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, self.book);
+	thumb.filled = [self expectationWithDescription:@"Same three wide pages from the end"];
+	[self loadBook:^{ [thumb action:[self navigationKey:left ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey flags:0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, wide);
+	XCTAssertEqual(thumb.gridPage, 3);
+	[self checkThreeByThree:thumb fromPage:1 ends:@[@1,@2,@3] left:left];
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testWidePagesStayInTheTopRowRightToLeft { [self checkUnpairedPagesInSpreadGrid:0]; }
+- (void)testWidePagesStayInTheTopRowLeftToRight { [self checkUnpairedPagesInSpreadGrid:1]; }
+
+- (void)checkThreeGridsBackwards:(int)mode
+{
+	[self enableSiblingKeys];
+	[self.preferences setInteger:mode forKey:@"ReadMode"];
+	[self.viewer setValue:@(COLoopContinueReading) forKey:@"loopCheck"];
+	BOOL left = mode & 1, spreads = mode < 2;
+	int count = spreads ? 40 : 22;
+	NSMutableArray *widths = [NSMutableArray array];
+	for (int i = 0; i < count; ++i) [widths addObject:@600];
+	NSString *previous = [self imageBookWithWidths:widths];
+	[self open:self.book];
+	ReadingThumbnails *thumb = [self showFolderGridWithRows:3 columns:3];
+	thumb.filled = [self expectationWithDescription:@"Last grid of previous book"];
+	[self loadBook:^{ [thumb prev:nil]; } expectedPages:count];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, previous);
+	XCTAssertEqual(thumb.gridPage, count);
+	[self checkThreeByThree:thumb fromPage:spreads ? 23 : 19
+		ends:spreads ? @[@24,@26,@28,@30,@32,@34,@36,@38,@40] : @[@19,@20,@21,@22] left:left];
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	NSArray *middle = spreads ? @[@6,@8,@10,@12,@14,@16,@18,@20,@22] : @[@10,@11,@12,@13,@14,@15,@16,@17,@18];
+	[self checkThreeByThree:thumb fromPage:spreads ? 5 : 10 ends:middle left:left];
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	NSArray *first = spreads ? @[@2,@4] : @[@1,@2,@3,@4,@5,@6,@7,@8,@9];
+	[self checkThreeByThree:thumb fromPage:1 ends:first left:left];
+	[self fillBookmarks:thumb action:^{ [thumb next:nil]; }];
+	[self checkThreeByThree:thumb fromPage:spreads ? 5 : 10 ends:middle left:left];
+	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
+	[self checkThreeByThree:thumb fromPage:1 ends:first left:left];
+	XCTAssertEqual(self.viewer.co_secondImagePageIndex, count - 1);
+	[thumb action:[self navigationKey:'i' flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual(thumb.visibleWindow.closeCount, 1U);
+	XCTAssertEqual(self.viewer.co_firstImagePageIndex, spreads ? 2 : 1);
+	XCTAssertEqual(self.viewer.hasSecondImage, spreads);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testThreeGridsBackwardsRightToLeft { [self checkThreeGridsBackwards:2]; }
+- (void)testThreeGridsBackwardsLeftToRight { [self checkThreeGridsBackwards:3]; }
+- (void)testThreeSpreadGridsBackwardsRightToLeft { [self checkThreeGridsBackwards:0]; }
+- (void)testThreeSpreadGridsBackwardsLeftToRight { [self checkThreeGridsBackwards:1]; }
+
 - (void)testSpreadThumbnailsUseTheActualPairedRangeAtBothEnds
 {
 	[self.preferences setInteger:0 forKey:@"ReadMode"];
@@ -9474,8 +9603,10 @@
 	XCTAssertEqualObjects([thumb valueForKey:@"fillState"], @(COGridIdle));
 	[self fillBookmarks:thumb action:^{ [thumb prev:nil]; }];
 	XCTAssertEqualObjects(thumb.status.stringValue, @"1-1/5");
-	XCTAssertEqualObjects(thumb.cell.alternateTitle, @"0");
-	XCTAssertEqual(((COThumbnailCell *)thumb.cell).positionKey, 'j');
+	COThumbnailCell *first = [thumb.grid cellAtRow:0 column:1];
+	XCTAssertEqualObjects(first.alternateTitle, @"0");
+	XCTAssertEqual(first.positionKey, 'l');
+	XCTAssertFalse(thumb.cell.hasPage);
 	[thumb prev:nil];
 	XCTAssertEqualObjects([thumb valueForKey:@"fillState"], @(COGridIdle));
 	thumb.afterFirstCell = ^(ReadingThumbnails *grid) {
@@ -11353,7 +11484,7 @@
 	XCTAssertEqualObjects(thumb.status.stringValue, @"7-7/7");
 	[self fillBookmarks:thumb action:^{ [thumb.spreadButton performClick:nil]; }];
 	XCTAssertEqualObjects(thumb.status.stringValue, @"1-7/7");
-	COThumbnailCell *last = [thumb.grid cellAtRow:1 column:0];
+	COThumbnailCell *last = [thumb.grid cellAtRow:1 column:2];
 	XCTAssertEqual(last.position.index, 5);
 	XCTAssertEqual(last.pairedPosition.index, 6);
 	[self.viewer setValue:nil forKey:@"thumController"];
