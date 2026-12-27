@@ -13,6 +13,8 @@
 	ThumbnailController *target;
 	float setting;
 }
+// Window coordinates; empty on displays without one.
+@property (nonatomic, readonly) NSRect cameraHousing;
 - (void)fitToViewer;
 - (void)setTarget:(ThumbnailController *)controller;
 - (void)wheelSetting:(float)value;

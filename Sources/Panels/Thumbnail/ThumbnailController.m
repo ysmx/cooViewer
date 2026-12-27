@@ -202,7 +202,11 @@
 {
 	bookNameNeedsUpdate = NO;
 	if (!nameTextField) return;
-	CGFloat available = NSMinX(nextButton.frame) - NSMinX(nameTextField.frame) - 4;
+	CGFloat edge = NSMinX(nextButton.frame);
+	NSRect housing = [nameTextField.superview convertRect:panel.cameraHousing fromView:nil];
+	if (NSMinY(housing) < NSMaxY(nameTextField.frame) && NSMinX(housing) > NSMinX(nameTextField.frame))
+		edge = MIN(edge, NSMinX(housing));
+	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
 	NSString *name = imageLoader.isPhotoSequence ? [controller positionAtIndex:controller.co_firstImagePageIndex].item.lastPathComponent
 		: imageLoader.displayPath.lastPathComponent;
 	[nameTextField setParentName:controller.parentBookName currentName:name

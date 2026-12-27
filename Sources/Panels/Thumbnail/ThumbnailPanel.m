@@ -35,7 +35,7 @@
 	self.hasShadow = NO;
 	self.level = NSFloatingWindowLevel;
 
-	// Size the existing toolbar and matrix together inside the full-screen backdrop.
+	// The backdrop fills the display even when the toolbar has to sit below the camera housing.
 	NSView *grid = [self.contentView retain];
 	self.contentView = [[[NSView alloc] initWithFrame:grid.bounds] autorelease];
 	grid.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -56,16 +56,34 @@
 	[super resignKeyWindow];
 }
 
+- (NSRect)cameraHousing
+{
+	if (@available(macOS 12.0, *)) {
+		NSScreen *screen = viewerWindow.screen ?: NSScreen.mainScreen;
+		NSRect left = screen.auxiliaryTopLeftArea, right = screen.auxiliaryTopRightArea;
+		if (NSIsEmptyRect(left) || NSIsEmptyRect(right)) return NSZeroRect;
+		return NSMakeRect(NSMaxX(left) - NSMinX(screen.frame), NSMinY(left) - NSMinY(screen.frame),
+			NSMinX(right) - NSMaxX(left), NSHeight(left));
+	}
+	return NSZeroRect;
+}
+
 - (void)fitToViewer
 {
 	NSScreen *screen = viewerWindow.screen ?: NSScreen.mainScreen;
 	if (!screen) return;
 	[self setFrame:screen.frame display:NO];
-	NSRect content = self.contentView.bounds;
-	CGFloat topInset = MAX(NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame), NSApp.mainMenu.menuBarHeight);
-	if (@available(macOS 12.0, *)) topInset = MAX(topInset, screen.safeAreaInsets.top);
-	content.size.height -= topInset;
-	matrix.superview.frame = content;
+	NSView *grid = matrix.superview;
+	NSRect content = self.contentView.bounds, housing = self.cameraHousing;
+	grid.frame = content;
+	// The file name shortens beside the housing. Fixed-size controls can only move below it.
+	for (NSView *control in grid.subviews) {
+		if (control == matrix || (control.autoresizingMask & NSViewWidthSizable)) continue;
+		if (!NSIntersectsRect([control convertRect:control.bounds toView:nil], housing)) continue;
+		content.size.height = NSMinY(housing);
+		grid.frame = content;
+		break;
+	}
 }
 
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen

@@ -34,6 +34,14 @@
 - (void)makeKeyWindow { self.requestedKey = YES; }
 @end
 
+@interface NotchedTestPanel : ThumbnailPanel
+@property NSRect housing;
+@end
+
+@implementation NotchedTestPanel
+- (NSRect)cameraHousing { return self.housing; }
+@end
+
 @interface FocusRecordingViewer : Controller
 @property int keyReturns;
 @end
@@ -84,11 +92,11 @@
 	[super tearDown];
 }
 
-- (void)testGridKeepsTheMenuBarOverAWindowedViewer
+- (void)testGridHidesTheMenuBarAndDockOverAWindowedViewer
 {
 	self.window.focused = YES;
 	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideDock);
+	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
 	[self.panel performClose:nil];
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
@@ -144,61 +152,85 @@
 	for (int pass = 0; pass < 2; pass++) {
 		[self.panel makeKeyAndOrderFront:nil];
 		XCTAssertTrue(NSEqualRects(self.panel.frame, self.viewer.viewerScreen.frame));
-		XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideDock |
+		XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock |
 			NSApplicationPresentationDisableCursorLocationAssistance);
 		[self.panel close];
 		XCTAssertEqual(NSApp.presentationOptions, prior);
 	}
 }
 
-- (void)testChangingTheFullscreenMenuPreferenceKeepsTheDockHiddenUntilTheGridCloses
+- (void)testChangingTheFullscreenMenuPreferenceWaitsUntilTheGridCloses
 {
 	self.window.focused = YES;
 	[self.window setFullScreen:YES];
 	[self.panel makeKeyAndOrderFront:nil];
+	NSApplicationPresentationOptions hidden = NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock;
+	XCTAssertEqual(NSApp.presentationOptions, hidden);
 	[self.window setHideMenuBar:NO];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideDock);
+	XCTAssertEqual(NSApp.presentationOptions, hidden);
 	[self.window setHideMenuBar:YES];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock);
+	XCTAssertEqual(NSApp.presentationOptions, hidden);
 	[self.window setHideMenuBar:NO];
 	[self.panel performClose:nil];
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
-- (void)testThumbnailToolbarClearsTheMenuBarWhenTheGridIsRebuilt
+- (void)testThumbnailToolbarStartsAtTheTopOfTheScreen
 {
 	Controller *viewer = (Controller *)NSApp.delegate;
 	ThumbnailController *grid = [viewer valueForKey:@"thumController"];
-	NSWindow *panel = grid.thumbnailWindow;
+	ThumbnailPanel *panel = (ThumbnailPanel *)grid.thumbnailWindow;
 	NSMatrix *matrix = [grid valueForKey:@"matrix"];
 	int rows = (int)matrix.numberOfRows, columns = (int)matrix.numberOfColumns;
 	@try {
-		for (NSNumber *options in @[@(NSApplicationPresentationDefault),
-				@(NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock)]) {
-			NSApp.presentationOptions = options.unsignedIntegerValue;
-			[grid applyRows:3 columns:5];
-			NSScreen *screen = viewer.viewerScreen;
-			CGFloat top = MIN(NSMaxY(screen.visibleFrame), NSMaxY(screen.frame) - NSApp.mainMenu.menuBarHeight);
-			top = MIN(top, NSMaxY(screen.frame) - screen.safeAreaInsets.top);
-			XCTAssertTrue(NSEqualRects(panel.frame, screen.frame));
-			NSRect gridFrame = [panel convertRectToScreen:[matrix convertRect:matrix.bounds toView:nil]];
-			XCTAssertEqual(NSMinY(gridFrame), NSMinY(screen.frame));
-			XCTAssertEqual(NSWidth(gridFrame), NSWidth(screen.frame));
-			NSArray<NSView *> *controls = matrix.superview.subviews;
-			XCTAssertTrue([controls containsObject:[grid valueForKey:@"sortPopUpButton"]]);
-			for (NSView *control in controls) {
-				if (control == matrix) continue;
-				NSRect rect = [panel convertRectToScreen:[control convertRect:control.bounds toView:nil]];
-				XCTAssertLessThanOrEqual(NSMaxY(rect), top, @"%@ with options %@", control, options);
-				XCTAssertGreaterThanOrEqual(NSMinY(rect), NSMaxY(gridFrame), @"%@", control);
-			}
-			NSRect constrained = [panel constrainFrameRect:panel.frame toScreen:screen];
-			XCTAssertTrue(NSEqualRects(panel.frame, constrained));
+		[grid applyRows:3 columns:5];
+		XCTAssertTrue(NSEqualRects(panel.frame, viewer.viewerScreen.frame));
+		XCTAssertEqual(NSWidth(matrix.frame), NSWidth(panel.frame));
+		XCTAssertEqual(NSMinY(matrix.frame), 0);
+		for (NSView *control in matrix.superview.subviews) {
+			if (control == matrix) continue;
+			NSRect rect = [control convertRect:control.bounds toView:nil];
+			XCTAssertGreaterThanOrEqual(NSMinY(rect), NSMaxY(matrix.frame), @"%@", control);
+			XCTAssertLessThanOrEqual(NSMaxY(rect), NSHeight(panel.frame), @"%@", control);
+			if (!(control.autoresizingMask & NSViewWidthSizable))
+				XCTAssertFalse(NSIntersectsRect(rect, panel.cameraHousing), @"%@", control);
 		}
 	} @finally {
-		NSApp.presentationOptions = self.originalOptions;
 		[grid applyRows:rows columns:columns];
 	}
+}
+
+- (void)testToolbarMovesBelowTheCameraHousingOnlyWhenAButtonWouldBeCovered
+{
+	NotchedTestPanel *panel = [[NotchedTestPanel alloc] initWithContentRect:NSMakeRect(0, 0, 608, 389)
+		styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+	panel.releasedWhenClosed = NO;
+	[panel setValue:self.window forKey:@"viewerWindow"];
+	NSView *grid = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 608, 389)];
+	NSMatrix *matrix = [[NSMatrix alloc] initWithFrame:NSMakeRect(0, 0, 608, 355)];
+	matrix.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(30, 361, 119, 19)];
+	name.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+	NSButton *next = [[NSButton alloc] initWithFrame:NSMakeRect(165, 359, 25, 25)];
+	next.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+	for (NSView *view in @[matrix, name, next]) [grid addSubview:view];
+	panel.contentView = grid;
+	[panel setValue:matrix forKey:@"matrix"];
+	[panel awakeFromNib];
+
+	NSSize screen = self.viewer.viewerScreen.frame.size;
+	CGFloat buttonX = screen.width - 608 + 165;
+	panel.housing = NSMakeRect(buttonX - 210, screen.height - 38, 200, 38);
+	[panel fitToViewer];
+	XCTAssertEqual(NSMaxY(grid.frame), screen.height);
+	panel.housing = NSMakeRect(buttonX - 100, screen.height - 38, 200, 38);
+	[panel fitToViewer];
+	XCTAssertEqual(NSMaxY(grid.frame), screen.height - 38);
+	XCTAssertEqual(NSHeight(panel.contentView.bounds), screen.height);
+	XCTAssertFalse(NSIntersectsRect([next convertRect:next.bounds toView:nil], panel.housing));
+	panel.housing = NSZeroRect;
+	[panel fitToViewer];
+	XCTAssertEqual(NSMaxY(grid.frame), screen.height);
 }
 
 - (void)testSortControlsUseLightTextOnTheDarkThumbnailToolbar
@@ -242,7 +274,7 @@
 	NSApplicationPresentationOptions automatic = NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock;
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
 	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, automatic);
+	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
 	[self.grid setPageKey:[PreferenceController defaultKeyArray]];
 	[self.panel sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
 		timestamp:0 windowNumber:self.panel.windowNumber context:nil characters:@"t" charactersIgnoringModifiers:@"t"
@@ -261,13 +293,13 @@
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
-- (void)testPanelsRespectTheViewersAlwaysVisibleMenuBar
+- (void)testAlwaysVisibleMenuBarReturnsWhenTheGridCloses
 {
 	self.window.focused = YES;
 	[self.window setFullScreen:YES];
 	[self.window setHideMenuBar:NO];
 	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideDock);
+	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
 	[self.panel performClose:nil];
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 	FullImagePanel *original = [[FullImagePanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
