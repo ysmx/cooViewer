@@ -2,7 +2,7 @@
 #import "COBookRecords.h"
 #import "COReadingNavigation.h"
 #import "COReadingPosition.h"
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 
 @implementation COBookShuffle {
 	NSArray<NSNumber *> *_saved, *_display;
@@ -10,7 +10,7 @@
 }
 
 - (instancetype)initWithOrderedPages:(NSArray<NSString *> *)ordered descending:(BOOL)descending
-					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray<NSString *> *)pairings
+					 displayedPages:(NSArray<NSString *> *)displayed pairings:(NSArray *)pairings
 {
 	if (!(self = [super init]) || !ordered.count || ordered.count != displayed.count) return nil;
 	_descending = descending;
@@ -39,6 +39,7 @@
 	if (_descending == descending) return NO;
 	_descending = descending;
 	_orderedPages = _orderedPages.reverseObjectEnumerator.allObjects;
+	_orderedPairings = COReversedPairings(_orderedPairings, _orderedPages.count);
 	_display = _display.reverseObjectEnumerator.allObjects;
 	NSMutableArray *saved = [NSMutableArray arrayWithCapacity:_saved.count];
 	for (NSNumber *index in _saved) [saved addObject:@(_saved.count - 1 - index.unsignedIntegerValue)];
@@ -65,6 +66,7 @@
 	__weak COReadingSequence *_boundSequence;
 	COImageLoaderMode _mode;
 	NSArray<NSString *> *_items;
+	NSArray *_imageIdentities;
 	NSArray<NSString *> *_order;
 }
 
@@ -89,6 +91,11 @@
 	_range = range;
 	_order = shuffled && !sequence.listing ? sequence.items : nil;
 	_items = [sequence.items subarrayWithRange:range];
+	if (sequence.loader.usesImagePages) {
+		NSMutableArray *identities = [NSMutableArray arrayWithCapacity:range.length];
+		for (NSString *path in _items) [identities addObject:COBookFileIdentity(path) ?: NSNull.null];
+		_imageIdentities = identities;
+	}
 }
 
 - (BOOL)isBoundToSequence:(COReadingSequence *)sequence
@@ -110,8 +117,8 @@
 
 - (BOOL)matchesModeOfLoader:(COImageLoader *)loader
 {
-	return loader && loader.mode == _mode && loader.isPhotoSequence == _photoSequence &&
-		(loader.mode != COImageLoaderModeDirectory || loader.readSubFolder == _recursive);
+	return loader && loader.mode == _mode && COReadingKindForLoader(loader) == _kind &&
+		(loader.mode != COImageLoaderModeDirectory || (loader.readSubFolder == _recursive && loader.isPhotoSequence == _photoSequence));
 }
 
 // Some page names include the enclosing book's path. Only a move or rename
@@ -130,7 +137,7 @@
 {
 	if (!_order) return;
 	NSArray *order = [self items:_order underRoot:loader.filePath];
-	[loader.pathArray setArray:COPathsInSavedOrder(loader.pathArray, order, YES)];
+	[loader replaceOrder:COPathsInSavedOrder(loader.pathArray, order, YES)];
 }
 
 - (NSRange)rangeInLoader:(COImageLoader *)loader allowRelocation:(BOOL)relocate
@@ -138,6 +145,10 @@
 	NSArray *paths = loader.pathArray;
 	if (loader.showsEmptyPlaceholder || _range.length > paths.count) return NSMakeRange(0, 0);
 	NSArray *items = [self items:_items underRoot:loader.filePath];
+	// Replacing one side of a remembered spread can leave both names intact.
+	for (NSUInteger i = 0; i < _imageIdentities.count; i++)
+		if (_imageIdentities[i] != NSNull.null && ![_imageIdentities[i] isEqual:COBookFileIdentity(items[i])])
+			return NSMakeRange(0, 0);
 	if (NSMaxRange(_range) <= paths.count && [[paths subarrayWithRange:_range] isEqualToArray:items]) return _range;
 	if (relocate) {
 		for (NSUInteger i = 0; i + _range.length <= paths.count; i++) {
@@ -211,37 +222,88 @@
 }
 @end
 
+@interface COFolderViewState ()
+@property (nonatomic, copy) NSArray<NSString *> *shuffledNames;
+@property (nonatomic, copy) NSDictionary *overrides;
+@end
+
+@implementation COFolderViewState
+@end
+
+COReadingSettings COResolveViewSettings(NSUserDefaults *defaults, NSDictionary *record, COImageLoader *loader,
+										COFolderViewState *state)
+{
+	if (!state.overrides.count) return COResolveReadingSettings(defaults, record, loader);
+	NSMutableDictionary *settings = [record mutableCopy] ?: [NSMutableDictionary new];
+	[settings addEntriesFromDictionary:state.overrides];
+	return COResolveReadingSettings(defaults, settings, loader);
+}
+
 @implementation COReadingSession {
 	__weak COImageLoader *_displayedBook;
-	NSMutableDictionary<id<NSCopying>, NSArray<NSString *> *> *_folderShuffles;
+	NSMutableDictionary<id<NSCopying>, COFolderViewState *> *_folders;
 }
 
 // Use the identity captured at open, even if the folder has since been
 // replaced at the same path. Some volumes only support path-based lookup.
-static id<NSCopying> COFolderShuffleKey(NSString *path, NSDictionary *reference)
+static id<NSCopying> COFolderKey(NSString *path, NSDictionary *reference)
 {
 	NSDictionary *identity = reference ? reference[@"fileIdentity"] : COBookFileIdentity(path);
 	return identity ?: path.precomposedStringWithCanonicalMapping;
 }
 
-- (NSArray<NSString *> *)shuffledNamesForFolder:(NSString *)path reference:(NSDictionary *)reference
+- (COFolderViewState *)stateForFolder:(NSString *)path reference:(NSDictionary *)reference
 {
-	if (!_folderShuffles.count || !path.length) return nil;
-	return _folderShuffles[COFolderShuffleKey(path, reference)];
+	if (!_folders.count || !path.length) return nil;
+	return _folders[COFolderKey(path, reference)];
+}
+
+- (void)storeFolder:(id<NSCopying>)key names:(NSArray *)names overrides:(NSDictionary *)overrides
+{
+	if (!names && !overrides.count) {
+		[_folders removeObjectForKey:key];
+		return;
+	}
+	COFolderViewState *state = [COFolderViewState new];
+	state.shuffledNames = names;
+	state.overrides = overrides;
+	if (!_folders) _folders = [NSMutableDictionary dictionary];
+	_folders[key] = state;
+}
+
+- (void)setFolderAtPath:(NSString *)path reference:(NSDictionary *)reference shuffledNames:(NSArray<NSString *> *)names
+{
+	if (!path.length || (!names && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(path, reference);
+	[self storeFolder:key names:names overrides:_folders[key].overrides];
+}
+
+- (void)updateFolderAtPath:(NSString *)path reference:(NSDictionary *)reference changes:(NSDictionary *)changes saved:(BOOL)saved
+{
+	if (!path.length || (saved && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(path, reference);
+	COFolderViewState *previous = _folders[key];
+	NSMutableDictionary *overrides = [previous.overrides mutableCopy] ?: [NSMutableDictionary new];
+	if (!changes) [overrides removeAllObjects];
+	else {
+		// Persisted edits supersede temporary choices for just those fields.
+		for (NSString *field in changes) overrides[field] = saved ? nil : changes[field];
+	}
+	[self storeFolder:key names:previous.shuffledNames overrides:overrides];
 }
 
 - (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference
 {
-	if (COReadingKindForLoader(sequence.loader) != COReadingFolder || !sequence.root.length) return;
-	if (!shuffled && !_folderShuffles.count) return;
-	id<NSCopying> key = COFolderShuffleKey(sequence.root, reference);
-	if (!shuffled) {
-		[_folderShuffles removeObjectForKey:key];
-		return;
-	}
-	if (!_folderShuffles) _folderShuffles = [NSMutableDictionary dictionary];
-	// The immutable snapshot can also be read by sibling and preview workers.
-	_folderShuffles[key] = COFolderItemNames(sequence.items);
+	if (!sequence.loader.listsFolderItems) return;
+	[self setFolderAtPath:sequence.root reference:reference
+			shuffledNames:shuffled ? COFolderItemNames(sequence.items) : nil];
+}
+
+- (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
+				   reference:(NSDictionary *)reference
+{
+	if (!sequence.loader.listsFolderItems) return;
+	[self updateFolderAtPath:sequence.root reference:reference changes:changes saved:saved];
 }
 
 - (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence

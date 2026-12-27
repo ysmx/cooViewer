@@ -450,6 +450,11 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-57"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show Folder Browser" tag="71" id="nav-item-71">
+                                <connections>
+                                    <action selector="performViewerMenuAction:" target="484" id="nav-act-71"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Enclosing Folder" tag="58" id="nav-item-58">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-58"/>
@@ -677,13 +682,36 @@
                                             </popUpButtonCell>
                                         </popUpButton>
                                         <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="969">
-                                            <rect key="frame" x="18" y="168" width="423" height="18"/>
+                                            <rect key="frame" x="18" y="168" width="232" height="18"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <buttonCell key="cell" type="check" title="Read nested folders" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4277">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>
                                         </button>
+                                        <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-label">
+                                            <rect key="frame" x="259" y="168" width="151" height="17"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <textFieldCell key="cell" alignment="right" title="When opening a folder" id="folder-open-label-cell">
+                                                <font key="font" metaFont="system"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
+                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-popup">
+                                            <rect key="frame" x="414" y="165" width="156" height="22"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <popUpButtonCell key="cell" type="push" title="Start at First Image" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="folder-open-read" id="folder-open-cell">
+                                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <menu key="menu" title="When opening a folder" id="folder-open-menu">
+                                                    <items>
+                                                        <menuItem title="Start at First Image" state="on" id="folder-open-read"/>
+                                                        <menuItem title="Show Folder Browser" id="folder-open-browse"/>
+                                                    </items>
+                                                </menu>
+                                            </popUpButtonCell>
+                                        </popUpButton>
                                         <box fixedFrame="YES" title="Display" translatesAutoresizingMaskIntoConstraints="NO" id="1601">
                                             <rect key="frame" x="17" y="276" width="553" height="84"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
@@ -744,18 +772,18 @@
                                                         </textFieldCell>
                                                     </textField>
                                                     <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1069">
-                                                        <rect key="frame" x="166" y="38" width="189" height="13"/>
+                                                        <rect key="frame" x="166" y="38" width="300" height="13"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="pixels over (when height=1000pixels)" id="4379">
+                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="px (at 1000 px height)" id="4379">
                                                             <font key="font" metaFont="label"/>
                                                             <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                         </textFieldCell>
                                                     </textField>
                                                     <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1070">
-                                                        <rect key="frame" x="95" y="38" width="39" height="13"/>
+                                                        <rect key="frame" x="84" y="38" width="48" height="13"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="right" title="width=" id="4378">
+                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="right" title="width &gt;" id="4378">
                                                             <font key="font" metaFont="label"/>
                                                             <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
@@ -1291,7 +1319,7 @@
                                         <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2105">
                                             <rect key="frame" x="18" y="58" width="211" height="18"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <buttonCell key="cell" type="check" title="Show thumbnail view on open" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4317">
+                                            <buttonCell key="cell" type="check" title="Show thumbnails on open" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4317">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>
@@ -2246,6 +2274,7 @@ Gw
                 <outlet property="preferences" destination="448" id="1796"/>
                 <outlet property="prevPageActionPopUpButton" destination="1868" id="1878"/>
                 <outlet property="readSubFolderCheck" destination="969" id="1709"/>
+                <outlet property="folderOpenPopUpButton" destination="folder-open-popup" id="folder-open-outlet"/>
                 <outlet property="rememberBookSettingsCheck" destination="2850" id="2851"/>
                 <outlet property="screenCacheTextField" destination="2059" id="2091"/>
                 <outlet property="showPageBarCheck" destination="2838" id="2841"/>
@@ -2276,11 +2305,6 @@ Gw
         </customObject>
         <menu title="Menu" id="2256" userLabel="ThumbnailMenu">
             <items>
-                <menuItem title="Add Bookmark" tag="1" id="2257">
-                    <connections>
-                        <action selector="contextAction:" target="1113" id="2265"/>
-                    </connections>
-                </menuItem>
                 <menuItem title="Toggle Spread" tag="11" id="2258">
                     <connections>
                         <action selector="contextAction:" target="1113" id="2266"/>

@@ -1,20 +1,45 @@
 #import "COReadingSettings.h"
 #import "COImageLoader.h"
 
+// Keep the on-disk key from the original image-folder preference.
+NSString *const COOpenImageFoldersAsBooksKey = @"OpenImageFoldersAsBooks";
+
+BOOL COStartsReadingFolders(NSUserDefaults *defaults)
+{
+	return [[defaults objectForKey:COOpenImageFoldersAsBooksKey] ?: @YES boolValue];
+}
+
 COReadingKind COReadingKindForLoader(COImageLoader *loader)
 {
 	if (!loader || loader.supportsSpreads) return COReadingBook;
-	if (loader.mode == COImageLoaderModeDirectory && !loader.isPhotoSequence) return COReadingFolder;
+	if (loader.listsFolderItems) return COReadingFolder;
 	return COReadingImages;
 }
 
 COReadingKind COReadingKindForRecord(NSDictionary *record)
 {
+	if ([record[@"imageFolderBook"] boolValue]) return COReadingBook;
 	if ([record[@"lastWasShelf"] boolValue]) return COReadingFolder;
 	if ([record[@"photoSequence"] boolValue] || record[@"pageItem"] ||
 		([record[@"directoryRecursive"] boolValue] && !record[@"shelfReadSubFolder"])) return COReadingImages;
 	if (record[@"shelfReadSubFolder"] || record[@"shelfItem"] || record[@"directoryRecursive"]) return COReadingFolder;
 	return COReadingBook;
+}
+
+BOOL COCanPair(NSSize originalSize, int page, BOOL previous, NSArray *marksArray, int singleSetting)
+{
+	if ([marksArray count] > 0 && page >= 0) {
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
+			return NO;
+		}
+		// A manual pair names its partner. Neither page can also be
+		// consumed by a different spread approached from the other side.
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) return !previous;
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) return previous;
+	}
+	int width = (int)originalSize.width;
+	int height = (int)originalSize.height;
+	return height > 0 && (float)width / height <= (float)singleSetting / 1000;
 }
 
 BOOL COReadsSpreads(COImageLoader *loader, int readMode)
@@ -48,7 +73,14 @@ void COSaveReadingDefaults(NSUserDefaults *defaults, COReadingSettings settings)
 COReadingSettings COResolveReadingSettings(NSUserDefaults *defaults, NSDictionary *overrides, COImageLoader *loader)
 {
 	COReadingSettings values = COReadingDefaults(defaults);
-	if (overrides[@"readMode"]) values.readMode = [overrides[@"readMode"] intValue] & 3;
+	if (overrides[@"readMode"]) {
+		int saved = [overrides[@"readMode"] intValue] & 3;
+		// Earlier photo views only offered a direction. Their forced single
+		// bit was not a choice about spreads.
+		if (loader.isPhotoSequence && ![overrides[@"explicitImageMode"] boolValue])
+			saved = (values.readMode & 2) | (saved & 1);
+		values.readMode = saved;
+	}
 	NSNumber *sort = overrides[@"sortMode"];
 	if (!sort || COStoredSortModeIsValid(sort.integerValue)) {
 		if (sort) values.sortMode = sort.intValue;

@@ -702,11 +702,11 @@ static NSTextField *COLayoutLabel(NSString *string)
 {
 	NSView *pane = layoutBox.contentView;
 	if (!pane || shelfColumnsButton) return;
-	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder slots", @""), 2, COMaxShelfColumns);
+	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder Browser slots", @""), 2, COMaxShelfColumns);
 	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1, COMaxThumbnailColumns);
 	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1, COMaxThumbnailRows);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
-		@[COLayoutLabel(NSLocalizedString(@"Folder", @"")), shelfColumnsButton,
+		@[COLayoutLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"slots", @"")), NSGridCell.emptyContentView, NSGridCell.emptyContentView],
 		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]
@@ -1342,11 +1342,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 	[singleSettingTextField setStringValue:[NSString stringWithFormat:@"%i", singleSetting]];
 
-	if (readSubFolder == YES) {
-		[readSubFolderCheck setState:NSControlStateValueOn];
-	} else {
-		[readSubFolderCheck setState:NSControlStateValueOff];
-	}
+	readSubFolderCheck.state = readSubFolder ? NSControlStateValueOn : NSControlStateValueOff;
+	[folderOpenPopUpButton selectItemAtIndex:COStartsReadingFolders(defaults) ? 0 : 1];
 
 	if (loopCheck == 0) {
 		//loop
@@ -1411,13 +1408,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	}
 	[defaults setBool:openLastFolder forKey:@"OpenLastFolder"];
 
-	BOOL readSubFolder;
-	if ([readSubFolderCheck state] == NSControlStateValueOn) {
-		readSubFolder = YES;
-	} else {
-		readSubFolder = NO;
-	}
-	[defaults setBool:readSubFolder forKey:@"ReadSubFolder"];
+	[defaults setBool:readSubFolderCheck.state == NSControlStateValueOn forKey:@"ReadSubFolder"];
+	[defaults setBool:folderOpenPopUpButton.indexOfSelectedItem == 0 forKey:COOpenImageFoldersAsBooksKey];
 
     BOOL useCalayer;
     if ([useCalayerCheck state] == NSControlStateValueOn) {

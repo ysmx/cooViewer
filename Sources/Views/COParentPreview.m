@@ -48,8 +48,7 @@
 		// The enclosing loader owns the extraction and already has its reading order.
 		index = [_archive[@"page"] unsignedIntegerValue];
 	} else {
-		NSArray *sorted = [_order orderedPaths:entries];
-		if (sorted != entries) [_loader.pathArray setArray:sorted];
+		entries = [_order orderedPaths:entries];
 		NSString *normalized = _child.precomposedStringWithCanonicalMapping;
 		index = [entries indexOfObjectPassingTest:^BOOL(NSString *entry, NSUInteger i, BOOL *stop) {
 			return [entry.precomposedStringWithCanonicalMapping isEqual:normalized];
@@ -72,7 +71,12 @@
 {
 	NSString *path = _paths[slot];
 	COParentItem *item = [COParentItem new];
-	int index = (int)(_first + slot);
+	// The preview can be sorted independently of its source loader.
+	NSUInteger source = _first + slot;
+	NSArray *entries = _loader.pathArray;
+	if (source >= entries.count || ![entries[source] isEqual:path]) source = [entries indexOfObject:path];
+	if (source == NSNotFound) return nil;
+	int index = (int)source;
 	if ([_loader.listedFolders containsObject:path]) {
 		NSArray *samples = [_loader folderSamplesAtPath:path cover:nil pixelLimit:240 operation:operation progress:nil];
 		item.itemCount = [_loader folderItemCountForItem:path];
@@ -291,7 +295,7 @@ typedef struct {
 	if (!_source || NSApp.keyWindow != _source || ![_controller parentPreviewHostForWindow:_source]) return;
 	COParentListing *listing = [_controller parentListing];
 	if (!listing) return;
-	_request = [_controller.readingSequence.loader.requests newPreviewOperation];
+	_request = [_controller.displayContext.readingSequence.loader.requests newPreviewOperation];
 	__weak NSBlockOperation *weakRequest = _request;
 	__weak typeof(self) weakSelf = self;
 	[_request addExecutionBlock:^{

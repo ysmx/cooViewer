@@ -447,12 +447,12 @@
 "Clear failed" = "Couldn’t clear";
 
 /* Appearance — layout */
-"Folder" = "Folder";
+"Folder Browser" = "Folder Browser";
 "slots" = "slots";
 "Thumbnails" = "Thumbnails";
 "cols ×" = "cols ×";
 "rows" = "rows";
-"Folder slots" = "Folder slots";
+"Folder Browser slots" = "Folder Browser slots";
 "Thumbnail columns" = "Thumbnail columns";
 "Thumbnail rows" = "Thumbnail rows";
 "Image" = "Image";
@@ -767,6 +767,7 @@
 
 /* Folder, page and thumbnail accessibility */
 "No Bookmarks" = "No Bookmarks";
+"AX.FolderBrowser" = "Folder Browser, %@";
 "AX.Folder" = "Folder %@";
 "AX.Book" = "Book %@";
 "AX.Image" = "Image %@";

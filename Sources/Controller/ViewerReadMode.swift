@@ -11,7 +11,7 @@ import Foundation
 
 @objc final class ViewerReadMode: NSObject {
 
-	/// The readMode `-changeReadMode:` should switch to from `current`
+	/// The reading mode that follows `current`
 	/// (0/1/2/3), cycling forward and wrapping back to 0. An out-of-range
 	/// `current` is left unchanged, matching the original if-chain's
 	/// implicit no-op when none of its conditions matched.

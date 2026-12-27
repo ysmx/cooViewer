@@ -1,4 +1,5 @@
 #import <XCTest/XCTest.h>
+#import "COReaderInternal.h"
 #import "AccessoryView.h"
 #import "PreferenceController.h"
 

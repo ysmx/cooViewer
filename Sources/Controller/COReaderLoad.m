@@ -19,17 +19,17 @@
 	if ((self = [super init])) {
 		_sequence = sequence;
 		_index = index;
-		_pages = [initial copy];
-		_count = MIN(count, (NSInteger)sequence.items.count - index);
+		_count = index < 0 ? 0 : MAX(0, MIN(count, (NSInteger)sequence.items.count - index));
+		_pages = initial.count > _count ? [initial subarrayWithRange:NSMakeRange(0, _count)] : [initial copy];
 		_prefetch = prefetch;
 		self.qualityOfService = prefetch ? NSQualityOfServiceUtility : NSQualityOfServiceUserInitiated;
 	}
 	return self;
 }
 
-- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence endingWith:(NSImage *)last
+- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence atIndex:(int)index endingWith:(NSImage *)last
 {
-	if ((self = [self initWithSequence:sequence index:(int)sequence.items.count - 2 initial:@[] count:1 prefetch:YES])) {
+	if ((self = [self initWithSequence:sequence index:index initial:@[] count:1 prefetch:YES])) {
 		_pairingEnd = last;
 		self.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
@@ -54,6 +54,15 @@
 	@autoreleasepool {
 		NSMutableArray *pages = [self.pages mutableCopy];
 		COImageRequests *requests = _sequence.loader.requests;
+		// Cached folder pages can change independently. Validate hits on the
+		// worker before considering a composite made from these two originals.
+		if (_sequence.loader.usesImagePages) {
+			for (NSUInteger i = 0; i < pages.count; i++) {
+				if ([[COImageSource versionOfImage:pages[i]] isEqual:COFileVersion(_sequence.items[_index + i])]) continue;
+				[pages removeObjectsInRange:NSMakeRange(i, pages.count - i)];
+				break;
+			}
+		}
 		while (!self.cancelled && pages.count < _count) {
 			NSString *item = _sequence.items[_index + pages.count];
 			COImageSource *source = [requests sourceForItem:item
@@ -65,9 +74,9 @@
 			[pages addObject:image];
 		}
 		self.pages = pages;
-		if (!self.cancelled && _compose && pages.count >= 2 &&
-			[_sequence canCacheSpreadWithFirstImage:pages[0] secondImage:pages[1]]) {
-			self.spread = _compose(pages[0], pages[1]);
+		if (!self.cancelled && _compose && pages.count >= 2) {
+			NSArray *version = [_sequence spreadVersionForFirstImage:pages[0] secondImage:pages[1]];
+			if (version) self.spread = _compose(pages[0], pages[1], version);
 		}
 	}
 }

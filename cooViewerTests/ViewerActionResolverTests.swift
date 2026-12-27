@@ -21,6 +21,26 @@ final class ViewerActionResolverTests: XCTestCase {
 
 	// MARK: - Key resolution
 
+	func testEverySavedMouseActionMapsToTheSameViewerCommandOnBothSides() {
+		let forward: [Int32] = [
+			 0,  2,  4,  6,  8, 13,  0,  1,  2,  3,
+			 4,  5,  6,  7,  8,  9, 10, 11, 12, 13,
+			14, 15, 16, 17, 18, 19, 20, -1, 22, 23,
+			-1, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+			33, -1, 27, 34, 35, 36, 35, 37, 38, 40,
+			41, 42, 43, 44, -1, 41, 45, 46, 47, -1,
+			48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58
+		]
+		let back: [Int: Int32] = [0: 1, 1: 3, 2: 5, 3: 7, 4: 9, 5: 14, 42: 26, 46: 36, 55: 40]
+		for (number, action) in forward.enumerated() {
+			XCTAssertEqual(ViewerActionResolver.viewerAction(mouse: Int32(number), forward: true), action, "mouse \(number)")
+			XCTAssertEqual(ViewerActionResolver.viewerAction(mouse: Int32(number), forward: false), back[number] ?? action, "mouse \(number)")
+		}
+		for unknown: Int32 in [-1, 71, .max] {
+			XCTAssertEqual(ViewerActionResolver.viewerAction(mouse: unknown, forward: true), -1)
+		}
+	}
+
 	func testNavigationMenuPrefersSpaceAndFollowsModeOverrides() {
 		let base = [keyBinding(key: "z", action: 0), keyBinding(key: " ", action: 0)]
 		XCTAssertEqual(ViewerActionResolver.menuBinding(action: 0, bindings: base, readFromLeft: false)?["key"] as? String, " ")

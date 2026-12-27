@@ -37,6 +37,9 @@
 
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive
 {
+	if (loader.isImageFolderBook || [settings[@"imageFolderBook"] boolValue])
+		return loader.isImageFolderBook && [settings[@"imageFolderBook"] boolValue] &&
+			loader.readSubFolder == [settings[@"directoryRecursive"] boolValue];
 	NSNumber *traversal = settings[@"directoryRecursive"];
 	// The same directory can back a shelf and a separate sequence of photos.
 	// Before b16 a recursive directory with no shelf flag was a continuous read.
@@ -44,7 +47,7 @@
 	if (photos != loader.isPhotoSequence) return NO;
 	// A folder that temporarily has no displayable entries still owns its
 	// shelf bookmarks, even while the viewer shows the empty placeholder.
-	if (settings[@"shelfReadSubFolder"]) return loader.mode == COImageLoaderModeDirectory && !loader.isPhotoSequence;
+	if (settings[@"shelfReadSubFolder"]) return loader.listsFolderItems;
 	if (traversal) return loader.mode == COImageLoaderModeDirectory && loader.readSubFolder == traversal.boolValue;
 	// Do not assign a legacy recursive page number to a child folder.
 	return !(recursive && loader.listedFolders.count);
@@ -66,21 +69,41 @@
 		original:_outerArchive ?: [_loader itemPathAtIndex:index]];
 }
 
+// Recursive reading keeps each folder's first and last page independent.
+// Use the published order, including when a grid is prepared in the background.
+- (BOOL)canStartSpreadAtIndex:(int)index
+{
+	if (!_loader.supportsSpreads || index < 0 || (NSUInteger)index + 1 >= _items.count) return NO;
+	return !_recursive || !_loader.usesImagePages ||
+		[_items[index].stringByDeletingLastPathComponent isEqual:_items[index + 1].stringByDeletingLastPathComponent];
+}
+
+- (int)pairingStartForIndex:(int)index
+{
+	if ([self canStartSpreadAtIndex:index]) return index;
+	return index > 0 && [self canStartSpreadAtIndex:index - 1] ? index - 1 : -1;
+}
+
 // A temporary error image can be drawn but cannot stand in for a page
 // in the reusable composite. This test never touches the disk.
-- (BOOL)canCacheSpreadWithFirstImage:(NSImage *)first secondImage:(NSImage *)second
+- (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second
 {
+	NSArray *a = [COImageSource versionOfImage:first], *b = [COImageSource versionOfImage:second];
+	if (!a || !b || !_loader.supportsSpreads) return nil;
+	if (_loader.usesImagePages) return @[a, b];
 	NSArray *version = _loader.documentVersion;
-	return _loader.supportsSpreads && [version isEqual:[COImageSource versionOfImage:first]] &&
-		[version isEqual:[COImageSource versionOfImage:second]];
+	return [version isEqual:a] && [version isEqual:b] ? version : nil;
 }
 
 // Explicit pairing changes a saved preference. Only current originals
 // can authorize the edit, including the enclosing book of a nested archive.
-- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second
+- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index
 {
-	return [self canCacheSpreadWithFirstImage:first secondImage:second] &&
-		[_loader.documentVersion isEqual:COFileVersion(_root)] &&
+	NSArray *version = [self spreadVersionForFirstImage:first secondImage:second];
+	if (!version || ![self canStartSpreadAtIndex:index]) return NO;
+	if (_loader.usesImagePages)
+		return [version[0] isEqual:COFileVersion(_items[index])] && [version[1] isEqual:COFileVersion(_items[index + 1])];
+	return [version isEqual:COFileVersion(_root)] &&
 		(!_outerArchive || [_outerVersion isEqual:COFileVersion(_outerArchive)]);
 }
 
@@ -152,6 +175,11 @@ static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLo
 			? version : _sequence.outerVersion;
 	}
 	return shown;
+}
+
+- (BOOL)displayedFileHasChanged
+{
+	return _displayedVersion && ![_displayedVersion isEqual:COFileVersion(_originalPath)];
 }
 
 - (COOriginalFile *)originalForFileAction

@@ -7,6 +7,7 @@
 
 @interface Controller (ThumbnailActivationTesting)
 - (void)orderViewerWindows;
+- (void)applicationDidBecomeActive:(NSNotification *)notification;
 @end
 
 @interface FocusTestWindow : CustomWindow
@@ -32,6 +33,14 @@
 - (void)makeMainWindow {}
 - (void)makeKeyAndOrderFront:(id)sender { self.requestedKey = YES; }
 - (void)makeKeyWindow { self.requestedKey = YES; }
+@end
+
+@interface FocusTestPanel : ThumbnailPanel
+@property BOOL showing;
+@end
+@implementation FocusTestPanel
+- (BOOL)isVisible { return self.showing; }
+- (void)performClose:(id)sender { self.showing = NO; [super performClose:sender]; }
 @end
 
 @interface NotchedTestPanel : ThumbnailPanel
@@ -75,7 +84,8 @@
 	[self.viewer setValue:self.window forKey:@"window"];
 	self.grid = [ThumbnailController new];
 	[self.grid setValue:self.viewer forKey:@"controller"];
-	self.panel = [[ThumbnailPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	self.panel = [[FocusTestPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
 		styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
 	self.panel.releasedWhenClosed = NO;
 	[self.panel setValue:self.window forKey:@"viewerWindow"];
@@ -243,6 +253,36 @@
 	}
 }
 
+- (void)testReactivationReturnsKeysToTheGridOnlyWhenTheReaderTookFocus
+{
+	ActivationTestWindow *thumbnails = [ActivationTestWindow new];
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	[self.grid setValue:thumbnails forKey:@"panel"];
+	thumbnails.showing = YES;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertFalse(thumbnails.requestedKey);
+	self.window.focused = YES;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertTrue(thumbnails.requestedKey);
+	thumbnails.showing = NO;
+	thumbnails.requestedKey = NO;
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertFalse(thumbnails.requestedKey);
+}
+
+- (void)testReactivationReturnsKeysToVisibleGridWhenNoWindowIsKey
+{
+	ActivationTestWindow *reader = [ActivationTestWindow new];
+	reader.showing = YES;
+	ActivationTestWindow *thumbnails = [ActivationTestWindow new];
+	thumbnails.showing = YES;
+	[self.viewer setValue:reader forKey:@"window"];
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	[self.grid setValue:thumbnails forKey:@"panel"];
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertTrue(thumbnails.requestedKey);
+}
+
 - (void)testThumbnailSortMenuFitsItsLongestLocalizedTitleBesideDescending
 {
 	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];
@@ -262,6 +302,7 @@
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
 	[self.panel makeKeyAndOrderFront:nil];
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
+	[(FocusTestPanel *)self.panel setShowing:YES];
 	[self.grid setPageKey:[PreferenceController defaultKeyArray]];
 	[self.panel sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
 		timestamp:0 windowNumber:self.panel.windowNumber context:nil characters:@"t" charactersIgnoringModifiers:@"t"

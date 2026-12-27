@@ -14,8 +14,11 @@
 @property (nonatomic, readonly) NSArray<NSString *> *items;
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(COImageLoader *)archive;
 - (COReadingPosition *)positionAtIndex:(int)index;
-- (BOOL)canCacheSpreadWithFirstImage:(NSImage *)first secondImage:(NSImage *)second;
-- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second;
+- (BOOL)canStartSpreadAtIndex:(int)index;
+// Manual pairing prefers the next image, then the previous one in this section.
+- (int)pairingStartForIndex:(int)index;
+- (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second;
+- (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index;
 + (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
 					afterPage:(NSNumber *)current forward:(BOOL)forward;
 + (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items;
@@ -34,6 +37,8 @@
 @property (nonatomic, readonly) BOOL cover;
 // An undisplayed slot can be opened, but cannot authorize deleting a file.
 - (COReadingPosition *)positionForImage:(NSImage *)image;
+// Check only on an explicit file operation, never when validating the UI.
+- (BOOL)displayedFileHasChanged;
 - (COOriginalFile *)originalForFileAction;
 - (BOOL)belongsTo:(COReadingSequence *)sequence;
 @end

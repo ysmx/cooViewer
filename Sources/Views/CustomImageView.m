@@ -68,7 +68,6 @@ typedef struct {
 {
     self = [super initWithFrame:frame];
     if (self) {
-		pendingDoubleClickRestorePage = -1;
         [self setWantsLayer:YES];
          
         [[NSNotificationCenter defaultCenter] addObserver:self
@@ -84,6 +83,8 @@ typedef struct {
 	[self clearShelfLayers];
 	[self closeLoupe];
 	[pressedPosition release];
+	[pressedActions release];
+	[gestureActions release];
 	[_image release];
 	[dragScrollDic release];
 	[urlRectArray release];
@@ -93,7 +94,11 @@ typedef struct {
 }
 - (void)setTarget:(id)tar
 {
-	if (target != tar) [self clearShelfLayers];
+	if (target != tar) {
+		[self cancelPointerInteraction];
+		[self finishGesture];
+		[self clearShelfLayers];
+	}
 	target = tar;
 }
 
@@ -290,7 +295,8 @@ typedef struct {
 	pointerPhase = COPointerIdle;
 	[pressedPosition release];
 	pressedPosition = nil;
-	pendingDoubleClickRestorePage = -1;
+	[pressedActions release];
+	pressedActions = nil;
 	cursorMoved = NSZeroPoint;
 }
 
@@ -300,6 +306,8 @@ typedef struct {
 	BOOL contextClick = [ViewerActionResolver isContextMenuClick:event];
 	if (button != 0 || event.clickCount != 2 || pointerPhase != COPointerIdle || contextClick)
 		[self cancelPointerInteraction];
+	if (!pressedActions) pressedActions = [target.readerActions retain];
+	if (!pressedActions.current) { [self cancelPointerInteraction]; return; }
 	pressedButton = button;
 	pointerPhase = COPointerPressed;
 	time = [event timestamp];
@@ -308,7 +316,6 @@ typedef struct {
 	
 	if (button != 0 || event.clickCount == 1 || contextClick) {
 		pressedPosition = [[self positionForEvent:event] retain];
-		pendingDoubleClickRestorePage = target.isBookShelf ? pressedPosition.index : [target restorePageForCurrentDisplay];
 	}
 	
 	unsigned int cMod = 100 + [ViewerActionResolver mouseMask:event];
@@ -323,6 +330,7 @@ typedef struct {
 - (void)mouseDragged:(NSEvent *)event
 {	
 	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
+	if (!pressedActions.current) { [self cancelPointerInteraction]; return; }
 	if (pointerPhase == COPointerScrollArmed || pointerPhase == COPointerScrolling) {
 		pointerPhase = COPointerScrolling;
 		[self dragScroll:event];
@@ -336,6 +344,7 @@ typedef struct {
 -(void)mouseUp:(NSEvent *)event
 {	
 	if (pointerPhase == COPointerIdle || [ViewerActionResolver mouseButton:event] != pressedButton) return;
+	if (!pressedActions.current) { [self cancelPointerInteraction]; return; }
 	COPointerPhase phase = pointerPhase;
 	pointerPhase = COPointerIdle;
 	if (phase == COPointerScrollArmed || phase == COPointerScrolling)
@@ -356,7 +365,7 @@ typedef struct {
 	} else {
 		if (NSPointInRect([event locationInWindow], [accessoryView pageBarRect])){
 			if ([target indicator] && ![lensWindow isVisible]) {
-				[target goToPar:[ViewerMouseGesture pageBarFractionWithPointX:[event locationInWindow].x
+				[pressedActions jumpToFraction:[ViewerMouseGesture pageBarFractionWithPointX:[event locationInWindow].x
 																	  barRect:[accessoryView pageBarRect]
 																 readFromLeft:[target readFromLeft]]];
 			} else {
@@ -374,9 +383,9 @@ typedef struct {
 				}
 				if (event.clickCount > 1 && pressedPosition.openPath) {
 					COReadingPosition *position = [[pressedPosition retain] autorelease];
-					int restorePage = pendingDoubleClickRestorePage;
+					id<COReaderActions> actions = [[pressedActions retain] autorelease];
 					[self cancelPointerInteraction];
-					[target openPosition:position restorePage:restorePage];
+					[actions openReaderPosition:position];
 					return;
 				}
 			}
@@ -403,26 +412,35 @@ typedef struct {
 
 - (void)beginGestureWithEvent:(NSEvent *)event
 {
-//  NSLog(@"beginGestureWithEvent %@",event);
+	[gestureActions release];
+	gestureActions = [target.readerActions retain];
+	trackingGesture = YES;
 	mt_rotation = 0;
 	mt_deltaZ = 0;
 	mt_didAction = NO;
 }
-- (void)endGestureWithEvent:(NSEvent *)event
+
+- (void)finishGesture
 {
-//	NSLog(@"endGestureWithEvent %@",event);
-//	NSLog(@"mt_rotation = %f",mt_rotation);
-//	NSLog(@"mt_deltaZ = %f",mt_deltaZ);
+	[gestureActions release];
+	gestureActions = nil;
+	trackingGesture = NO;
+}
+
+- (void)endGestureWithEvent:(NSEvent *)event { [self finishGesture]; }
+
+// AppKit delivers both phased gestures and single, unphased swipes.
+- (BOOL)acceptGestureEvent:(NSEvent *)event
+{
+	if (event.phase == NSEventPhaseBegan) [self beginGestureWithEvent:event];
+	BOOL current = trackingGesture ? gestureActions.current : event.phase == NSEventPhaseNone && target.readerActions != nil;
+	if (event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseCancelled) [self finishGesture];
+	return current && event.phase != NSEventPhaseCancelled;
 }
 
 - (void)magnifyWithEvent:(NSEvent *)event
 {
-//  NSLog(@"magnification=%f",[event magnification]);
-    if ([event phase] == NSEventPhaseBegan) {
-        mt_rotation = 0;
-        mt_deltaZ = 0;
-        mt_didAction = NO;
-    }
+	if (![self acceptGestureEvent:event]) return;
 	if (mt_didAction == NO) {
 		mt_deltaZ += [event magnification];
 		if (mt_deltaZ<-0.2) {
@@ -437,12 +455,7 @@ typedef struct {
 
 - (void)rotateWithEvent:(NSEvent *)event
 {
-//  NSLog(@"rotation=%f",[event rotation]);
-    if ([event phase] == NSEventPhaseBegan) {
-        mt_rotation = 0;
-        mt_deltaZ = 0;
-        mt_didAction = NO;
-    }
+	if (![self acceptGestureEvent:event]) return;
 	if (mt_didAction == NO) {
 		mt_rotation += [event rotation];
 		if (mt_rotation<-15) {
@@ -458,12 +471,7 @@ typedef struct {
 
 - (void)swipeWithEvent:(NSEvent *)event
 {
-//  NSLog(@"deltaX=%f,deltaY=%f",[event deltaX],[event deltaY]);
-    if ([event phase] == NSEventPhaseBegan) {
-        mt_rotation = 0;
-        mt_deltaZ = 0;
-        mt_didAction = NO;
-    }
+	if (![self acceptGestureEvent:event]) return;
 	if ([event deltaX]<0) {
 		[target multiTouchAction:event action:0];
 	} else if ([event deltaX]>0) {
@@ -1156,7 +1164,8 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 
 - (NSString *)accessibilityLabel
 {
-	if (target.isBookShelf) return target.readingSequence.root.lastPathComponent;
+	if (target.isBookShelf) return [NSString stringWithFormat:NSLocalizedString(@"AX.FolderBrowser", @""),
+		target.readingSequence.root.lastPathComponent];
 	return COPageAccessibilityLabel([target displayedPositionAtIndex:0], [target displayedPositionAtIndex:1])
 		?: super.accessibilityLabel;
 }
@@ -1190,7 +1199,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (BOOL)openShelfButton:(COShelfButton *)button
 {
 	COReadingPosition *position = [self positionForShelfButton:button];
-	return position.openPath && [target openPosition:position restorePage:position.index];
+	return position.openPath && [target.readerActions openReaderPosition:position];
 }
 
 - (NSArray *)accessibilityChildren

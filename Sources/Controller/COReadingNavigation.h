@@ -1,6 +1,41 @@
 #import <Foundation/Foundation.h>
+#import "COImageLoader.h"
+#import "COReadingSettings.h"
 
-@class COImageLoader, COImageSource, COReadingSequence, COReadingPosition, COThumbnailPage;
+@class COReadingSequence, COReadingPosition, COThumbnailPage, COFolderViewState;
+@class COFolderThumbnailBatch;
+
+typedef NS_ENUM(NSInteger, COOpenPurpose) {
+	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenExplore
+};
+
+// Capture the requested sequence and its presentation before disk access.
+// A page grid and an item grid are both thumbnails, but follow different lists.
+@interface COOpenIntent : NSObject
+@property (nonatomic, readonly) COOpenPurpose purpose;
+@property (nonatomic, readonly) COFolderContent content;
+@property (nonatomic, readonly) BOOL recursive, grid;
++ (instancetype)open:(COOpenPurpose)purpose content:(COFolderContent)content recursive:(BOOL)recursive grid:(BOOL)grid;
+- (BOOL)shouldListEmptyFolder:(COImageLoader *)loader;
+- (BOOL)browsesDocument:(COImageLoader *)loader;
+- (BOOL)showsGridForLoader:(COImageLoader *)loader;
+@end
+
+// Main-thread input during one open. It expires with the request, while
+// the disk worker continues to use its original, immutable intent.
+typedef NS_ENUM(NSInteger, CORequestedView) {
+	COViewAsRequested, COViewReader, COViewThumbnails
+};
+
+@interface COPendingOpen : NSObject
+@property (nonatomic, readonly) COReadingPosition *origin;
+@property (nonatomic, readonly) NSString *selectedImage;
+@property (nonatomic, readonly) BOOL closesWithGrid;
+@property (nonatomic, readonly) CORequestedView view;
+- (instancetype)initFrom:(COReadingPosition *)origin selectedImage:(NSString *)image closesWithGrid:(BOOL)close;
+- (void)toggleThumbnails;
+- (BOOL)dismissThumbnails;
+@end
 
 // Persisted key bindings use these action numbers.
 typedef NS_ENUM(NSInteger, COSiblingAction) {
@@ -63,16 +98,21 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 @interface COFolderOrder : NSObject
 @property (nonatomic, readonly) NSString *path;
 @property (nonatomic, readonly) BOOL readFromLeft;
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names;
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults folderState:(COFolderViewState *)state;
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left;
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths;
 @end
 
-// The menu and the navigation keys consume the same immutable list.
+// The menu and the sibling commands stay on this level. Only reading past an
+// edge can continue outside a chapter.
 @interface COSiblingOrder : NSObject
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
 @property (nonatomic, readonly) NSUInteger current;
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path;
+@property (nonatomic, readonly) COSiblingOrder *outer;
+- (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images;
+- (BOOL)canMove:(COSiblingAction)action;
 - (NSUInteger)indexForAction:(COSiblingAction)action;
 @end
 
@@ -80,15 +120,21 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 // disk attempt still has its own serial so a late result cannot win a retry.
 @interface COSiblingMove : NSObject
 @property (nonatomic, readonly) COReadingSequence *source;
+@property (nonatomic, readonly) COOpenIntent *intent;
 @property (nonatomic, readonly) COInputSurface surface;
 @property (nonatomic, readonly) COSiblingAction action;
 @property (nonatomic, readonly) COSiblingStart start;
 @property (nonatomic, readonly) BOOL crossing;
 @property (nonatomic, readonly) BOOL scrollToEnd;
 @property (nonatomic, weak) NSOperation *preparation;
-- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface
+- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
 				  action:(COSiblingAction)action start:(COSiblingStart)start crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll;
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order;
+// Pressing a grid's sibling key again while its listing loads moves on by one more.
+@property (nonatomic, readonly) BOOL countsRepeatedPresses;
+- (void)skipCandidate;
+// One refusal answers for every locked book this move passes.
+@property (nonatomic) BOOL passwordDeclined;
 @end
 
 // The editor includes registered books with an empty list. A traversal
@@ -118,6 +164,22 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 @property (atomic, strong) COImageSource *cover;
 @property (nonatomic, copy) NSArray *pages;
 @property (atomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
-- (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
-				folderShuffle:(NSArray<NSString *> *)names;
+@property (atomic, strong) COFolderThumbnailBatch *folderBatch;
+@end
+
+// A position, its order and its bookmarks must come from the same sequence.
+// Both a row and a grid can browse folder items. A grid can also browse pages.
+@protocol COReadingContext <NSObject>
+- (COReadingSequence *)readingSequence;
+- (int)nowPage;
+- (int)thumbnailAnchorPage;
+- (BOOL)targetsLastPage;
+- (int)readMode;
+- (BOOL)readFromLeft;
+- (int)sortMode;
+- (int)unshuffledSortMode;
+- (BOOL)sortDescending;
+- (BOOL)canSortByDate;
+- (NSArray<NSDictionary *> *)bookmarkArray;
+- (NSArray<NSDictionary *> *)availableBookmarks;
 @end

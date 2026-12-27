@@ -21,6 +21,15 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 	COImageLoadReady,
 };
 
+// Both page requests enumerate the same images. Their entry points
+// distinguish saved settings, history and the destination of "Parent Folder".
+typedef NS_ENUM(NSInteger, COFolderContent) {
+	COFolderItems, COFolderPages, COFolderPagesFromImage,
+	// Images and books at any depth, as v1.7.9 numbered a folder with
+	// "Read Subfolders" on. Only resolves those numbers; never displayed.
+	COFolderFlatItems
+};
+
 @interface COImageLoader : NSObject {
 	BOOL inTempDir;
 	BOOL passwordVerified;
@@ -54,7 +63,8 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 + (BOOL)isArchivePath:(NSString *)path;
 
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
-- (instancetype)initForPhotosInDirectory:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)controller;
+- (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
+			  folderContent:(COFolderContent)content;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
 
@@ -66,7 +76,6 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 - (NSString *)sectionAtIndex:(int)index;
 - (BOOL)canSortByDate;
 + (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths sort:(NSInteger)order descending:(BOOL)descending;
-- (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;
 // Only a successful, empty listing has a display slot without a real item.
@@ -78,10 +87,17 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 // A shelf always keeps each visible child folder in its own slot.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 @property (nonatomic, readonly) BOOL readSubFolder;
-// Only a photo sequence can include images below this folder.
 @property (nonatomic, readonly) BOOL hasSubfolderContent;
+// An empty directory still represents a listing, but has no selectable shelf.
+@property (nonatomic, readonly) BOOL listsFolderItems;
 @property (nonatomic, readonly) BOOL isBookShelf;
+// Use usesImagePages for rendering and original-file identity.
+@property (nonatomic, readonly) BOOL usesImagePages;
+// Only archives and PDFs address saved pages by number in page order.
+@property (nonatomic, readonly) BOOL usesDocumentPages;
+// The following two distinguish existing history records and return paths.
 @property (nonatomic, readonly) BOOL isPhotoSequence;
+@property (nonatomic, readonly) BOOL isImageFolderBook;
 @property (nonatomic, readonly) BOOL supportsSpreads;
 - (BOOL)isCoverAtIndex:(int)index;
 // Available after decoding a book cover. Zero means unknown or not a book.
@@ -117,7 +133,7 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 	  thumbnailPixelSize:(NSSize)pixelSize thumbnail:(NSImage **)thumbnail;
 
 //file名のsort済みarray
-- (NSMutableArray*)pathArray;
+- (NSArray<NSString *> *)pathArray;
 
 //pass付きか否か
 - (BOOL)crypted;
@@ -133,6 +149,7 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 - (BOOL)hasMultipleFolders;
 - (NSArray *)siblingBookPaths;
 - (NSArray *)siblingBookPathsForOperation:(NSOperation *)operation;
+- (NSArray *)siblingBookPathsOf:(NSString *)child operation:(NSOperation *)operation;
 - (int)nextFolder:(int)now;
 - (int)prevFolder:(int)now;
 

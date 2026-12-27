@@ -60,7 +60,9 @@ typedef NS_ENUM(NSUInteger, COPointerPhase) {
 	float mt_deltaZ;
 	BOOL mt_didAction;
 	COReadingPosition *pressedPosition;
-	int pendingDoubleClickRestorePage;
+	id<COReaderActions> pressedActions;
+	id<COReaderActions> gestureActions;
+	BOOL trackingGesture;
 }
 
 - (void)setPreferences;

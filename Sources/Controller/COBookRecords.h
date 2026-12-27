@@ -9,11 +9,14 @@ FOUNDATION_EXPORT BOOL COBookReferenceIsLegacy(NSData *data);
 
 // Keep unavailable pages and the stored number type intact across permutations.
 FOUNDATION_EXPORT NSArray *COMapBookmarkPages(NSArray *bookmarks, NSUInteger count, NSUInteger (^map)(NSUInteger index));
+FOUNDATION_EXPORT NSArray *COReversedBookmarks(NSArray *bookmarks, NSUInteger count);
+FOUNDATION_EXPORT NSArray *COReversedPairings(NSArray *pairings, NSUInteger count);
 
 // An opaque edit base for one list. Other fields of the book can change
 // independently while that list is being edited.
 @interface COBookmarkRevision : NSObject
 + (instancetype)revisionOfRecord:(NSDictionary *)record;
+- (BOOL)matches:(NSDictionary *)record reference:(NSDictionary *)reference;
 @end
 
 // Main-thread mutations. Each operation updates only the fields it owns.
@@ -22,12 +25,16 @@ FOUNDATION_EXPORT NSArray *COMapBookmarkPages(NSArray *bookmarks, NSUInteger cou
 - (void)migrateLegacyPathsWithResolver:(COBookPathResolver)resolve;
 - (COSettingsCleanup *)settingsCleanup;
 - (void)limitRecentsToCount:(NSUInteger)count;
-- (void)saveOverrides:(NSDictionary *)changes reset:(BOOL)reset forKey:(NSString *)key reference:(NSDictionary *)reference;
+- (void)saveOverrides:(NSDictionary *)changes reset:(BOOL)reset forKey:(NSString *)key
+		reference:(NSDictionary *)reference reversingPages:(NSUInteger)count;
 - (BOOL)replaceBookmarks:(NSArray *)bookmarks basedOn:(COBookmarkRevision *)revision
 				  forKey:(NSString *)key reference:(NSDictionary *)reference;
-- (void)reverseBookmarkPagesForKey:(NSString *)key pageCount:(NSUInteger)count;
 - (void)migrateNumberingForKey:(NSString *)key fromRecord:(NSDictionary *)record
 				bookmarkPages:(NSArray *)bookmarks pairings:(NSArray *)pairings;
+// Both parts replace the record in one write. Each keeps only what it can use.
+- (void)splitRecordForKey:(NSString *)key fromRecord:(NSDictionary *)record
+				  images:(NSDictionary *)images items:(NSDictionary *)items;
+- (void)replaceHistoryEntry:(NSDictionary *)entry with:(NSDictionary *)updated inList:(NSString *)list;
 - (BOOL)repairReference:(NSDictionary *)reference forKey:(NSString *)key fromRecord:(NSDictionary *)record;
 - (void)repairHistoryReference:(NSDictionary *)reference inList:(NSString *)list
 					  atIndex:(NSUInteger)index fromRecord:(NSDictionary *)record;

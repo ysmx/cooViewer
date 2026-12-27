@@ -1,8 +1,63 @@
 #import "COReadingNavigation.h"
-#import "COImageLoader.h"
+#import "COReadingNavigationInternal.h"
+#import "COBookRecords.h"
+#import "COImageOrder.h"
 #import "COReadingPosition.h"
-#import "COReadingSettings.h"
+#import "COReadingSession.h"
 #import "NSString_Compare.h"
+
+@implementation COOpenIntent
++ (instancetype)open:(COOpenPurpose)purpose content:(COFolderContent)content recursive:(BOOL)recursive grid:(BOOL)grid
+{
+	COOpenIntent *intent = [self new];
+	intent->_purpose = purpose;
+	intent->_content = content;
+	intent->_recursive = recursive;
+	intent->_grid = grid;
+	return intent;
+}
+
+- (BOOL)shouldListEmptyFolder:(COImageLoader *)loader
+{
+	// Sequential reading passes this candidate by. Restoration needs its exact target.
+	return (_purpose == COOpenNew || _purpose == COOpenNamedSibling) && _content == COFolderPages &&
+		loader.mode == COImageLoaderModeDirectory && loader.loadState == COImageLoadEmpty;
+}
+
+- (BOOL)browsesDocument:(COImageLoader *)loader
+{
+	return (_purpose == COOpenSequential || _purpose == COOpenNamedSibling) && _content == COFolderItems && loader.usesDocumentPages;
+}
+
+- (BOOL)showsGridForLoader:(COImageLoader *)loader
+{
+	return _grid || [self browsesDocument:loader];
+}
+@end
+
+@implementation COPendingOpen
+- (instancetype)initFrom:(COReadingPosition *)origin selectedImage:(NSString *)image closesWithGrid:(BOOL)close
+{
+	if ((self = [super init])) {
+		_origin = origin;
+		_selectedImage = [image copy];
+		_closesWithGrid = close;
+	}
+	return self;
+}
+
+- (void)toggleThumbnails
+{
+	_view = _view == COViewThumbnails ? COViewReader : COViewThumbnails;
+}
+
+- (BOOL)dismissThumbnails
+{
+	if (_view != COViewThumbnails) return NO;
+	_view = COViewReader;
+	return YES;
+}
+@end
 
 @implementation COViewerCommand
 + (instancetype)action:(int)action surface:(COInputSurface)surface waiting:(BOOL)waiting position:(COReadingPosition *)position
@@ -78,20 +133,21 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 	return self;
 }
 
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults folderState:(COFolderViewState *)state
 {
 	if ((self = [super init])) {
 		_path = [path copy];
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		NSDictionary *settings = nil;
 		for (NSDictionary *record in [defaults dictionaryForKey:@"BookSettings"].allValues) {
-			if (![record[@"temppath"] isEqual:normalized] || [record[@"photoSequence"] boolValue]) continue;
+			if (![record[@"temppath"] isEqual:normalized] || [record[@"photoSequence"] boolValue] ||
+				[record[@"imageFolderBook"] boolValue]) continue;
 			if ([record[@"directoryRecursive"] boolValue] && !record[@"shelfReadSubFolder"]) continue;
 			settings = record;
 			break;
 		}
-		COReadingSettings values = COResolveReadingSettings(defaults, settings, nil);
-		_shuffledNames = [names copy];
+		COReadingSettings values = COResolveViewSettings(defaults, settings, nil, state);
+		_shuffledNames = state.shuffledNames;
 		_sort = values.sortMode;
 		_descending = values.descending;
 		_readFromLeft = values.readMode & 1;
@@ -144,42 +200,131 @@ static BOOL COBackwards(COSiblingAction action)
 	return action == COViewerPreviousFolder || action == COViewerLastFolder;
 }
 
-@implementation COSiblingOrder
+// Replace only the slots occupied by image chapters. Other books keep
+// their parent folder's order even when individual images are shuffled.
+static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
+{
+	if (!images.count || paths.count < 2) return paths;
+	NSMutableDictionary *entries = [NSMutableDictionary dictionary];
+	for (NSString *path in paths) entries[path.precomposedStringWithCanonicalMapping] = path;
+	NSMutableOrderedSet *chapters = [NSMutableOrderedSet orderedSet];
+	NSString *base = [paths.firstObject stringByDeletingLastPathComponent].precomposedStringWithCanonicalMapping;
+	NSString *prefix = [base stringByAppendingString:@"/"];
+	for (NSString *image in images) {
+		NSString *item = image.precomposedStringWithCanonicalMapping;
+		if (![item hasPrefix:prefix]) continue;
+		NSRange slash = [item rangeOfString:@"/" options:0 range:NSMakeRange(prefix.length, item.length - prefix.length)];
+		if (slash.location == NSNotFound) continue;
+		NSString *chapter = entries[[item substringToIndex:slash.location]];
+		if (chapter) [chapters addObject:chapter];
+	}
+	if (chapters.count < 2) return paths;
+	NSMutableArray *ordered = paths.mutableCopy;
+	NSUInteger next = 0;
+	for (NSUInteger i = 0; i < paths.count; ++i)
+		if ([chapters containsObject:paths[i]]) ordered[i] = chapters[next++];
+	return ordered.copy;
+}
+
+@implementation COSiblingOrder {
+	NSArray *_movement;
+	NSUInteger _position;
+	BOOL _onlyVolume;
+}
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+{
+	return [self initWithPaths:paths currentPath:path outer:nil images:nil];
+}
+
+- (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images
 {
 	if ((self = [super init])) {
 		_paths = [paths copy] ?: @[];
+		_outer = outer;
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		_current = [_paths indexOfObjectPassingTest:^BOOL(NSString *item, NSUInteger i, BOOL *stop) {
 			return [item.precomposedStringWithCanonicalMapping isEqual:normalized];
 		}];
+		_onlyVolume = outer ? outer->_onlyVolume : _paths.count == 1 && _current == 0;
+		_movement = outer ? COChapterPaths(_paths, images) : _paths;
+		_position = _current == NSNotFound ? NSNotFound : [_movement indexOfObject:_paths[_current]];
 	}
 	return self;
 }
 
-- (NSUInteger)indexForAction:(COSiblingAction)action
+static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblingAction action)
 {
-	NSUInteger count = _paths.count;
 	if (!count) return NSNotFound;
 	NSUInteger index;
 	if (action == COViewerFirstFolder) index = 0;
 	else if (action == COViewerLastFolder) index = count - 1;
-	else if (_current == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
-	else index = (_current + (COBackwards(action) ? count - 1 : 1)) % count;
-	return index == _current ? NSNotFound : index;
+	else if (position == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
+	else index = (position + (COBackwards(action) ? count - 1 : 1)) % count;
+	return index == position ? NSNotFound : index;
+}
+
+- (NSUInteger)indexForAction:(COSiblingAction)action
+{
+	return COSiblingIndex(_paths.count, _current, action);
+}
+
+// Moving between siblings goes round the level listed in the menu, in the
+// menu's order. An only child has nowhere to go.
+- (NSString *)siblingForAction:(COSiblingAction)action offset:(NSUInteger)offset
+{
+	NSUInteger start = [self indexForAction:action], count = _paths.count;
+	if (start == NSNotFound) return nil;
+	BOOL back = COBackwards(action);
+	NSUInteger length = _current == NSNotFound ? count : count - 1;
+	if (_current != NSNotFound && (action == COViewerFirstFolder || action == COViewerLastFolder))
+		length = back ? count - 1 - _current : _current;
+	return offset < length ? _paths[(start + (back ? count - offset : offset)) % count] : nil;
+}
+
+// Reading past the end of a chapter continues outside it.
+// Consume the requested offset in reading order, without materializing a
+// second list of every book on each key press. Inner levels stop at the
+// edge. Only a single-volume series may wrap back into its own chapters.
+- (NSString *)candidateForAction:(COSiblingAction)action offset:(NSUInteger *)offset
+{
+	BOOL back = COBackwards(action);
+	NSUInteger count = _movement.count;
+	NSUInteger available = count - (_position != NSNotFound);
+	NSUInteger start = COSiblingIndex(count, _position, action);
+	NSUInteger length = available;
+	if (start == NSNotFound) length = 0;
+	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
+	if (*offset < length) {
+		NSUInteger index = (start + (back ? count - *offset : *offset)) % count;
+		return _movement[index];
+	}
+	*offset -= length;
+	NSString *path = [_outer candidateForAction:action offset:offset];
+	if (path || !_outer || !_onlyVolume) return path;
+	NSUInteger remainder = available - length;
+	if (*offset < remainder) return _movement[back ? count - 1 - *offset : *offset];
+	*offset -= remainder;
+	return nil;
+}
+
+- (BOOL)canMove:(COSiblingAction)action
+{
+	return [self indexForAction:action] != NSNotFound;
 }
 @end
 
 @implementation COSiblingMove {
 	COSiblingOrder *_order;
-	NSUInteger _next, _remaining;
+	NSUInteger _attempt;
 }
 
-- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface
+- (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
 				  action:(COSiblingAction)action start:(COSiblingStart)start crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll
 {
 	if ((self = [super init])) {
 		_source = sequence;
+		_intent = intent;
 		_surface = surface;
 		_action = action;
 		_start = start;
@@ -189,19 +334,19 @@ static BOOL COBackwards(COSiblingAction action)
 	return self;
 }
 
+- (BOOL)countsRepeatedPresses
+{
+	return _surface == COInputThumbnails && !_crossing && (_action == COViewerNextFolder || _action == COViewerPreviousFolder);
+}
+
+- (void)skipCandidate { _attempt++; }
+
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order
 {
-	if (!_order) {
-		_order = order;
-		_next = [order indexForAction:_action];
-		_remaining = order.paths.count;
-	}
-	if (!_remaining || _next == NSNotFound || _next == _order.current) return nil;
-	NSString *path = _order.paths[_next];
-	NSUInteger count = _order.paths.count;
-	_next = (_next + (COBackwards(_action) ? count - 1 : 1)) % count;
-	_remaining--;
-	return path;
+	if (!_order) _order = order;
+	NSUInteger offset = _attempt++;
+	if (!_crossing) return [_order siblingForAction:_action offset:offset];
+	return [_order candidateForAction:_action offset:&offset];
 }
 @end
 
@@ -274,21 +419,224 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 @end
 
 @implementation COBookPresentation
+- (instancetype)initWithExploration:(id<COReadingContext>)context settings:(NSDictionary *)record
+		orderedPages:(NSArray *)ordered atIndex:(int)index
+{
+	if ((self = [super init])) {
+		_settings = [record copy];
+		_unshuffledSortMode = context.unshuffledSortMode;
+		_descending = context.sortDescending;
+		_readMode = context.readMode;
+		_orderedBookPages = [ordered copy];
+		_anchor = index;
+	}
+	return self;
+}
+
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
-				folderShuffle:(NSArray<NSString *> *)names
+				  folderState:(COFolderViewState *)state
 {
 	if ((self = [super init])) {
 		_settings = [settings copy];
-		COReadingSettings values = COResolveReadingSettings(defaults, settings, loader);
+		COReadingSettings values = COResolveViewSettings(defaults, settings, loader, state);
 		_unshuffledSortMode = values.sortMode;
 		_descending = values.descending;
 		_readMode = values.readMode;
-		_folderShuffled = names != nil;
+		_folderShuffled = state.shuffledNames != nil;
 		// Resolve the order before choosing a resume index or preparing pixels.
 		// Fresh directory entries are already in Finder order, including additions.
-		if (_folderShuffled) [loader.pathArray setArray:COPathsInFolderShuffle(loader.pathArray, names)];
+		if (_folderShuffled) [loader replaceOrder:COPathsInFolderShuffle(loader.pathArray, state.shuffledNames)];
 		else [loader applyInitialSort:_unshuffledSortMode descending:_descending];
 	}
 	return self;
+}
+// A horizontal listing has a direction and an order, but no spread mode.
+// Keep the image view's spread preference and the listing's actual shuffle.
+- (void)useListing:(COBookPresentation *)listing forImages:(COImageLoader *)loader
+{
+	_readMode = (_readMode & 2) | (listing.readMode & 1);
+	if (_unshuffledSortMode != listing.unshuffledSortMode || _descending != listing.descending)
+		[loader sortBy:listing.unshuffledSortMode descending:listing.descending];
+	_unshuffledSortMode = listing.unshuffledSortMode;
+	_descending = listing.descending;
+	if (listing.orderedBookPages) {
+		_orderedBookPages = [loader.pathArray copy];
+		[loader replaceOrder:COPathsInSavedOrder(_orderedBookPages, listing.orderedBookPages, YES)];
+	}
+}
+@end
+
+@implementation COGridExploration
+
+- (COImageLoader *)outerArchive
+{
+	for (NSDictionary *entry in _parents) if (entry[@"owner"]) return entry[@"owner"];
+	return nil;
+}
+
+- (COBookPresentation *)presentationAtIndex:(int)index settings:(NSDictionary *)record
+{
+	NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithDictionary:record ?: @{}];
+	settings[@"marks"] = _shuffle ? _shuffle.orderedPairings : _pairings;
+	COBookPresentation *presentation = [[COBookPresentation alloc] initWithExploration:self settings:settings
+		orderedPages:_shuffle.orderedPages atIndex:index];
+	if (_shuffle) presentation.shuffledPairings = _pairings;
+	return presentation;
+}
+
+- (void)publishLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation
+			bookmarks:(NSArray *)bookmarks
+{
+	NSParameterAssert((loader.loadState == COImageLoadReady || loader.loadState == COImageLoadEmpty) && !_readingSequence);
+	_readMode = presentation.readMode;
+	_canSortByDate = loader.canSortByDate;
+	_unshuffledSortMode = presentation.unshuffledSortMode;
+	_sortMode = presentation.folderShuffled ? 1 : _unshuffledSortMode;
+	_sortDescending = presentation.descending;
+	_savedPageOrderDescending = presentation.descending;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
+	_thumbnailAnchorPage = presentation.anchor + 1;
+	_storedBookmarks = [bookmarks copy];
+}
+
+- (BOOL)readFromLeft { return _readMode & 1; }
+- (int)nowPage { return _thumbnailAnchorPage; }
+- (BOOL)targetsLastPage { return NO; }
+
+- (void)projectBookmarksFrom:(id<COReadingContext>)reader
+{
+	[self projectBookmarks:reader.bookmarkArray fromSequence:reader.readingSequence];
+}
+
+- (void)projectBookmarks:(NSArray *)bookmarks fromSequence:(COReadingSequence *)pages
+{
+	_bookmarkArray = _storedBookmarks ?: @[];
+	if (!_readingSequence.listing || !pages.loader.usesImagePages || !bookmarks.count) return;
+
+	// Match paths in memory first. Checking every bookmarked file in a
+	// recursive volume would also hit the disk for unrelated chapters.
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
+	NSMutableArray *visible = [NSMutableArray array];
+	for (NSDictionary *mark in bookmarks) {
+		NSUInteger page = [mark[@"page"] integerValue];
+		if (!page || page > pages.items.count) continue;
+		NSUInteger index = [lookup indexOfPath:pages.items[page - 1]];
+		if (index == NSNotFound || [_readingSequence.loader isCoverAtIndex:(int)index]) continue;
+		NSMutableDictionary *projection = [mark mutableCopy];
+		projection[@"page"] = @(index + 1).stringValue;
+		[visible addObject:projection];
+	}
+	// Validate the original identities against the files in this listing.
+	NSArray *valid = [COReadingSequence availableBookmarks:visible inItems:_readingSequence.items];
+	_bookmarkArray = [valid arrayByAddingObjectsFromArray:_bookmarkArray];
+}
+
+- (NSArray<NSDictionary *> *)availableBookmarks
+{
+	NSArray *marks = [COReadingSequence availableBookmarks:_bookmarkArray inItems:_readingSequence.items];
+	if (!_readingSequence.listing) return marks;
+	// Multiple names and both records can address a single file. Keep the
+	// names in the menu, but only one occurrence in the filtered grid.
+	NSMutableIndexSet *seen = [NSMutableIndexSet indexSet];
+	NSMutableArray *unique = [NSMutableArray array];
+	for (NSDictionary *mark in marks) {
+		NSUInteger page = [mark[@"page"] integerValue];
+		if ([seen containsIndex:page]) continue;
+		[seen addIndex:page];
+		[unique addObject:mark];
+	}
+	return unique;
+}
+
+// Only the images common to both views share a reading order. Covers and
+// child folders retain their places in the directory, including in shuffle.
+- (BOOL)followImages:(COReadingSequence *)images settings:(COReadingSettings)settings
+			shuffled:(BOOL)shuffled keepAnchor:(BOOL)keepAnchor
+{
+	if (!_readingSequence.listing || !images.loader.usesImagePages) return NO;
+	COImageLoader *loader = _readingSequence.loader;
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
+	NSMutableArray *files = [NSMutableArray array];
+	NSMutableSet *remaining = [NSMutableSet set];
+	for (NSString *image in images.items) {
+		NSUInteger index = [lookup indexOfPath:image];
+		if (index == NSNotFound || [loader isCoverAtIndex:(int)index]) continue;
+		NSString *file = _readingSequence.items[index];
+		if ([remaining containsObject:file]) continue;
+		[remaining addObject:file];
+		[files addObject:file];
+	}
+	if (!files.count) return NO;
+	_followsReader = YES;
+	_canSortByDate = images.loader.canSortByDate;
+	_readMode = settings.readMode;
+	NSString *anchor = keepAnchor && _thumbnailAnchorPage > 0 && _thumbnailAnchorPage <= _readingSequence.items.count
+		? _readingSequence.items[_thumbnailAnchorPage - 1] : nil;
+	if (!shuffled && (_sortMode != settings.sortMode || _sortDescending != settings.descending))
+		[loader sortBy:settings.sortMode descending:settings.descending];
+	_unshuffledSortMode = settings.sortMode;
+	_sortMode = shuffled ? 1 : settings.sortMode;
+	_sortDescending = settings.descending;
+	NSMutableArray *order = [loader.pathArray mutableCopy];
+	// Consume each matched directory entry once, using its actual spelling.
+	NSUInteger next = 0;
+	for (NSUInteger i = 0; i < order.count && remaining.count; ++i) {
+		if (![remaining containsObject:order[i]]) continue;
+		[remaining removeObject:order[i]];
+		order[i] = files[next++];
+	}
+	if (![loader.pathArray isEqualToArray:order]) [loader replaceOrder:order];
+	if ([order isEqualToArray:_readingSequence.items]) return NO;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
+	NSUInteger index = anchor ? [order indexOfObject:anchor] : NSNotFound;
+	_thumbnailAnchorPage = index == NSNotFound ? 1 : (int)index + 1;
+	return YES;
+}
+
+- (COGridSettingsChange)applySettings:(COReadingSettings)settings
+{
+	BOOL order = _unshuffledSortMode != settings.sortMode || _sortDescending != settings.descending;
+	if (!order && _readMode == settings.readMode) return COGridSettingsUnchanged;
+	_readMode = settings.readMode;
+	if (_sortMode == 1) {
+		// The new defaults take effect when the user leaves shuffle.
+		[_shuffle useSavedOrderDescending:settings.descending];
+		_unshuffledSortMode = settings.sortMode;
+		_sortDescending = settings.descending;
+	} else if (order && _readingSequence.items.count) {
+		[self sortBy:settings.sortMode descending:settings.descending];
+		return COGridOrderChanged;
+	}
+	return COGridSettingsChanged;
+}
+
+- (void)sortBy:(int)mode descending:(BOOL)descending
+{
+	if (!_readingSequence.items.count) return;
+	NSString *child = _readingSequence.items[_thumbnailAnchorPage - 1];
+	COImageLoader *loader = _readingSequence.loader;
+	NSArray *ordered = _shuffle.orderedPages ?: _readingSequence.items;
+	if (_shuffle) {
+		_storedBookmarks = [_shuffle bookmarksForSaving:_storedBookmarks];
+		_pairings = _shuffle.orderedPairings;
+		_shuffle = nil;
+	}
+	if (loader.usesDocumentPages && _sortDescending != descending) {
+		_storedBookmarks = COReversedBookmarks(_storedBookmarks, ordered.count);
+		_pairings = COReversedPairings(_pairings, ordered.count);
+		ordered = ordered.reverseObjectEnumerator.allObjects;
+	}
+	[loader sortBy:mode descending:descending];
+	if (mode == 1 && loader.supportsSpreads) {
+		_shuffle = [[COBookShuffle alloc] initWithOrderedPages:ordered descending:descending
+			displayedPages:loader.pathArray pairings:_pairings];
+		_storedBookmarks = [_shuffle bookmarksForDisplay:_storedBookmarks];
+		_pairings = nil;
+	}
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
+	_thumbnailAnchorPage = (int)[_readingSequence.items indexOfObject:child] + 1;
+	_sortMode = mode;
+	if (mode != 1) _unshuffledSortMode = mode;
+	_sortDescending = descending;
 }
 @end

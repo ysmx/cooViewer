@@ -47,7 +47,19 @@
 	XCTAssertEqualObjects([rows.itemArray valueForKey:@"tag"], (@[@1, @2, @3]));
 	if (!box || !shelf || !columns || !rows) return;
 	[box layoutSubtreeIfNeeded];
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	XCTAssertEqualObjects(shelf.accessibilityLabel, japanese ? @"フォルダブラウザの表示枠数" : @"Folder Browser slots");
+	XCTAssertEqualObjects(columns.accessibilityLabel, japanese ? @"サムネイル一覧の列数" : @"Thumbnail columns");
+	XCTAssertEqualObjects(rows.accessibilityLabel, japanese ? @"サムネイル一覧の段数" : @"Thumbnail rows");
 	NSView *grid = shelf.superview;
+	NSString *browser = japanese ? @"フォルダブラウザ" : @"Folder Browser";
+	BOOL found = NO;
+	for (NSTextField *field in grid.subviews) {
+		if (![field isKindOfClass:NSTextField.class]) continue;
+		if ([field.stringValue isEqual:browser]) found = YES;
+		XCTAssertLessThanOrEqual(field.intrinsicContentSize.width, NSWidth(field.frame) + 0.5, @"%@", field.stringValue);
+	}
+	XCTAssertTrue(found);
 	XCTAssertTrue(NSContainsRect(box.contentView.bounds, grid.frame), @"%@", NSStringFromRect(grid.frame));
 	for (NSPopUpButton *menu in @[shelf, columns, rows]) {
 		XCTAssertGreaterThan(menu.accessibilityLabel.length, 0U);

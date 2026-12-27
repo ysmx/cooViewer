@@ -1,5 +1,5 @@
 #import <XCTest/XCTest.h>
-#import "Controller.h"
+#import "COReaderInternal.h"
 #import "PreferenceController.h"
 #import "ThumbnailController.h"
 #import "FullImagePanel.h"
@@ -41,7 +41,7 @@
 @end
 
 @implementation ShortcutViewer
-- (void)performViewerAction:(int)action binding:(NSDictionary *)binding slideshow:(BOOL)slideshow
+- (void)performViewerAction:(int)action binding:(NSDictionary *)binding slideshow:(BOOL)slideshow repeating:(BOOL)repeating
 {
 	[self.actions addObject:@(action)];
 }
@@ -59,6 +59,7 @@
 @end
 
 @implementation ShortcutGrid
+- (BOOL)isVisible { return YES; }
 - (void)browseGridAtOrdinal:(int)ordinal { self.lastOrdinal = ordinal; }
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating
 {
@@ -219,6 +220,7 @@
 {
 	ShortcutGrid *grid = [ShortcutGrid new];
 	[grid setValue:self.viewer forKey:@"controller"];
+	[self.viewer setValue:grid forKey:@"thumController"];
 	[grid setPageKey:self.groups[0]];
 	[self.viewer setValue:@2 forKey:@"fitScreenMode"];
 	for (int mode = 0; mode < 2; ++mode) {
@@ -236,6 +238,7 @@
 {
 	ShortcutGrid *grid = [ShortcutGrid new];
 	[grid setValue:self.viewer forKey:@"controller"];
+	[self.viewer setValue:grid forKey:@"thumController"];
 	[grid setPageKey:@[
 		@{@"key":@"9", @"modifier":@0, @"action":@0},
 		@{@"key":@"8", @"modifier":@8, @"action":@1},
@@ -299,10 +302,12 @@
 {
 	ShortcutGrid *grid = [ShortcutGrid new];
 	[grid setValue:self.viewer forKey:@"controller"];
+	[self.viewer setValue:grid forKey:@"thumController"];
 	[grid setPageKey:self.groups[0]];
 	grid.lastAction = -1;
 	for (NSString *key in @[@"\177", @"\b"]) [grid action:[self key:key flags:0]];
 	XCTAssertEqual(grid.lastAction, -1);
+	[self.viewer setValue:nil forKey:@"thumController"];
 	for (int fit = 0; fit < 4; fit++) {
 		[self.viewer.actions removeAllObjects];
 		[self.viewer setValue:@(fit) forKey:@"fitScreenMode"];
@@ -317,9 +322,11 @@
 	[grid setPageKey:custom];
 	for (NSString *key in @[@"\177", @"\b"]) {
 		[self.viewer keyAction:[self key:key flags:0]];
+		[self.viewer setValue:grid forKey:@"thumController"];
 		grid.lastAction = -1;
 		[grid action:[self key:key flags:0]];
 		XCTAssertEqual(grid.lastAction, COViewerParentFolder);
+		[self.viewer setValue:nil forKey:@"thumController"];
 	}
 	XCTAssertEqualObjects(self.viewer.actions, (@[@(COViewerParentFolder), @(COViewerParentFolder)]));
 }
@@ -381,6 +388,7 @@
 	scroll.documentView = [[FullImageView alloc] initWithFrame:scroll.contentView.bounds];
 	[panel.contentView addSubview:scroll];
 	[panel setTarget:self.viewer];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
 	[panel setPageKey:@[
 		@{@"key":@"\b", @"modifier":@0, @"action":@0},
 		@{@"key":@"\177", @"modifier":@0, @"action":@1},
@@ -397,12 +405,14 @@
 - (void)testThumbnailRemoteMenuUsesBaseAndKeepsItsButtonCode
 {
 	ShortcutGrid *grid = [ShortcutGrid new];
+	[grid setValue:self.viewer forKey:@"controller"];
+	[self.viewer setValue:grid forKey:@"thumController"];
 	[grid setPageKey:@[
 		@{@"key":@"\177", @"modifier":@100, @"action":@1},
 		@{@"key":@"\b", @"modifier":@0, @"action":@5},
 		@{@"key":@"\b", @"modifier":@100, @"action":@4}
 	]];
-	[grid appleRemoteAction:@"\b"];
+	[grid appleRemoteAction:@"\b" repeating:NO];
 	XCTAssertEqual(grid.lastAction, 4);
 	XCTAssertFalse([grid canPerformGridAction:34]);
 }
@@ -429,6 +439,7 @@
 	scroll.documentView = [[FullImageView alloc] initWithFrame:frame];
 	[panel.contentView addSubview:scroll];
 	[panel setTarget:self.viewer];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
 	[panel setPageKey:self.groups[0]];
 	for (int mode = 0; mode < 4; mode++) {
 		[self.viewer setValue:@(mode) forKey:@"readMode"];
@@ -551,9 +562,9 @@
 	[self.viewer setValue:second forKey:@"secondImage"];
 	[self.viewer setValue:[NSMutableArray array] forKey:@"imageMutableArray"];
 	[self.viewer setNextPageIndex:3];
-	[self.viewer switchSingle:nil];
+	[self.viewer co_performSwitchSingle];
 	XCTAssertFalse(self.viewer.hasSecondImage);
-	[self.viewer switchSingle:nil];
+	[self.viewer co_performSwitchSingle];
 	XCTAssertTrue(self.viewer.hasSecondImage);
 	XCTAssertTrue(NSEqualRanges(self.viewer.composedRange, NSMakeRange(1, 2)));
 	XCTAssertEqual(self.viewer.image1, first);

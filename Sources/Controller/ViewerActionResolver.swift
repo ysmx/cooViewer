@@ -2,12 +2,8 @@
 //  ViewerActionResolver.swift
 //  cooViewer
 //
-//  Pure lookup of which action code a key or mouse binding resolves to,
-//  kept free of Controller state so it can be unit tested directly. See
-//  -[Controller getKeyAction:mod:mode:slideshow:] and
-//  -[Controller getMouseAction:mod:mode:left:], which select the binding
-//  array for the current mode, call the matching resolver below, and then
-//  run the (unchanged, still Objective-C) action-execution switch.
+//  Resolves saved bindings to the action numbers shared by the viewer,
+//  menu and thumbnail grid without depending on Controller state.
 //
 
 import AppKit
@@ -137,6 +133,27 @@ import AppKit
 	@objc static func resolveMouseAction(button: Int32, modifier: Int32, bindings: [[String: Any]], readFromLeft: Bool) -> ViewerActionResolution? {
 		let lookup = BindingLookup(domain: .mouse, code: button, modifier: modifier)
 		return bridge(lookup.resolve(bindings, readFromLeft: readFromLeft))
+	}
+
+	// Mouse preferences have their own stable numbering. Resolve the side
+	// after mirroring. Pointer-specific clicks and drag tracking have no
+	// equivalent key command, so they never fall through to a reader action.
+	@objc(viewerActionForMouse:forward:)
+	static func viewerAction(mouse: Int32, forward: Bool) -> Int32 {
+		switch mouse {
+		case 0...4: return 2 * mouse + (forward ? 0 : 1)
+		case 5: return forward ? 13 : 14
+		case 6...26, 28...29: return mouse - 6
+		case 31...40: return mouse - 7
+		case 42: return forward ? 27 : 26
+		case 43...45, 49...53: return mouse - 9
+		case 46: return forward ? 35 : 36
+		case 47...48: return mouse - 10
+		case 55: return forward ? 41 : 40
+		case 56...58: return mouse - 11
+		case 60...70: return mouse - 12
+		default: return -1
+		}
 	}
 
 	@objc(mouseMask:)

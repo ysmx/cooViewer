@@ -26,7 +26,7 @@
 
 -(BOOL)canBecomeKeyWindow{return YES;}
 
-- (NSUndoManager *)undoManager { return target.bookmarkUndoManager ?: super.undoManager; }
+- (NSUndoManager *)undoManager { return nil; }
 
 -(void)awakeFromNib
 {

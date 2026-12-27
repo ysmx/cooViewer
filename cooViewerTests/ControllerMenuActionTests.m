@@ -9,12 +9,14 @@
 //
 
 #import <XCTest/XCTest.h>
-#import "Controller.h"
+#import "COReaderInternal.h"
 #import "PreferenceController.h"
 #import "AccessoryView.h"
 #import "MenuTestSupport.h"
 
 @interface PreferenceController (ReadingSettingsTests)
+- (void)co_loadGeneralSettings;
+- (void)co_saveGeneralSettings;
 - (void)co_loadReadingSettings;
 - (void)co_saveReadingSettings;
 @end
@@ -54,15 +56,19 @@
 }
 @end
 
+@interface Controller (CommandTesting)
+- (COViewerCommand *)commandForAction:(int)action;
+@end
+
 @interface MenuViewerStub : Controller
 @property BOOL movedBack;
 @property BOOL navigationAvailable;
 @end
 @implementation MenuViewerStub
 - (void)prevPage { self.movedBack = YES; }
-- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid
+- (COViewerCommand *)commandForAction:(int)action
 {
-	if (!self.navigationAvailable) return [super commandForAction:action grid:grid];
+	if (!self.navigationAvailable) return [super commandForAction:action];
 	return [COViewerCommand action:action surface:COInputReader waiting:NO position:nil];
 }
 @end
@@ -153,6 +159,64 @@
 	[canvas rightMouseUp:mouse(NSEventTypeRightMouseUp, 160, 100, 0)];
 	XCTAssertEqual(viewer.advances, 3U);
 	XCTAssertEqual(viewer.menus, 8U);
+}
+
+- (void)testFolderOpeningPreferenceInheritsThePreviousChoiceIndependentlyOfRecursionAndLoop
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	NSPopUpButton *opening = [editor valueForKey:@"folderOpenPopUpButton"];
+	NSButton *recursive = [editor valueForKey:@"readSubFolderCheck"];
+	XCTAssertNotNil(opening);
+	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
+	XCTAssertEqualObjects(opening.itemTitles, (japanese ? @[@"先頭の画像から表示", @"フォルダブラウザを表示"] : @[@"Start at First Image", @"Show Folder Browser"]));
+	NSButton *automatic = [editor valueForKey:@"showThumbnailCheck"];
+	XCTAssertNotNil(automatic);
+	XCTAssertEqualObjects(automatic.title, japanese ? @"開くときにサムネイル一覧を表示" : @"Show thumbnails on open");
+	XCTAssertLessThanOrEqual(automatic.intrinsicContentSize.width, NSWidth(automatic.frame));
+	NSInteger selected = opening.indexOfSelectedItem;
+	for (NSInteger i = 0; i < opening.numberOfItems; ++i) {
+		[opening selectItemAtIndex:i];
+		XCTAssertLessThanOrEqual(opening.intrinsicContentSize.width, NSWidth(opening.frame), @"%@", opening.title);
+	}
+	[opening selectItemAtIndex:selected];
+	NSTextField *label = nil;
+	for (NSTextField *field in opening.superview.subviews) {
+		if ([field isKindOfClass:NSTextField.class] &&
+			[field.stringValue isEqual:japanese ? @"フォルダを開いたとき" : @"When opening a folder"]) label = field;
+	}
+	XCTAssertNotNil(label);
+	XCTAssertEqual(opening.superview, recursive.superview);
+	XCTAssertFalse(NSIntersectsRect(opening.frame, label.frame));
+	XCTAssertFalse(NSIntersectsRect(label.frame, recursive.frame));
+	if (!label || !opening) return;
+	for (NSView *control in @[opening, label, recursive]) {
+		XCTAssertTrue(NSContainsRect(control.superview.bounds, control.frame));
+		XCTAssertLessThanOrEqual(control.intrinsicContentSize.width, NSWidth(control.frame));
+	}
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	NSUserDefaults *original = [editor valueForKey:@"defaults"];
+	[editor setValue:settings forKey:@"defaults"];
+	@try {
+		[settings setInteger:COLoopContinueReading forKey:@"LoopCheck"];
+		[settings setBool:YES forKey:@"ReadSubFolder"];
+		[editor co_loadGeneralSettings];
+		XCTAssertEqual(opening.indexOfSelectedItem, 0);
+		for (NSNumber *legacy in @[@YES, @NO]) {
+			[settings setBool:legacy.boolValue forKey:@"OpenImageFoldersAsBooks"];
+			[editor co_loadGeneralSettings];
+			XCTAssertEqual(opening.indexOfSelectedItem, legacy.boolValue ? 0 : 1);
+			[opening selectItemAtIndex:legacy.boolValue ? 1 : 0];
+			[editor co_saveGeneralSettings];
+			XCTAssertEqual(COStartsReadingFolders(settings), !legacy.boolValue);
+			XCTAssertTrue([settings boolForKey:@"ReadSubFolder"]);
+			XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
+		}
+	} @finally {
+		[editor setValue:original forKey:@"defaults"];
+		[editor co_loadGeneralSettings];
+		[settings removePersistentDomainForName:suite];
+	}
 }
 
 - (void)testGeneralSettingsShareOneDirectionAndSortOrderWithoutShuffle
@@ -255,10 +319,14 @@
 		XCTAssertEqual(item.target, NSApp.delegate);
 		[tags addObject:@(item.tag)];
 	}
-	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @58, @8, @9, @55, @56]));
+	XCTAssertEqualObjects(tags, (@[@0, @1, @2, @3, @5, @4, @21, @35, @36, @53, @54, @57, @(COViewerShowFolderItems), @58, @8, @9, @55, @56]));
 	XCTAssertEqualObjects(go.delegate, NSApp.delegate);
 	XCTAssertEqualObjects(bookmarks.delegate, NSApp.delegate);
 	XCTAssertNil([go itemWithTag:59]);
+	NSMenuItem *items = [go itemWithTag:COViewerShowFolderItems];
+	XCTAssertEqualObjects(items.keyEquivalent, @"");
+	XCTAssertEqualObjects(items.title, [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"]
+		? @"フォルダブラウザを表示" : @"Show Folder Browser");
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreen:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreenWidth:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(noScale:)));

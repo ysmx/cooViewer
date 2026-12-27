@@ -12,7 +12,7 @@
 #import <XCTest/XCTest.h>
 #import <CoreServices/CoreServices.h>
 #include <sys/stat.h>
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 #import "XADWrapper.h"
 #import "XADItem.h"
 
@@ -74,6 +74,65 @@
 
 #pragma mark - Directory mode
 
+- (void)testFolderPagesAndItemsRemainIndependentWhenOtherContentIsAdded
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSFileManager *files = NSFileManager.defaultManager;
+	COImageLoader *(^openFolder)(void) = ^COImageLoader *{
+		return [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil folderContent:COFolderPages];
+	};
+	for (NSString *leaf in @[@"notes.txt", @".DS_Store"])
+		XCTAssertTrue([NSData.data writeToFile:[root stringByAppendingPathComponent:leaf] atomically:YES]);
+	NSString *source = [root stringByAppendingPathComponent:@"01.png"];
+	for (int i = 4; i <= 8; i++) {
+		NSString *leaf = [NSString stringWithFormat:@"%d.PNG", i];
+		XCTAssertTrue([files copyItemAtPath:source toPath:[root stringByAppendingPathComponent:leaf] error:nil]);
+	}
+
+	COImageLoader *book = openFolder();
+	XCTAssertEqual(book.mode, COImageLoaderModeDirectory);
+	XCTAssertTrue(book.isImageFolderBook);
+	XCTAssertTrue(book.supportsSpreads);
+	XCTAssertFalse(book.isBookShelf);
+	XCTAssertFalse(book.isPhotoSequence);
+	XCTAssertFalse(book.readSubFolder);
+	XCTAssertFalse(book.canSortByDate);
+	XCTAssertNil(book.documentVersion);
+	XCTAssertEqual(book.itemCount, 8);
+	XCTAssertEqualObjects([book itemPathAtIndex:0], source);
+	XCTAssertTrue([[COImageLoader alloc] initForParentPreview:root operation:nil].isBookShelf);
+	XCTAssertTrue([[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil folderContent:COFolderItems].isBookShelf);
+
+	for (NSString *leaf in @[@"z.cbz", @"z.pdf", @"z.jpg"]) {
+		NSString *extra = [root stringByAppendingPathComponent:leaf];
+		if ([leaf isEqual:@"z.jpg"]) {
+			XCTAssertTrue([files createDirectoryAtPath:extra withIntermediateDirectories:NO attributes:nil error:nil]);
+			XCTAssertTrue([files copyItemAtPath:source toPath:[extra stringByAppendingPathComponent:@"page.png"] error:nil]);
+		} else {
+			XCTAssertTrue([NSData.data writeToFile:extra atomically:YES]);
+		}
+		COImageLoader *mixed = openFolder();
+		XCTAssertTrue(mixed.usesImagePages);
+		XCTAssertTrue(mixed.supportsSpreads);
+		XCTAssertEqualObjects(mixed.pathArray, book.pathArray);
+		COImageLoader *items = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil folderContent:COFolderItems];
+		XCTAssertTrue(items.isBookShelf);
+		XCTAssertEqual(items.itemCount, 9);
+		COImageLoader *recursive = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil folderContent:COFolderPages];
+		XCTAssertEqual(recursive.itemCount, [leaf isEqual:@"z.jpg"] ? 9 : 8);
+		XCTAssertTrue([files removeItemAtPath:extra error:nil]);
+	}
+	for (NSString *page in book.pathArray) {
+		if (![page isEqual:source]) XCTAssertTrue([files removeItemAtPath:page error:nil]);
+	}
+	XCTAssertTrue(openFolder().isImageFolderBook);
+	XCTAssertTrue([files removeItemAtPath:source error:nil]);
+	COImageLoader *empty = openFolder();
+	XCTAssertEqual(empty.loadState, COImageLoadEmpty);
+	XCTAssertEqual(empty.realItemCount, 0);
+	XCTAssertFalse(empty.isBookShelf);
+}
+
 - (void)testUnreadableFolderCannotBecomeAnEmptyShelfOrPhotoSequence
 {
 	NSString *directory = [self makeTempDirectoryWithSampleImages];
@@ -83,7 +142,8 @@
 		XCTSkipIf([manager contentsOfDirectoryAtPath:directory error:nil] != nil, @"Account bypasses directory permissions");
 		for (COImageLoader *loader in @[
 			[[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil],
-			[[COImageLoader alloc] initForPhotosInDirectory:directory readSubFolder:YES controller:nil]
+			[[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil folderContent:COFolderPages],
+			[[COImageLoader alloc] initWithPath:directory readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage]
 		]) {
 			XCTAssertEqual(loader.loadState, COImageLoadFailed);
 			XCTAssertNotNil(loader.loadError);
@@ -134,9 +194,9 @@
 	XCTAssertTrue(shelf.isBookShelf);
 	XCTAssertFalse(shelf.readSubFolder);
 	XCTAssertEqualObjects(loader.pathArray, shelf.pathArray);
-	COImageLoader *flat = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	COImageLoader *flat = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage];
 	XCTAssertTrue(flat.isPhotoSequence);
-	XCTAssertFalse(flat.supportsSpreads);
+	XCTAssertTrue(flat.supportsSpreads);
 	XCTAssertEqual(flat.itemCount, 6);
 	XCTAssertFalse([flat.pathArray containsObject:child.stringByDeletingLastPathComponent]);
 	XCTAssertTrue([flat.pathArray containsObject:[child stringByAppendingPathComponent:@"2.png"]]);
@@ -144,15 +204,15 @@
 
 - (void)testPreviousFolderUsesThePageImmediatelyBeforeTheCurrentPage
 {
-	COImageLoader *loader = [[COImageLoader alloc] initForPhotosInDirectory:[self makeTempDirectoryWithSampleImages]
-												 readSubFolder:YES controller:nil];
-	[loader.pathArray setArray:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:[self makeTempDirectoryWithSampleImages]
+												 readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage];
+	[loader replaceOrder:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
 	XCTAssertEqual([loader prevFolder:1], 3);
 	XCTAssertEqual([loader prevFolder:2], 0);
 	XCTAssertEqual([loader prevFolder:3], 0);
 	XCTAssertEqual([loader prevFolder:4], 2);
 	XCTAssertEqual([loader prevFolder:5], 3);
-	[loader.pathArray setArray:@[@"A/1.png", @"B/2.png"]];
+	[loader replaceOrder:@[@"A/1.png", @"B/2.png"]];
 	XCTAssertEqual([loader prevFolder:1], 1);
 	XCTAssertEqual([loader prevFolder:2], 0);
 }
@@ -190,7 +250,7 @@
 			[expected addObject:path];
 		}
 	}
-	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:folder readSubFolder:NO controller:nil];
+	COImageLoader *photos = [[COImageLoader alloc] initWithPath:folder readSubFolder:NO controller:nil folderContent:COFolderPagesFromImage];
 	COImageLoader *shelf = [[COImageLoader alloc] initWithPath:folder readSubFolder:NO controller:nil];
 	XCTAssertEqualObjects(photos.pathArray, expected);
 	XCTAssertEqualObjects(shelf.pathArray, expected);
@@ -228,7 +288,7 @@
 		XCTAssertNotNil([loader itemAtIndex:i + 3 allowPlaceholder:NO]);
 		XCTAssertEqual([loader coverPageCountAtIndex:i + 3], 3);
 	}
-	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	COImageLoader *photos = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage];
 	XCTAssertEqual(photos.realItemCount, 4);
 	XCTAssertTrue([photos.pathArray containsObject:[directory stringByAppendingPathComponent:@"Inside.PnG"]]);
 	COImageLoader *child = [[COImageLoader alloc] initWithPath:directory readSubFolder:NO controller:nil];
@@ -249,7 +309,7 @@
 	XCTAssertTrue([NSData.data writeToFile:[root stringByAppendingPathComponent:@"NotAPackage.CvBdL"] atomically:YES]);
 	NSArray *expected = [root stringsByAppendingPaths:@[@"01.png", @"02.png", @"03.png", @"Picture.PnG"]];
 	COImageLoader *shelf = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
-	COImageLoader *photos = [[COImageLoader alloc] initForPhotosInDirectory:root readSubFolder:YES controller:nil];
+	COImageLoader *photos = [[COImageLoader alloc] initWithPath:root readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage];
 	XCTAssertEqualObjects(shelf.pathArray, expected);
 	XCTAssertEqualObjects(photos.pathArray, expected);
 }

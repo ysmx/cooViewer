@@ -181,6 +181,7 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 	__weak COImageLoader *_loader;
 	NSMutableDictionary<NSString *, COSharedRead *> *_pending;
 	NSCache<NSString *, COImageSource *> *_recent;
+	NSMutableDictionary<NSString *, NSArray *> *_layoutSizes;
 }
 
 - (instancetype)initWithLoader:(COImageLoader *)loader
@@ -192,6 +193,7 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 		// A short handoff between the reader, shelf and reduced previews.
 		// The reader's configured page cache remains separate.
 		_recent = [NSCache new];
+		_layoutSizes = [NSMutableDictionary new];
 		_recent.countLimit = 8;
 		_recent.totalCostLimit = 48 * 1024 * 1024;
 	}
@@ -283,6 +285,27 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 		[_recent setObject:source forKey:item cost:cost];
 	}
 	return source;
+}
+
+// Only the disk queue touches this cache. Keep dimensions independent of
+// bitmap eviction and order, and validate loose images across relistings.
+- (NSValue *)thumbnailLayoutSizeForItem:(NSString *)path owner:(NSOperation *)owner
+{
+	COImageLoader *loader = _loader;
+	if (!loader) return nil;
+	return [COImageRequests readWithPriority:COReadVisible owner:owner block:^id{
+		NSArray *version = COFileVersion(COBackingPath(loader, path));
+		if (loader.documentVersion && ![version isEqual:loader.documentVersion]) return nil;
+		NSArray *entry = self->_layoutSizes[path];
+		if ([version isEqual:entry.firstObject]) return entry.lastObject;
+		NSImage *image = loader.usesDocumentPages ?
+			[self readItem:path loader:loader priority:COReadVisible].image :
+			[[NSImage alloc] initByReferencingFile:path];
+		NSValue *size = [NSValue valueWithSize:image.size];
+		if (version && !owner.cancelled && COUsableSize(size.sizeValue))
+			self->_layoutSizes[path] = @[version, size];
+		return size;
+	}];
 }
 
 // Same-session handoff for navigation. Thumbnails and exact jumps check

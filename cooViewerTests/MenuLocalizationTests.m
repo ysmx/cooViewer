@@ -29,6 +29,22 @@
 	NSDictionary *ja = [self stringsNamed:@"MainMenu" localization:@"ja"];
 	NSDictionary *english = [self stringsNamed:@"Localizable" localization:@"en"];
 	NSDictionary *japanese = [self stringsNamed:@"Localizable" localization:@"ja"];
+	NSDictionary *en = [NSDictionary dictionaryWithContentsOfFile:[root stringByAppendingPathComponent:@"Resources/en.lproj/MainMenu.strings"]];
+	XCTAssertNotNil(en);
+	for (NSArray<NSString *> *choice in @[
+		@[@"folder-open-read", @"Start at First Image", @"先頭の画像から表示"],
+		@[@"folder-open-browse", @"Show Folder Browser", @"フォルダブラウザを表示"],
+		@[@"nav-item-71", @"Show Folder Browser", @"フォルダブラウザを表示"],
+		@[@"4317", @"Show thumbnails on open", @"開くときにサムネイル一覧を表示"]
+	]) {
+		NSString *xpath = [NSString stringWithFormat:@"//*[@id='%@']/@title", choice[0]];
+		NSString *key = [choice[0] stringByAppendingString:@".title"];
+		XCTAssertEqualObjects([[base nodesForXPath:xpath error:&error] firstObject].stringValue, choice[1]);
+		XCTAssertEqualObjects(en[key], choice[1]);
+		XCTAssertEqualObjects(ja[key], choice[2]);
+	}
+	NSArray<NSXMLNode *> *popup = [base nodesForXPath:@"//*[@id='folder-open-cell']/@title" error:&error];
+	XCTAssertEqualObjects(popup.firstObject.stringValue, @"Start at First Image");
 	// XIB identifier, runtime string key, English, Japanese.
 	for (NSArray<NSString *> *expected in @[
 		@[@"1665", @"View", @"View", @"表示"],

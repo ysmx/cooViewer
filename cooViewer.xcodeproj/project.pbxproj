@@ -51,6 +51,7 @@
 		C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00022 /* COBookRecords.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D902 /* COReadingNavigation.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		CEB8000025A64236AC41D921 /* COFolderThumbnailLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D912 /* COReadingSession.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB9000025A64236AC41D902 /* COReadingSettings.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1400025A64236AC41D902 /* COShelfCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
@@ -118,8 +119,8 @@
 		5774CCF78A264C7B951C8A7B /* ImageBufferCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7ABF9AC5D0497286585AF1 /* ImageBufferCache.swift */; };
 		9CA5E9A0D88A414795828A81 /* ImageBufferCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7ABF9AC5D0497286585AF1 /* ImageBufferCache.swift */; };
 		BC1D2703A9AA4DFB9552F1E6 /* ViewerThumbnailMangaLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6C0864AF5A480A994A1E4D /* ViewerThumbnailMangaLayout.swift */; };
-		CB4F66341665417EB512D438 /* ViewerThumbnailGridStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGridStep.swift */; };
-		777B0EC44EC24C53AC01595D /* ViewerThumbnailGridStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGridStep.swift */; };
+		CB4F66341665417EB512D438 /* ViewerThumbnailGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGrid.swift */; };
+		777B0EC44EC24C53AC01595D /* ViewerThumbnailGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGrid.swift */; };
 		D216E5475ACC4284AB36EBB1 /* ViewerSortModeTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249AF7B85D724090B7B5910F /* ViewerSortModeTransition.swift */; };
 		691E06277FDE4F3E9D57C5B4 /* ViewerSortModeTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249AF7B85D724090B7B5910F /* ViewerSortModeTransition.swift */; };
 		1897CF615057443BA3A2E9B1 /* ViewerScrollDelta.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D68CDB42A784129A61341A4 /* ViewerScrollDelta.swift */; };
@@ -207,6 +208,7 @@
 		76C79A7E0D3CFD0C0071BBF4 /* comic.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A7C0D3CFD0C0071BBF4 /* comic.tiff */; };
 		76C79A7F0D3CFD0C0071BBF4 /* comic_a.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A7D0D3CFD0C0071BBF4 /* comic_a.tiff */; };
 		76C79A920D3D03360071BBF4 /* base.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A910D3D03360071BBF4 /* base.tiff */; };
+		CEB8000025A64236AC41D909 /* Controller_reader.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D908 /* Controller_reader.m */; };
 		76CB9075097B9E110009A972 /* Controller_input.m in Sources */ = {isa = PBXBuildFile; fileRef = 76CB9073097B9E100009A972 /* Controller_input.m */; };
 		76D3F8D1082F6A5100B9E97E /* ThumbnailPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = 76D3F8CF082F6A5100B9E97E /* ThumbnailPanel.m */; };
 		76D3F8D2082F6A5100B9E97E /* ThumbnailPanel.h in Headers */ = {isa = PBXBuildFile; fileRef = 76D3F8D0082F6A5100B9E97E /* ThumbnailPanel.h */; };
@@ -299,7 +301,14 @@
 		C0B1DEC625274ABCBDA00022 /* COBookRecords.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COBookRecords.m; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COAppearanceStore.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D902 /* COReadingNavigation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingNavigation.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COFolderThumbnailLayout.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D912 /* COReadingSession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSession.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D904 /* COReadingNavigationInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigationInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D923 /* COFolderThumbnailLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COFolderThumbnailLayout.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D905 /* COViewerActions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COViewerActions.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D906 /* COInputInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COInputInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D907 /* COReaderInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReaderInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D908 /* Controller_reader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Controller_reader.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D903 /* COReadingNavigation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigation.h; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D913 /* COReadingSession.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingSession.h; sourceTree = "<group>"; };
 		CEB9000025A64236AC41D902 /* COReadingSettings.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSettings.m; sourceTree = "<group>"; };
@@ -342,7 +351,7 @@
 		C6901A2B71EB42CF974C8B00 /* ShortcutMigrationPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutMigrationPanel.swift; sourceTree = "<group>"; };
 		7719E916A7B64A31AA98401D /* ViewerMouseBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerMouseBinding.swift; sourceTree = "<group>"; };
 		0D6C0864AF5A480A994A1E4D /* ViewerThumbnailMangaLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerThumbnailMangaLayout.swift; sourceTree = "<group>"; };
-		943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGridStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerThumbnailGridStep.swift; sourceTree = "<group>"; };
+		943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerThumbnailGrid.swift; sourceTree = "<group>"; };
 		B823D044B0304949ABBF71D1 /* ViewerLastPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerLastPages.swift; sourceTree = "<group>"; };
 		766E19664A2F47828BC97257 /* ViewerBookSettingsKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerBookSettingsKey.swift; sourceTree = "<group>"; };
 		6D7ABF9AC5D0497286585AF1 /* ImageBufferCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageBufferCache.swift; sourceTree = "<group>"; };
@@ -369,6 +378,7 @@
 		76225B4E0D435F9400161AC8 /* XADWrapper.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = XADWrapper.m; sourceTree = "<group>"; };
 		76225CA20D43756000161AC8 /* XADItem.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = XADItem.h; sourceTree = "<group>"; };
 		76225CA30D43756000161AC8 /* XADItem.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = XADItem.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D90A /* COImageOrder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COImageOrder.h; sourceTree = "<group>"; };
 		76344C0809595C74003761DA /* COImageLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COImageLoader.h; sourceTree = "<group>"; };
 		76344C0909595C74003761DA /* COImageLoader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = COImageLoader.m; sourceTree = "<group>"; };
 		763759370C3913050047DF92 /* ThumbnailMatrix.h */ = {isa = PBXFileReference; fileEncoding = 0; lastKnownFileType = sourcecode.c.h; path = ThumbnailMatrix.h; sourceTree = "<group>"; };
@@ -595,6 +605,7 @@
 			isa = PBXGroup;
 			children = (
 				76344C0809595C74003761DA /* COImageLoader.h */,
+				CEB8000025A64236AC41D90A /* COImageOrder.h */,
 				76344C0909595C74003761DA /* COImageLoader.m */,
 				EAA1000025A64236AC41D903 /* COImageRequests.h */,
 				EAA1000025A64236AC41D902 /* COImageRequests.m */,
@@ -622,6 +633,8 @@
 			isa = PBXGroup;
 			children = (
 				76FE6986082E4C6E00283560 /* ThumbnailController.h */,
+				CEB8000025A64236AC41D923 /* COFolderThumbnailLayout.h */,
+				CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */,
 				763EFA1B0D3B27FB0014522D /* ThumbnailController.m */,
 				76D3F8D0082F6A5100B9E97E /* ThumbnailPanel.h */,
 				76D3F8CF082F6A5100B9E97E /* ThumbnailPanel.m */,
@@ -630,7 +643,7 @@
 				763759370C3913050047DF92 /* ThumbnailMatrix.h */,
 				763759380C3913050047DF92 /* ThumbnailMatrix.m */,
 				0D6C0864AF5A480A994A1E4D /* ViewerThumbnailMangaLayout.swift */,
-				943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGridStep.swift */,
+				943E6D1FE9674B8E9DE4ACC1 /* ViewerThumbnailGrid.swift */,
 			);
 			name = thumbnail;
 			path = Sources/Panels/Thumbnail;
@@ -740,6 +753,11 @@
 				C0B1DEC625274ABCBDA00033 /* COSettingsCleanup.h */,
 				C0B1DEC625274ABCBDA00023 /* COBookRecords.h */,
 				C0B1DEC625274ABCBDA00013 /* COAppearanceStore.h */,
+				CEB8000025A64236AC41D904 /* COReadingNavigationInternal.h */,
+				CEB8000025A64236AC41D905 /* COViewerActions.h */,
+				CEB8000025A64236AC41D906 /* COInputInternal.h */,
+				CEB8000025A64236AC41D907 /* COReaderInternal.h */,
+				CEB8000025A64236AC41D908 /* Controller_reader.m */,
 				CEB8000025A64236AC41D903 /* COReadingNavigation.h */,
 				CEB8000025A64236AC41D913 /* COReadingSession.h */,
 				CEB9000025A64236AC41D903 /* COReadingSettings.h */,
@@ -1118,7 +1136,7 @@
 				C6901A2B71EB42CF974C8B01 /* ShortcutMigrationPanel.swift in Sources */,
 				221B87DFC07348D28E4674A4 /* ViewerMouseBinding.swift in Sources */,
 				984B9D1FB45A481D89DDC955 /* ViewerThumbnailMangaLayout.swift in Sources */,
-				CB4F66341665417EB512D438 /* ViewerThumbnailGridStep.swift in Sources */,
+				CB4F66341665417EB512D438 /* ViewerThumbnailGrid.swift in Sources */,
 				5680D3FBE37D4F65917A9204 /* ViewerActionResolver.swift in Sources */,
 				691E06277FDE4F3E9D57C5B4 /* ViewerSortModeTransition.swift in Sources */,
 				00585B35313448F283290898 /* ViewerScrollDelta.swift in Sources */,
@@ -1150,6 +1168,7 @@
 				C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */,
 				C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */,
 				CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */,
+				CEB8000025A64236AC41D921 /* COFolderThumbnailLayout.m in Sources */,
 				CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */,
 				CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */,
 				BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */,
@@ -1168,6 +1187,7 @@
 				EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */,
 				CAC1200125A64236AC41D901 /* COPreviewCache.m in Sources */,
 				76CB9075097B9E110009A972 /* Controller_input.m in Sources */,
+				CEB8000025A64236AC41D909 /* Controller_reader.m in Sources */,
 				76B88ED2097FC1D8006DDB12 /* COPDFImage.m in Sources */,
 				7655CDD009806A8F00465FD1 /* COPDFImageRep.m in Sources */,
 				766DE03909936CF5004DD915 /* COColorPopUpButton.m in Sources */,
@@ -1208,7 +1228,7 @@
 				C6901A2B71EB42CF974C8B02 /* ShortcutMigrationPanel.swift in Sources */,
 				1DF4C7566A3E462980321703 /* ViewerMouseBinding.swift in Sources */,
 				BC1D2703A9AA4DFB9552F1E6 /* ViewerThumbnailMangaLayout.swift in Sources */,
-				777B0EC44EC24C53AC01595D /* ViewerThumbnailGridStep.swift in Sources */,
+				777B0EC44EC24C53AC01595D /* ViewerThumbnailGrid.swift in Sources */,
 				D216E5475ACC4284AB36EBB1 /* ViewerSortModeTransition.swift in Sources */,
 				1897CF615057443BA3A2E9B1 /* ViewerScrollDelta.swift in Sources */,
 				F4B3A9CC299C4C9CAE8044D8 /* ViewerFitScreenTransition.swift in Sources */,
@@ -1677,7 +1697,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1750,7 +1770,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1825,7 +1845,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1859,7 +1879,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1885,7 +1905,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = cooViewer_Prefix.pch;
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1986,7 +2006,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
