@@ -1,4 +1,5 @@
 #import "ThumbnailController.h"
+#import "ThumbnailPanel.h"
 #import "COFolderThumbnailLayout.h"
 #import "ThumbnailMatrix.h"
 #import "COCoverDrawing.h"
@@ -1091,7 +1092,8 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		NSString *b = COPageAccessibilityLabel(item.pairedPosition, nil);
 		if (firstMark) a = [NSString stringWithFormat:NSLocalizedString(@"AX.Bookmark", @""), a, firstMark];
 		if (lastMark) b = [NSString stringWithFormat:NSLocalizedString(@"AX.Bookmark", @""), b, lastMark];
-		return [NSListFormatter localizedStringByJoiningStrings:@[a, b]];
+		if (@available(macOS 10.15, *)) return [NSListFormatter localizedStringByJoiningStrings:@[a, b]];
+		return [@[a, b] componentsJoinedByString:@", "];
 	}
 	NSString *label = COPageAccessibilityLabel(item.position, item.pairedPosition);
 	if (!label) return nil;

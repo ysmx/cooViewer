@@ -10,4 +10,6 @@
 	ThumbnailController *target;
 	float setting;
 }
+- (void)setTarget:(ThumbnailController *)target;
+- (void)wheelSetting:(float)set;
 @end
