@@ -3,7 +3,9 @@
 #import "COPreviewCache.h"
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
+#include <sys/attr.h>
 #include <sys/stat.h>
+#include <sys/vnode.h>
 
 NSImage *COImageForRendering(NSImage *image)
 {
@@ -12,8 +14,38 @@ NSImage *COImageForRendering(NSImage *image)
 
 NSArray *COFileVersion(NSString *path)
 {
+	if (!path.length) return nil;
+	// Opening a document can update com.apple.lastuseddate#PS and hence ctime.
+	// Read identity and the data write generation together, even when a writer
+	// restores the previous modification time after a same-size edit.
+	struct attrlist attributes = {
+		.bitmapcount = ATTR_BIT_MAP_COUNT,
+		.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_DEVID | ATTR_CMN_OBJTYPE |
+			ATTR_CMN_CRTIME | ATTR_CMN_MODTIME | ATTR_CMN_GEN_COUNT | ATTR_CMN_FILEID,
+		.fileattr = ATTR_FILE_DATALENGTH
+	};
+	// getattrlist packs requested attributes in bitmap order on 4-byte boundaries.
+	struct __attribute__((packed, aligned(4))) {
+		uint32_t length;
+		attribute_set_t returned;
+		dev_t device;
+		fsobj_type_t type;
+		struct timespec created, modified;
+		uint32_t generation;
+		uint64_t fileID;
+		off_t size;
+	} data;
+	const char *name = path.fileSystemRepresentation;
+	if (getattrlist(name, &attributes, &data, sizeof(data), FSOPT_ATTR_CMN_EXTENDED) == 0 &&
+		data.length == sizeof(data) && data.returned.commonattr == attributes.commonattr &&
+		data.returned.fileattr == attributes.fileattr && data.type == VREG) {
+		return @[@(data.device), @(data.fileID), @(data.size), @(data.modified.tv_sec),
+			@(data.modified.tv_nsec), @(data.generation), @(data.created.tv_sec), @(data.created.tv_nsec)];
+	}
+
+	// Retain conservative invalidation for directories and volumes without write generations.
 	struct stat file;
-	if (!path.length || stat(path.fileSystemRepresentation, &file) || !(S_ISREG(file.st_mode) || S_ISDIR(file.st_mode))) return nil;
+	if (stat(name, &file) || !(S_ISREG(file.st_mode) || S_ISDIR(file.st_mode))) return nil;
 	return @[@(file.st_dev), @(file.st_ino), @(file.st_size), @(file.st_mtimespec.tv_sec),
 		@(file.st_mtimespec.tv_nsec), @(file.st_ctimespec.tv_sec), @(file.st_ctimespec.tv_nsec),
 		@(file.st_birthtimespec.tv_sec), @(file.st_birthtimespec.tv_nsec)];

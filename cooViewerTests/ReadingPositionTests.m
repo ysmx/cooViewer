@@ -17,6 +17,9 @@
 #import "FullImageView.h"
 #import "COPositionKeyboard.h"
 #import <Carbon/Carbon.h>
+#include <sys/stat.h>
+#include <sys/xattr.h>
+#include <fcntl.h>
 
 @interface COParentListing (ReadingPositionTesting)
 - (id)itemAtSlot:(NSUInteger)slot operation:(NSOperation *)operation;
@@ -263,6 +266,30 @@
 - (NSPoint)convertPoint:(NSPoint)point fromView:(NSView *)view
 {
 	return NSEqualPoints(self.contextPoint, NSZeroPoint) ? NSMakePoint(60, 60) : self.contextPoint;
+}
+@end
+
+static int COSetLastUsedDate(NSString *path)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return setxattr(path.fileSystemRepresentation, "com.apple.lastuseddate#PS", &now, sizeof(now), 0, 0);
+}
+
+@interface COImageLoader (ArchiveOpenTest)
+- (NSError *)collectArchive;
+@end
+
+// Reproduce the Dock's metadata write between the two version checks.
+@interface RecentlyOpenedArchive : COImageLoader
+@end
+
+@implementation RecentlyOpenedArchive
+- (NSError *)collectArchive
+{
+	NSError *error = [super collectArchive];
+	if (error || COSetLastUsedDate(self.filePath) == 0) return error;
+	return [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
 }
 @end
 
@@ -906,6 +933,48 @@
 	XCTAssertEqual(zip.terminationStatus, 0);
 	XCTAssertTrue([NSFileManager.defaultManager removeItemAtPath:folder error:nil]);
 	return path;
+}
+
+- (void)testLastUsedDateDuringArchiveOpenKeepsTheFirstPageReadable
+{
+	NSString *path = [self imageBookWithWidths:@[@600, @610]];
+	COImageLoader *book = [[RecentlyOpenedArchive alloc] initWithPath:path readSubFolder:NO controller:nil];
+	XCTAssertNil(book.loadError);
+	XCTAssertEqual(book.loadState, COImageLoadReady);
+	XCTAssertEqual([book itemAtIndex:0 allowPlaceholder:NO].size.width, 600);
+}
+
+- (void)testLastUsedDateAfterArchiveOpenKeepsUnreadPagesAvailable
+{
+	[self.viewer setValue:@0 forKey:@"bufferingMode"];
+	NSString *path = [self imageBookWithWidths:@[@600, @610, @620, @630, @640, @650]];
+	[self open:path expectedPages:6];
+	XCTAssertEqual(COSetLastUsedDate(path), 0);
+	[self.viewer goTo:4 array:nil];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqual([(NSImage *)self.viewer.image1 size].width, 640);
+}
+
+- (void)testSameSizeRewriteWithRestoredModificationTimeInvalidatesArchive
+{
+	NSString *path = [self imageBookWithWidths:@[@600, @610]];
+	COImageLoader *book = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	XCTAssertEqual(book.loadState, COImageLoadReady);
+	struct stat before, after;
+	if (stat(path.fileSystemRepresentation, &before)) { XCTFail(@"stat failed"); return; }
+	struct timespec times[] = {before.st_atimespec, before.st_mtimespec};
+	NSFileHandle *writer = [NSFileHandle fileHandleForWritingAtPath:path];
+	XCTAssertNotNil(writer);
+	[writer writeData:[@"XX" dataUsingEncoding:NSUTF8StringEncoding]];
+	[writer closeFile];
+	XCTAssertEqual(utimensat(AT_FDCWD, path.fileSystemRepresentation, times, 0), 0);
+	if (stat(path.fileSystemRepresentation, &after)) { XCTFail(@"stat failed"); return; }
+	XCTAssertEqual(before.st_ino, after.st_ino);
+	XCTAssertEqual(before.st_size, after.st_size);
+	XCTAssertEqual(before.st_mtimespec.tv_sec, after.st_mtimespec.tv_sec);
+	XCTAssertEqual(before.st_mtimespec.tv_nsec, after.st_mtimespec.tv_nsec);
+	XCTAssertNotEqualObjects(book.documentVersion, COFileVersion(path));
+	XCTAssertNil([book itemAtIndex:0 allowPlaceholder:NO]);
 }
 
 - (void)openPhoto:(NSString *)path expectedPages:(int)count
