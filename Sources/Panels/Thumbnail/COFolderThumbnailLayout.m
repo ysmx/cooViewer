@@ -33,8 +33,9 @@
 @implementation COFolderThumbnailLayout {
 	COThumbnailImageOrder _prepareOrder;
 	NSArray *_marks;
-	int _limit, _anchor;
-	BOOL _onlyDisplayedPair;
+	int _limit;
+	COImageLoader *_sizeSource;
+	NSMutableDictionary<NSNumber *, NSNumber *> *_slotIndex;
 	NSDictionary<NSNumber *, NSNumber *> *_itemForImage, *_imageForItem;
 	NSMutableDictionary<NSNumber *, COThumbnailSlot *> *_resolved;
 	NSMutableDictionary<NSNumber *, NSValue *> *_sizes;
@@ -42,11 +43,28 @@
 	int _cursor;
 }
 
+- (BOOL)matchesDocumentLayout:(COFolderThumbnailLayout *)other
+{
+	return !_listing.listing && other && _listing == other.listing && _limit == other->_limit &&
+		_readsSpreads == other.readsSpreads && (_marks == other->_marks || [_marks isEqual:other->_marks]);
+}
+
+- (instancetype)initWithDocument:(COReadingSequence *)sequence readMode:(int)mode marks:(NSArray *)marks threshold:(int)limit
+{
+	if (!sequence.loader.supportsSpreads || sequence.listing) return nil;
+	if (!(self = [self initWithListing:sequence readMode:mode threshold:limit imageOrder:nil])) return nil;
+	_marks = [marks copy];
+	_followsReader = YES;
+	return self;
+}
+
 - (instancetype)initWithListing:(COReadingSequence *)listing readMode:(int)mode threshold:(int)limit
 		imageOrder:(COThumbnailImageOrder)order
 {
-	if (!(self = [super init]) || !listing.listing) return nil;
+	if (!(self = [super init]) || !listing) return nil;
 	_listing = listing;
+	_sizeSource = listing.loader;
+	_slotIndex = [NSMutableDictionary new];
 	_readsSpreads = mode < 2;
 	_limit = limit;
 	_prepareOrder = [order copy];
@@ -57,27 +75,14 @@
 }
 
 - (instancetype)initWithListing:(COReadingSequence *)listing reader:(COReadingSequence *)images
-		readMode:(int)mode displayed:(NSRange)range marks:(NSArray *)marks threshold:(int)limit
+		readMode:(int)mode marks:(NSArray *)marks threshold:(int)limit
 {
 	if (!(self = [self initWithListing:listing readMode:mode threshold:limit imageOrder:nil])) return nil;
 	_followsReader = YES;
 	_canEditPairs = _readsSpreads;
 	[self indexImages:images.items marks:marks];
 	if (!_imageForItem.count) return nil;
-	// The exact pair on screen fixes the phase on both sides. A single
-	// displayed image is a boundary too, including an unpaired final page.
-	NSNumber *first = _itemForImage[@(range.location)];
-	if (first && (_readsSpreads || range.length == 2)) {
-		_anchor = (int)range.location;
-		if (range.length == 1 || range.length == 2) {
-			NSNumber *last = _itemForImage[@(NSMaxRange(range) - 1)];
-			if (last) {
-				_onlyDisplayedPair = !_readsSpreads;
-				_readsSpreads = YES;
-				[self assignFirst:first last:last];
-			}
-		}
-	}
+	_sizeSource = images.loader;
 	return self;
 }
 
@@ -101,6 +106,7 @@
 
 - (int)imageIndexForItem:(int)index
 {
+	if (!_listing.listing) return index;
 	NSNumber *image = _imageForItem[@(index)];
 	return image ? image.intValue : -1;
 }
@@ -123,43 +129,46 @@
 	NSValue *size = _sizes[item];
 	if (!size) {
 		NSString *path = _listing.items[item.intValue];
-		// Ask AppKit for the same logical size as the reader. Referencing
-		// the file only needs the header; pixels are requested for live cells.
-		size = [COImageRequests readWithPriority:COReadVisible owner:owner block:^id{
-			NSImage *image = [[NSImage alloc] initByReferencingFile:path];
-			return [NSValue valueWithSize:image.size];
-		}];
+		size = [_sizeSource.requests thumbnailLayoutSizeForItem:path owner:owner];
 		if (!owner.cancelled && size) _sizes[item] = size;
 	}
 	return size.sizeValue;
 }
 
-// Walk out from the actual spread, or from the start of an independent
-// section. This is a property of the image order, never of the arrow key.
+- (NSNumber *)itemAtPage:(int)page
+{
+	if (page < 0) return nil;
+	if (_listing.listing) return _itemForImage[@(page)];
+	return page < _listing.items.count ? @(page) : nil;
+}
+
+// Resolve a section from its beginning even when a bookmark or a sorted
+// listing requests a later image first. The reader never sets the phase.
 - (COThumbnailSlot *)slotForItem:(int)index owner:(NSOperation *)owner
 {
 	NSNumber *item = @(index);
 	if (_resolved[item]) return _resolved[item];
 	int page = [self imageIndexForItem:index];
-	if (page < 0 || _onlyDisplayedPair) {
+	if (page < 0) {
 		[self assignFirst:item last:item];
 		return _resolved[item];
 	}
-	int step = page < _anchor ? -1 : 1;
 	int start = page;
 	while (!owner.cancelled) {
-		NSNumber *prior = _itemForImage[@(start - step)];
-		if (!prior || _resolved[prior] || (step > 0 && start == _anchor) || (step < 0 && start == _anchor - 1)) break;
-		start -= step;
+		NSNumber *prior = [self itemAtPage:start - 1];
+		if (!prior || _resolved[prior]) break;
+		--start;
 	}
 	while (!_resolved[item] && !owner.cancelled) {
-		NSNumber *a = _itemForImage[@(start)], *b = _itemForImage[@(start + step)];
-		BOOL pair = b && !_resolved[b] &&
-			COCanPair([self sizeOfItem:a owner:owner], start + 1, step < 0, _marks, _limit) &&
-			COCanPair([self sizeOfItem:b owner:owner], start + step + 1, step > 0, _marks, _limit);
-		if (owner.cancelled) return nil;
-		[self assignFirst:pair && step < 0 ? b : a last:pair && step > 0 ? b : a];
-		start += pair ? 2 * step : step;
+		@autoreleasepool {
+			NSNumber *a = [self itemAtPage:start], *b = [self itemAtPage:start + 1];
+			BOOL pair = b && !_resolved[b] && (_listing.listing || [_listing canStartSpreadAtIndex:start]) &&
+				COCanPair([self sizeOfItem:a owner:owner], start + 1, NO, _marks, _limit) &&
+				COCanPair([self sizeOfItem:b owner:owner], start + 2, YES, _marks, _limit);
+			if (owner.cancelled) return nil;
+			[self assignFirst:a last:pair ? b : a];
+			start += pair ? 2 : 1;
+		}
 	}
 	return _resolved[item];
 }
@@ -170,6 +179,7 @@
 {
 	COThumbnailSlot *slot = [self slotForItem:_cursor owner:owner];
 	if (!slot || owner.cancelled) return;
+	_slotIndex[@(slot.first)] = _slotIndex[@(slot.last)] = @(_slots.count);
 	[_slots addObject:slot];
 	++_cursor;
 	while (_cursor < _listing.items.count) {
@@ -219,14 +229,16 @@ static NSString *COFolderItemRanges(NSArray<COThumbnailSlot *> *slots, NSUIntege
 	}
 	if (ordinal < 0) {
 		if (!bookmarks) {
-			while (_cursor <= selected && _cursor < _listing.items.count && !owner.cancelled) {
+			while (!_slotIndex[@(selected)] && _cursor <= selected && _cursor < _listing.items.count && !owner.cancelled) {
 				[self appendNextSlot:owner];
-				if (_resolved[@(selected)] && [_slots.lastObject containsIndex:selected]) break;
 			}
 		}
-		COThumbnailSlot *target = _resolved[@(selected)];
-		NSUInteger i = target ? [slots indexOfObjectIdenticalTo:target] : NSNotFound;
-		ordinal = i == NSNotFound ? 0 : (int)(i / capacity);
+		NSUInteger index = _slotIndex[@(selected)].unsignedIntegerValue;
+		if (bookmarks) {
+			COThumbnailSlot *target = _resolved[@(selected)];
+			index = target ? [slots indexOfObjectIdenticalTo:target] : NSNotFound;
+		}
+		ordinal = index == NSNotFound ? 0 : (int)(index / capacity);
 	}
 	if (!bookmarks) {
 		NSUInteger needed = ((NSUInteger)ordinal + 1) * capacity;

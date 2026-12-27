@@ -80,6 +80,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)thumbnailControllerDidClose:(ThumbnailController *)grid;
 - (BOOL)awaitingFolderItems;
 - (BOOL)isOpeningBook;
+- (BOOL)isReadingThumbnailItem:(NSString *)item;
 - (COFolderThumbnailLayout *)folderThumbnailLayout;
 - (BOOL)canPairThumbnailSize:(NSSize)size page:(int)page withPrevious:(BOOL)previous;
 - (NSMenu *)openSameFolderMenuItem;

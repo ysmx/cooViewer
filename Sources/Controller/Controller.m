@@ -1610,7 +1610,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		NSMutableArray *marks = [NSMutableArray arrayWithArray:settings[@"marks"] ?: @[]];
 		[Controller removeSupersededPagePairingsFrom:marks];
 		int limit = singleSetting;
-		read = [thumController prepareGridFor:sequence presentation:incoming bookmarks:targets fromEnd:last layout:nil canPair:^BOOL(NSSize size, int page, BOOL previous) {
+		COFolderThumbnailLayout *layout = [[[COFolderThumbnailLayout alloc] initWithDocument:sequence
+			readMode:incoming.readMode marks:marks threshold:limit] autorelease];
+		read = [thumController prepareGridFor:sequence presentation:incoming bookmarks:targets fromEnd:last layout:layout canPair:^BOOL(NSSize size, int page, BOOL previous) {
 			return [sequence canStartSpreadAtIndex:page - (previous ? 2 : 1)] && COCanPair(size, page, previous, marks, limit);
 		}];
 	} else if (loader.isBookShelf) {
@@ -1655,10 +1657,6 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COSiblingMove *move = info[@"move"];
 	NSArray *marks = info[@"volume"] ? [[marksArray copy] autorelease] :
 		[self marksForImagePairings:incoming.settings[@"imagePairings"] loader:images.loader];
-	BOOL pair = incoming.pages.count == 2 && [images canStartSpreadAtIndex:read.index] &&
-		COCanPair([incoming.pages[0] size], read.index + 1, NO, marks, singleSetting) &&
-		COCanPair([incoming.pages[1] size], read.index + 2, YES, marks, singleSetting);
-	NSRange shown = NSMakeRange(last && !pair ? incoming.anchor : read.index, pair ? 2 : 1);
 	NSString *child = images.items[incoming.anchor], *path = child.stringByDeletingLastPathComponent;
 	NSMutableDictionary *listing = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"path":path, @"gridChild":child, @"defaultRecursive":@(readSubFolder)
@@ -1698,7 +1696,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 				[grid projectBookmarks:saved fromSequence:images];
 			}
 			COFolderThumbnailLayout *layout = [[[COFolderThumbnailLayout alloc] initWithListing:grid.readingSequence
-				reader:images readMode:incoming.readMode displayed:shown marks:marks threshold:singleSetting] autorelease];
+				reader:images readMode:incoming.readMode marks:marks threshold:singleSetting] autorelease];
 			NSOperation *preview = [thumController prepareGridFor:grid.readingSequence presentation:view
 				bookmarks:grid.availableBookmarks fromEnd:last layout:layout canPair:nil];
 			move.preparation = preview;
@@ -2258,7 +2256,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		[self publishExploration:loadInfo[@"imageGrid"] prepared:loadInfo[@"gridPresentation"]];
 	else if (requestedView == COViewThumbnails ||
 		(requestedView == COViewAsRequested && [intent showsGridForLoader:imageLoader]))
-		[self presentThumbnailsWithPreparedPages:incoming.grid];
+		[self presentThumbnailsWithPreparedPages:incoming];
 	else if (self.activeGrid)
 		[thumController.thumbnailWindow performClose:thumController];
 	[self refreshShortcutGuide];
@@ -2456,7 +2454,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	[self presentThumbnailsWithPreparedPages:nil];
 }
 
-- (void)presentThumbnailsWithPreparedPages:(NSDictionary *)prepared
+- (void)presentThumbnailsWithPreparedPages:(COBookPresentation *)prepared
 {
 	if (!thumController || exploration) return;
 	if (!readingSequence || pendingOpen.selectedImage) {
@@ -2470,11 +2468,15 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	[self cancelNavigationFrom:COInputReader];
 	readerLoad.step = COReaderStay;
 	if (self.isBookShelf) [imageView finishShelfMotion];
+	// A temporary spread can cross a fixed grid boundary. Reopening the
+	// grid follows its first image. A prepared volume jump keeps its target.
+	int pageNumber = !prepared && secondImage && !thumController.bookmarksOnly ?
+		self.navigationPageIndex + 1 : self.thumbnailAnchorPage;
 	if (!imageLoader.usesImagePages) {
-		[thumController showThumbnail:self.thumbnailAnchorPage prepared:prepared];
+		[thumController showThumbnail:pageNumber prepared:prepared];
 		return;
 	}
-	COReadingPosition *page = [self positionAtIndex:self.thumbnailAnchorPage - 1];
+	COReadingPosition *page = [self positionAtIndex:pageNumber - 1];
 	[self exploreFolder:page.item.stringByDeletingLastPathComponent selecting:page.item];
 }
 
@@ -2924,8 +2926,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		// A file that already belongs to the current run stays in that run.
 		NSUInteger index = imageLoader.usesImagePages ? COIndexOfPath(readingSequence.items, position.item) : NSNotFound;
 		if (index != NSNotFound) {
-			// Re-selecting the displayed spread must not reflow a temporary pair.
+			// Reuse the displayed pixels only when the chosen cell has the same extent.
 			if (firstImage && index == self.co_firstImagePageIndex && !readingSession.targetRange.length &&
+				(!self.activeGrid || (secondImage != nil) == (self.readsSpreads && !single)) &&
 				![self displayedPositionAtIndex:0].displayedFileHasChanged &&
 				![self displayedPositionAtIndex:1].displayedFileHasChanged) return YES;
 			[self openImageAtIndex:(int)index alone:single];
@@ -3663,23 +3666,23 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	return [self canPairSize:image.size page:page withPrevious:NO];
 }
 
-// An open spread fixes the surrounding pairs. From a folder row, use
-// the images in that row's order and the saved spread preference.
+- (BOOL)isReadingThumbnailItem:(NSString *)item
+{
+	if (!firstImage || readingSession.targetRange.length || self.isBookShelf || !item) return NO;
+	return [item isEqual:[self positionAtIndex:self.co_firstImagePageIndex].item] ||
+		(secondImage && [item isEqual:[self positionAtIndex:self.co_secondImagePageIndex].item]);
+}
+
 - (COFolderThumbnailLayout *)folderThumbnailLayout
 {
 	COReadingSequence *listing = self.displayContext.readingSequence;
-	if (!listing.listing) return nil;
+	if (!listing.listing) {
+		return [[[COFolderThumbnailLayout alloc] initWithDocument:listing readMode:self.displayContext.readMode
+			marks:exploration ? exploration.pairings : marksArray threshold:singleSetting] autorelease];
+	}
 	if (imageLoader.usesImagePages) {
-		int anchor = self.thumbnailAnchorPage - 1;
-		// While a new range is decoding, the old pixels can still include
-		// the same file. Let the new settings decide the width at that file.
-		NSRange shown = NSMakeRange(anchor, 0);
-		if (firstImage && !readingSession.targetRange.length) {
-			NSRange visible = NSMakeRange(self.co_firstImagePageIndex, secondImage ? 2 : 1);
-			if (NSLocationInRange(anchor, visible)) shown = visible;
-		}
 		COFolderThumbnailLayout *layout = [[[COFolderThumbnailLayout alloc] initWithListing:listing
-			reader:readingSequence readMode:readMode displayed:shown marks:marksArray threshold:singleSetting] autorelease];
+			reader:readingSequence readMode:readMode marks:marksArray threshold:singleSetting] autorelease];
 		if (layout) return layout;
 	}
 	COImageLoader *photos = [[[COImageLoader alloc] initWithImagesInListing:listing.loader recursive:readSubFolder] autorelease];

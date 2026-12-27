@@ -41,6 +41,7 @@ FOUNDATION_EXPORT NSImage *COImageForRendering(NSImage *image);
 - (NSBlockOperation *)newPreviewOperation;
 // Called on consumer workers. Only retrieval uses the serial queue. Each
 // consumer prepares its own bitmap after the shared original is ready.
+- (NSValue *)thumbnailLayoutSizeForItem:(NSString *)path owner:(NSOperation *)owner;
 - (COImageSource *)recentSourceForItem:(NSString *)item;
 - (COImageSource *)sourceForItem:(NSString *)item priority:(COReadPriority)priority owner:(NSOperation *)owner;
 - (COImageSource *)previewForItem:(NSString *)item pixels:(NSSize)pixels priority:(COReadPriority)priority owner:(NSOperation *)owner;

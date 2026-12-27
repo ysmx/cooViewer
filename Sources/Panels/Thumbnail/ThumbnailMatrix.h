@@ -23,7 +23,7 @@ typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
 @property (nonatomic, retain) COReadingPosition *position;
 @property (nonatomic, retain) COReadingPosition *pairedPosition;
 @property (nonatomic, readonly) BOOL hasPage;
-@property (nonatomic) BOOL current;
+@property (nonatomic) BOOL current, reading;
 @property (nonatomic) BOOL firstBookmarked, secondBookmarked;
 @property (nonatomic, readonly) int bookmarkPage;
 @end

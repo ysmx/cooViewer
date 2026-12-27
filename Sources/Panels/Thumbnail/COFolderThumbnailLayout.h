@@ -25,8 +25,10 @@ typedef NSArray<NSString *> *(^COThumbnailImageOrder)(NSArray<NSString *> **mark
 @interface COFolderThumbnailLayout : NSObject
 @property (nonatomic, readonly) BOOL readsSpreads, followsReader, canEditPairs;
 @property (nonatomic, readonly) COReadingSequence *listing;
+- (BOOL)matchesDocumentLayout:(COFolderThumbnailLayout *)other;
+- (instancetype)initWithDocument:(COReadingSequence *)sequence readMode:(int)mode marks:(NSArray *)marks threshold:(int)limit;
 - (instancetype)initWithListing:(COReadingSequence *)listing reader:(COReadingSequence *)images
-		readMode:(int)mode displayed:(NSRange)range marks:(NSArray *)marks threshold:(int)limit;
+		readMode:(int)mode marks:(NSArray *)marks threshold:(int)limit;
 - (instancetype)initWithListing:(COReadingSequence *)listing readMode:(int)mode threshold:(int)limit
 		imageOrder:(COThumbnailImageOrder)order;
 - (int)imageIndexForItem:(int)index;

@@ -18,6 +18,7 @@
 typedef NS_ENUM(NSInteger, COGridFill) { COGridIdle, COGridPages, COGridBookmarks };
 typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackward };
 
+@class COFolderThumbnailBatch;
 @interface ThumbnailController : NSObject <NSMenuItemValidation, COThumbnailCellActions>
 {
 	BOOL bookmarkMode;
@@ -29,14 +30,12 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	COGridFill fillState;
 	COGridMove pendingMove;
 	int gridStart;
-	NSMutableArray<NSNumber *> *spreadStarts;
-	int gridsToSkip;
 	int cellCount;
 	BOOL hasDisplayedGrid;
 	BOOL bookNameNeedsUpdate;
 	NSMutableArray<COThumbnailItem *> *pendingItems;
 	COReadingPosition *gridPosition;
-	BOOL gridEndsAtAnchor;
+	COFolderThumbnailBatch *incomingBatch;
 	int bookmarkGridCount;
 	NSDictionary<NSNumber *, COThumbnailCell *> *positionCells;
 	
@@ -104,7 +103,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
 					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back
 						 layout:(COFolderThumbnailLayout *)layout canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
-- (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
+- (void)showThumbnail:(int)page prepared:(COBookPresentation *)presentation;
 - (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;
 

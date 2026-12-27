@@ -241,7 +241,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	ThumbnailMatrix *matrix = (ThumbnailMatrix *)view;
 	COThumbnailLayout layout = [self layoutForFrame:frame];
 	if (NSIsEmptyRect(layout.image)) return;
-	BOOL selected = self.position && (self.position.index + 1 == matrix.selectedShelfPage ||
+	BOOL selected = self.position && (self.reading || self.position.index + 1 == matrix.selectedShelfPage ||
 		(self.pairedPosition && self.pairedPosition.index + 1 == matrix.selectedShelfPage));
 	CODrawThumbnailArt(layout.first, self.image, self.folderPreview, self.position.cover, self.coverPageCount);
 	if (self.paired) CODrawThumbnailArt(layout.second, self.pairedImage, nil, NO, 0);
