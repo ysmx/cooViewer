@@ -24,7 +24,10 @@ typedef NS_ENUM(NSInteger, COImageLoadState) {
 // Both page requests enumerate the same images. Their entry points
 // distinguish saved settings, history and the destination of "Parent Folder".
 typedef NS_ENUM(NSInteger, COFolderContent) {
-	COFolderItems, COFolderPages, COFolderPagesFromImage
+	COFolderItems, COFolderPages, COFolderPagesFromImage,
+	// Images and books at any depth, as v1.7.9 numbered a folder with
+	// "Read Subfolders" on. Only resolves those numbers; never displayed.
+	COFolderFlatItems
 };
 
 @interface COImageLoader : NSObject {

@@ -290,6 +290,31 @@ static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 	[_defaults setObject:next forKey:@"BookSettings"];
 }
 
+- (void)splitRecordForKey:(NSString *)key fromRecord:(NSDictionary *)record
+				  images:(NSDictionary *)images items:(NSDictionary *)items
+{
+	NSAssert(NSThread.isMainThread, @"Record migration is a main-thread edit");
+	NSDictionary *books = [_defaults dictionaryForKey:@"BookSettings"];
+	if (!key || ![books[key] isEqual:record]) return;
+	NSMutableDictionary *next = [books mutableCopy];
+	next[key] = [ViewerBookmarkBookList retainedBook:items];
+	images = [ViewerBookmarkBookList retainedBook:images];
+	if (images) next[[ViewerBookSettingsKey resolvedKeyWithExistingKeys:next.allKeys existingKey:nil
+		baseName:[images[@"temppath"] lastPathComponent]]] = images;
+	[_defaults setObject:next forKey:@"BookSettings"];
+}
+
+- (void)replaceHistoryEntry:(NSDictionary *)entry with:(NSDictionary *)updated inList:(NSString *)list
+{
+	NSAssert(NSThread.isMainThread, @"History migration is a main-thread edit");
+	NSArray *entries = [_defaults arrayForKey:list];
+	NSUInteger index = entry ? [entries indexOfObject:entry] : NSNotFound;
+	if (!entries || index == NSNotFound) return;
+	NSMutableArray *next = [entries mutableCopy];
+	next[index] = updated;
+	[_defaults setObject:next forKey:list];
+}
+
 static NSDictionary *CORepairReference(NSDictionary *current, NSDictionary *reference, NSDictionary *record)
 {
 	if (!current || !reference[@"alias"] || !COEqual(record[@"alias"], current[@"alias"]) ||

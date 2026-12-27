@@ -51,6 +51,7 @@
 - (NSWindow *)shortcutHost;
 - (void)configureShortcutGuide;
 - (NSNumber *)savedPageForCurrentBook;
+- (void)openRecentEntry:(NSDictionary *)book;
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset;
 - (BOOL)confirmResumeAtPage:(int)page kind:(COReadingKind)kind;
 - (NSArray *)marksForImagePairings:(NSArray *)pairings loader:(COImageLoader *)loader;
@@ -9476,6 +9477,165 @@
 	[self open:root];
 	XCTAssertEqual(self.viewer.nowPage, 1);
 	XCTAssertEqual(self.viewer.availableBookmarks.count, 0U);
+}
+
+#pragma mark - v1.7.9 folder records
+
+// Only numbers, in the list of images, books and child folders.
+- (void)saveEarlierFolder:(NSString *)root page:(int)page settings:(NSDictionary *)settings
+{
+	NSMutableDictionary *record = [@{@"alias":[self.viewer aliasDataFromPath:root], @"temppath":root, @"pagesListFolders":@YES} mutableCopy];
+	[record addEntriesFromDictionary:settings];
+	[self.preferences setObject:@{root.lastPathComponent:record} forKey:@"BookSettings"];
+	NSMutableDictionary *entry = [[self historyFor:root page:page] mutableCopy];
+	if (record[@"pagesListFolders"]) entry[@"pagesListFolders"] = record[@"pagesListFolders"];
+	[self.preferences setObject:@[entry] forKey:@"RecentItems"];
+	[self.preferences setObject:@[entry] forKey:@"LastPages"];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self.viewer setValue:@1 forKey:@"goToLastPageMode"];
+	[self.viewer setValue:@YES forKey:@"alwaysRememberLastPage"];
+}
+
+- (NSString *)displayedName
+{
+	return [self.viewer displayedPositionAtIndex:0].item.lastPathComponent;
+}
+
+- (NSArray<NSDictionary *> *)folderRecordsForImages:(BOOL)images
+{
+	return [[self.preferences dictionaryForKey:@"BookSettings"].allValues filteredArrayUsingPredicate:
+		[NSPredicate predicateWithBlock:^BOOL(NSDictionary *book, NSDictionary *values) {
+			return [book[@"imageFolderBook"] boolValue] == images;
+		}]];
+}
+
+// 001 … 008 with a child folder first and a book between 002 and 003.
+- (NSString *)mixedVolume
+{
+	NSString *root = [self portraitVolume:@"01" count:8];
+	[self copyBook:@"Series/01/002a.zip"];
+	[self addImage:@"Series/01/000/1.png" width:610];
+	return root;
+}
+
+- (void)testEarlierFolderRecordContinuesInItsImages
+{
+	NSString *root = [self mixedVolume];
+	[self saveEarlierFolder:root page:5 settings:@{@"readMode":@1, @"marks":@[@"3", @"6-7"], @"bookmarks":@[
+		@{@"name":@"child", @"page":@"1"}, @{@"name":@"book", @"page":@"4"}, @{@"name":@"image", @"page":@"6"}, @{@"name":@"gone", @"page":@"40"}]}];
+	[self open:root expectedPages:8];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertEqualObjects(self.displayedName, @"004.jpg");
+	XCTAssertEqualObjects([self.viewer valueForKey:@"readMode"], @1);
+	XCTAssertEqualObjects([self.viewer valueForKey:@"marksArray"], (@[@"2", @"4-5"]));
+	NSArray *marks = [self.viewer valueForKey:@"bookmarkArray"];
+	XCTAssertEqualObjects([marks valueForKey:@"name"], @[@"image"]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:4]);
+
+	NSArray *images = [self folderRecordsForImages:YES], *items = [self folderRecordsForImages:NO];
+	XCTAssertEqual(images.count, 1);
+	XCTAssertEqual(items.count, 1);
+	XCTAssertEqualObjects([items[0][@"bookmarks"] valueForKey:@"name"], (@[@"child", @"book", @"gone"]));
+	[self closeBook];
+
+	[self.preferences setBool:NO forKey:COOpenImageFoldersAsBooksKey];
+	[self open:root expectedPages:10];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:4]);
+	XCTAssertFalse([self.viewer isBookmarkedPage:6]);
+}
+
+- (void)testEarlierFolderNumbersWithoutChildFoldersAndInReverseOrder
+{
+	NSString *root = [self mixedVolume];
+	// 008 … 003, 002a, 002, 001. The child folder was not in the list.
+	[self saveEarlierFolder:root page:2 settings:@{@"pagesListFolders":@NO, @"sortDescending":@YES, @"bookmarks":@[
+		@{@"name":@"image", @"page":@8}, @{@"name":@"book", @"page":@7}]}];
+	[self open:root expectedPages:8];
+	XCTAssertEqualObjects(self.displayedName, @"006.jpg");
+	XCTAssertEqualObjects([self.viewer valueForKey:@"sortDescending"], @YES);
+	XCTAssertTrue([self.viewer isBookmarkedPage:7]);
+	XCTAssertEqual([[self.viewer valueForKey:@"bookmarkArray"] count], 1);
+}
+
+- (void)testDeletedEarlierBookmarksStayDeleted
+{
+	NSString *root = [self portraitVolume:@"01" count:8];
+	[self saveEarlierFolder:root page:4 settings:@{@"bookmarks":@[@{@"name":@"old", @"page":@5}]}];
+	[self open:root expectedPages:8];
+	XCTAssertTrue([self.viewer isBookmarkedPage:5]);
+	XCTAssertEqual([self folderRecordsForImages:NO].count, 0);
+	[self.viewer removeBookmarkWithPage:5];
+	[self closeBook];
+	[self open:root expectedPages:8];
+	XCTAssertEqual([[self.viewer valueForKey:@"bookmarkArray"] count], 0);
+}
+
+- (void)testEarlierRecursiveFolderNumbersFollowTheFlatList
+{
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	NSString *root = [self mixedVolume];
+	// 000/1, 001, 002, 002a.zip, 003 …
+	[self saveEarlierFolder:root page:4 settings:@{@"bookmarks":@[
+		@{@"name":@"nested", @"page":@1}, @{@"name":@"book", @"page":@4}, @{@"name":@"image", @"page":@5}]}];
+	[self open:root expectedPages:9];
+	XCTAssertEqualObjects(self.displayedName, @"003.jpg");
+	XCTAssertTrue([self.viewer isBookmarkedPage:1]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:4]);
+	XCTAssertEqual([[self.viewer valueForKey:@"bookmarkArray"] count], 2);
+}
+
+- (void)testEarlierRecentFolderOpensTheRecordedImage
+{
+	NSString *root = [self mixedVolume];
+	[self saveEarlierFolder:root page:5 settings:@{@"readMode":@3}];
+	NSDictionary *entry = [self.preferences arrayForKey:@"RecentItems"][0];
+	[self.viewer setValue:@2 forKey:@"goToLastPageMode"];
+	[self loadBook:^{ [self.viewer openRecentEntry:entry]; } expectedPages:8];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertEqualObjects(self.displayedName, @"004.jpg");
+	XCTAssertEqualObjects([self.viewer valueForKey:@"readMode"], @3);
+	[self closeBook];
+
+	// A number that names a book has no image to open.
+	[self saveEarlierFolder:root page:3 settings:@{}];
+	entry = [self.preferences arrayForKey:@"RecentItems"][0];
+	[self loadBook:^{ [self.viewer openRecentEntry:entry]; } expectedPages:10];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	XCTAssertEqualObjects(self.displayedName, @"002a.zip");
+	[self closeBook];
+
+	[self saveEarlierFolder:root page:5 settings:@{}];
+	[self.preferences setBool:NO forKey:COOpenImageFoldersAsBooksKey];
+	entry = [self.preferences arrayForKey:@"RecentItems"][0];
+	[self loadBook:^{ [self.viewer openRecentEntry:entry]; } expectedPages:10];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	XCTAssertEqualObjects(self.displayedName, @"004.jpg");
+}
+
+- (void)testEarlierBookmarkInTheEditorOpensTheRecordedImage
+{
+	NSString *root = [self mixedVolume];
+	[self saveEarlierFolder:root page:0 settings:@{@"bookmarks":@[@{@"name":@"image", @"page":@"6"}]}];
+	[self openFirstBookmarkInEditorExpectingPages:8];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isImageFolderBook);
+	XCTAssertEqualObjects(self.displayedName, @"004.jpg");
+	XCTAssertTrue([self.viewer isBookmarkedPage:4]);
+}
+
+- (void)testEarlierImagePageSurvivesOpeningTheVolumeFromItsStart
+{
+	[self enableSiblingKeys];
+	NSString *first = [self portraitVolume:@"00" count:3];
+	NSString *root = [self portraitVolume:@"01" count:8];
+	[self saveEarlierFolder:root page:4 settings:@{}];
+	[self.preferences setObject:@[] forKey:@"RecentItems"];
+	[self open:first expectedPages:3];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:root count:8];
+	XCTAssertEqualObjects(self.displayedName, @"001.jpg");
+	XCTAssertEqualObjects(self.viewer.savedPageForCurrentBook, @4);
 }
 
 - (void)testImageFolderFirstResumeMigratesOnlyAnOpenedDirectChild

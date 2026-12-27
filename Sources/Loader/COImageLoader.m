@@ -266,7 +266,7 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)usesImagePages
 {
-	return mode == COImageLoaderModeDirectory && _folderContent != COFolderItems;
+	return mode == COImageLoaderModeDirectory && (_folderContent == COFolderPages || _folderContent == COFolderPagesFromImage);
 }
 
 - (BOOL)isPhotoSequence
@@ -1162,7 +1162,7 @@ static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
 	COFileKind kind = COFileKindForPath(filePath);
 	if (S_ISDIR(file.st_mode)) {
 		mode = COImageLoaderModeDirectory;
-		error = self.usesImagePages ? [self collectFilesInDirectory:filePath] : [self collectShelf];
+		error = _folderContent == COFolderItems ? [self collectShelf] : [self collectFilesInDirectory:filePath];
 	} else if (_folderContent == COFolderPagesFromImage || !S_ISREG(file.st_mode)) {
 		return COReadError(NSFileReadInvalidFileNameError, displayPath);
 	} else if (kind == COFileSavedSearch) {

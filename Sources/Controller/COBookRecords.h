@@ -31,6 +31,10 @@ FOUNDATION_EXPORT NSArray *COReversedPairings(NSArray *pairings, NSUInteger coun
 				  forKey:(NSString *)key reference:(NSDictionary *)reference;
 - (void)migrateNumberingForKey:(NSString *)key fromRecord:(NSDictionary *)record
 				bookmarkPages:(NSArray *)bookmarks pairings:(NSArray *)pairings;
+// Both parts replace the record in one write. Each keeps only what it can use.
+- (void)splitRecordForKey:(NSString *)key fromRecord:(NSDictionary *)record
+				  images:(NSDictionary *)images items:(NSDictionary *)items;
+- (void)replaceHistoryEntry:(NSDictionary *)entry with:(NSDictionary *)updated inList:(NSString *)list;
 - (BOOL)repairReference:(NSDictionary *)reference forKey:(NSString *)key fromRecord:(NSDictionary *)record;
 - (void)repairHistoryReference:(NSDictionary *)reference inList:(NSString *)list
 					  atIndex:(NSUInteger)index fromRecord:(NSDictionary *)record;

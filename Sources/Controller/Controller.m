@@ -971,6 +971,176 @@ static NSDictionary *COImageFolderPage(NSDictionary *entry)
 	return [defaults dictionaryForKey:@"BookSettings"][key];
 }
 
+// v1.7.9 kept one record for a folder. Its images, books and child folders
+// shared one numbering, and nothing in the record names the files.
+static BOOL COSharesFolderNumbering(NSDictionary *record)
+{
+	for (NSString *key in @[@"imageFolderBook", @"imageFolderPage", @"photoSequence", @"pageItem",
+		@"shelfReadSubFolder", @"shelfItem", @"lastWasShelf", @"directoryRecursive"]) if (record[key]) return NO;
+	return record != nil;
+}
+
+- (COImageLoader *)numberedItemsForImages:(COImageLoader *)loader settings:(NSDictionary *)settings
+{
+	// The numbers follow the subfolder preference, not the depth of this request.
+	if (!loader.isImageFolderBook || loader.loadState != COImageLoadReady || loader.readSubFolder != readSubFolder) return nil;
+	COImageLoader *items = [[[COImageLoader alloc] initWithPath:loader.filePath readSubFolder:loader.readSubFolder
+		controller:self folderContent:loader.readSubFolder ? COFolderFlatItems : COFolderItems] autorelease];
+	if (items.loadState != COImageLoadReady) return nil;
+	COReadingSettings order = COResolveReadingSettings(defaults, settings, items);
+	[items applyInitialSort:order.sortMode descending:order.descending];
+	return items;
+}
+
+- (NSString *)itemForSavedPage:(int)page record:(NSDictionary *)record numbering:(COImageLoader *)items
+{
+	if (![record[COPagesListFoldersKey] boolValue]) page = [self pageCountingFolders:page loader:items];
+	return page >= 0 && page < items.realItemCount ? items.pathArray[page] : nil;
+}
+
+- (NSMutableDictionary *)referenceForItem:(NSString *)path recursive:(BOOL)recursive
+{
+	NSMutableDictionary *item = [NSMutableDictionary dictionaryWithDictionary:[self bookReferenceForPath:path] ?: @{@"temppath":path}];
+	item[@"recursive"] = @(recursive);
+	return item;
+}
+
+- (NSDictionary *)imagePageForSavedPage:(int)page record:(NSDictionary *)record images:(NSArray *)images
+							 numbering:(COImageLoader *)items loader:(COImageLoader *)loader
+{
+	NSString *path = [self itemForSavedPage:page record:record numbering:items];
+	NSUInteger index = path ? [images indexOfObject:path] : NSNotFound;
+	if (index == NSNotFound) return nil;
+	NSMutableDictionary *item = [self referenceForItem:path recursive:loader.readSubFolder];
+	item[@"page"] = @(index);
+	return item;
+}
+
+static NSArray *COImagesInNumbering(COImageLoader *items, COImageLoader *loader)
+{
+	NSSet *paths = [NSSet setWithArray:loader.pathArray];
+	return [items.pathArray filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *path, NSDictionary *values) {
+		return [paths containsObject:path];
+	}]];
+}
+
+// The numbered list needs the disk. The records are written on the main
+// thread, and only if they still match the ones read here.
+- (NSDictionary *)migrationForImages:(COImageLoader *)loader
+{
+	if (!loader.isImageFolderBook) return nil;
+	NSString *root = loader.filePath, *key = nil;
+	NSDictionary *record = [self bookSettingsAtPath:root key:&key loader:nil];
+	if (!COSharesFolderNumbering(record)) record = nil;
+	NSDictionary *saved = [self bookSettingsAtPath:root key:NULL loader:loader];
+	NSMutableDictionary *entries = [NSMutableDictionary dictionary];
+	for (NSString *list in @[@"RecentItems", @"LastPages"]) {
+		NSDictionary *entry = [self historyEntry:list path:root loader:loader index:NULL];
+		if (entry[@"page"] && COSharesFolderNumbering(entry)) entries[list] = entry;
+	}
+	if ((!record || saved) && !entries.count) return nil;
+	COImageLoader *items = [self numberedItemsForImages:loader settings:record ?: saved];
+	if (!items) return nil;
+	NSArray *images = COImagesInNumbering(items, loader);
+
+	NSMutableDictionary *migration = [NSMutableDictionary dictionary];
+	NSMutableArray *history = [NSMutableArray array];
+	for (NSString *list in entries) {
+		NSDictionary *entry = entries[list];
+		NSDictionary *page = [self imagePageForSavedPage:[entry[@"page"] intValue] record:entry images:images numbering:items loader:loader];
+		if (!page) continue;
+		NSMutableDictionary *updated = [NSMutableDictionary dictionaryWithDictionary:entry];
+		updated[@"imageFolderPage"] = page;
+		[history addObject:@{@"list":list, @"from":entry, @"to":updated}];
+	}
+	migration[@"history"] = history;
+	if (!record || saved) return migration;
+
+	NSMutableArray *imageMarks = [NSMutableArray array], *itemMarks = [NSMutableArray array];
+	for (NSDictionary *bookmark in record[@"bookmarks"]) {
+		NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:bookmark];
+		int number = [bookmark[@"page"] intValue];
+		if (bookmark[@"shelfItem"] || [bookmark[@"unresolvedImagePage"] boolValue]) { [itemMarks addObject:mark]; continue; }
+		NSString *path = [self itemForSavedPage:number - 1 record:record numbering:items];
+		NSUInteger index = path ? [images indexOfObject:path] : NSNotFound;
+		if (!path) mark[@"unresolvedImagePage"] = @YES;
+		else mark[@"shelfItem"] = [self referenceForItem:path recursive:index != NSNotFound && loader.readSubFolder];
+		NSUInteger page = index != NSNotFound ? index : path ? [items.pathArray indexOfObject:path] : number - 1;
+		mark[@"page"] = [bookmark[@"page"] isKindOfClass:NSString.class] ? @(page + 1).stringValue : @(page + 1);
+		[(index != NSNotFound ? imageMarks : itemMarks) addObject:mark];
+	}
+	NSMutableArray *pairings = [NSMutableArray array];
+	for (id mark in record[@"marks"]) {
+		if (![mark isKindOfClass:NSString.class]) continue;
+		NSMutableArray *pair = [NSMutableArray array];
+		int first = [mark intValue] - 1, count = [mark containsString:@"-"] ? 2 : 1;
+		for (int page = first; page < first + count; ++page) {
+			NSMutableDictionary *item = [[[self imagePageForSavedPage:page record:record images:images
+				numbering:items loader:loader] mutableCopy] autorelease];
+			if (!item) break;
+			[item removeObjectForKey:@"page"];
+			[pair addObject:item];
+		}
+		if (pair.count == count) [pairings addObject:pair];
+	}
+	NSMutableDictionary *forImages = [NSMutableDictionary dictionaryWithDictionary:[self bookReferenceForPath:root] ?: @{}];
+	forImages[@"temppath"] = COPathForHistoryLookup(root);
+	forImages[@"imageFolderBook"] = @YES;
+	forImages[@"directoryRecursive"] = @(loader.readSubFolder);
+	forImages[COPagesListFoldersKey] = @YES;
+	forImages[@"readMode"] = record[@"readMode"];
+	// Pages are read by name. A direction chosen for dates says nothing about them.
+	if (![record[@"sortMode"] intValue]) {
+		forImages[@"sortMode"] = record[@"sortMode"];
+		forImages[@"sortDescending"] = record[@"sortDescending"];
+	}
+	if (imageMarks.count) forImages[@"bookmarks"] = imageMarks;
+	if (pairings.count) forImages[@"imagePairings"] = pairings;
+	NSMutableDictionary *forItems = [NSMutableDictionary dictionaryWithDictionary:record];
+	[forItems removeObjectForKey:@"marks"];
+	// An empty list that was already there still registers the folder in the editor.
+	if (itemMarks.count) forItems[@"bookmarks"] = itemMarks;
+	else if (imageMarks.count) [forItems removeObjectForKey:@"bookmarks"];
+	forItems[@"shelfReadSubFolder"] = @NO;
+	forItems[COPagesListFoldersKey] = @YES;
+	[migration addEntriesFromDictionary:@{@"key":key, @"record":record, @"images":forImages, @"items":forItems}];
+	return migration;
+}
+
+- (void)applyMigration:(NSDictionary *)migration
+{
+	for (NSDictionary *entry in migration[@"history"])
+		[self.bookRecords replaceHistoryEntry:entry[@"from"] with:entry[@"to"] inList:entry[@"list"]];
+	if (migration[@"record"]) [self.bookRecords splitRecordForKey:migration[@"key"] fromRecord:migration[@"record"]
+		images:migration[@"images"] items:migration[@"items"]];
+}
+
+// A number chosen from recents or the bookmark editor opens the image it
+// names. Books and child folders still open in the folder browser.
+- (COImageLoader *)newImageLoaderForSavedPage:(NSMutableDictionary *)info path:(NSString *)path
+{
+	COOpenIntent *intent = info[@"intent"];
+	NSDictionary *record = info[@"pageRecord"];
+	if (!path || !info[@"page"] || intent.content != COFolderItems || !COStartsReadingFolders(defaults) ||
+		!COSharesFolderNumbering(record)) return nil;
+	BOOL directory = NO;
+	if (![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory] || !directory) return nil;
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:intent.recursive controller:self folderContent:COFolderPages];
+	NSDictionary *settings = record;
+	if (record[@"page"]) {
+		settings = [self bookSettingsAtPath:path key:NULL loader:nil];
+		if (!COSharesFolderNumbering(settings)) settings = nil;
+	}
+	COImageLoader *items = [self numberedItemsForImages:loader settings:settings];
+	NSDictionary *page = !items ? nil : [self imagePageForSavedPage:[info[@"page"] intValue] record:record
+		images:COImagesInNumbering(items, loader) numbering:items loader:loader];
+	if (!page) { [loader release]; return nil; }
+	info[@"intent"] = [COOpenIntent open:intent.purpose content:COFolderPages recursive:intent.recursive grid:intent.grid];
+	info[@"shelfItem"] = page;
+	[info removeObjectsForKeys:@[@"page", @"pageRecord"]];
+	return loader;
+}
+
 static NSString *CODirectChild(NSString *root, NSString *item)
 {
 	NSString *path = COPathForHistoryLookup(item);
@@ -1498,8 +1668,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			resultInfo[@"path"] = path;
 		}
 	}
-	COOpenIntent *intent = loadInfo[@"intent"];
-	COImageLoader *newImageLoader = !path ? nil : [[COImageLoader alloc] initWithPath:path
+	COImageLoader *newImageLoader = [self newImageLoaderForSavedPage:resultInfo path:path];
+	COOpenIntent *intent = resultInfo[@"intent"];
+	if (path && !newImageLoader) newImageLoader = [[COImageLoader alloc] initWithPath:path
 		readSubFolder:intent.recursive controller:self folderContent:intent.content];
 	if ([intent shouldListEmptyFolder:newImageLoader]) {
 		[newImageLoader release];
@@ -1512,6 +1683,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	}
 	if (newImageLoader) {
 		[resultInfo setObject:newImageLoader forKey:@"loader"];
+		resultInfo[@"migration"] = [self migrationForImages:newImageLoader];
 		if (intent.purpose == COOpenExplore && [self isCurrentOpenPageLoadSequence:loadInfo[@"sequence"]])
 			[self prepareExploration:resultInfo];
 		if (loadInfo[@"parentShelf"]) {
@@ -1541,6 +1713,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	if (bookmarks && (bookmarks != bookmarkMove || bookmarks.source != readingSequence)) return;
 	if (jump && jump != readingSession.pending) return;
 	if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+	// Only the form of the records changes. Convert them before settings,
+	// bookmarks and progress are looked up for this folder.
+	[self applyMigration:info[@"migration"]];
 	if (intent.purpose == COOpenExplore) {
 		[self finishExploration:info];
 		return;
