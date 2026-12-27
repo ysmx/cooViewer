@@ -6,6 +6,15 @@
 
 @implementation ReadingNavigationTests
 
+- (void)testAutomaticSinglePageRequiresWidthAboveNormalizedThreshold
+{
+	for (int scale = 1; scale <= 2; ++scale) {
+		XCTAssertTrue(COCanPair(NSMakeSize(739 * scale, 1000 * scale), 1, NO, nil, 740));
+		XCTAssertTrue(COCanPair(NSMakeSize(740 * scale, 1000 * scale), 1, NO, nil, 740));
+		XCTAssertFalse(COCanPair(NSMakeSize(741 * scale, 1000 * scale), 1, NO, nil, 740));
+	}
+}
+
 - (void)testOnlyOpeningOrNamingAnEmptyDirectoryFallsBackToItsItems
 {
 	NSFileManager *files = NSFileManager.defaultManager;

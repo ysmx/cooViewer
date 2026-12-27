@@ -772,18 +772,18 @@
                                                         </textFieldCell>
                                                     </textField>
                                                     <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1069">
-                                                        <rect key="frame" x="166" y="38" width="189" height="13"/>
+                                                        <rect key="frame" x="166" y="38" width="300" height="13"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="pixels over (when height=1000pixels)" id="4379">
+                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="px (at 1000 px height)" id="4379">
                                                             <font key="font" metaFont="label"/>
                                                             <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                                         </textFieldCell>
                                                     </textField>
                                                     <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1070">
-                                                        <rect key="frame" x="95" y="38" width="39" height="13"/>
+                                                        <rect key="frame" x="84" y="38" width="48" height="13"/>
                                                         <autoresizingMask key="autoresizingMask"/>
-                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="right" title="width=" id="4378">
+                                                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="right" title="width &gt;" id="4378">
                                                             <font key="font" metaFont="label"/>
                                                             <color key="textColor" red="0.36413044" green="0.36413044" blue="0.36413044" alpha="1" colorSpace="calibratedRGB"/>
                                                             <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>

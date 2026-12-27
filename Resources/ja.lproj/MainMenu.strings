@@ -1109,11 +1109,11 @@
 /* Class = "NSTextFieldCell"; title = "740"; ObjectID = "4377"; */
 "4377.title" = "740";
 
-/* Class = "NSTextFieldCell"; title = "width="; ObjectID = "4378"; */
+/* Class = "NSTextFieldCell"; title = "width >"; ObjectID = "4378"; */
 "4378.title" = "横";
 
-/* Class = "NSTextFieldCell"; title = "pixels over (when height=1000pixels)"; ObjectID = "4379"; */
-"4379.title" = "ピクセル以上（縦が1000ピクセルのとき）";
+/* Class = "NSTextFieldCell"; title = "px (at 1000 px height)"; ObjectID = "4379"; */
+"4379.title" = "ピクセルを超える場合（縦1000ピクセル換算）";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4388"; */
 "4388.title" = "背景：";
