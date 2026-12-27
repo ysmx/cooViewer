@@ -1152,7 +1152,14 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COReadingSequence *source = self.navigationSequence;
 	if (!source) return;
 	if (siblingMove.source == source && siblingMove.action == action && siblingMove.surface == surface &&
-		siblingMove.start == start && siblingMove.crossing == crossing) return;
+		siblingMove.start == start && siblingMove.crossing == crossing) {
+		if (!siblingMove.countsRepeatedPresses) return;
+		if (!openPageLoadPending) { [siblingMove skipCandidate]; return; }
+		NSString *path = [siblingMove takeNextCandidateInOrder:siblingOrder];
+		if (path) [self openSiblingPath:path move:siblingMove];
+		else [self cancelPendingNavigation];
+		return;
+	}
 	[self cancelSwitchback];
 	[self cancelPendingNavigation];
 	[thumController cancelDeferredMove];
@@ -1173,9 +1180,20 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			!COPathsEqualForHistoryLookup(path.stringByDeletingLastPathComponent, root.stringByDeletingLastPathComponent)) return;
 	}
 	NSArray *parents = [self enclosingArchive] ? (exploration ? exploration.parents : archiveNavigationStack) : @[];
+	COOpenIntent *intent = move.intent ?: [self siblingIntent:COOpenNamedSibling];
+	if (self.activeGrid && !move.crossing && (exploration || intent.grid)) {
+		// Choosing a neighbor in a grid only browses it, like going up or in.
+		// A document reached from the folder browser still moves along its row.
+		// Returning to the folder being read finds the image being read.
+		NSString *reading = imageLoader.usesImagePages ? [self positionAtIndex:self.co_firstImagePageIndex].item : nil;
+		NSString *child = reading ? CODirectChild(path, reading) : nil;
+		BOOL first = move && !child && !COPathsEqualForHistoryLookup(path, readingSequence.root);
+		[self explorePath:path selecting:child parents:parents page:first ? @0 : nil move:move];
+		return;
+	}
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"parents": [[parents copy] autorelease], @"requireContent": @(move != nil),
-		@"intent": move.intent ?: [self siblingIntent:COOpenNamedSibling]
+		@"intent": intent
 	}];
 	if (move) request[@"move"] = move;
 	[self startOpeningBookAtPath:path request:request];
@@ -1547,7 +1565,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	// The grid can move between chapters inside the already open volume.
 	// Resolve that destination in the existing order, just like a position key.
 	BOOL last = move.start == COSiblingLastPage;
-	if (intent.grid && (move || named) && loader.usesImagePages && imageLoader.usesImagePages &&
+	if (intent.grid && move && loader.usesImagePages && imageLoader.usesImagePages &&
 		readingSequence.recursive && !COPathsEqualForHistoryLookup(loader.filePath, readingSequence.root)) {
 		NSSet *chapter = [NSSet setWithArray:loader.pathArray];
 		NSUInteger index = [readingSequence.items indexOfObjectWithOptions:last ? NSEnumerationReverse : 0
@@ -1657,14 +1675,10 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COSiblingMove *move = info[@"move"];
 	NSArray *marks = info[@"volume"] ? [[marksArray copy] autorelease] :
 		[self marksForImagePairings:incoming.settings[@"imagePairings"] loader:images.loader];
-	// Reading past an edge follows the image. A chosen folder is listed itself,
-	// however far below it the first image lies.
-	NSString *child = images.items[incoming.anchor];
-	NSString *path = move.crossing ? child.stringByDeletingLastPathComponent : info[@"path"];
+	NSString *child = images.items[incoming.anchor], *path = child.stringByDeletingLastPathComponent;
 	NSMutableDictionary *listing = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"path":path, @"defaultRecursive":@(readSubFolder)
+		@"path":path, @"gridChild":child, @"defaultRecursive":@(readSubFolder)
 	}];
-	listing[@"gridChild"] = CODirectChild(path, child);
 	listing[@"folderState"] = [readingSession stateForFolder:path reference:nil];
 	NSBlockOperation *enumerate = [NSBlockOperation blockOperationWithBlock:^{
 		if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
@@ -1980,6 +1994,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COImageLoader *candidate = loadInfo[@"loader"];
 	if (candidate.loadState == COImageLoadCancelled) {
 		[self cancelPendingNavigation];
+		// Declining a password passes over the locked books, not the whole move.
+		if ([self openSiblingAfterRejected:loadInfo]) return;
 		if (!currentBookPath && !bookmarks) [window performClose:self];
 		return;
 	}
@@ -2014,17 +2030,6 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			  openPageElapsed,
 			  candidate ? (long)candidate.mode : -1L,
 			  candidate ? [candidate itemCount] : 0);
-	}
-
-	// A chosen folder can hold only archives or folders. Browse it like any
-	// other listing, and leave the reader on what it can still read.
-	COOpenIntent *request = loadInfo[@"intent"];
-	if (request.grid && self.activeGrid && candidate.usesImagePages && candidate.loadState == COImageLoadEmpty &&
-		(move ? !move.crossing : request.purpose == COOpenNamedSibling)) {
-		[progressIndicator stopAnimation:self];
-		[self endPendingNavigation];
-		[self explorePath:loadInfo[@"path"] selecting:nil parents:loadInfo[@"parents"] page:move ? @0 : nil];
-		return;
 	}
 
 	if (candidate.loadState == COImageLoadFailed) {
@@ -2277,17 +2282,24 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	[self refreshShortcutGuide];
 	[self co_updateSecondaryDisplayCoverWindows];
 }
+- (NSString *)requestPasswordForBook:(NSString *)name
+{
+	[passPanel setTitle:name];
+	NSInteger result = [NSApp runModalForWindow:passPanel];
+	[passPanel orderOut:self];
+	[passPanel setTitle:NSLocalizedString(@"Password", @"")];
+	return result == DIALOG_OK ? passTextField.stringValue : nil;
+}
+
 - (void)askInArchivePassword:(COImageLoader *)loader
 {
 	NSNumber *sequence = [[[NSThread currentThread] threadDictionary] objectForKey:@"COOpenPageLoadSequence"];
 	void (^prompt)(void) = ^{
-		while ([self isCurrentOpenPageLoadSequence:sequence]) {
-			[passPanel setTitle:[[loader displayPath] lastPathComponent]];
-			NSInteger result = [NSApp runModalForWindow:passPanel];
-			[passPanel orderOut:self];
-			[passPanel setTitle:NSLocalizedString(@"Password", @"")];
-			if (result != DIALOG_OK || ![self isCurrentOpenPageLoadSequence:sequence]) break;
-			if ([loader checkAndSetPassword:[passTextField stringValue]]) break;
+		while ([self isCurrentOpenPageLoadSequence:sequence] && !siblingMove.passwordDeclined) {
+			NSString *password = [self requestPasswordForBook:loader.displayPath.lastPathComponent];
+			if (![self isCurrentOpenPageLoadSequence:sequence]) break;
+			if (!password) { siblingMove.passwordDeclined = YES; break; }
+			if ([loader checkAndSetPassword:password]) break;
 		}
 	};
 	if ([NSThread isMainThread]) prompt();
@@ -2504,6 +2516,12 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 
 - (BOOL)explorePath:(NSString *)path selecting:(NSString *)child parents:(NSArray *)parents page:(NSNumber *)page
 {
+	return [self explorePath:path selecting:child parents:parents page:page move:nil];
+}
+
+- (BOOL)explorePath:(NSString *)path selecting:(NSString *)child parents:(NSArray *)parents page:(NSNumber *)page
+			   move:(COSiblingMove *)move
+{
 	if (!path.length || !thumController) return NO;
 	if (exploration && !imageLoader.usesImagePages && COPathsEqualForHistoryLookup(path, readingSequence.root)) {
 		NSUInteger index = child ? COIndexOfPath(readingSequence.items, child) : page ? page.unsignedIntegerValue : self.thumbnailAnchorPage - 1;
@@ -2533,6 +2551,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	request[@"gridChild"] = child;
 	request[@"parents"] = parents;
 	request[@"page"] = page;
+	request[@"move"] = move;
 	BOOL same = COPathsEqualForHistoryLookup(path, readingSequence.root);
 	NSDictionary *reference = same ? currentBookReference : nil;
 	request[@"identity"] = reference[@"fileIdentity"];
@@ -2590,6 +2609,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 {
 	COImageLoader *loader = info[@"loader"];
 	COBookPresentation *presentation = info[@"presentation"];
+	// Moving along a level passes over what cannot be opened.
+	if (info[@"move"] && loader.loadState != COImageLoadReady) presentation = nil;
 	if (presentation && !info[@"gridChild"] && !info[@"page"]) {
 		presentation.anchor = [self resumeIndexForLoader:loader historyPath:nil progress:nil];
 		if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
@@ -2600,6 +2621,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	[self endPendingNavigation];
 	[progressIndicator stopAnimation:self];
 	if (!presentation || changed) {
+		if ([self openSiblingAfterRejected:info]) return;
+		if (info[@"move"]) return;
 		if (self.awaitingFolderItems) [thumController.thumbnailWindow performClose:thumController];
 		NSError *error = loader.loadError ?: [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadNoSuchFileError userInfo:nil];
 		[self reportOpeningFailure:error atPath:info[@"path"]];
@@ -6257,7 +6280,8 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	if (grid && repeating && (action == 18 || action == 19 || action == 45 || action == 47 || COIsBookNavigation(action))) return NO;
 	if (grid && action != 18 && controller.awaitingFolderItems) {
 		if (repeating || action == COViewerOpenSelectedItem) return NO;
-		return [grid deferMoveUntilListed:^(ThumbnailController *listed) {
+		BOOL counted = action == COViewerNextFolder || action == COViewerPreviousFolder;
+		return [grid deferAction:counted ? action : 0 untilListed:^(ThumbnailController *listed) {
 			[listed performGridAction:action repeating:NO];
 		}];
 	}

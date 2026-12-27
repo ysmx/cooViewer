@@ -656,8 +656,18 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 - (BOOL)deferMoveUntilListed:(void (^)(ThumbnailController *))move
 {
+	return [self deferAction:0 untilListed:move];
+}
+
+- (BOOL)deferAction:(int)action untilListed:(void (^)(ThumbnailController *))move
+{
 	if (!self.awaitingFolderItems) return NO;
-	self.moveWhenListed = move;
+	void (^earlier)(ThumbnailController *) = action && action == deferredAction ? _moveWhenListed : nil;
+	self.moveWhenListed = !earlier ? move : ^(ThumbnailController *grid) {
+		earlier(grid);
+		move(grid);
+	};
+	deferredAction = action;
 	return YES;
 }
 

@@ -20,8 +20,7 @@
 - (BOOL)shouldListEmptyFolder:(COImageLoader *)loader
 {
 	// Sequential reading passes this candidate by. Restoration needs its exact target.
-	// A sibling named in a grid is listed there, without replacing the reader.
-	return (_purpose == COOpenNew || (_purpose == COOpenNamedSibling && !_grid)) && _content == COFolderPages &&
+	return (_purpose == COOpenNew || _purpose == COOpenNamedSibling) && _content == COFolderPages &&
 		loader.mode == COImageLoaderModeDirectory && loader.loadState == COImageLoadEmpty;
 }
 
@@ -334,6 +333,13 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 	}
 	return self;
 }
+
+- (BOOL)countsRepeatedPresses
+{
+	return _surface == COInputThumbnails && !_crossing && (_action == COViewerNextFolder || _action == COViewerPreviousFolder);
+}
+
+- (void)skipCandidate { _attempt++; }
 
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order
 {

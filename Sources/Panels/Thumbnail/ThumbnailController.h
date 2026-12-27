@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 @interface ThumbnailController : NSObject <NSMenuItemValidation, COThumbnailCellActions>
 {
 	BOOL bookmarkMode;
+	int deferredAction;
 	int nowBookmarkPage;
 		
 	COImageLoader *imageLoader;
@@ -99,6 +100,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (void)displayExplorationAtPage:(int)page prepared:(COBookPresentation *)prepared;
 - (BOOL)awaitingFolderItems;
 - (BOOL)deferMoveUntilListed:(void (^)(ThumbnailController *grid))move;
+// Pressing the same nonzero action again runs it once more. Any other move replaces it.
+- (BOOL)deferAction:(int)action untilListed:(void (^)(ThumbnailController *grid))move;
 - (void)refreshGridAtPage:(int)page;
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
 					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back

@@ -130,6 +130,11 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 - (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
 				  action:(COSiblingAction)action start:(COSiblingStart)start crossing:(BOOL)crossing scrollToEnd:(BOOL)scroll;
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order;
+// Pressing a grid's sibling key again while its listing loads moves on by one more.
+@property (nonatomic, readonly) BOOL countsRepeatedPresses;
+- (void)skipCandidate;
+// One refusal answers for every locked book this move passes.
+@property (nonatomic) BOOL passwordDeclined;
 @end
 
 // The editor includes registered books with an empty list. A traversal

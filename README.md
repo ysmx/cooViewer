@@ -40,7 +40,7 @@ In **Settings → General → When opening a folder**, choose **Start at First I
 
 Press `T` on an image to see all the images, archives, PDFs, and subfolders in its own folder. The current spread stays together. Each subfolder gets one preview with up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
 
-Use `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you switched volumes, you’ll return to the new volume. **Go → Show Folder Browser** centers the current image in its folder.
+Use `↓` / `↑` to look through neighboring books and folders, and `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you paged past the edge of the grid into another volume with `←` / `→`, you’ll return to that volume. **Go → Show Folder Browser** centers the current image in its folder.
 
 Images and their thumbnails share the same sort order, shuffle, and reading direction. The book icon in the toolbar changes the spread layout for the grid only.
 

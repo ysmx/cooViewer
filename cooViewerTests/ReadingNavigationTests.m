@@ -34,8 +34,6 @@
 		XCTAssertEqual([read shouldListEmptyFolder:empty], purpose == COOpenNew || purpose == COOpenNamedSibling);
 		XCTAssertFalse([read shouldListEmptyFolder:cancelled]);
 		XCTAssertFalse([read shouldListEmptyFolder:missing]);
-		COOpenIntent *grid = [COOpenIntent open:purpose content:COFolderPages recursive:NO grid:YES];
-		XCTAssertEqual([grid shouldListEmptyFolder:empty], purpose == COOpenNew);
 		COOpenIntent *selected = [COOpenIntent open:purpose content:COFolderPagesFromImage recursive:NO grid:NO];
 		XCTAssertFalse([selected shouldListEmptyFolder:empty]);
 	}
