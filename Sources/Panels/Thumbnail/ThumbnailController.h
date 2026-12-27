@@ -6,11 +6,6 @@
 #import "ThumbnailMatrix.h"
 #import "COPopUpTextField.h"
 
-// Forward-declared, not #import-ed: ThumbnailPanel.h #imports this header
-// (for its own typed target ivar), so importing it back here would race
-// the #import include guards. All of -panel's use sites only call
-// inherited NSPanel/NSWindow methods, so the forward declaration alone is
-// enough - no separate #import is needed in ThumbnailController.m either.
 @class ThumbnailPanel;
 @class ShortcutContext;
 @class COThumbnailItem, COThumbnailPage;

@@ -191,6 +191,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[secondaryDisplayCoverWindows removeAllObjects];
 }
 
+- (NSScreen *)viewerScreen
+{
+	return window.screen ?: NSScreen.mainScreen;
+}
+
 - (void)co_updateSecondaryDisplayCoverWindows
 {
 	NSScreen *primaryScreen;
@@ -207,10 +212,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		return;
 	}
 
-	primaryScreen = [window screen];
-	if (primaryScreen == nil) {
-		primaryScreen = [NSScreen mainScreen];
-	}
+	primaryScreen = self.viewerScreen;
 	if (primaryScreen == nil) {
 		return;
 	}
@@ -294,6 +296,16 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[self performSelector:@selector(bringViewerToFront) withObject:nil afterDelay:0.15];
 }
 
+- (void)orderViewerWindows
+{
+	// File opening can finish and present the grid before activation runs.
+	NSWindow *front = thumController.isVisible ? thumController.thumbnailWindow : window;
+	[window orderFrontRegardless];
+	[front makeKeyAndOrderFront:self];
+	[window makeMainWindow];
+	[front makeKeyWindow];
+}
+
 - (void)bringViewerToFront
 {
 	if (!pendingViewerActivation || window == nil || NSApp.modalWindow) {
@@ -309,10 +321,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	} else {
 		[NSApp activateIgnoringOtherApps:YES];
 	}
-	[window orderFrontRegardless];
-	[window makeKeyAndOrderFront:self];
-	[window makeMainWindow];
-	[window makeKeyWindow];
+	[self orderViewerWindows];
 	if (pendingViewerActivation && [NSApp isActive]) {
 		pendingViewerActivation = NO;
 		[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(bringViewerToFront) object:nil];

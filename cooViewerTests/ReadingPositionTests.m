@@ -180,7 +180,7 @@
 	if (self.closesPanel) [sender panelDidClose];
 }
 - (void)wheelSetting:(float)value {}
-- (void)setFrame:(NSRect)rect display:(BOOL)display {}
+- (void)fitToViewer {}
 @end
 
 @interface KeyReadingWindow : NSWindow
@@ -195,10 +195,6 @@
 @end
 @implementation KeyReaderHost
 - (BOOL)isKeyWindow { return YES; }
-@end
-
-@interface ThumbnailPanel (ReadingPositionTesting)
-- (void)setTarget:(ThumbnailController *)target;
 @end
 
 @interface BookmarkOpeningWindow : CustomWindow
