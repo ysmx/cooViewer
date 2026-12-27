@@ -9,24 +9,17 @@ final class ViewerPageNavigationTests: XCTestCase {
 
 	func testPreviousRangeAtBookBoundaries() {
 		for count in 0...3 {
-			for half in [false, true] {
-				let range = ViewerPageNavigation.previousRange(endingAt: count - 1, spread: true, half: half)
-				XCTAssertEqual(NSMaxRange(range), count)
-				XCTAssertEqual(range.length, min(count, half ? 1 : 2))
-			}
+			let range = ViewerPageNavigation.previousRange(endingAt: count - 1, spread: true)
+			XCTAssertEqual(NSMaxRange(range), count)
+			XCTAssertEqual(range.length, min(count, 2))
 		}
 	}
 
-	func testPreviousSpreadAndHalfStep() {
-		for half in [false, true] {
-			let range = ViewerPageNavigation.previousRange(endingAt: 2, spread: true, half: half)
-			XCTAssertEqual(range, half ? NSRange(location: 2, length: 1) : NSRange(location: 1, length: 2))
-		}
-	}
-
-	func testHalfStepBackFromSingleLastPageMovesOnePageInSpreadMode() {
-		XCTAssertEqual(ViewerPageNavigation.previousRange(endingAt: 38, spread: true, half: true),
-			NSRange(location: 38, length: 1))
+	func testPreviousSpreadAndSingleRange() {
+		XCTAssertEqual(ViewerPageNavigation.previousRange(endingAt: 2, spread: true),
+			NSRange(location: 1, length: 2))
+		XCTAssertEqual(ViewerPageNavigation.previousRange(endingAt: 2, spread: false),
+			NSRange(location: 2, length: 1))
 	}
 
 	func testHalfNextStartsAtTheSecondImageAndRebuildsTheBuffer() {

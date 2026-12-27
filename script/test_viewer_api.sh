@@ -35,7 +35,7 @@ void checkViewerAPI(Controller *viewer, id<COThumbnailHost> host, ThumbnailContr
 {
     [viewer.displayActions selectSort:5];
     [viewer.displayActions selectReadingMode:0];
-    [[host actionsForGrid:grid] addBookmarkAtPosition:item];
+    [[host actionsForGrid:grid] toggleSpreadAtPosition:item];
     [viewer.readerActions jumpToFraction:0.5];
     [[viewer actionsForOriginalPanel:nil] moveOriginalForward:YES];
 
@@ -54,11 +54,15 @@ void checkViewerAPI(Controller *viewer, id<COThumbnailHost> host, ThumbnailContr
     [viewer changeThumbnailPairingAtPage:1 paired:YES]; // expected-error {{not found}}
     [viewer readThumbnail:item pairedWith:nil]; // expected-error {{not found}}
     [viewer exploreFolder:@"/" selecting:nil]; // expected-error {{not found}}
-    [viewer editableBookmarksForContext:host.displayContext]; // expected-error {{not found}}
-    [viewer commitBookmarkList:@[] context:host.displayContext]; // expected-error {{not found}}
+    [viewer commitBookmarkList:@[]]; // expected-error {{not found}}
+    [viewer cycleDisplayedReadMode]; // expected-error {{not found}}
+    [viewer recordReadingChanges:@{} context:host.displayContext]; // expected-error {{not found}}
     [viewer openPosition:item restorePage:0]; // expected-error {{not found}}
     [viewer commandForAction:0 grid:nil]; // expected-error {{not found}}
-    [viewer bookmarkUndoManager]; // expected-error {{may not respond}}
+    [viewer bookmarkUndoManager]; // expected-error {{not found}}
+    [host.displayContext bookmarkUndoManager]; // expected-error {{not found}}
+    [[host actionsForGrid:grid] addBookmarkAtPosition:item]; // expected-error {{not found}}
+    [[host actionsForGrid:grid] removeBookmarkAtPosition:item]; // expected-error {{not found}}
     [viewer.displayActions readPosition:item]; // expected-error {{not found}}
     [viewer.readerActions addBookmarkAtPosition:item]; // expected-error {{not found}}
     [[host actionsForGrid:grid] jumpToFraction:0.5]; // expected-error {{not found}}

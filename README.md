@@ -42,9 +42,9 @@ Press `T` on an image to see all the images, archives, PDFs, and subfolders in i
 
 Use `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you switched volumes, you’ll return to the new volume. **Go → Show Folder Browser** centers the current image in its folder.
 
-In the thumbnail grid, right-click either image in a spread to edit its bookmark. Images in the current reading sequence use the book’s bookmarks. Covers, images outside that sequence, and items in a grid opened from the Folder Browser use the folder’s bookmarks. If both records mark the same image, the first removal clears the book’s entry.
+Images and their thumbnails share the same sort order, shuffle, and reading direction. The book icon in the toolbar changes the spread layout for the grid only.
 
-Use `⌘Z` to undo a grid edit before closing the grid or changing folders. Editing the book’s bookmarks from the folder grid clears the reader’s earlier bookmark undo history.
+Use the grid to find bookmarked items or filter by bookmark. Add and remove bookmarks while viewing images or using the Folder Browser. After returning to the same view, press `⌘Z` to undo your last bookmark change.
 
 Turn on **Settings → Appearance → Show thumbnails on open** to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
 

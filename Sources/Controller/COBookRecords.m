@@ -70,6 +70,30 @@ NSArray *COMapBookmarkPages(NSArray *bookmarks, NSUInteger count, NSUInteger (^m
 	return result;
 }
 
+NSArray *COReversedBookmarks(NSArray *bookmarks, NSUInteger count)
+{
+	return COMapBookmarkPages(bookmarks, count, ^NSUInteger(NSUInteger index) {
+		return count - 1 - index;
+	});
+}
+
+NSArray *COReversedPairings(NSArray *pairings, NSUInteger count)
+{
+	if (!pairings.count || count < 2) return pairings;
+	NSMutableArray *result = [pairings mutableCopy];
+	for (NSUInteger i = 0; i < pairings.count; ++i) {
+		NSString *mark = pairings[i];
+		if (![mark isKindOfClass:NSString.class]) continue;
+		NSInteger page = mark.integerValue;
+		if (page < 1 || page > count) continue;
+		NSUInteger other = count + 1 - page;
+		if ([mark isEqual:@(page).stringValue]) result[i] = @(other).stringValue;
+		else if (page < count && [mark isEqual:[NSString stringWithFormat:@"%ld-%ld", page, page + 1]])
+			result[i] = [NSString stringWithFormat:@"%lu-%lu", other - 1, other];
+	}
+	return result;
+}
+
 @implementation COBookmarkRevision {
 	NSDictionary *_identity;
 	NSData *_alias;
@@ -206,13 +230,20 @@ static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 		book[key] = reference[key];
 }
 
-- (void)saveOverrides:(NSDictionary *)changes reset:(BOOL)reset forKey:(NSString *)key reference:(NSDictionary *)reference
+- (void)saveOverrides:(NSDictionary *)changes reset:(BOOL)reset forKey:(NSString *)key
+		reference:(NSDictionary *)reference reversingPages:(NSUInteger)count
 {
 	NSAssert(NSThread.isMainThread, @"Book records are committed on the main thread");
 	NSDictionary *books = [_defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	NSDictionary *previous = books[key];
 	if (!previous && !changes.count) return;
 	NSMutableDictionary *book = [previous mutableCopy] ?: [NSMutableDictionary new];
+	// Change the numbering and its order in one write, using the newest
+	// bookmark names and pages, even if another viewer edited this book.
+	if (count > 1) {
+		book[@"bookmarks"] = COReversedBookmarks(previous[@"bookmarks"], count);
+		book[@"marks"] = COReversedPairings(previous[@"marks"], count);
+	}
 	for (NSString *field in @[@"readMode", @"explicitImageMode", @"sortMode", @"sortDescending", @"marks", @"imagePairings"]) {
 		if (reset || changes[field]) book[field] = reset ? nil : changes[field];
 	}
@@ -242,23 +273,6 @@ static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 	next[key] = [ViewerBookmarkBookList book:book replacingBookmarks:bookmarks];
 	[_defaults setObject:next forKey:@"BookSettings"];
 	return YES;
-}
-
-- (void)reverseBookmarkPagesForKey:(NSString *)key pageCount:(NSUInteger)count
-{
-	NSAssert(NSThread.isMainThread, @"Page order changes are committed on the main thread");
-	NSDictionary *books = [_defaults dictionaryForKey:@"BookSettings"];
-	NSDictionary *current = books[key];
-	if (!current || count < 2) return;
-	NSArray *pages = COMapBookmarkPages(current[@"bookmarks"], count, ^NSUInteger(NSUInteger index) {
-		return count - 1 - index;
-	});
-	if (COEqual(pages, current[@"bookmarks"])) return;
-	NSMutableDictionary *updated = [current mutableCopy];
-	updated[@"bookmarks"] = pages;
-	NSMutableDictionary *next = [books mutableCopy];
-	next[key] = updated;
-	[_defaults setObject:next forKey:@"BookSettings"];
 }
 
 - (void)migrateNumberingForKey:(NSString *)key fromRecord:(NSDictionary *)record

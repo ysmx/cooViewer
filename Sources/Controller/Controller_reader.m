@@ -9,10 +9,9 @@
 #import "PreferenceController.h"
 
 @interface Controller (ReaderPrivate)
+- (void)recordReadingChanges:(NSDictionary *)settings context:(id<COReadingContext>)source;
 - (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks loader:(COImageLoader *)loader;
-- (COReadingPosition *)bookmarkPositionForDisplay:(COReadingPosition *)position removing:(BOOL)removing;
-- (NSArray *)editableBookmarksForContext:(id<COReadingContext>)source;
-- (BOOL)commitBookmarkList:(NSArray *)displayed context:(id<COReadingContext>)source;
+- (BOOL)commitBookmarkList:(NSArray *)displayed;
 - (NSDictionary *)shelfItemForPosition:(COReadingPosition *)position;
 - (void)trashPosition:(COReadingPosition *)position;
 - (void)showOriginal:(COReadingPosition *)position onRight:(BOOL)right;
@@ -547,9 +546,10 @@
 	if (range.length == 2 && [imageMutableArray count] >= 2 && !self.bufferFormsPair) {
 		[imageMutableArray removeObjectAtIndex:0];
 		nowPage++;
-		[self lookahead];
 	}
-	[self imageDisplay];
+	// A backward turn must end before the spread we just left. In
+	// particular the first image may be the only one before that spread.
+	[self imageDisplayAllowingSpread:nowPage + 1 < NSMaxRange(range)];
 	if (readerLoad && !readerLoad.prefetch)
 		readerLoad.backwardPair = range.length == 2 && readerLoad.index == range.location;
 	if (NSMaxRange(range) == self.pageCount) [self anchorLastPage];
@@ -577,8 +577,9 @@
 	NSRange range = NSMakeRange(first, !pending && secondImage ? 2 : 1);
 	COReadingStep step = [self stepFromRange:range count:self.pageCount forward:NO];
 	if (step.kind == COMoveWithin) {
-		[self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:step.index spread:self.readsSpreads
-			half:half] scrollToEnd:scrollToEnd];
+		if (half) [self goTo:step.index array:nil];
+		else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:step.index spread:self.readsSpreads]
+			scrollToEnd:scrollToEnd];
 	} else if (step.kind == COMoveToSibling) {
 		if (pending) {
 			[readerLoad deferStep:half ? COReaderHalfPrevious : COReaderPrevious];
@@ -690,7 +691,7 @@
 	int target = step.index;
 	if (self.isBookShelf || target < self.co_firstImagePageIndex || target > self.co_secondImagePageIndex) {
 		if (forward || self.isBookShelf) [self goTo:target array:nil];
-		else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:target spread:self.readsSpreads half:NO]];
+		else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:target spread:self.readsSpreads]];
 	} else if (readerLoad && !readerLoad.prefetch) {
 		// Returning to a visible original still supersedes the pending move.
 		[self cancelInFlightLoad];
@@ -796,7 +797,7 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 	readingSession.imagePairings = pairings;
 }
 
-- (void)recordPairingAtPage:(int)first paired:(BOOL)paired
+- (void)savePairingAtPage:(int)first paired:(BOOL)paired
 {
 	if (first < 1 || first > [self pageCount] - (paired ? 1 : 0)) return;
 	if (paired && ![readingSequence canStartSpreadAtIndex:first - 1]) return;
@@ -806,8 +807,14 @@ static NSString *COPagePairingMark(int first, BOOL paired)
 		[readingSession.remembered updatePairings:self.currentPagePairings inSequence:readingSequence];
 		[readingSession.returnLocation updatePairings:self.currentPagePairings inSequence:readingSequence];
 	} else if (rememberBookSettings) {
-		currentBookSetting[imageLoader.usesImagePages ? @"imagePairings" : @"marks"] = [NSArray arrayWithArray:self.currentPagePairings];
+		NSString *key = imageLoader.usesImagePages ? @"imagePairings" : @"marks";
+		[self recordReadingChanges:@{key:[NSArray arrayWithArray:self.currentPagePairings]} context:self];
 	}
+}
+
+- (void)recordPairingAtPage:(int)first paired:(BOOL)paired
+{
+	[self savePairingAtPage:first paired:paired];
 	[thumController didChangePairingInRange:NSMakeRange(first - 1, paired ? 2 : 1)];
 }
 
@@ -1007,6 +1014,11 @@ static NSString *COIntervalTitle(double seconds)
 	if (!imageLoader.supportsSpreads) return;
 	if (secondImage && page == [self nowPage]) {
 		[self co_performSwitchSingle];
+	} else if (secondImage && page == nowPage) {
+		// The pointer can identify the second image of the visible spread.
+		[self savePairingAtPage:page paired:NO];
+		[self goTo:page - 1 array:nil];
+		[thumController didChangePairingInRange:NSMakeRange(page - 1, 1)];
 	} else {
 		[self collectReadyPages];
 		[self recordPairingAtPage:page paired:NO];
@@ -1022,6 +1034,13 @@ static NSString *COIntervalTitle(double seconds)
 	if (!first) return;
 	if (!secondImage && page == nowPage) {
 		[self co_performSwitchSingle];
+	} else if (firstImage && NSIntersectionRange(readingSession.displayedRange, NSMakeRange(first - 1, 2)).length) {
+		// An explicit pair wins over a spread that used either neighbor.
+		[self savePairingAtPage:first paired:YES];
+		// Preserve the image that was being read, whether it now opens
+		// alone or as the second half of the requested pair.
+		[self goTo:MIN(first - 1, self.co_firstImagePageIndex) array:nil];
+		[thumController didChangePairingInRange:NSMakeRange(first - 1, 2)];
 	} else {
 		[self collectReadyPages];
 		[self recordPairingAtPage:first paired:YES];
@@ -1032,21 +1051,20 @@ static NSString *COIntervalTitle(double seconds)
 // those entries and their list indexes, never an entire book or a snapshot
 // of unrelated marks. Sorting changes page numbers, not the item identity.
 - (BOOL)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item
-					  action:(NSString *)name context:(id<COReadingContext>)source input:(id<COReadingContext>)input
+					  action:(NSString *)name
 {
-	if (!source || !input || input != self.displayContext) return NO;
-	NSArray *bookmarks = [self editableBookmarksForContext:source];
-	COImageLoader *loader = source.readingSequence.loader;
-	NSUndoManager *manager = input.bookmarkUndoManager;
+	if (self.activeGrid) return NO;
+	NSArray *bookmarks = bookmarkArray;
+	NSUndoManager *manager = self.bookmarkUndoManager;
 	BOOL replay = manager.isUndoing || manager.isRedoing;
 	NSArray *inverse = nil;
 	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarks];
 	if (marks) {
 		if (indexes.lastIndex >= bookmarks.count + marks.count) return NO;
-		if (replay && loader.mode == COImageLoaderModeDirectory) {
-			marks = [self mappedShelfBookmarks:marks loader:loader];
+		if (replay && imageLoader.mode == COImageLoaderModeDirectory) {
+			marks = [self mappedShelfBookmarks:marks loader:imageLoader];
 		} else if (replay && item) {
-			NSUInteger page = [source.readingSequence.items indexOfObject:item];
+			NSUInteger page = [readingSequence.items indexOfObject:item];
 			if (page == NSNotFound) return NO;
 			NSMutableArray *mapped = [NSMutableArray arrayWithCapacity:marks.count];
 			for (NSDictionary *mark in marks) {
@@ -1063,17 +1081,15 @@ static NSString *COIntervalTitle(double seconds)
 		inverse = [bookmarks objectsAtIndexes:indexes];
 		[updated removeObjectsAtIndexes:indexes];
 	}
-	if (![self commitBookmarkList:updated.count ? updated : nil context:source]) return NO;
+	if (![self commitBookmarkList:updated.count ? updated : nil]) return NO;
 	BOOL begin = manager.groupingLevel == 0;
 	if (begin) [manager beginUndoGrouping];
-	__weak id<COReadingContext> record = source, owner = input;
 	[manager registerUndoWithTarget:self handler:^(Controller *target) {
-		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name context:record input:owner];
+		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name];
 	}];
 	[manager setActionName:name];
 	if (begin) [manager endUndoGrouping];
 	[self setBookmarkMenu];
-	if (replay && thumController.isVisible) [thumController refreshBookmarkIndicators];
 	return YES;
 }
 
@@ -1084,15 +1100,12 @@ static NSString *COIntervalTitle(double seconds)
 
 - (BOOL)removeBookmarkAtPosition:(COReadingPosition *)position
 {
-	id<COReadingContext> input = self.displayContext;
-	position = [self bookmarkPositionForDisplay:position removing:YES];
-	if (!position) return NO;
-	id<COReadingContext> source = position.sequence == readingSequence ? self : input;
-	NSIndexSet *matches = [[self editableBookmarksForContext:source] indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
+	if (self.activeGrid || ![position belongsTo:readingSequence] || position.displayedFileHasChanged) return NO;
+	NSIndexSet *matches = [bookmarkArray indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
 		return [mark[@"page"] intValue] == position.index + 1 && [COReadingSequence bookmark:mark belongsToItems:position.sequence.items];
 	}];
 	if (!matches.count) return NO;
-	return [self changeBookmarkIndexes:matches inserting:nil item:position.item action:NSLocalizedString(@"Bookmark Removal", @"") context:source input:input];
+	return [self changeBookmarkIndexes:matches inserting:nil item:position.item action:NSLocalizedString(@"Bookmark Removal", @"")];
 }
 
 - (void)addBookmarkWithPage:(int)page
@@ -1102,11 +1115,8 @@ static NSString *COIntervalTitle(double seconds)
 
 - (void)addBookmarkAtPosition:(COReadingPosition *)position
 {
-	id<COReadingContext> input = self.displayContext;
-	position = [self bookmarkPositionForDisplay:position removing:NO];
-	if (!position) return;
-	id<COReadingContext> source = position.sequence == readingSequence ? self : input;
-	NSUInteger count = [self editableBookmarksForContext:source].count;
+	if (self.activeGrid || ![position belongsTo:readingSequence] || position.displayedFileHasChanged) return;
+	NSUInteger count = bookmarkArray.count;
 	NSString *name = position.cover ? position.item.lastPathComponent : [NSString stringWithFormat:@"bookmark%lu", count + 1];
 	NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:@{@"name":name, @"page":@(position.index + 1).stringValue}];
 	if (position.sequence.loader.mode == COImageLoaderModeDirectory) {
@@ -1115,7 +1125,7 @@ static NSString *COIntervalTitle(double seconds)
 		mark[@"shelfItem"] = item;
 	}
 	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:count] inserting:@[mark]
-		item:position.item action:NSLocalizedString(@"Bookmark Addition", @"") context:source input:input];
+		item:position.item action:NSLocalizedString(@"Bookmark Addition", @"")];
 }
 - (void)reportChangedOriginal
 {

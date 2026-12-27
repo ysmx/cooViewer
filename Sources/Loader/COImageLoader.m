@@ -279,9 +279,14 @@ static BOOL COIsListableFile(COFileKind kind)
 	return mode == COImageLoaderModeDirectory && _folderContent == COFolderPages;
 }
 
+- (BOOL)usesDocumentPages
+{
+	return mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
+}
+
 - (BOOL)supportsSpreads
 {
-	return self.usesImagePages || mode == COImageLoaderModeArchive || mode == COImageLoaderModePDF;
+	return self.usesImagePages || self.usesDocumentPages;
 }
 
 - (int)coverPageCountAtIndex:(int)index

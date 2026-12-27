@@ -16,6 +16,16 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 
 @implementation CustomWindow
 
+- (NSUndoManager *)undoManager
+{
+	// A nil result while browsing thumbnails is intentional. NSWindow would
+	// cache a fallback manager and keep using it after the panel closes.
+	id<NSWindowDelegate> delegate = self.delegate;
+	if ([delegate respondsToSelector:@selector(windowWillReturnUndoManager:)])
+		return [delegate windowWillReturnUndoManager:self];
+	return [super undoManager];
+}
+
 - (BOOL)shouldAutoHideCursor
 {
 	if (fullscreen) {

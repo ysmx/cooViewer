@@ -26,8 +26,7 @@
 
 - (BOOL)browsesDocument:(COImageLoader *)loader
 {
-	return (_purpose == COOpenSequential || _purpose == COOpenNamedSibling) && _content == COFolderItems &&
-		(loader.mode == COImageLoaderModeArchive || loader.mode == COImageLoaderModePDF);
+	return (_purpose == COOpenSequential || _purpose == COOpenNamedSibling) && _content == COFolderItems && loader.usesDocumentPages;
 }
 
 - (BOOL)showsGridForLoader:(COImageLoader *)loader
@@ -363,18 +362,23 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	}
 	return self;
 }
+// A horizontal listing has a direction and an order, but no spread mode.
+// Keep the image view's spread preference and the listing's actual shuffle.
+- (void)useListing:(COBookPresentation *)listing forImages:(COImageLoader *)loader
+{
+	_readMode = (_readMode & 2) | (listing.readMode & 1);
+	if (_unshuffledSortMode != listing.unshuffledSortMode || _descending != listing.descending)
+		[loader sortBy:listing.unshuffledSortMode descending:listing.descending];
+	_unshuffledSortMode = listing.unshuffledSortMode;
+	_descending = listing.descending;
+	if (listing.orderedBookPages) {
+		_orderedBookPages = [loader.pathArray copy];
+		[loader replaceOrder:COPathsInSavedOrder(_orderedBookPages, listing.orderedBookPages, YES)];
+	}
+}
 @end
 
 @implementation COGridExploration
-
-- (instancetype)init
-{
-	if ((self = [super init])) {
-		_bookmarkUndoManager = [NSUndoManager new];
-		_bookmarkUndoManager.groupsByEvent = NO;
-	}
-	return self;
-}
 
 - (COImageLoader *)outerArchive
 {
@@ -393,17 +397,18 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 }
 
 - (void)publishLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation
-			bookmarks:(NSArray *)bookmarks record:(NSDictionary *)record
+			bookmarks:(NSArray *)bookmarks
 {
 	NSParameterAssert((loader.loadState == COImageLoadReady || loader.loadState == COImageLoadEmpty) && !_readingSequence);
 	_readMode = presentation.readMode;
+	_canSortByDate = loader.canSortByDate;
 	_unshuffledSortMode = presentation.unshuffledSortMode;
 	_sortMode = presentation.folderShuffled ? 1 : _unshuffledSortMode;
 	_sortDescending = presentation.descending;
+	_savedPageOrderDescending = presentation.descending;
 	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
 	_thumbnailAnchorPage = presentation.anchor + 1;
 	_storedBookmarks = [bookmarks copy];
-	_revision = [COBookmarkRevision revisionOfRecord:record];
 }
 
 - (BOOL)readFromLeft { return _readMode & 1; }
@@ -412,15 +417,19 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 
 - (void)projectBookmarksFrom:(id<COReadingContext>)reader
 {
+	[self projectBookmarks:reader.bookmarkArray fromSequence:reader.readingSequence];
+}
+
+- (void)projectBookmarks:(NSArray *)bookmarks fromSequence:(COReadingSequence *)pages
+{
 	_bookmarkArray = _storedBookmarks ?: @[];
-	COReadingSequence *pages = reader.readingSequence;
-	if (!_readingSequence.listing || !pages.loader.usesImagePages || !reader.bookmarkArray.count) return;
+	if (!_readingSequence.listing || !pages.loader.usesImagePages || !bookmarks.count) return;
 
 	// Match paths in memory first. Checking every bookmarked file in a
 	// recursive volume would also hit the disk for unrelated chapters.
 	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
 	NSMutableArray *visible = [NSMutableArray array];
-	for (NSDictionary *mark in reader.bookmarkArray) {
+	for (NSDictionary *mark in bookmarks) {
 		NSUInteger page = [mark[@"page"] integerValue];
 		if (!page || page > pages.items.count) continue;
 		NSUInteger index = [lookup indexOfPath:pages.items[page - 1]];
@@ -451,6 +460,51 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	return unique;
 }
 
+// Only the images common to both views share a reading order. Covers and
+// child folders retain their places in the directory, including in shuffle.
+- (BOOL)followImages:(COReadingSequence *)images settings:(COReadingSettings)settings
+			shuffled:(BOOL)shuffled keepAnchor:(BOOL)keepAnchor
+{
+	if (!_readingSequence.listing || !images.loader.usesImagePages) return NO;
+	COImageLoader *loader = _readingSequence.loader;
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
+	NSMutableArray *files = [NSMutableArray array];
+	NSMutableSet *remaining = [NSMutableSet set];
+	for (NSString *image in images.items) {
+		NSUInteger index = [lookup indexOfPath:image];
+		if (index == NSNotFound || [loader isCoverAtIndex:(int)index]) continue;
+		NSString *file = _readingSequence.items[index];
+		if ([remaining containsObject:file]) continue;
+		[remaining addObject:file];
+		[files addObject:file];
+	}
+	if (!files.count) return NO;
+	_followsReader = YES;
+	_canSortByDate = images.loader.canSortByDate;
+	_readMode = settings.readMode;
+	NSString *anchor = keepAnchor && _thumbnailAnchorPage > 0 && _thumbnailAnchorPage <= _readingSequence.items.count
+		? _readingSequence.items[_thumbnailAnchorPage - 1] : nil;
+	if (!shuffled && (_sortMode != settings.sortMode || _sortDescending != settings.descending))
+		[loader sortBy:settings.sortMode descending:settings.descending];
+	_unshuffledSortMode = settings.sortMode;
+	_sortMode = shuffled ? 1 : settings.sortMode;
+	_sortDescending = settings.descending;
+	NSMutableArray *order = [loader.pathArray mutableCopy];
+	// Consume each matched directory entry once, using its actual spelling.
+	NSUInteger next = 0;
+	for (NSUInteger i = 0; i < order.count && remaining.count; ++i) {
+		if (![remaining containsObject:order[i]]) continue;
+		[remaining removeObject:order[i]];
+		order[i] = files[next++];
+	}
+	if (![loader.pathArray isEqualToArray:order]) [loader replaceOrder:order];
+	if ([order isEqualToArray:_readingSequence.items]) return NO;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
+	NSUInteger index = anchor ? [order indexOfObject:anchor] : NSNotFound;
+	_thumbnailAnchorPage = index == NSNotFound ? 1 : (int)index + 1;
+	return YES;
+}
+
 - (COGridSettingsChange)applySettings:(COReadingSettings)settings
 {
 	BOOL order = _unshuffledSortMode != settings.sortMode || _sortDescending != settings.descending;
@@ -458,6 +512,7 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	_readMode = settings.readMode;
 	if (_sortMode == 1) {
 		// The new defaults take effect when the user leaves shuffle.
+		[_shuffle useSavedOrderDescending:settings.descending];
 		_unshuffledSortMode = settings.sortMode;
 		_sortDescending = settings.descending;
 	} else if (order && _readingSequence.items.count) {
@@ -478,9 +533,14 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		_pairings = _shuffle.orderedPairings;
 		_shuffle = nil;
 	}
+	if (loader.usesDocumentPages && _sortDescending != descending) {
+		_storedBookmarks = COReversedBookmarks(_storedBookmarks, ordered.count);
+		_pairings = COReversedPairings(_pairings, ordered.count);
+		ordered = ordered.reverseObjectEnumerator.allObjects;
+	}
 	[loader sortBy:mode descending:descending];
 	if (mode == 1 && loader.supportsSpreads) {
-		_shuffle = [[COBookShuffle alloc] initWithOrderedPages:ordered descending:_sortDescending
+		_shuffle = [[COBookShuffle alloc] initWithOrderedPages:ordered descending:descending
 			displayedPages:loader.pathArray pairings:_pairings];
 		_storedBookmarks = [_shuffle bookmarksForDisplay:_storedBookmarks];
 		_pairings = nil;

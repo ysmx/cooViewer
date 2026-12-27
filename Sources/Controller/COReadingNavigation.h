@@ -2,7 +2,8 @@
 #import "COImageLoader.h"
 #import "COReadingSettings.h"
 
-@class COReadingSequence, COReadingPosition, COThumbnailPage, COBookmarkRevision, COFolderViewState;
+@class COReadingSequence, COReadingPosition, COThumbnailPage, COFolderViewState;
+@class COFolderThumbnailBatch;
 
 typedef NS_ENUM(NSInteger, COOpenPurpose) {
 	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenExplore
@@ -153,6 +154,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 @property (atomic, strong) COImageSource *cover;
 @property (nonatomic, copy) NSArray *pages;
 @property (atomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
+@property (atomic, strong) COFolderThumbnailBatch *folderBatch;
 @end
 
 // A position, its order and its bookmarks must come from the same sequence.
@@ -167,7 +169,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 - (int)sortMode;
 - (int)unshuffledSortMode;
 - (BOOL)sortDescending;
+- (BOOL)canSortByDate;
 - (NSArray<NSDictionary *> *)bookmarkArray;
 - (NSArray<NSDictionary *> *)availableBookmarks;
-- (NSUndoManager *)bookmarkUndoManager;
 @end

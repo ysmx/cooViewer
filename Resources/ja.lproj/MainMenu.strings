@@ -421,9 +421,6 @@
 /* Class = "NSMenu"; title = "Menu"; ObjectID = "2256"; */
 "2256.title" = "Menu";
 
-/* Class = "NSMenuItem"; title = "Add Bookmark"; ObjectID = "2257"; */
-"2257.title" = "ブックマークを追加";
-
 /* Class = "NSMenuItem"; title = "Toggle Spread"; ObjectID = "2258"; */
 "2258.title" = "見開きを切り替える";
 

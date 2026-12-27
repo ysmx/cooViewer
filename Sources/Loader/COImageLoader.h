@@ -90,6 +90,8 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 @property (nonatomic, readonly) BOOL isBookShelf;
 // Use usesImagePages for rendering and original-file identity.
 @property (nonatomic, readonly) BOOL usesImagePages;
+// Only archives and PDFs address saved pages by number in page order.
+@property (nonatomic, readonly) BOOL usesDocumentPages;
 // The following two distinguish existing history records and return paths.
 @property (nonatomic, readonly) BOOL isPhotoSequence;
 @property (nonatomic, readonly) BOOL isImageFolderBook;

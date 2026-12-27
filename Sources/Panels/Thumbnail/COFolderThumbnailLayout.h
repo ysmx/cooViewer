@@ -23,7 +23,7 @@ typedef NSArray<NSString *> *(^COThumbnailImageOrder)(NSArray<NSString *> **mark
 // Immutable inputs. A serial thumbnail worker discovers the pairs needed
 // by a viewport and reuses them for paging, resizing and filtering.
 @interface COFolderThumbnailLayout : NSObject
-@property (nonatomic, readonly) BOOL readsSpreads, readFromLeft, followsReader, canEditPairs;
+@property (nonatomic, readonly) BOOL readsSpreads, followsReader, canEditPairs;
 @property (nonatomic, readonly) COReadingSequence *listing;
 - (instancetype)initWithListing:(COReadingSequence *)listing reader:(COReadingSequence *)images
 		readMode:(int)mode displayed:(NSRange)range marks:(NSArray *)marks threshold:(int)limit;

@@ -108,6 +108,7 @@
 - (void)composeImage;
 - (void)clearDisplayedPages;
 - (void)imageDisplay;
+- (void)imageDisplayAllowingSpread:(BOOL)allowSpread;
 - (void)rememberCurrentPosition;
 - (void)performSwitchback;
 - (void)cancelSwitchback;
@@ -155,6 +156,8 @@
 - (void)co_performBackskip:(int)value;
 - (NSImage *)co_imageForFullSizeDisplay:(NSImage *)image;
 - (void)goToPar:(float)par;
+- (ThumbnailController *)activeGrid;
+- (NSUndoManager *)bookmarkUndoManager;
 - (void)addBookmark;
 - (BOOL)isBookmarkedPage:(int)page;
 - (BOOL)removeBookmark;

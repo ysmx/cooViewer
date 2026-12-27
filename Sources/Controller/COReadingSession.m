@@ -39,6 +39,7 @@
 	if (_descending == descending) return NO;
 	_descending = descending;
 	_orderedPages = _orderedPages.reverseObjectEnumerator.allObjects;
+	_orderedPairings = COReversedPairings(_orderedPairings, _orderedPages.count);
 	_display = _display.reverseObjectEnumerator.allObjects;
 	NSMutableArray *saved = [NSMutableArray arrayWithCapacity:_saved.count];
 	for (NSNumber *index in _saved) [saved addObject:@(_saved.count - 1 - index.unsignedIntegerValue)];
@@ -270,18 +271,17 @@ static id<NSCopying> COFolderKey(NSString *path, NSDictionary *reference)
 	_folders[key] = state;
 }
 
-- (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference
+- (void)setFolderAtPath:(NSString *)path reference:(NSDictionary *)reference shuffledNames:(NSArray<NSString *> *)names
 {
-	if (!sequence.loader.listsFolderItems || !sequence.root.length || (!shuffled && !_folders.count)) return;
-	id<NSCopying> key = COFolderKey(sequence.root, reference);
-	[self storeFolder:key names:shuffled ? COFolderItemNames(sequence.items) : nil overrides:_folders[key].overrides];
+	if (!path.length || (!names && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(path, reference);
+	[self storeFolder:key names:names overrides:_folders[key].overrides];
 }
 
-- (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
-				   reference:(NSDictionary *)reference
+- (void)updateFolderAtPath:(NSString *)path reference:(NSDictionary *)reference changes:(NSDictionary *)changes saved:(BOOL)saved
 {
-	if (!sequence.loader.listsFolderItems || !sequence.root.length || (saved && !_folders.count)) return;
-	id<NSCopying> key = COFolderKey(sequence.root, reference);
+	if (!path.length || (saved && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(path, reference);
 	COFolderViewState *previous = _folders[key];
 	NSMutableDictionary *overrides = [previous.overrides mutableCopy] ?: [NSMutableDictionary new];
 	if (!changes) [overrides removeAllObjects];
@@ -290,6 +290,20 @@ static id<NSCopying> COFolderKey(NSString *path, NSDictionary *reference)
 		for (NSString *field in changes) overrides[field] = saved ? nil : changes[field];
 	}
 	[self storeFolder:key names:previous.shuffledNames overrides:overrides];
+}
+
+- (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference
+{
+	if (!sequence.loader.listsFolderItems) return;
+	[self setFolderAtPath:sequence.root reference:reference
+			shuffledNames:shuffled ? COFolderItemNames(sequence.items) : nil];
+}
+
+- (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
+				   reference:(NSDictionary *)reference
+{
+	if (!sequence.loader.listsFolderItems) return;
+	[self updateFolderAtPath:sequence.root reference:reference changes:changes saved:saved];
 }
 
 - (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence

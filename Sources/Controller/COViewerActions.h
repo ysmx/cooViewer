@@ -61,8 +61,6 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (BOOL)readPosition:(COReadingPosition *)position;
 - (BOOL)openPosition:(COReadingPosition *)position;
 - (void)revealPosition:(COReadingPosition *)position;
-- (void)addBookmarkAtPosition:(COReadingPosition *)position;
-- (BOOL)removeBookmarkAtPosition:(COReadingPosition *)position;
 - (void)toggleSpreadAtPosition:(COReadingPosition *)position;
 @end
 

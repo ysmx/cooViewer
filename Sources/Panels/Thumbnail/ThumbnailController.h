@@ -97,12 +97,13 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)showThumbnail:(int)nowPage;
 - (void)prepareFolderGrid;
-- (void)displayExplorationAtPage:(int)page;
+- (void)displayExplorationAtPage:(int)page prepared:(COBookPresentation *)prepared;
 - (BOOL)awaitingFolderItems;
 - (BOOL)deferMoveUntilListed:(void (^)(ThumbnailController *grid))move;
 - (void)refreshGridAtPage:(int)page;
 - (NSOperation *)prepareGridFor:(COReadingSequence *)sequence presentation:(COBookPresentation *)presentation
-					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
+					  bookmarks:(NSArray<NSDictionary *> *)targets fromEnd:(BOOL)back
+						 layout:(COFolderThumbnailLayout *)layout canPair:(BOOL (^)(NSSize, int, BOOL))canPair;
 - (void)showThumbnail:(int)page prepared:(NSDictionary<NSString *, COThumbnailPage *> *)pages;
 - (void)cancelDeferredMove;
 -(void)setImageCells:(BOOL)back;
@@ -127,8 +128,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 - (void)performGridAction:(NSInteger)action repeating:(BOOL)repeating;
 - (void)refreshPositionKeys;
 - (void)populateShortcutPositions:(ShortcutContext *)context;
-- (NSUndoManager *)bookmarkUndoManager;
-- (void)refreshBookmarkIndicators;
 -(IBAction)sort:(id)sender;
 -(IBAction)next:(id)sender;
 -(IBAction)prev:(id)sender;

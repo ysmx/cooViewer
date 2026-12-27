@@ -80,6 +80,8 @@ FOUNDATION_EXPORT COReadingSettings COResolveViewSettings(NSUserDefaults *defaul
 @property (nonatomic, readonly) COReadingLocation *remembered, *returnLocation;
 @property (nonatomic, readonly) COSwitchbackMove *pending;
 - (COFolderViewState *)stateForFolder:(NSString *)path reference:(NSDictionary *)reference;
+- (void)setFolderAtPath:(NSString *)path reference:(NSDictionary *)reference shuffledNames:(NSArray<NSString *> *)names;
+- (void)updateFolderAtPath:(NSString *)path reference:(NSDictionary *)reference changes:(NSDictionary *)changes saved:(BOOL)saved;
 - (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference;
 - (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
 				   reference:(NSDictionary *)reference;

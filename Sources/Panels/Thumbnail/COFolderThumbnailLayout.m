@@ -48,7 +48,6 @@
 	if (!(self = [super init]) || !listing.listing) return nil;
 	_listing = listing;
 	_readsSpreads = mode < 2;
-	_readFromLeft = mode & 1;
 	_limit = limit;
 	_prepareOrder = [order copy];
 	_resolved = [NSMutableDictionary new];
@@ -215,9 +214,8 @@ static NSString *COFolderItemRanges(NSArray<COThumbnailSlot *> *slots, NSUIntege
 			if (!slot || owner.cancelled) return nil;
 			[marked addObject:slot];
 		}
-		slots = [marked.array sortedArrayUsingComparator:^NSComparisonResult(COThumbnailSlot *a, COThumbnailSlot *b) {
-			return [@(MIN(a.first, a.last)) compare:@(MIN(b.first, b.last))];
-		}];
+		// Preserve registration order, collapsing a marked spread only once.
+		slots = marked.array;
 	}
 	if (ordinal < 0) {
 		if (!bookmarks) {
@@ -246,12 +244,18 @@ static NSString *COFolderItemRanges(NSArray<COThumbnailSlot *> *slots, NSUIntege
 	if (!first) selected = -1;
 	else if (!_resolved[@(selected)] || ![visible containsObject:_resolved[@(selected)]]) {
 		selected = first.first;
-		if (bookmarks) {
-			for (NSDictionary *mark in bookmarks) {
-				int index = [mark[@"page"] intValue] - 1;
-				if ([first containsIndex:index]) { selected = index; break; }
-			}
+	}
+	if (bookmarks && selected >= 0) {
+		// The visible member of a marked pair can itself be unmarked.
+		// Keep the marked file when toggling the grid back to singles.
+		COThumbnailSlot *slot = _resolved[@(selected)];
+		int target = -1;
+		for (NSDictionary *mark in bookmarks) {
+			int index = [mark[@"page"] intValue] - 1;
+			if (index == selected) { target = index; break; }
+			if (target < 0 && [slot containsIndex:index]) target = index;
 		}
+		if (target >= 0) selected = target;
 	}
 	NSString *status = bookmarks ? (grids ? [NSString stringWithFormat:@"%i/%i", ordinal + 1, grids]
 		: NSLocalizedString(@"No Bookmarks", @"")) : COFolderItemRanges(visible, _listing.items.count);

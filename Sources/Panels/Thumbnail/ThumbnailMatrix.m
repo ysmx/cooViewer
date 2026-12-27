@@ -127,11 +127,6 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	[super dealloc];
 }
 
-- (BOOL)isBookmarkedPosition:(COReadingPosition *)position
-{
-	return position && (position == _position ? _firstBookmarked : position == _pairedPosition && _secondBookmarked);
-}
-
 - (int)bookmarkPage
 {
 	return _firstBookmarked ? _position.index + 1 : _secondBookmarked ? _pairedPosition.index + 1 : 0;
@@ -318,14 +313,6 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 		@"row":@(row), @"column":@(column), @"left":@(b)}];
 }
 
-- (void)removeBookmarkIconAtRow:(int)row column:(int)column
-{
-	NSIndexSet *indexes = [bmarray indexesOfObjectsPassingTest:^BOOL(NSDictionary *icon, NSUInteger index, BOOL *stop) {
-		return [icon[@"row"] intValue] == row && [icon[@"column"] intValue] == column;
-	}];
-	[bmarray removeObjectsAtIndexes:indexes];
-}
-
 - (void)resetGridOverlays
 {
 	[bmarray removeAllObjects];
@@ -486,14 +473,8 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 		COThumbnailLayout layout = [cell layoutForFrame:[self cellFrameAtRow:row column:column]];
 		if (NSPointInRect(point, layout.second.bounds)) reference.target = cell.pairedPosition;
 	}
-	BOOL marked = [cell isBookmarkedPosition:reference.target];
 	for (NSMenuItem *item in menu.itemArray) {
-		if (item.isSeparatorItem) continue;
-		if (item.tag == COThumbnailAddBookmark) {
-			if (marked) item.tag = COThumbnailRemoveBookmark;
-			item.title = marked ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
-		}
-		item.representedObject = reference;
+		if (!item.isSeparatorItem) item.representedObject = reference;
 	}
 	return menu;
 }
@@ -510,11 +491,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	id target = item.representedObject;
 	if ([target isKindOfClass:COThumbnailReference.class]) {
 		COThumbnailReference *reference = target;
-		COThumbnailCell *cell = reference.currentCell;
-		if (!reference.target) return nil;
-		if ((item.tag == COThumbnailAddBookmark || item.tag == COThumbnailRemoveBookmark) &&
-			[cell isBookmarkedPosition:reference.target] != (item.tag == COThumbnailRemoveBookmark)) return nil;
-		return cell;
+		return reference.target ? reference.currentCell : nil;
 	}
 	if ([target isKindOfClass:COReadingPosition.class]) {
 		for (COThumbnailCell *cell in self.cells)

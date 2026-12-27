@@ -2314,11 +2314,6 @@ Gw
         </customObject>
         <menu title="Menu" id="2256" userLabel="ThumbnailMenu">
             <items>
-                <menuItem title="Add Bookmark" tag="1" id="2257">
-                    <connections>
-                        <action selector="contextAction:" target="1113" id="2265"/>
-                    </connections>
-                </menuItem>
                 <menuItem title="Toggle Spread" tag="11" id="2258">
                     <connections>
                         <action selector="contextAction:" target="1113" id="2266"/>

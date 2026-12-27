@@ -19,8 +19,8 @@
 	if ((self = [super init])) {
 		_sequence = sequence;
 		_index = index;
-		_pages = [initial copy];
-		_count = MIN(count, (NSInteger)sequence.items.count - index);
+		_count = index < 0 ? 0 : MAX(0, MIN(count, (NSInteger)sequence.items.count - index));
+		_pages = initial.count > _count ? [initial subarrayWithRange:NSMakeRange(0, _count)] : [initial copy];
 		_prefetch = prefetch;
 		self.qualityOfService = prefetch ? NSQualityOfServiceUtility : NSQualityOfServiceUserInitiated;
 	}

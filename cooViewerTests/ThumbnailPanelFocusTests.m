@@ -157,6 +157,19 @@
 	XCTAssertFalse(thumbnails.requestedKey);
 }
 
+- (void)testReactivationReturnsKeysToVisibleGridWhenNoWindowIsKey
+{
+	ActivationTestWindow *reader = [ActivationTestWindow new];
+	reader.showing = YES;
+	ActivationTestWindow *thumbnails = [ActivationTestWindow new];
+	thumbnails.showing = YES;
+	[self.viewer setValue:reader forKey:@"window"];
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	[self.grid setValue:thumbnails forKey:@"panel"];
+	[self.viewer applicationDidBecomeActive:nil];
+	XCTAssertTrue(thumbnails.requestedKey);
+}
+
 - (void)testThumbnailSortMenuFitsItsLongestLocalizedTitleBesideDescending
 {
 	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];

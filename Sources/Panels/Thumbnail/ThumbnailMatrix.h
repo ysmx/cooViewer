@@ -3,11 +3,8 @@
 #import <Cocoa/Cocoa.h>
 @class COFolderPreview, COReadingPosition, COThumbnailCell;
 
-// The template uses 1, 2 and 11. The bookmark action is fixed when the menu opens.
 typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
-	COThumbnailAddBookmark = 1,
 	COThumbnailReveal = 2,
-	COThumbnailRemoveBookmark = 3,
 	COThumbnailToggleSpread = 11
 };
 
@@ -29,7 +26,6 @@ typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
 @property (nonatomic) BOOL current;
 @property (nonatomic) BOOL firstBookmarked, secondBookmarked;
 @property (nonatomic, readonly) int bookmarkPage;
-- (BOOL)isBookmarkedPosition:(COReadingPosition *)position;
 @end
 
 @interface ThumbnailMatrix : NSMatrix
@@ -45,7 +41,6 @@ typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
 @property (nonatomic) int selectedShelfPage;
 @property (nonatomic, readonly) COReadingPosition *pressedPosition;
 - (void)setBookmarkIconAtRow:(int)row column:(int)column left:(BOOL)b;
-- (void)removeBookmarkIconAtRow:(int)row column:(int)column;
 - (void)resetGridOverlays;
 - (COReadingPosition *)positionForContextItem:(NSMenuItem *)item;
 - (COThumbnailCell *)cellForContextItem:(NSMenuItem *)item;

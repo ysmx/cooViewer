@@ -97,6 +97,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 @interface ThumbnailController (GridCommands)
 - (COThumbnailCell *)cellForPosition:(COReadingPosition *)position;
 - (BOOL)usesSpreads;
+- (BOOL)defaultSpreads;
 - (int)pairingPageForCell:(COThumbnailCell *)cell;
 - (COReadingPosition *)readingPositionForCell:(COThumbnailCell *)cell;
 - (void)performGridCommand:(COViewerCommand *)command repeating:(BOOL)repeating;
@@ -123,6 +124,7 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	int sortMode;
 	int preShuffleSortMode;  // sort mode to restore when shuffle is deactivated
 	BOOL sortDescending;
+	BOOL savedPageOrderDescending;
 	int readMode;
 	COBookmarkMove *bookmarkMove;
 	COBookRecords *bookRecords;
@@ -133,7 +135,6 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	BOOL shortcutRefreshPending;
 }
 - (COBookRecords *)bookRecords;
-- (ThumbnailController *)activeGrid;
 - (COViewerCommand *)commandForAction:(int)action;
 - (BOOL)performNavigationCommand:(COViewerCommand *)command;
 - (void)clearShelfCovers;
@@ -144,6 +145,9 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 - (NSDictionary *)historyEntry:(NSString *)list path:(NSString *)path loader:(COImageLoader *)loader index:(int *)index;
 - (void)openPageLoadDidFinish:(NSDictionary *)loadInfo;
 - (void)finishExploration:(NSDictionary *)info;
+- (COGridExploration *)explorationForListing:(NSDictionary *)info record:(NSDictionary *)record;
+- (void)publishExploration:(COGridExploration *)grid prepared:(COBookPresentation *)prepared;
+- (void)prepareImageGridForOpening:(NSMutableDictionary *)info read:(COReaderLoad *)read last:(BOOL)last;
 - (void)dismissExploration;
 - (NSRange)rangeForLocation:(COReadingLocation *)location loader:(COImageLoader *)loader relocating:(BOOL)relocate;
 - (void)applyLayoutSettings;
@@ -1023,8 +1027,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	if (preservedCoverPage) return @(preservedCoverPage);
 	NSNumber *page = [self savedPageForLoader:imageLoader historyPath:nil progress:nil];
 	// File references have already been located in the displayed order.
-	return page && readingSession.bookShuffle && !imageLoader.usesImagePages ?
-		@([readingSession.bookShuffle displayIndexForSavedIndex:page.intValue]) : page;
+	if (!page || !imageLoader.usesDocumentPages) return page;
+	int index = [self translatePageOrder:page.intValue];
+	return @(readingSession.bookShuffle ? [readingSession.bookShuffle displayIndexForSavedIndex:index] : index);
 }
 
 - (int)resumeIndexForLoader:(COImageLoader *)loader historyPath:(NSString *)path progress:(NSDictionary *)progress
@@ -1126,15 +1131,19 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	return exploration.readingSequence ?: readingSequence;
 }
 
+- (BOOL)readsSubfolders
+{
+	// A shelf only enumerates direct children. Opening a document from it
+	// still needs the reading depth for the next volume.
+	return imageLoader.listsFolderItems ? readSubFolder : readingSequence.recursive;
+}
+
 - (COOpenIntent *)siblingIntent:(COOpenPurpose)purpose
 {
 	BOOL items = imageLoader.listsFolderItems || documentBrowser;
 	BOOL grid = documentBrowser ? documentBrowser.grid : self.activeGrid != nil;
-	// A listing always has direct children. The depth for reading the
-	// next volume belongs to the reading session, even across a document.
-	BOOL recursive = imageLoader.listsFolderItems ? readSubFolder : readingSequence.recursive;
 	return [COOpenIntent open:purpose content:items ? COFolderItems : COFolderPages
-		recursive:recursive grid:grid];
+		recursive:self.readsSubfolders grid:grid];
 }
 
 - (void)requestSibling:(COSiblingAction)action start:(COSiblingStart)start surface:(COInputSurface)surface
@@ -1535,14 +1544,27 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		return;
 	}
 
+	// The grid can move between chapters inside the already open volume.
+	// Resolve that destination in the existing order, just like a position key.
+	BOOL last = move.start == COSiblingLastPage;
+	if (intent.grid && (move || named) && loader.usesImagePages && imageLoader.usesImagePages &&
+		readingSequence.recursive && !COPathsEqualForHistoryLookup(loader.filePath, readingSequence.root)) {
+		NSSet *chapter = [NSSet setWithArray:loader.pathArray];
+		NSUInteger index = [readingSequence.items indexOfObjectWithOptions:last ? NSEnumerationReverse : 0
+			passingTest:^BOOL(NSString *path, NSUInteger i, BOOL *stop) { return [chapter containsObject:path]; }];
+		if (index != NSNotFound) {
+			info[@"volume"] = readingSequence;
+			info[@"presentation"] = [[[COBookPresentation alloc] initWithExploration:self settings:nil
+				orderedPages:nil atIndex:(int)index] autorelease];
+		}
+	}
 	// An explicit bookmark already identified its settings. Never ask to
 	// adopt another book's settings or resume its last page during a cycle.
-	COBookPresentation *incoming = bookmarks ? [self presentationForLoader:loader settings:info[@"bookmarkRecord"]
-		key:info[@"bookmarkKey"] recovery:nil] : [self presentationForLoader:loader overrides:nil];
+	COBookPresentation *incoming = info[@"presentation"] ?: (bookmarks ? [self presentationForLoader:loader settings:info[@"bookmarkRecord"]
+		key:info[@"bookmarkKey"] recovery:nil] : [self presentationForLoader:loader overrides:nil]);
 	if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
 	NSDictionary *settings = incoming.settings;
-	BOOL last = move.start == COSiblingLastPage;
-	incoming.anchor = last ? loader.itemCount - 1 : (named || move.start == COSiblingResume) ?
+	if (!info[@"volume"]) incoming.anchor = last ? loader.itemCount - 1 : (named || move.start == COSiblingResume) ?
 		[self resumeIndexForLoader:loader historyPath:incoming.recoveryPath progress:nil] : 0;
 	// Restoring settings or asking to resume can run a nested event loop.
 	if (move != siblingMove || (jump && jump != readingSession.pending) || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
@@ -1578,18 +1600,17 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		[self openPageLoadDidFinish:info];
 		return;
 	}
-	COReadingSequence *sequence = [[[COReadingSequence alloc] initWithLoader:loader outerArchive:nil] autorelease];
+	COReadingSequence *sequence = info[@"volume"] ?: [[[COReadingSequence alloc] initWithLoader:loader outerArchive:nil] autorelease];
 	if (jump) {
 		[self prepareSwitchback:jump sequence:sequence index:incoming.anchor opening:info];
 		return;
 	}
 	NSOperation *read;
 	if (grid) {
-		NSMutableArray *marks = [NSMutableArray arrayWithArray:loader.usesImagePages ?
-			[self marksForImagePairings:settings[@"imagePairings"] loader:loader] : settings[@"marks"] ?: @[]];
+		NSMutableArray *marks = [NSMutableArray arrayWithArray:settings[@"marks"] ?: @[]];
 		[Controller removeSupersededPagePairingsFrom:marks];
 		int limit = singleSetting;
-		read = [thumController prepareGridFor:sequence presentation:incoming bookmarks:targets fromEnd:last canPair:^BOOL(NSSize size, int page, BOOL previous) {
+		read = [thumController prepareGridFor:sequence presentation:incoming bookmarks:targets fromEnd:last layout:nil canPair:^BOOL(NSSize size, int page, BOOL previous) {
 			return [sequence canStartSpreadAtIndex:page - (previous ? 2 : 1)] && COCanPair(size, page, previous, marks, limit);
 		}];
 	} else if (loader.isBookShelf) {
@@ -1601,7 +1622,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		read = [cover autorelease];
 	} else {
 		NSUInteger width = COReadsSpreads(loader, incoming.readMode) ? MIN(2, loader.itemCount) : 1;
-		int first = last ? loader.itemCount - (int)width : incoming.anchor;
+		if (last && ![sequence canStartSpreadAtIndex:incoming.anchor - 1]) width = 1;
+		int first = last ? incoming.anchor + 1 - (int)width : incoming.anchor;
 		read = [[[COReaderLoad alloc] initWithSequence:sequence index:first initial:@[] count:width prefetch:NO] autorelease];
 	}
 	move.preparation = read;
@@ -1610,12 +1632,89 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	// operation was cancelled between decoding and the next main-loop turn.
 	NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
 		if (read.cancelled || move != siblingMove || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
-		if ([read isKindOfClass:COReaderLoad.class]) incoming.pages = ((COReaderLoad *)read).pages;
+		if ([read isKindOfClass:COReaderLoad.class]) {
+			incoming.pages = ((COReaderLoad *)read).pages;
+			if (thumController && intent.grid && loader.usesImagePages && incoming.pages.count) {
+				[self prepareImageGridForOpening:info read:(COReaderLoad *)read last:last];
+				return;
+			}
+		}
 		[self openPageLoadDidFinish:info];
 	}];
 	[publish addDependency:read];
 	[NSOperationQueue.mainQueue addOperation:publish];
 	[lookaheadQueue addOperation:read];
+}
+
+// Keep the old directory, history and keyboard targets together until the
+// first screen of the destination directory can replace them in one turn.
+- (void)prepareImageGridForOpening:(NSMutableDictionary *)info read:(COReaderLoad *)read last:(BOOL)last
+{
+	COReadingSequence *images = read.sequence;
+	COBookPresentation *incoming = info[@"presentation"];
+	COSiblingMove *move = info[@"move"];
+	NSArray *marks = info[@"volume"] ? [[marksArray copy] autorelease] :
+		[self marksForImagePairings:incoming.settings[@"imagePairings"] loader:images.loader];
+	BOOL pair = incoming.pages.count == 2 && [images canStartSpreadAtIndex:read.index] &&
+		COCanPair([incoming.pages[0] size], read.index + 1, NO, marks, singleSetting) &&
+		COCanPair([incoming.pages[1] size], read.index + 2, YES, marks, singleSetting);
+	NSRange shown = NSMakeRange(last && !pair ? incoming.anchor : read.index, pair ? 2 : 1);
+	NSString *child = images.items[incoming.anchor], *path = child.stringByDeletingLastPathComponent;
+	NSMutableDictionary *listing = [NSMutableDictionary dictionaryWithDictionary:@{
+		@"path":path, @"gridChild":child, @"defaultRecursive":@(readSubFolder)
+	}];
+	listing[@"folderState"] = [readingSession stateForFolder:path reference:nil];
+	NSBlockOperation *enumerate = [NSBlockOperation blockOperationWithBlock:^{
+		if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+		NSMutableDictionary *thread = NSThread.currentThread.threadDictionary;
+		thread[@"COOpenPageLoadSequence"] = info[@"sequence"];
+		@try {
+			listing[@"loader"] = [[[COImageLoader alloc] initWithPath:path readSubFolder:NO
+				controller:self folderContent:COFolderItems] autorelease];
+			if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+			[self prepareExploration:listing];
+		} @finally {
+			[thread removeObjectForKey:@"COOpenPageLoadSequence"];
+		}
+		[NSOperationQueue.mainQueue addOperationWithBlock:^{
+			if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+			COImageLoader *loader = listing[@"loader"];
+			COBookPresentation *view = listing[@"presentation"];
+			if (!view) {
+				[self cancelPendingNavigation];
+				if (![self openSiblingAfterRejected:info]) [self reportOpeningFailure:loader.loadError atPath:path];
+				return;
+			}
+			COGridExploration *grid = [self explorationForListing:listing record:view.settings];
+			COReadingSettings settings = {incoming.readMode, incoming.unshuffledSortMode, incoming.descending};
+			if ([grid followImages:images settings:settings shuffled:info[@"volume"] && sortMode == 1 keepAnchor:YES])
+				grid.storedBookmarks = [self mappedShelfBookmarks:grid.storedBookmarks loader:loader];
+			grid.hasExplicitAnchor = YES;
+			if (move && move.start == COSiblingFirstPage) grid.thumbnailAnchorPage = 1;
+			else if (last) grid.thumbnailAnchorPage = loader.itemCount;
+			view.anchor = grid.thumbnailAnchorPage - 1;
+			if (thumController.bookmarksOnly) {
+				NSArray *saved = info[@"volume"] ? bookmarkArray : [self bookmarksForLoader:images.loader settings:incoming.settings];
+				[grid projectBookmarks:saved fromSequence:images];
+			}
+			COFolderThumbnailLayout *layout = [[[COFolderThumbnailLayout alloc] initWithListing:grid.readingSequence
+				reader:images readMode:incoming.readMode displayed:shown marks:marks threshold:singleSetting] autorelease];
+			NSOperation *preview = [thumController prepareGridFor:grid.readingSequence presentation:view
+				bookmarks:grid.availableBookmarks fromEnd:last layout:layout canPair:nil];
+			move.preparation = preview;
+			NSBlockOperation *publish = [NSBlockOperation blockOperationWithBlock:^{
+				if (preview.cancelled || ![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
+				info[@"imageGrid"] = grid;
+				info[@"gridPresentation"] = view;
+				[self openPageLoadDidFinish:info];
+			}];
+			[publish addDependency:preview];
+			[NSOperationQueue.mainQueue addOperation:publish];
+			[lookaheadQueue addOperation:preview];
+		}];
+	}];
+	move.preparation = enumerate;
+	[COImageRequests enqueueRead:enumerate priority:COReadSelected];
 }
 
 - (BOOL)isCurrentOpenPageLoadSequence:(NSNumber *)sequenceNumber
@@ -1673,97 +1772,98 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	bookmarkRevision = [[COBookmarkRevision revisionOfRecord:record] retain];
 }
 
+// A temporary reversal changes the screen but leaves the numbers on disk
+// in the order used when the document is next opened. A shuffle is applied
+// *after* this conversion and removed before converting back.
+- (int)translatePageOrder:(int)index
+{
+	return imageLoader.usesDocumentPages && savedPageOrderDescending != sortDescending &&
+		index >= 0 && index < self.pageCount ? self.pageCount - 1 - index : index;
+}
+
+- (NSArray *)translateBookmarkOrder:(NSArray *)bookmarks
+{
+	return imageLoader.usesDocumentPages && savedPageOrderDescending != sortDescending ?
+		COReversedBookmarks(bookmarks, readingSequence.items.count) : bookmarks;
+}
+
 - (void)adoptBookmarksFromRecord:(NSDictionary *)record
 {
 	[self setBookmarkRevisionFromRecord:record];
-	NSArray *saved = [self bookmarksForLoader:imageLoader settings:record];
-	[bookmarkArray setArray:readingSession.bookShuffle && !imageLoader.usesImagePages ?
+	NSArray *saved = [self translateBookmarkOrder:[self bookmarksForLoader:imageLoader settings:record]];
+	[bookmarkArray setArray:readingSession.bookShuffle && imageLoader.usesDocumentPages ?
 		[readingSession.bookShuffle bookmarksForDisplay:saved] : saved];
 }
 
-- (void)reloadBookmarksFromRecord:(NSDictionary *)record context:(id<COReadingContext>)source
+- (void)reloadBookmarksFromRecord:(NSDictionary *)record
 {
-	[source.bookmarkUndoManager removeAllActions];
-	if (source == self) {
-		[self adoptBookmarksFromRecord:record];
-	} else {
-		exploration.revision = [COBookmarkRevision revisionOfRecord:record];
-		NSArray *saved = [self bookmarksForLoader:source.readingSequence.loader settings:record];
-		exploration.storedBookmarks = exploration.shuffle ? [exploration.shuffle bookmarksForDisplay:saved] : saved;
-	}
-	if (source != self.displayContext) {
-		if (!exploration.readingSequence.listing || !imageLoader.usesImagePages) return;
-		[exploration.bookmarkUndoManager removeAllActions];
-	}
+	[bookmarkUndoManager removeAllActions];
+	[self adoptBookmarksFromRecord:record];
 	[self setBookmarkMenu];
-	if (thumController.isVisible) [thumController refreshBookmarkIndicators];
 }
 
-- (NSArray *)editableBookmarksForContext:(id<COReadingContext>)source
+// Only edits in the image window and its horizontal folder browser reach
+// this point. Check the saved revision again before updating the record.
+- (BOOL)commitBookmarkList:(NSArray *)displayed
 {
-	if (source == self) return bookmarkArray;
-	return source == exploration ? exploration.storedBookmarks : nil;
-}
-
-// Resolve an edit once. Undo repeats it on the same record even after
-// reordering, or when the other record has a mark on the very same file.
-- (COReadingPosition *)bookmarkPositionForDisplay:(COReadingPosition *)position removing:(BOOL)removing
-{
-	if (![position belongsTo:self.displayContext.readingSequence] || position.displayedFileHasChanged) return nil;
-	if (!exploration || !position.sequence.listing || position.cover || !imageLoader.usesImagePages) return position;
-	NSUInteger page = COIndexOfPath(readingSequence.items, position.item);
-	if (page == NSNotFound || (removing && ![self isBookmarkedPage:(int)page + 1])) return position;
-	return [readingSequence positionAtIndex:(int)page];
-}
-
-// Called only by an explicit edit or its undo.
-// A stale projection cannot overwrite the result of an intervening edit.
-- (BOOL)commitBookmarkList:(NSArray *)displayed context:(id<COReadingContext>)source
-{
-	COReadingSequence *sequence = source.readingSequence;
-	if (![self referenceForLoader:sequence.loader] || !sequence.items.count) return NO;
-	if (source != self.displayContext && !(source == self && imageLoader.usesImagePages && exploration.readingSequence.listing))
-		return NO;
-	COGridExploration *folder = source == self ? nil : exploration;
-	NSString *key = [self keyForSettingsWithLoader:sequence.loader];
-	COBookShuffle *shuffle = folder ? folder.shuffle : readingSession.bookShuffle;
-	NSArray *saved = shuffle && !sequence.loader.usesImagePages ? [shuffle bookmarksForSaving:displayed] : displayed;
-	BOOL changed = [self.bookRecords replaceBookmarks:saved basedOn:folder ? folder.revision : bookmarkRevision forKey:key
-		reference:[self referenceForSettingsWithLoader:sequence.loader]];
+	if (self.activeGrid || !currentBookReference || !readingSequence.items.count) return NO;
+	NSString *key = self.keyForCurrentSettings;
+	COBookShuffle *shuffle = readingSession.bookShuffle;
+	NSArray *saved = [self translateBookmarkOrder:shuffle && imageLoader.usesDocumentPages ?
+		[shuffle bookmarksForSaving:displayed] : displayed];
+	BOOL changed = [self.bookRecords replaceBookmarks:saved basedOn:bookmarkRevision forKey:key
+		reference:self.referenceForCurrentSettings];
 	NSDictionary *record = [defaults dictionaryForKey:@"BookSettings"][key];
 	if (!changed) {
-		[self reloadBookmarksFromRecord:record context:source];
+		[self reloadBookmarksFromRecord:record];
 		[self setInfoString:NSLocalizedString(@"Bookmarks changed. Check the updated list.", @"")];
-	} else if (folder) {
-		folder.revision = [COBookmarkRevision revisionOfRecord:record];
-		folder.storedBookmarks = displayed ?: @[];
-	} else {
-		[self setBookmarkRevisionFromRecord:record];
-		[bookmarkArray setArray:displayed ?: @[]];
-		// Undo for an edit made through the panel belongs to that panel.
-		// The old reader indexes cannot undo a different list of entries.
-		if (exploration) [bookmarkUndoManager removeAllActions];
+		return NO;
 	}
-	return changed;
+	[self setBookmarkRevisionFromRecord:record];
+	[bookmarkArray setArray:displayed ?: @[]];
+	return YES;
 }
 
-- (void)useSavedBookOrderDescending:(BOOL)descending
+// A document's bookmark numbers change only when its regular page order
+// is saved. A temporary reversal and a shuffle leave the record untouched.
+- (void)saveOverrides:(NSDictionary *)changes reset:(BOOL)reset context:(id<COReadingContext>)source
 {
-	COBookShuffle *shuffle = readingSession.bookShuffle;
-	if (![shuffle useSavedOrderDescending:descending]) return;
-	// Change page numbers on the latest record. Displayed names may be stale.
-	NSString *key = nil;
-	[self bookSettingsAtPath:currentBookPath key:&key loader:imageLoader];
-	if (key) [self.bookRecords reverseBookmarkPagesForKey:key pageCount:shuffle.orderedPages.count];
-	[self adoptBookmarksFromRecord:key ? [defaults dictionaryForKey:@"BookSettings"][key] : nil];
-	[self setBookmarkMenu];
+	COImageLoader *loader = source.readingSequence.loader;
+	NSDictionary *reference = [self referenceForSettingsWithLoader:loader];
+	if (!reference) return;
+	// A nil change set without a reset means the shared defaults just changed.
+	BOOL updateOrder = loader.usesDocumentPages && (reset || !changes || changes[@"sortDescending"]);
+	BOOL saved = source == self ? savedPageOrderDescending : exploration.savedPageOrderDescending;
+	if (!changes && !reset && (!updateOrder || saved == source.sortDescending)) return;
+	NSString *key = [self keyForSettingsWithLoader:loader];
+	NSDictionary *previous = updateOrder ? [defaults dictionaryForKey:@"BookSettings"][key] : nil;
+	// Another window may already have numbered these pages in the new order.
+	BOOL numberedDescending = previous[@"sortDescending"] ? [previous[@"sortDescending"] boolValue] : saved;
+	BOOL reverse = updateOrder && numberedDescending != source.sortDescending;
+	BOOL edited = updateOrder && source == self && ![bookmarkRevision matches:previous reference:reference];
+	[self.bookRecords saveOverrides:changes reset:reset forKey:key reference:reference
+		reversingPages:reverse ? source.readingSequence.items.count : 0];
+	if (!updateOrder || (!reverse && !edited && saved == source.sortDescending)) return;
+	NSDictionary *record = [defaults dictionaryForKey:@"BookSettings"][key];
+	if (source == self) {
+		// Pending manual pairs use the saved order even while the window is shuffled.
+		if (saved != sortDescending && currentBookSetting[@"marks"])
+			currentBookSetting[@"marks"] = COReversedPairings(currentBookSetting[@"marks"], readingSequence.items.count);
+		savedPageOrderDescending = sortDescending;
+		if (edited) [bookmarkUndoManager removeAllActions];
+		[self adoptBookmarksFromRecord:record];
+		[self setBookmarkMenu];
+	} else {
+		exploration.savedPageOrderDescending = source.sortDescending;
+		NSArray *marks = [self bookmarksForLoader:loader settings:record];
+		exploration.storedBookmarks = exploration.shuffle ? [exploration.shuffle bookmarksForDisplay:marks] : marks;
+	}
 }
 
 - (void)saveCurrentBookSettingsResettingOverrides:(BOOL)reset
 {
 	if (!currentBookPath || !currentBookReference || (!reset && !currentBookSetting.count)) return;
-	[self.bookRecords saveOverrides:currentBookSetting reset:reset forKey:self.keyForCurrentSettings
-		reference:self.referenceForCurrentSettings];
+	[self saveOverrides:currentBookSetting reset:reset context:self];
 	[currentBookSetting removeAllObjects];
 }
 
@@ -1777,6 +1877,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	if (page < 0 || page >= readingSequence.items.count) return nil;
 	int displayed = page;
 	if (readingSession.bookShuffle) page = [readingSession.bookShuffle savedIndexForDisplayIndex:page];
+	page = [self translatePageOrder:page];
 	NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:currentBookReference];
 	NSDictionary *shelf = [self positionRecordForPath:currentBookPath field:@"shelfItem" loader:imageLoader];
 	entry[@"alternateShelfItem"] = shelf[@"alternateShelfItem"];
@@ -1951,7 +2052,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	BOOL siblingCover = move && move.start == COSiblingFirstPage;
 	NSDictionary *parent = [loadInfo[@"parents"] lastObject];
 	BOOL enteringChild = [parent[@"path"] isEqual:currentBookPath] ||
-		(self.isBookShelf && [loadInfo[@"fromShelf"] boolValue] && [loadInfo[@"path"] isEqual:currentBookPath]);
+		(self.isBookShelf && loadInfo[@"fromShelf"] && [loadInfo[@"path"] isEqual:currentBookPath]);
 	NSString *selection = enteringChild ? selectedImage ?: loadInfo[@"path"] : nil;
 	COBookPresentation *incoming = loadInfo[@"presentation"];
 	if (incoming) page = incoming.anchor;
@@ -1964,6 +2065,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			matchLoader:candidate defaultRecursive:readSubFolder];
 		incoming = [self presentationForLoader:candidate overrides:sameView ? currentBookSetting : nil];
 		if (![self isCurrentOpenPageLoadSequence:loadInfo[@"sequence"]]) return;
+		if (loadInfo[@"fromShelf"]) [incoming useListing:loadInfo[@"fromShelf"] forImages:candidate];
 		if (siblingCover) page = 0;
 		else if (!last && !target && !shelfItem && !loadInfo[@"page"]) {
 			NSDictionary *progress = reopening && (openRecentLimit > 0 || alwaysRememberLastPage)
@@ -1983,6 +2085,22 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	// Only the winning request may replace the displayed book.
 	CORequestedView requestedView = pendingOpen.view;
 	[self endPendingNavigation];
+	if (loadInfo[@"volume"]) {
+		[progressIndicator stopAnimation:self];
+		if (loadInfo[@"volume"] != readingSequence) return;
+		[self cancelInFlightLoadAndClearBuffer];
+		[self clearComposedImage];
+		nowPage = last ? incoming.anchor + 1 - (int)incoming.pages.count : incoming.anchor;
+		[imageMutableArray setArray:incoming.pages];
+		if (last && incoming.pages.count == 2 && !self.bufferFormsPair) {
+			[imageMutableArray removeObjectAtIndex:0];
+			++nowPage;
+		}
+		[self acceptMoveToPage:nowPage];
+		[self displayBufferedPages:self.bufferFormsPair ? 2 : 1 composed:nil];
+		[self publishExploration:loadInfo[@"imageGrid"] prepared:loadInfo[@"gridPresentation"]];
+		return;
+	}
 	id<COReadingContext> source = self.displayContext;
 	if (enteringChild && source.readingSequence.listing) {
 		[parentOrder release];
@@ -2095,6 +2213,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	NSString *key = nil;
 	NSDictionary *latest = [self bookSettingsAtPath:currentBookPath key:&key loader:imageLoader];
 	readingSession.bookShuffle = nil;
+	savedPageOrderDescending = COResolveReadingSettings(defaults, latest, imageLoader).descending;
 	[self adoptBookmarksFromRecord:[self publishNumberingForLoader:imageLoader key:key record:latest]];
 	[self beginBookShuffleFromPages:incoming.orderedBookPages pairings:incoming.shuffledPairings];
 
@@ -2121,7 +2240,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		[self goToLast];
 	} else {
 		[self lookahead];
-		[self imageDisplay];
+		[self imageDisplayAllowingSpread:![loadInfo[@"singleImage"] boolValue]];
 	}
 	[self setSameFolderMenu];
 	BOOL scrollToEnd = move ? move.scrollToEnd : [loadInfo[@"scrollToEnd"] boolValue];
@@ -2135,7 +2254,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	}
 	
 	if (bookmarks) [self setInfoString:loadInfo[@"bookmark"][@"name"]];
-	if (requestedView == COViewThumbnails ||
+	if (loadInfo[@"imageGrid"] && requestedView != COViewReader)
+		[self publishExploration:loadInfo[@"imageGrid"] prepared:loadInfo[@"gridPresentation"]];
+	else if (requestedView == COViewThumbnails ||
 		(requestedView == COViewAsRequested && [intent showsGridForLoader:imageLoader]))
 		[self presentThumbnailsWithPreparedPages:incoming.grid];
 	else if (self.activeGrid)
@@ -2372,7 +2493,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		if (index < readingSequence.items.count) {
 			[self cancelPendingNavigation];
 			[self dismissExploration];
-			[thumController displayExplorationAtPage:(int)index + 1];
+			[thumController displayExplorationAtPage:(int)index + 1 prepared:nil];
 			return YES;
 		}
 	}
@@ -2389,7 +2510,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	}
 	NSMutableDictionary *request = [NSMutableDictionary dictionaryWithDictionary:@{
 		@"path":path, @"defaultRecursive":@(readSubFolder),
-		@"intent":[COOpenIntent open:COOpenExplore content:COFolderItems recursive:NO grid:YES]
+		@"intent":[COOpenIntent open:COOpenExplore content:COFolderItems recursive:self.readsSubfolders grid:YES]
 	}];
 	request[@"original"] = [[[COOriginalFile alloc] initWithPath:path] autorelease];
 	request[@"gridChild"] = child;
@@ -2425,14 +2546,27 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	info[@"bookmarks"] = [self bookmarksForLoader:loader settings:settings];
 }
 
-- (BOOL)applyExplorationSettingsFromRecord:(NSDictionary *)record
+- (BOOL)applySettingsFromRecord:(NSDictionary *)record toGrid:(COGridExploration *)grid
 {
-	COFolderViewState *state = [readingSession stateForFolder:exploration.readingSequence.root reference:exploration.reference];
-	COReadingSettings settings = COResolveViewSettings(defaults, record, exploration.readingSequence.loader, state);
-	COGridSettingsChange change = [exploration applySettings:settings];
-	if (change == COGridOrderChanged && exploration.readingSequence.listing)
-		exploration.storedBookmarks = [self mappedShelfBookmarks:exploration.storedBookmarks loader:exploration.readingSequence.loader];
+	COImageLoader *loader = grid.readingSequence.loader;
+	COFolderViewState *state = [readingSession stateForFolder:grid.root reference:grid.reference];
+	COGridSettingsChange change = [grid applySettings:COResolveViewSettings(defaults, record, loader, state)];
+	if (change == COGridOrderChanged && grid.readingSequence.listing)
+		grid.storedBookmarks = [self mappedShelfBookmarks:grid.storedBookmarks loader:loader];
 	return change != COGridSettingsUnchanged;
+}
+
+- (BOOL)synchronizeImageListing
+{
+	COReadingSettings settings = {readMode, self.unshuffledSortMode, sortDescending};
+	BOOL changed = exploration.readMode != readMode || exploration.sortMode != sortMode ||
+		exploration.sortDescending != sortDescending;
+	BOOL reordered = [exploration followImages:readingSequence settings:settings shuffled:sortMode == 1
+									keepAnchor:exploration.hasExplicitAnchor];
+	exploration.hasExplicitAnchor = YES;
+	if (reordered)
+		exploration.storedBookmarks = [self mappedShelfBookmarks:exploration.storedBookmarks loader:exploration.readingSequence.loader];
+	return reordered || (exploration.followsReader && changed);
 }
 
 - (void)finishExploration:(NSDictionary *)info
@@ -2456,29 +2590,43 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	}
 	NSString *key = info[@"folderKey"];
 	NSDictionary *latest = key ? [defaults dictionaryForKey:@"BookSettings"][key] : nil;
+	latest = [self publishNumberingForLoader:loader key:key record:latest];
+	COGridExploration *grid = [self explorationForListing:info record:latest];
+	// Preferences may have changed while the directory was being read.
+	[self applySettingsFromRecord:latest toGrid:grid];
+	[self publishExploration:grid prepared:nil];
+}
+
+- (COGridExploration *)explorationForListing:(NSDictionary *)info record:(NSDictionary *)latest
+{
+	COBookPresentation *presentation = info[@"presentation"];
+	COImageLoader *loader = info[@"loader"];
 	NSArray *marks = info[@"bookmarks"];
 	if (latest != presentation.settings && ![latest isEqual:presentation.settings])
 		marks = [self bookmarksForLoader:loader settings:latest];
-	latest = [self publishNumberingForLoader:loader key:key record:latest];
-	BOOL changedFolder = !COPathsEqualForHistoryLookup(self.navigationSequence.root, loader.filePath);
-	if (!exploration || exploration.readingSequence) {
-		[exploration release];
-		exploration = [COGridExploration new];
-	}
-	exploration.root = loader.filePath;
-	exploration.reference = info[@"folderReference"];
-	exploration.parents = info[@"parents"];
+	COGridExploration *grid = [[[COGridExploration alloc] init] autorelease];
+	grid.root = loader.filePath;
+	grid.reference = info[@"folderReference"];
+	grid.parents = info[@"parents"];
 	NSMutableArray *pairings = [NSMutableArray arrayWithArray:latest[@"marks"] ?: @[]];
 	[Controller removeSupersededPagePairingsFrom:pairings];
-	exploration.pairings = pairings;
-	[exploration publishLoader:loader presentation:presentation bookmarks:marks record:latest];
+	grid.pairings = pairings;
+	grid.hasExplicitAnchor = info[@"gridChild"] != nil || info[@"page"] != nil || presentation.anchor > 0;
+	[grid publishLoader:loader presentation:presentation bookmarks:marks];
+	return grid;
+}
+
+- (void)publishExploration:(COGridExploration *)grid prepared:(COBookPresentation *)prepared
+{
+	BOOL changedFolder = !COPathsEqualForHistoryLookup(self.navigationSequence.root, grid.root);
+	[exploration release];
+	exploration = [grid retain];
 	if (changedFolder) [self setSameFolderMenu];
-	// Preferences may have changed after the disk worker chose the order.
-	[self applyExplorationSettingsFromRecord:latest];
+	if (!prepared) [self synchronizeImageListing];
 	[self publishFolderOrder:exploration];
 	[self updateReadingMenus];
 	[self setBookmarkMenu];
-	[thumController displayExplorationAtPage:exploration.thumbnailAnchorPage];
+	[thumController displayExplorationAtPage:exploration.thumbnailAnchorPage prepared:prepared];
 }
 
 - (void)dismissExploration
@@ -2497,15 +2645,64 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	[readingSession updateFolderSettings:settings saved:rememberBookSettings sequence:source.readingSequence
 		reference:[self referenceForLoader:source.readingSequence.loader]];
 	if (!rememberBookSettings) return;
-	if (source == self) {
+	if (settings[@"marks"] && source.readingSequence.loader.usesDocumentPages &&
+		source.sortDescending != (source == self ? savedPageOrderDescending : exploration.savedPageOrderDescending)) {
+		NSMutableDictionary *saved = [NSMutableDictionary dictionaryWithDictionary:settings];
+		saved[@"marks"] = COReversedPairings(settings[@"marks"], source.readingSequence.items.count);
+		settings = saved;
+	}
+	if (source == self && !(imageLoader.usesDocumentPages && settings[@"sortDescending"]))
 		[currentBookSetting addEntriesFromDictionary:settings];
+	else
+		[self saveOverrides:settings reset:NO context:source];
+}
+
+- (NSString *)shelfSettingsKeyForPath:(NSString *)path identity:(NSDictionary *)identity
+{
+	NSDictionary *books = [defaults dictionaryForKey:@"BookSettings"];
+	for (int pass = 0; pass < 2; pass++) {
+		for (NSString *name in books) {
+			NSDictionary *book = books[name];
+			if (!book[@"shelfReadSubFolder"] || [book[@"imageFolderBook"] boolValue] || [book[@"photoSequence"] boolValue]) continue;
+			if (COPathsEqualForHistoryLookup(book[@"temppath"], path) != (pass == 0)) continue;
+			if ([self bookEntry:book matchesPath:path identity:identity]) return name;
+		}
+	}
+	return nil;
+}
+
+- (NSString *)currentImageFolderReference:(NSDictionary **)reference
+{
+	if (exploration.followsReader) {
+		if (reference) *reference = exploration.reference;
+		return exploration.root;
+	}
+	if (!imageLoader.usesImagePages) return nil;
+	NSString *item = [self positionAtIndex:self.navigationPageIndex].item;
+	NSString *folder = item.stringByDeletingLastPathComponent ?: currentBookPath;
+	if (!folder.length) return nil;
+	if (reference)
+		*reference = COPathsEqualForHistoryLookup(folder, currentBookPath) ? currentBookReference : [self bookReferenceForPath:folder];
+	return folder;
+}
+
+- (void)resetFolderListingSettings
+{
+	NSDictionary *reference = nil;
+	NSString *folder = [self currentImageFolderReference:&reference];
+	if (!folder.length) return;
+	[readingSession updateFolderAtPath:folder reference:reference changes:nil saved:YES];
+	[readingSession setFolderAtPath:folder reference:reference shuffledNames:nil];
+	if (exploration.followsReader) {
+		[self saveOverrides:nil reset:YES context:exploration];
 		return;
 	}
-	// The overlaid listing owns a different record from the open pages.
-	if (!exploration.reference) return;
-	COImageLoader *loader = source.readingSequence.loader;
-	[self.bookRecords saveOverrides:settings reset:NO forKey:[self keyForSettingsWithLoader:loader]
-		reference:[self referenceForSettingsWithLoader:loader]];
+	if (!reference) return;
+	NSString *key = [self shelfSettingsKeyForPath:folder identity:reference[@"fileIdentity"]];
+	if (!key) return;
+	NSMutableDictionary *shelfReference = [NSMutableDictionary dictionaryWithDictionary:reference];
+	shelfReference[@"shelfReadSubFolder"] = @NO;
+	[self.bookRecords saveOverrides:nil reset:YES forKey:key reference:shelfReference reversingPages:0];
 }
 
 - (void)changeReaderMode:(int)mode
@@ -2517,6 +2714,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			@{@"readMode":@(readMode), @"explicitImageMode":@YES} : @{@"readMode":@(readMode)};
 		[self recordReadingChanges:changes context:self];
 	}
+	if (exploration.followsReader) exploration.readMode = readMode;
 	[thumController refreshReadingSettings];
 }
 
@@ -2564,14 +2762,17 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 {
 	[self cancelSwitchback];
 	// The reader and the grid can be looking at two different entries.
-	COReadingPosition *selection = (readingSequence.listing || thumController.isVisible) && p >= 0 ?
+	COReadingPosition *selection = (readingSequence.listing || self.activeGrid) && p >= 0 ?
 		[self positionAtIndex:self.navigationPageIndex] : nil;
+	COReadingPosition *partner = selection && secondImage && sortMode == mode && sortDescending != descending &&
+		!readingSession.targetRange.length ?
+		[self positionAtIndex:selection.index + 1] : nil;
 	[self cancelInFlightLoad];
 	[imageView cancelPointerInteraction];
 	if (mode == 1 && sortMode != 1) preShuffleSortMode = sortMode;
 	BOOL orderChanged = mode == 1 || sortMode != mode || sortDescending != descending;
 	// A date sort can produce a new order even when the same menu item was chosen.
-	[self useSavedBookOrderDescending:descending];
+	BOOL reverse = imageLoader.usesDocumentPages && sortDescending != descending;
 	sortMode = mode;
 	sortDescending = descending;
 	int order = imageLoader.canSortByDate || mode == 1 ? mode : 0;
@@ -2590,18 +2791,25 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			orderedPages = [[(readingSession.bookShuffle.orderedPages ?: readingSequence.items) retain] autorelease];
 			[self endBookShuffle];
 		}
+		if (reverse) {
+			[bookmarkArray setArray:COReversedBookmarks(bookmarkArray, readingSequence.items.count)];
+			[marksArray setArray:COReversedPairings(marksArray, readingSequence.items.count)];
+			orderedPages = orderedPages.reverseObjectEnumerator.allObjects;
+		}
 		// The old pixels no longer identify the same positions after a sort.
 		// Drop them before exposing the new order to hit tests and file actions.
 		if (!self.isBookShelf) [self clearDisplayedPages];
 		[self renewReadingSequence];
-		if (bookShuffleChanged) {
-			if (mode == 1) [self beginBookShuffleFromPages:orderedPages pairings:nil];
-			[self setBookmarkMenu];
-		}
+		if (bookShuffleChanged && mode == 1) [self beginBookShuffleFromPages:orderedPages pairings:nil];
+		if (bookShuffleChanged || reverse) [self setBookmarkMenu];
 		preservedCoverPage = 0;
 		if (imageLoader.mode == COImageLoaderModeDirectory) [self remapShelfPositions];
 		if (selection) {
 			NSUInteger index = [completeMutableArray indexOfObject:selection.item];
+			// Reversing a spread also reverses its two members. Start at the
+			// earlier one if they still touch, keeping both images on screen.
+			if (partner && index != NSNotFound && index && [completeMutableArray[index - 1] isEqual:partner.item] &&
+				[readingSequence canStartSpreadAtIndex:(int)index - 1]) --index;
 			if (index != NSNotFound) p = (int)index;
 		}
 		if (!self.isBookShelf) [self forgetSwitchbackPositionsInCurrentBook];
@@ -2617,9 +2825,27 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	if (self.displayContext == self) [thumController refreshReadingSettings];
 }
 
+- (void)cycleDisplayedReadMode
+{
+	id<COReadingContext> source = self.displayContext;
+	if (!source.readingSequence) return;
+	// R reverses a folder grid without changing how many images open together.
+	int mode = source.readingSequence.loader.supportsSpreads ?
+		[ViewerReadMode nextWithCurrent:source.readMode] : !source.readFromLeft;
+	if (exploration.followsReader) mode |= source.readMode & 2;
+	[self changeDisplayedReadMode:mode];
+}
+
 - (void)changeDisplayedReadMode:(int)mode
 {
 	id<COReadingContext> source = self.displayContext;
+	if (exploration.followsReader) {
+		if (mode < 0 || mode > 3) return;
+		BOOL directionChanged = (mode & 1) != source.readFromLeft;
+		[self changeReaderMode:mode];
+		if (directionChanged) [self recordReadingChanges:@{@"readMode":@(mode)} context:exploration];
+		return;
+	}
 	if (!source.readingSequence || mode < 0 || mode >= (source.readingSequence.loader.supportsSpreads ? 4 : 2)) return;
 	if (source == self) {
 		[self changeReaderMode:mode];
@@ -2632,7 +2858,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 
 - (void)refreshExplorationOrder
 {
-	if (exploration.readingSequence.listing)
+	if (exploration.readingSequence.listing && !exploration.followsReader)
 		exploration.storedBookmarks = [self mappedShelfBookmarks:exploration.storedBookmarks loader:exploration.readingSequence.loader];
 	[self setBookmarkMenu];
 	[self publishFolderOrder:exploration];
@@ -2675,10 +2901,12 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 - (BOOL)openPosition:(COReadingPosition *)position restorePage:(int)page
 {
 	if (![position belongsTo:self.displayContext.readingSequence] || !position.openPath) return NO;
+	BOOL single = NO;
 	if (position.sequence.listing && !position.cover && self.activeGrid) {
 		COThumbnailCell *cell = [self.activeGrid cellForPosition:position];
 		position = [self.activeGrid readingPositionForCell:cell];
 		if (!position) return NO;
+		single = !cell.paired && self.activeGrid.usesSpreads && self.activeGrid.defaultSpreads;
 	}
 	if (position.displayedFileHasChanged) return NO;
 	if (self.activeGrid && (position.cover || !position.sequence.listing)) {
@@ -2699,15 +2927,32 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			if (firstImage && index == self.co_firstImagePageIndex && !readingSession.targetRange.length &&
 				![self displayedPositionAtIndex:0].displayedFileHasChanged &&
 				![self displayedPositionAtIndex:1].displayedFileHasChanged) return YES;
-			[self goTo:(int)index array:completeMutableArray];
+			[self openImageAtIndex:(int)index alone:single];
 			return YES;
 		}
+		id<COReadingContext> source = self.displayContext;
+		COBookPresentation *listing = [[[COBookPresentation alloc] initWithExploration:source settings:nil
+			orderedPages:source.sortMode == 1 ? position.sequence.items : nil atIndex:position.index] autorelease];
 		[self startOpeningBookAtPath:position.sequence.root request:[NSMutableDictionary dictionaryWithDictionary:@{
-			@"parents": @[], @"selectedImage": position.item, @"fromShelf": @YES
+			@"parents": @[], @"selectedImage": position.item, @"fromShelf": listing, @"singleImage": @(single)
 		}]];
 		return YES;
 	}
 	return [self openArchiveAtPath:position.openPath restorePage:page];
+}
+
+// A single cell in a spread grid is a boundary for this jump only.
+// It must not create a saved pairing or change the reading preference.
+- (void)openImageAtIndex:(int)index alone:(BOOL)single
+{
+	if (!single) {
+		[self goTo:index array:completeMutableArray];
+		return;
+	}
+	[self cancelInFlightLoadAndClearBuffer];
+	[self clearComposedImage];
+	nowPage = index;
+	[self imageDisplayAllowingSpread:NO];
 }
 
 // A folder cell addresses the live image run by file. A page in an
@@ -2738,6 +2983,11 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		position.displayedFileHasChanged || other.displayedFileHasChanged) return NO;
 	[self cancelPendingNavigation];
 	if (sequence.listing && !position.cover) return [self openPosition:position restorePage:position.index];
+	if (!sequence.listing && other) {
+		position = [self.activeGrid readingPositionForCell:[self.activeGrid cellForPosition:position]];
+		if (!position) return NO;
+	}
+	BOOL single = !other && self.activeGrid.usesSpreads && self.activeGrid.defaultSpreads;
 	if (sequence != readingSequence) {
 		if (sequence.listing) return [self showFolderContainingItem:position.item grid:NO];
 		// The user confirmed a page in an explored document. Adopt the exact
@@ -2747,11 +2997,12 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		COBookPresentation *presentation = [exploration presentationAtIndex:position.index settings:record];
 		[self startOpeningBookWithRequest:[NSMutableDictionary dictionaryWithDictionary:@{
 			@"path":path, @"parents":exploration.parents ?: @[], @"loader":sequence.loader,
-			@"presentation":presentation, @"intent":[COOpenIntent open:COOpenRestore content:COFolderPages recursive:NO grid:NO]
+			@"presentation":presentation, @"singleImage":@(single),
+			@"intent":[COOpenIntent open:COOpenRestore content:COFolderPages recursive:sequence.recursive grid:NO]
 		}]];
 		return YES;
 	}
-	[self goTo:position.index array:completeMutableArray];
+	[self openImageAtIndex:position.index alone:single];
 	return YES;
 }
 
@@ -3370,9 +3621,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			NSRange range = NSMakeRange(nowPage, load.step == COReaderHalfNext ? 1 : width);
 			step = [self stepFromRange:range count:self.pageCount forward:load.step > 0];
 			if (step.kind == COMoveWithin) {
-				if (step.forward) [self goTo:step.index array:nil];
+				if (step.forward || load.step == COReaderHalfPrevious) [self goTo:step.index array:nil];
 				else [self displayPreviousRange:[ViewerPageNavigation previousRangeEndingAt:step.index
-					spread:self.readsSpreads half:load.step == COReaderHalfPrevious] scrollToEnd:load.scrollToEnd];
+					spread:self.readsSpreads] scrollToEnd:load.scrollToEnd];
 				return;
 			}
 		}
@@ -3411,8 +3662,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	return [self canPairSize:image.size page:page withPrevious:NO];
 }
 
-// Resolve the image order separately from the folder's visible item order.
-// The browser previews the photo view that selecting an image would open.
+// An open spread fixes the surrounding pairs. From a folder row, use
+// the images in that row's order and the saved spread preference.
 - (COFolderThumbnailLayout *)folderThumbnailLayout
 {
 	COReadingSequence *listing = self.displayContext.readingSequence;
@@ -3435,13 +3686,12 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	NSDictionary *record = [self bookSettingsAtPath:listing.root key:NULL loader:photos
 		recursive:readSubFolder identity:[self referenceForLoader:listing.loader][@"fileIdentity"]];
 	COReadingSettings settings = COResolveReadingSettings(defaults, record, photos);
-	// This private copy is never published as a reader. Its order and
-	// saved pairings may require disk access, even for the first cell.
+	// The copy already has the listing's image order. Resolving saved
+	// pairings may still require file access, even for the first cell.
 	__weak Controller *viewer = self;
-	NSArray *pairs = record[@"imagePairings"];
+	NSArray *pairs = self.displayContext.sortMode == 1 ? nil : record[@"imagePairings"];
 	return [[[COFolderThumbnailLayout alloc] initWithListing:listing readMode:settings.readMode threshold:singleSetting
 		imageOrder:^NSArray *(NSArray **marks) {
-			[photos sortBy:settings.sortMode descending:settings.descending];
 			*marks = [viewer marksForImagePairings:pairs loader:photos];
 			return photos.pathArray;
 		}] autorelease];
@@ -3690,6 +3940,11 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 
 - (void)imageDisplay
 {
+	[self imageDisplayAllowingSpread:YES];
+}
+
+- (void)imageDisplayAllowingSpread:(BOOL)allowSpread
+{
 	if (readerLoad && !readerLoad.prefetch) return;
 	if (!completeMutableArray.count || nowPage < 0) {
 		[self stopSlideshow];
@@ -3699,12 +3954,12 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		[self cancelSwitchback];
 		[self acceptMoveToPage:nowPage];
 		[self lookahead];
-		NSUInteger required = MIN(self.pageCount - nowPage, self.readsSpreads ? 2 : 1);
+		NSUInteger required = MIN(self.pageCount - nowPage, allowSpread && self.readsSpreads ? 2 : 1);
 		// A ready page may have been prefetched long before the reader turned
 		// the page. Recheck its file on the worker, keeping the current spread visible.
 		BOOL recheck = imageLoader.usesImagePages && readingSession.displayedRange.length;
 		if (!self.isBookShelf && (imageMutableArray.count < required || recheck) && !imageLoader.showsEmptyPlaceholder) {
-			[self requestPages:required prefetch:NO compose:self.readsSpreads];
+			[self requestPages:required prefetch:NO compose:required == 2];
 			return;
 		}
 		if (!self.isBookShelf && !imageMutableArray.count) { [self stopSlideshow]; return; }
@@ -3718,7 +3973,7 @@ static NSImage *COComposeSpread(NSImage *image1, NSImage *image2, NSRect fullscr
 		return;
 	}
 	if (nowPage > completeMutableArray.count) return;
-	[self displayBufferedPages:[self bufferFormsPair] ? 2 : 1 composed:useComposedImage ? composedImage : nil];
+	[self displayBufferedPages:allowSpread && self.bufferFormsPair ? 2 : 1 composed:useComposedImage ? composedImage : nil];
 }
 
 #pragma mark Switchback
@@ -3831,10 +4086,8 @@ static NSString *COShortBookTitle(NSString *name)
 	readingSession.bookShuffle = pages ? [[[COBookShuffle alloc] initWithOrderedPages:pages
 		descending:sortDescending displayedPages:readingSequence.items pairings:self.currentPagePairings] autorelease] : nil;
 	if (!readingSession.bookShuffle) return;
-	if (!imageLoader.usesImagePages)
+	if (imageLoader.usesDocumentPages)
 		[bookmarkArray setArray:[readingSession.bookShuffle bookmarksForDisplay:bookmarkArray]];
-	// A temporary descending order may differ from the one used on reopen.
-	if (!rememberBookSettings) [self useSavedBookOrderDescending:self.readingSettingsForCurrentBook.descending];
 	// A pair joins neighbors in one order only. Never apply it to two
 	// unrelated pages that happen to have the same numbers in a shuffle.
 	[self installPagePairings:pairings];
@@ -3844,7 +4097,7 @@ static NSString *COShortBookTitle(NSString *name)
 {
 	COBookShuffle *shuffle = readingSession.bookShuffle;
 	if (!shuffle) return;
-	[bookmarkArray setArray:[shuffle bookmarksForSaving:bookmarkArray]];
+	if (imageLoader.usesDocumentPages) [bookmarkArray setArray:[shuffle bookmarksForSaving:bookmarkArray]];
 	[self installPagePairings:shuffle.orderedPairings];
 	readingSession.bookShuffle = nil;
 }
@@ -4095,7 +4348,7 @@ static NSString *COShortBookTitle(NSString *name)
 		// Use the published hierarchy. Resolving aliases and checking the disk
 		// belong to the actual preview request, not to each arrow-key repeat.
 		context.preview = [self parentPreviewHostForWindow:host] && self.parentBookName.length > 0;
-		NSUndoManager *undo = source.bookmarkUndoManager;
+		NSUndoManager *undo = context.grid ? nil : bookmarkUndoManager;
 		if (undo.canUndo) context.undoTitle = undo.undoMenuItemTitle;
 		if (undo.canRedo) context.redoTitle = undo.redoMenuItemTitle;
 		NSMutableIndexSet *available = [NSMutableIndexSet indexSet];
@@ -4620,7 +4873,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	NSArray *modeBindings = layer == 1 ? keyArrayMode2 : (layer == 2 ? keyArrayMode3 : nil);
 	NSArray *bindings = modeBindings ? [modeBindings arrayByAddingObjectsFromArray:keyArray] : keyArray;
 	id<COReadingContext> source = self.displayContext;
-	NSUndoManager *undo = source.bookmarkUndoManager;
+	NSUndoManager *undo = grid ? nil : bookmarkUndoManager;
 	NSDictionary *binding = [ViewerActionResolver menuBindingWithAction:action bindings:bindings ?: @[]
 		readFromLeft:start ? (COReadingDefaults(defaults).readMode & 1) : source.readFromLeft
 		canUndo:undo.canUndo canRedo:undo.canRedo grid:grid];
@@ -4689,7 +4942,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		if (anItem.tag == 10) label = !grid && [self currentSpreadHasBookmark] ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
 		if (anItem.tag == 11) label = !command ? NSLocalizedString(@"Toggle Spread", @"") :
 			secondImage ? NSLocalizedString(@"Show This Page Alone", @"") :
-			nowPage == self.pageCount ? NSLocalizedString(@"Pair with Previous Page", @"") : NSLocalizedString(@"Pair with Next Page", @"");
+			[readingSequence canStartSpreadAtIndex:nowPage - 1] ? NSLocalizedString(@"Pair with Next Page", @"") : NSLocalizedString(@"Pair with Previous Page", @"");
 		if (anItem.tag == COViewerSwitchback) label = [self switchbackTitleIncludingDestination:!grid];
 		if (anItem.tag == 18) label = grid ? NSLocalizedString(@"Close Thumbnails", @"") : NSLocalizedString(@"Show Thumbnails", @"");
 		if (anItem.tag == 20) label = pageBar ? NSLocalizedString(@"Hide Navigation Bar", @"") : NSLocalizedString(@"Show Navigation Bar", @"");
@@ -4736,7 +4989,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		else anItem.keyEquivalent = @"";
 		return !grid && window.isKeyWindow;
 	} else if (anItem.action == @selector(editBookmark:)) {
-		return !self.awaitingFolderItems;
+		return !grid;
 	} else if (anItem.action == @selector(openTheLastPage:)) {
 		anItem.title = currentBookPath ? NSLocalizedString(@"Open the last page", @"") : NSLocalizedString(@"Open Previous Item", @"");
 		return [self commandForAction:COViewerResume] != nil;
@@ -4745,9 +4998,10 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	} else if (anItem.action == @selector(changeReadModeMenu:)) {
 		if (thumController.awaitingFolderItems) return NO;
 		int mode = source.readMode;
-		int selected = loader.supportsSpreads ? mode : mode & 1;
+		BOOL spreads = exploration.followsReader || loader.supportsSpreads;
+		int selected = spreads ? mode : mode & 1;
 		anItem.state = window.isVisible && anItem.tag == selected ? NSControlStateValueOn : NSControlStateValueOff;
-		return window.isVisible && !anItem.hidden && (loader.supportsSpreads || anItem.tag < 2);
+		return window.isVisible && !anItem.hidden && (spreads || anItem.tag < 2);
 	} else if (anItem.action == @selector(changeSortModeMenu:)) {
 		if (thumController.awaitingFolderItems) return NO;
 		int order = source.sortMode;
@@ -4756,7 +5010,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 			anItem.tag == 5 ? descending : anItem.tag == order;
 		anItem.state = window.isVisible && checked ? NSControlStateValueOn : NSControlStateValueOff;
 		if (!window.isVisible || anItem.hidden) return NO;
-		return (anItem.tag != 2 && anItem.tag != 3) || loader.canSortByDate;
+		return (anItem.tag != 2 && anItem.tag != 3) || source.canSortByDate;
 	} else if (anItem.action == @selector(fitToScreen:) || anItem.action == @selector(fitToScreenWidth:) ||
 		anItem.action == @selector(noScale:) || anItem.action == @selector(fitToScreenWidthDivide:)) {
 		int mode = anItem.action == @selector(fitToScreen:) ? 0 : anItem.action == @selector(fitToScreenWidth:) ? 1 :
@@ -4805,9 +5059,9 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (void)applyBookmarkEdits:(NSDictionary *)edited original:(NSDictionary *)original
 {
-	NSString *currentKey = nil, *folderKey = nil;
+	if (self.activeGrid) return;
+	NSString *currentKey = nil;
 	if (currentBookPath) [self bookSettingsAtPath:currentBookPath key:&currentKey loader:imageLoader];
-	if (exploration.readingSequence) [self bookSettingsAtPath:exploration.root key:&folderKey loader:exploration.readingSequence.loader];
 	BOOL conflict = NO;
 	for (NSString *key in original) {
 		NSArray *before = original[key][@"bookmarks"];
@@ -4815,8 +5069,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		if (!before || [before isEqual:after]) continue;
 		if (![self.bookRecords replaceBookmarks:after basedOn:[COBookmarkRevision revisionOfRecord:original[key]]
 			forKey:key reference:nil]) conflict = YES;
-		id<COReadingContext> source = [key isEqual:currentKey] ? self : [key isEqual:folderKey] ? exploration : nil;
-		if (source) [self reloadBookmarksFromRecord:[defaults dictionaryForKey:@"BookSettings"][key] context:source];
+		if ([key isEqual:currentKey]) [self reloadBookmarksFromRecord:[defaults dictionaryForKey:@"BookSettings"][key]];
 	}
 	if (conflict) [self setInfoString:NSLocalizedString(@"Bookmarks changed. Check the updated list.", @"")];
 }
@@ -4839,7 +5092,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 
 - (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)sender
 {
-	return sender == window ? self.displayContext.bookmarkUndoManager : nil;
+	return sender == window && !self.activeGrid ? self.bookmarkUndoManager : nil;
 }
 
 - (void)setBookmarkMenu
@@ -5060,16 +5313,13 @@ static NSString *CORecentLocation(NSDictionary *entry)
 - (void)changeDisplayedSort:(NSInteger)tag toggleShuffle:(BOOL)toggle
 {
 	id<COReadingContext> source = self.displayContext;
-	if (!source.readingSequence || source.readingSequence.loader.showsEmptyPlaceholder || tag < 0 || tag > 5 || ((tag == 2 || tag == 3) && !source.readingSequence.loader.canSortByDate)) return;
+	if (!source.readingSequence || source.readingSequence.loader.showsEmptyPlaceholder || tag < 0 || tag > 5 || ((tag == 2 || tag == 3) && !source.canSortByDate)) return;
 	BOOL direction = tag == 4 || tag == 5;
 	BOOL unshuffle = toggle && tag == 1 && source.sortMode == 1;
 	int order = direction || unshuffle ? source.unshuffledSortMode : (int)tag;
 	BOOL descending = direction ? tag == 5 : source.sortDescending;
-	if (source != self) {
+	if (source != self && !exploration.followsReader) {
 		[exploration sortBy:order descending:descending];
-		if (order != 1 && !unshuffle)
-			[self recordReadingChanges:@{@"sortMode":@(order), @"sortDescending":@(descending)} context:exploration];
-		[self refreshExplorationOrder];
 	} else if (unshuffle) {
 		// Leaving a temporary shuffle must not pin the inherited sort as an override.
 		COReadingPosition *selection = [self positionAtIndex:self.navigationPageIndex];
@@ -5078,6 +5328,12 @@ static NSString *CORecentLocation(NSDictionary *entry)
 		[self goTo:index == NSNotFound ? 0 : (int)index array:nil];
 	} else {
 		[self applyReaderSort:order descending:descending page:0];
+	}
+	if (exploration) {
+		if (exploration.followsReader) [self synchronizeImageListing];
+		if (order != 1 && !unshuffle)
+			[self recordReadingChanges:@{@"sortMode":@(order), @"sortDescending":@(descending)} context:exploration];
+		[self refreshExplorationOrder];
 	}
 }
 
@@ -5138,10 +5394,10 @@ static NSString *CORecentLocation(NSDictionary *entry)
 
 - (IBAction)editBookmark:(id)sender
 {
-	if (self.awaitingFolderItems) return;
+	if (self.activeGrid) return;
 	[self stopSlideshow];
 	if (bookmarkMove) [self cancelPendingNavigation];
-	if (self.displayContext == self) [self saveCurrentBookSettingsResettingOverrides:NO];
+	[self saveCurrentBookSettingsResettingOverrides:NO];
 	[bookmarkController editBookmarksSelectingKey:self.displayedBookmarkKey];
 }
 
@@ -5159,15 +5415,21 @@ static NSString *CORecentLocation(NSDictionary *entry)
 - (void)applyReadingDefaultsResettingOverrides:(BOOL)reset
 {
 	BOOL changed = NO;
-	if (!reset && exploration.readingSequence) {
+	if (!reset && exploration.readingSequence && !exploration.followsReader) {
 		NSDictionary *record = [self bookSettingsAtPath:exploration.root key:NULL loader:exploration.readingSequence.loader];
-		changed = [self applyExplorationSettingsFromRecord:record];
+		changed = [self applySettingsFromRecord:record toGrid:exploration];
+		if (exploration.readingSequence.loader.usesDocumentPages) [self saveOverrides:nil reset:NO context:exploration];
 	}
 	// The layout snapshots both the item order and the actual reader
 	// spread. Wait for both to adopt the new defaults before rebuilding it.
 	COReadingSequence *before = [[readingSequence retain] autorelease];
 	int previous = readMode;
 	[self applyReaderDefaultsResettingOverrides:reset];
+	if (!reset && imageLoader.usesDocumentPages) [self saveOverrides:nil reset:NO context:self];
+	if (exploration.followsReader) {
+		changed = [self synchronizeImageListing];
+		[self publishFolderOrder:exploration];
+	}
 	if (changed || (exploration.readingSequence.listing && imageLoader.usesImagePages &&
 		(previous != readMode || before != readingSequence))) {
 		[self setBookmarkMenu];
@@ -5178,11 +5440,13 @@ static NSString *CORecentLocation(NSDictionary *entry)
 - (void)applyReaderDefaultsResettingOverrides:(BOOL)reset
 {
 	COReadingSettings values = reset ? COResolveReadingSettings(defaults, nil, imageLoader) : self.readingSettingsForCurrentBook;
-	[self useSavedBookOrderDescending:values.descending];
 	if (!reset && (sortMode == 1 || (sortMode == values.sortMode && sortDescending == values.descending))) {
 		BOOL refresh = readMode != values.readMode || self.unshuffledSortMode != values.sortMode || sortDescending != values.descending;
 		// Editing preferences while shuffled only changes the order to return to.
-		if (sortMode == 1) preShuffleSortMode = values.sortMode;
+		if (sortMode == 1) {
+			preShuffleSortMode = values.sortMode;
+			[readingSession.bookShuffle useSavedOrderDescending:values.descending];
+		}
 		sortDescending = values.descending;
 		[self applyReaderMode:values.readMode];
 		if (refresh && self.displayContext == self) [thumController refreshReadingSettings];
@@ -5219,14 +5483,15 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	if (!currentBookPath || self.awaitingFolderItems) return;
 	[readingSession updateFolderSettings:nil saved:YES sequence:self.displayContext.readingSequence
 		reference:[self referenceForLoader:self.displayContext.readingSequence.loader]];
-	if (exploration) {
+	if (exploration.followsReader || (!exploration && imageLoader.usesImagePages))
+		[self resetFolderListingSettings];
+	if (exploration && !exploration.followsReader) {
 		COImageLoader *loader = exploration.readingSequence.loader;
 		COReadingSettings values = COResolveReadingSettings(defaults, nil, loader);
 		exploration.readMode = values.readMode;
 		[exploration sortBy:values.sortMode descending:values.descending];
 		exploration.pairings = @[];
-		if (exploration.reference) [self.bookRecords saveOverrides:nil reset:YES forKey:[self keyForSettingsWithLoader:loader]
-			reference:[self referenceForSettingsWithLoader:loader]];
+		[self saveOverrides:nil reset:YES context:exploration];
 		[self refreshExplorationOrder];
 		[self setInfoString:NSLocalizedString(@"Defaults Restored", @"")];
 		return;
@@ -5242,7 +5507,7 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	if (!sequence) return;
 	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
 	alert.messageText = NSLocalizedString(@"Restore Defaults?", @"");
-	switch (COReadingKindForLoader(sequence.loader)) {
+	switch (COReadingKindForLoader(exploration.followsReader ? imageLoader : sequence.loader)) {
 		case COReadingFolder: alert.informativeText = NSLocalizedString(@"Reset folder settings", @""); break;
 		case COReadingImages: alert.informativeText = NSLocalizedString(@"Reset image settings", @""); break;
 		default: alert.informativeText = NSLocalizedString(@"Reset book settings", @""); break;
@@ -5465,8 +5730,8 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	[self checkCurrentFolderUpdated];
 	if (pendingViewerActivation) {
 		[self scheduleBringViewerToFront];
-	} else if (window.isKeyWindow && thumController.isVisible && !NSApp.modalWindow) {
-		// A panel hidden on deactivation can return above a key reader.
+	} else if ((window.isKeyWindow || !NSApp.keyWindow) && window.isVisible && thumController.isVisible && !NSApp.modalWindow) {
+		// A panel hidden on deactivation can return above a key reader, or with no key window.
 		[thumController.thumbnailWindow makeKeyWindow];
 	}
 	[self co_updateSecondaryDisplayCoverWindows];
@@ -5613,10 +5878,12 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	return sortDescending;
 }
 
+- (BOOL)canSortByDate { return imageLoader.canSortByDate; }
+
 - (void)updateReadingMenus
 {
 	[self refreshShortcutGuide];
-	COImageLoader *loader = self.displayContext.readingSequence.loader;
+	COImageLoader *loader = exploration.followsReader ? imageLoader : self.displayContext.readingSequence.loader;
 	COReadingKind kind = COReadingKindForLoader(loader);
 	NSArray *titles = COReadingModes(kind);
 	readingDirectionMenu.title = COReadingDirectionTitle(kind);
@@ -6065,18 +6332,15 @@ static NSString *CORecentLocation(NSDictionary *entry)
 
 - (void)cycleReadingMode
 {
-	id<COReadingContext> source = self.context;
-	if (!source.readingSequence) return;
-	if (_surface == COInputReader) [self.currentController collectReadyPages];
-	int mode = source.readingSequence.loader.supportsSpreads ?
-		[ViewerReadMode nextWithCurrent:source.readMode] : !source.readFromLeft;
-	[self selectReadingMode:mode];
+	Controller *controller = self.currentController;
+	if (_surface == COInputReader) [controller collectReadyPages];
+	[controller cycleDisplayedReadMode];
 }
 
 - (void)cycleSort
 {
 	id<COReadingContext> source = self.context;
-	int mode = [ViewerSortModeTransition nextWithCurrent:source.sortMode canSortByDate:source.readingSequence.loader.canSortByDate];
+	int mode = [ViewerSortModeTransition nextWithCurrent:source.sortMode canSortByDate:source.canSortByDate];
 	[self.currentController changeDisplayedSort:mode toggleShuffle:NO];
 }
 
@@ -6118,25 +6382,14 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	if ([self currentCellForPosition:position]) [self.currentController revealPosition:position];
 }
 
-- (void)addBookmarkAtPosition:(COReadingPosition *)position
-{
-	COThumbnailCell *cell = [self currentCellForPosition:position];
-	if (cell && ![cell isBookmarkedPosition:position]) [self.currentController addBookmarkAtPosition:position];
-}
-
-- (BOOL)removeBookmarkAtPosition:(COReadingPosition *)position
-{
-	COThumbnailCell *cell = [self currentCellForPosition:position];
-	return [cell isBookmarkedPosition:position] && [self.currentController removeBookmarkAtPosition:position];
-}
-
 - (void)toggleSpreadAtPosition:(COReadingPosition *)position
 {
 	COThumbnailCell *cell = [self currentCellForPosition:position];
 	Controller *controller = self.currentController;
-	if (!cell || cell.position != position || position.displayedFileHasChanged ||
+	if (!cell || cell.position.displayedFileHasChanged ||
 		cell.pairedPosition.displayedFileHasChanged) return;
 	int page = [_grid pairingPageForCell:cell];
+	if (page && position == cell.pairedPosition) ++page;
 	if (page) [controller changeThumbnailPairingAtPage:page paired:!cell.paired];
 }
 @end
@@ -6144,45 +6397,44 @@ static NSString *CORecentLocation(NSDictionary *entry)
 @implementation Controller (FolderUpdates)
 - (void)checkCurrentFolderUpdated
 {
-	if (changeCurrentFolderMode==2) return;
-	
-	if (currentBookPath!=nil) {
-		NSString *oldSuperPath = [currentBookPath stringByDeletingLastPathComponent];
-		
-		NSString *tmpCurrentPath = [self pathForBookEntry:currentBookReference];
+	if (changeCurrentFolderMode == 2 || !currentBookPath || !currentBookReference) return;
+	NSString *bookPath = [[currentBookPath copy] autorelease];
+	NSDictionary *reference = [[currentBookReference copy] autorelease];
+	NSDate *lastUpdate = [[lastSameFolderMenuUpdate copy] autorelease];
+	COReadingSequence *sequence = readingSequence;
+	NSString *oldSuperPath = [bookPath stringByDeletingLastPathComponent];
+	dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+		NSString *tmpCurrentPath = [self pathForBookEntry:reference];
 		if (!tmpCurrentPath.isAbsolutePath) return;
 		NSString *superPath = [tmpCurrentPath stringByDeletingLastPathComponent];
-		
-		BOOL updateMenu = NO;
-		if (![oldSuperPath isEqualToString:superPath]) {
-			
-			BOOL follow = changeCurrentFolderMode != 0 || COConfirm(NSLocalizedString(@"Change current folder", @""),
-				NSLocalizedString(@"The current opening book was moved. Are you sure you want to change current folder?", @""));
-			if (![[self pathForBookEntry:currentBookReference] isEqual:tmpCurrentPath]) return;
-			if (follow) {
-				updateMenu = YES;
-			} else {
-				NSEnumerator *enumerator = [[[openSameFolderMenuItem submenu] itemArray] objectEnumerator];
-				id object;
-				while (object = [enumerator nextObject]) {
-					if ([object state] == NSControlStateValueOn){
-						[object setEnabled:NO];
-						break;
+		BOOL moved = ![oldSuperPath isEqualToString:superPath];
+		BOOL modified = NO;
+		if (!moved) {
+			NSDate *updateDate = [[[NSFileManager defaultManager] attributesOfItemAtPath:[superPath stringByResolvingSymlinksInPath] error:nil] fileModificationDate];
+			modified = [lastUpdate compare:updateDate] == NSOrderedAscending;
+		}
+		if (!moved && !modified) return;
+		[NSOperationQueue.mainQueue addOperationWithBlock:^{
+			if (readingSequence != sequence || ![currentBookPath isEqualToString:bookPath]) return;
+			BOOL updateMenu = modified;
+			if (moved) {
+				BOOL follow = changeCurrentFolderMode != 0 || COConfirm(NSLocalizedString(@"Change current folder", @""),
+					NSLocalizedString(@"The current opening book was moved. Are you sure you want to change current folder?", @""));
+				if (readingSequence != sequence || ![currentBookPath isEqualToString:bookPath]) return;
+				if (follow) {
+					updateMenu = YES;
+				} else {
+					for (NSMenuItem *object in openSameFolderMenuItem.submenu.itemArray) {
+						if (object.state == NSControlStateValueOn) {
+							object.enabled = NO;
+							break;
+						}
 					}
 				}
 			}
-		} else {
-            NSDate *updateDate = [[[NSFileManager defaultManager] attributesOfItemAtPath:[superPath stringByResolvingSymlinksInPath] error:nil] fileModificationDate];
-			NSComparisonResult res = [lastSameFolderMenuUpdate compare:updateDate];
-			if (res == NSOrderedAscending) {
-				updateMenu = YES;
-			}
-		}
-		if (updateMenu) {
-			[self setSameFolderMenu:YES];
-		}
-	}
-	
+			if (updateMenu) [self setSameFolderMenu:YES];
+		}];
+	});
 }
 
 @end

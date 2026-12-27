@@ -15,11 +15,11 @@ import Foundation
 @objc final class ViewerPageNavigation: NSObject {
 
 	// The navigation policy has already resolved the destination. Only the
-	// proposed width depends on presentation and the half-page command.
-	@objc(previousRangeEndingAt:spread:half:)
-	static func previousRange(endingAt index: Int, spread: Bool, half: Bool) -> NSRange {
+	// proposed width depends on presentation.
+	@objc(previousRangeEndingAt:spread:)
+	static func previousRange(endingAt index: Int, spread: Bool) -> NSRange {
 		guard index >= 0 else { return NSRange() }
-		let length = spread && !half && index > 0 ? 2 : 1
+		let length = spread && index > 0 ? 2 : 1
 		return NSRange(location: index + 1 - length, length: length)
 	}
 

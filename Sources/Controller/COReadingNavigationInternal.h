@@ -8,6 +8,7 @@
 		orderedPages:(NSArray *)ordered atIndex:(int)index;
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
 				  folderState:(COFolderViewState *)state;
+- (void)useListing:(COBookPresentation *)listing forImages:(COImageLoader *)loader;
 @end
 
 @class COBookShuffle;
@@ -28,20 +29,24 @@ typedef NS_ENUM(NSInteger, COGridSettingsChange) {
 @property (nonatomic, copy) NSDictionary *reference;
 @property (nonatomic, copy) NSString *root;
 @property (nonatomic, readonly) COReadingSequence *readingSequence;
-@property (nonatomic, readonly) int thumbnailAnchorPage;
+@property (nonatomic) int thumbnailAnchorPage;
 @property (nonatomic) int readMode;
 @property (nonatomic, readonly) int sortMode, unshuffledSortMode;
 @property (nonatomic, readonly) BOOL sortDescending;
-// Only storedBookmarks may be written to this record. The combined list
-// is for display, filtering and menu commands, never for persistence.
+@property (nonatomic) BOOL savedPageOrderDescending;
+@property (nonatomic) BOOL hasExplicitAnchor;
+@property (nonatomic, readonly) BOOL canSortByDate;
+@property (nonatomic, readonly) BOOL followsReader;
+- (BOOL)followImages:(COReadingSequence *)images settings:(COReadingSettings)settings
+			shuffled:(BOOL)shuffled keepAnchor:(BOOL)keepAnchor;
+// Use stored marks and matching reader marks for display and filtering.
 @property (nonatomic, copy) NSArray<NSDictionary *> *storedBookmarks;
 @property (nonatomic, readonly) NSArray<NSDictionary *> *bookmarkArray;
 - (void)projectBookmarksFrom:(id<COReadingContext>)reader;
-@property (nonatomic, strong) COBookmarkRevision *revision;
-@property (nonatomic, readonly) NSUndoManager *bookmarkUndoManager;
+- (void)projectBookmarks:(NSArray *)bookmarks fromSequence:(COReadingSequence *)pages;
 // Before publication the folder owns input but has no selectable positions.
 - (void)publishLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation
-			bookmarks:(NSArray *)bookmarks record:(NSDictionary *)record;
+			bookmarks:(NSArray *)bookmarks;
 - (COGridSettingsChange)applySettings:(COReadingSettings)settings;
 - (void)sortBy:(int)mode descending:(BOOL)descending;
 @end
