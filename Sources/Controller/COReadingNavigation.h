@@ -103,11 +103,15 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths;
 @end
 
-// The menu and the navigation keys consume the same immutable list.
+// The menu lists this level. Sequential movement can continue outside a chapter.
 @interface COSiblingOrder : NSObject
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
 @property (nonatomic, readonly) NSUInteger current;
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path;
+@property (nonatomic, readonly) COSiblingOrder *outer;
+- (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images;
+- (BOOL)canMove:(COSiblingAction)action;
 - (NSUInteger)indexForAction:(COSiblingAction)action;
 @end
 

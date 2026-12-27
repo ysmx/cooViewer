@@ -146,6 +146,7 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 - (BOOL)hasMultipleFolders;
 - (NSArray *)siblingBookPaths;
 - (NSArray *)siblingBookPathsForOperation:(NSOperation *)operation;
+- (NSArray *)siblingBookPathsOf:(NSString *)child operation:(NSOperation *)operation;
 - (int)nextFolder:(int)now;
 - (int)prevFolder:(int)now;
 

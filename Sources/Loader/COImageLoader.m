@@ -586,7 +586,12 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 
 - (NSArray *)siblingBookPathsForOperation:(NSOperation *)operation
 {
-	NSString *parent = filePath.stringByDeletingLastPathComponent;
+	return [self siblingBookPathsOf:filePath operation:operation];
+}
+
+- (NSArray *)siblingBookPathsOf:(NSString *)child operation:(NSOperation *)operation
+{
+	NSString *parent = child.stringByDeletingLastPathComponent;
 	NSFileManager *manager = NSFileManager.defaultManager;
 	NSArray *keys = @[NSURLIsDirectoryKey, NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey, NSURLIsHiddenKey];
 	NSArray *entries = [COImageRequests readWithPriority:COReadAhead owner:operation block:^id{
@@ -602,7 +607,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		COFileKind kind = COEntryKind(path, values);
 		if (kind == COFileDirectory) {
 			// The open directory already proved it has content.
-			if ((![path isEqual:filePath] || self.showsEmptyPlaceholder) &&
+			if ((![path isEqual:child] || self.showsEmptyPlaceholder) &&
 				![self containsBookAtPath:path operation:operation]) continue;
 		} else if (!COIsBook(kind)) continue;
 		[paths addObject:path];

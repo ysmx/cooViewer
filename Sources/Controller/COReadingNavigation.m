@@ -200,35 +200,108 @@ static BOOL COBackwards(COSiblingAction action)
 	return action == COViewerPreviousFolder || action == COViewerLastFolder;
 }
 
-@implementation COSiblingOrder
+// Replace only the slots occupied by image chapters. Other books keep
+// their parent folder's order even when individual images are shuffled.
+static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
+{
+	if (!images.count || paths.count < 2) return paths;
+	NSMutableDictionary *entries = [NSMutableDictionary dictionary];
+	for (NSString *path in paths) entries[path.precomposedStringWithCanonicalMapping] = path;
+	NSMutableOrderedSet *chapters = [NSMutableOrderedSet orderedSet];
+	NSString *base = [paths.firstObject stringByDeletingLastPathComponent].precomposedStringWithCanonicalMapping;
+	NSString *prefix = [base stringByAppendingString:@"/"];
+	for (NSString *image in images) {
+		NSString *item = image.precomposedStringWithCanonicalMapping;
+		if (![item hasPrefix:prefix]) continue;
+		NSRange slash = [item rangeOfString:@"/" options:0 range:NSMakeRange(prefix.length, item.length - prefix.length)];
+		if (slash.location == NSNotFound) continue;
+		NSString *chapter = entries[[item substringToIndex:slash.location]];
+		if (chapter) [chapters addObject:chapter];
+	}
+	if (chapters.count < 2) return paths;
+	NSMutableArray *ordered = paths.mutableCopy;
+	NSUInteger next = 0;
+	for (NSUInteger i = 0; i < paths.count; ++i)
+		if ([chapters containsObject:paths[i]]) ordered[i] = chapters[next++];
+	return ordered.copy;
+}
+
+@implementation COSiblingOrder {
+	NSArray *_movement;
+	NSUInteger _position;
+	BOOL _onlyVolume;
+}
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+{
+	return [self initWithPaths:paths currentPath:path outer:nil images:nil];
+}
+
+- (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images
 {
 	if ((self = [super init])) {
 		_paths = [paths copy] ?: @[];
+		_outer = outer;
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		_current = [_paths indexOfObjectPassingTest:^BOOL(NSString *item, NSUInteger i, BOOL *stop) {
 			return [item.precomposedStringWithCanonicalMapping isEqual:normalized];
 		}];
+		_onlyVolume = outer ? outer->_onlyVolume : _paths.count == 1 && _current == 0;
+		_movement = outer ? COChapterPaths(_paths, images) : _paths;
+		_position = _current == NSNotFound ? NSNotFound : [_movement indexOfObject:_paths[_current]];
 	}
 	return self;
 }
 
 - (NSUInteger)indexForAction:(COSiblingAction)action
 {
-	NSUInteger count = _paths.count;
+	NSUInteger count = _movement.count;
 	if (!count) return NSNotFound;
 	NSUInteger index;
 	if (action == COViewerFirstFolder) index = 0;
 	else if (action == COViewerLastFolder) index = count - 1;
-	else if (_current == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
-	else index = (_current + (COBackwards(action) ? count - 1 : 1)) % count;
-	return index == _current ? NSNotFound : index;
+	else if (_position == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
+	else index = (_position + (COBackwards(action) ? count - 1 : 1)) % count;
+	return index == _position ? NSNotFound : index;
+}
+
+// Consume the requested offset in reading order, without materializing a
+// second list of every book on each key press. Inner levels stop at the
+// edge. Only a single-volume series may wrap back into its own chapters.
+- (NSString *)candidateForAction:(COSiblingAction)action offset:(NSUInteger *)offset
+{
+	BOOL back = COBackwards(action);
+	BOOL endpoint = action == COViewerFirstFolder || action == COViewerLastFolder;
+	NSUInteger count = _movement.count;
+	NSUInteger available = count - (_position != NSNotFound);
+	NSUInteger start = [self indexForAction:action];
+	NSUInteger length = available;
+	if (start == NSNotFound) length = 0;
+	else if (_position != NSNotFound && endpoint) length = back ? count - 1 - _position : _position;
+	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
+	if (*offset < length) {
+		NSUInteger index = (start + (back ? count - *offset : *offset)) % count;
+		return _movement[index];
+	}
+	*offset -= length;
+	NSString *path = [_outer candidateForAction:action offset:offset];
+	if (path || !_outer || !_onlyVolume || endpoint) return path;
+	NSUInteger remainder = available - length;
+	if (*offset < remainder) return _movement[back ? count - 1 - *offset : *offset];
+	*offset -= remainder;
+	return nil;
+}
+
+- (BOOL)canMove:(COSiblingAction)action
+{
+	NSUInteger offset = 0;
+	return [self candidateForAction:action offset:&offset] != nil;
 }
 @end
 
 @implementation COSiblingMove {
 	COSiblingOrder *_order;
-	NSUInteger _next, _remaining;
+	NSUInteger _attempt;
 }
 
 - (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
@@ -248,17 +321,9 @@ static BOOL COBackwards(COSiblingAction action)
 
 - (NSString *)takeNextCandidateInOrder:(COSiblingOrder *)order
 {
-	if (!_order) {
-		_order = order;
-		_next = [order indexForAction:_action];
-		_remaining = order.paths.count;
-	}
-	if (!_remaining || _next == NSNotFound || _next == _order.current) return nil;
-	NSString *path = _order.paths[_next];
-	NSUInteger count = _order.paths.count;
-	_next = (_next + (COBackwards(_action) ? count - 1 : 1)) % count;
-	_remaining--;
-	return path;
+	if (!_order) _order = order;
+	NSUInteger offset = _attempt++;
+	return [_order candidateForAction:_action offset:&offset];
 }
 @end
 

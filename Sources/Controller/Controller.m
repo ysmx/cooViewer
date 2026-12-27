@@ -2621,8 +2621,8 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	BOOL changedFolder = !COPathsEqualForHistoryLookup(self.navigationSequence.root, grid.root);
 	[exploration release];
 	exploration = [grid retain];
-	if (changedFolder) [self setSameFolderMenu];
 	if (!prepared) [self synchronizeImageListing];
+	if (changedFolder) [self setSameFolderMenu];
 	[self publishFolderOrder:exploration];
 	[self updateReadingMenus];
 	[self setBookmarkMenu];
@@ -2862,6 +2862,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		exploration.storedBookmarks = [self mappedShelfBookmarks:exploration.storedBookmarks loader:exploration.readingSequence.loader];
 	[self setBookmarkMenu];
 	[self publishFolderOrder:exploration];
+	if (exploration.followsReader && readingSequence.recursive) [self setSameFolderMenu];
 	[thumController refreshReadingSettings];
 }
 
@@ -4734,7 +4735,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 			case COViewerNextFolder: case COViewerPreviousFolder: case COViewerFirstFolder: case COViewerLastFolder:
 				if (!currentBookPath || !readingSequence) return nil;
 				waiting = self.awaitingFolderItems || !siblingOrder;
-				if (!waiting && [siblingOrder indexForAction:action] == NSNotFound) return nil;
+				if (!waiting && ![siblingOrder canMove:action]) return nil;
 				break;
 			case COViewerOpenSelectedItem:
 				if (!grid && imageView.pageMover) return nil;
@@ -5115,12 +5116,12 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 }
 
 
-- (void)installSiblingPaths:(NSArray *)paths
+- (void)installSiblingOrder:(COSiblingOrder *)order
 {
-	BOOL reuse = paths && paths == siblingOrder.paths;
-	COSiblingOrder *order = [[COSiblingOrder alloc] initWithPaths:paths currentPath:self.navigationSequence.root];
+	NSArray *paths = order.paths;
+	BOOL reuse = paths == siblingOrder.paths;
 	[siblingOrder release];
-	siblingOrder = order;
+	siblingOrder = [order retain];
 	[self refreshShortcutGuide];
 	if (!reuse) {
 		[lastSameFolderMenuUpdate release];
@@ -5166,6 +5167,24 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	[self refreshShortcutGuide];
 }
 
+// A recursive reader can show a chapter several levels below its root.
+// Never climb beyond the opened volume, or out of an unrelated listing.
+- (NSArray *)siblingLevelsForSequence:(COReadingSequence *)source
+{
+	NSString *child = source.root;
+	if (!child.length) return @[];
+	NSMutableArray *levels = [NSMutableArray arrayWithObject:child];
+	if (!exploration.readingSequence || !readingSequence.recursive || !imageLoader.usesImagePages) return levels;
+	NSString *volume = readingSequence.root;
+	while (!COPathsEqualForHistoryLookup(child, volume)) {
+		NSString *parent = child.stringByDeletingLastPathComponent;
+		if (!parent.length || parent.length >= child.length) return @[source.root];
+		[levels addObject:parent];
+		child = parent;
+	}
+	return levels;
+}
+
 - (void)setSameFolderMenu:(BOOL)force
 {
 	COReadingSequence *source = self.navigationSequence;
@@ -5174,31 +5193,47 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 		[parentOrder release];
 		parentOrder = parent ? [[self folderOrderForPath:parent] retain] : nil;
 	}
-	if (!force && COPathsEqualForHistoryLookup(siblingOrder.paths.firstObject.stringByDeletingLastPathComponent, parent)) {
+	NSArray *levels = [self siblingLevelsForSequence:source];
+	if (!force && levels.count == 1 && COPathsEqualForHistoryLookup(siblingOrder.paths.firstObject.stringByDeletingLastPathComponent, parent)) {
 		[self cancelSiblingScan];
-		[self installSiblingPaths:siblingOrder.paths];
+		[self installSiblingOrder:[[[COSiblingOrder alloc] initWithPaths:siblingOrder.paths currentPath:source.root] autorelease]];
 		return;
 	}
+	COSiblingOrder *cached = force ? nil : [[siblingOrder retain] autorelease];
 	[self invalidateSiblingMenu];
 	if (!source || (!openSameFolderMenuItem && !siblingMove)) return;
 	if (!openSameFolderMenuItem.submenu && openSameFolderMenuItem)
 		openSameFolderMenuItem.submenu = [[[NSMenu alloc] init] autorelease];
 	COImageLoader *loader = source.loader;
-	COFolderOrder *order = parentOrder;
+	NSMutableArray *orders = [NSMutableArray arrayWithObject:parentOrder];
+	for (NSUInteger i = 1; i < levels.count; ++i)
+		[orders addObject:[self folderOrderForPath:[levels[i] stringByDeletingLastPathComponent]]];
+	NSArray *images = levels.count > 1 && exploration.followsReader ? readingSequence.items : nil;
 	NSBlockOperation *scan = [NSBlockOperation new];
 	siblingScan = scan;
 	__block NSOperation *owner = scan;
 	[scan addExecutionBlock:^{
 		@autoreleasepool {
-			NSArray *paths = [loader siblingBookPathsForOperation:owner];
-			if (owner.cancelled) return;
-			paths = [order orderedPaths:paths];
-			if (owner.cancelled) return;
+			COSiblingOrder *chain = nil;
+			for (NSInteger i = (NSInteger)levels.count - 1; i >= 0; --i) {
+				if (owner.cancelled) return;
+				COFolderOrder *order = orders[i];
+				COSiblingOrder *prior = cached;
+				while (prior && !COPathsEqualForHistoryLookup(prior.paths.firstObject.stringByDeletingLastPathComponent, order.path))
+					prior = prior.outer;
+				NSArray *paths = prior.paths;
+				if (!paths) {
+					paths = i ? [loader siblingBookPathsOf:levels[i] operation:owner] : [loader siblingBookPathsForOperation:owner];
+					if (owner.cancelled) return;
+					paths = [order orderedPaths:paths];
+				}
+				chain = [[[COSiblingOrder alloc] initWithPaths:paths currentPath:levels[i] outer:chain images:images] autorelease];
+			}
 			NSOperation *completed = owner;
 			[NSOperationQueue.mainQueue addOperationWithBlock:^{
 				if (siblingScan != completed || !COPathsEqualForHistoryLookup(loader.filePath, self.navigationSequence.root)) return;
 				[self cancelSiblingScan];
-				[self installSiblingPaths:paths];
+				[self installSiblingOrder:chain];
 				[self openPendingSiblingIfReady];
 			}];
 		}
@@ -5429,6 +5464,7 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	if (exploration.followsReader) {
 		changed = [self synchronizeImageListing];
 		[self publishFolderOrder:exploration];
+		if (before != readingSequence && readingSequence.recursive) [self setSameFolderMenu];
 	}
 	if (changed || (exploration.readingSequence.listing && imageLoader.usesImagePages &&
 		(previous != readMode || before != readingSequence))) {
