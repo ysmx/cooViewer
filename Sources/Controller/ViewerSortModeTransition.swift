@@ -11,7 +11,7 @@ import Foundation
 
 @objc final class ViewerSortModeTransition: NSObject {
 
-	/// The sort mode `-setSortMode:page:` should switch to when the user
+	/// The sort mode to use when the user
 	/// triggers changeSortMode from the current `sortMode`. Cycles through
 	/// name(0)/shuffle(1)/creation-date(2)/modification-date(3) when the
 	/// current loader supports date sorting, or just name(0)/shuffle(1)

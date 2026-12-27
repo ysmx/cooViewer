@@ -4,7 +4,7 @@
 //
 //  Pure decision logic extracted from -[CustomImageView mouseUp:], kept
 //  free of view/event state so it can be unit tested directly. The side
-//  effects (gestureAction:/goToPar: dispatch) stay in the view.
+//  effects (gestureAction:/jumpToFraction: dispatch) stay in the view.
 //
 //  Note on axes: CustomImageView's cursorMoved point is built as
 //  NSMakePoint(deltaY, deltaX) - its x member holds the VERTICAL delta
@@ -36,7 +36,7 @@ import Foundation
 	}
 
 	/// Maps a click at pointX inside the page bar to the 0-1 page fraction
-	/// -[Controller goToPar:] expects. `barRect` is the raw page-bar rect;
+	/// -[COReaderActions jumpToFraction:] expects. `barRect` is the raw page-bar rect;
 	/// the 2pt frame inset and the right-to-left mirroring both happen here,
 	/// matching the original inline math.
 	@objc static func pageBarFraction(pointX: CGFloat, barRect: CGRect, readFromLeft: Bool) -> CGFloat {

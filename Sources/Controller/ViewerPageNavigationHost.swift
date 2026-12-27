@@ -6,7 +6,7 @@
 //  half-next/top-page/skip/backskip/goto% need, exposed as a protocol so
 //  those transitions can be driven and unit tested (via
 //  FakeViewerPageNavigationHost) without a real Controller/AppKit stack.
-//  See -[Controller(ViewerPageNavigationHost) ...] in Controller_input.m
+//  See -[Controller(ViewerPageNavigationHost) ...] in Controller_reader.m
 //  for Controller's conformance.
 //
 

@@ -73,8 +73,6 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 - (NSString *)sectionAtIndex:(int)index;
 - (BOOL)canSortByDate;
 + (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths sort:(NSInteger)order descending:(BOOL)descending;
-+ (void)sortPaths:(NSMutableArray<NSString *> *)paths mode:(int)mode descending:(BOOL)descending;
-- (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 
 - (int)itemCount;
 // Only a successful, empty listing has a display slot without a real item.
@@ -130,7 +128,7 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 	  thumbnailPixelSize:(NSSize)pixelSize thumbnail:(NSImage **)thumbnail;
 
 //file名のsort済みarray
-- (NSMutableArray*)pathArray;
+- (NSArray<NSString *> *)pathArray;
 
 //pass付きか否か
 - (BOOL)crypted;

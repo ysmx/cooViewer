@@ -2,7 +2,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import "COImageLoader.h"
-#import "Controller.h"
+#import "COViewerActions.h"
 #import "ThumbnailMatrix.h"
 #import "COPopUpTextField.h"
 
@@ -40,11 +40,11 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	int bookmarkGridCount;
 	NSDictionary<NSNumber *, COThumbnailCell *> *positionCells;
 	
-    IBOutlet Controller *controller;
+	IBOutlet id<COThumbnailHost> controller;
     IBOutlet ThumbnailMatrix *matrix;
     IBOutlet ThumbnailPanel *panel;
 
-	NSMutableArray *pathArray;
+	NSArray<NSString *> *pathArray;
 	int now;
     IBOutlet NSPopUpButton *sortPopUpButton;
 	NSButton *sortDescendingButton;
@@ -74,7 +74,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 -(void)setImageLoader:(COImageLoader*)loader;
 
 -(id)loadImage:(int)index;
-- (NSImage *)barImageAtIndex:(int)index inView:(NSView *)view;
+- (NSImage *)barImageAtPosition:(COReadingPosition *)position inView:(NSView *)view;
 - (void)cancelBarPreview;
 
 
@@ -85,7 +85,9 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 
 
--(BOOL)isVisible;
+- (BOOL)isVisible;
+@property (nonatomic, readonly) BOOL browsing;
+@property (nonatomic, readonly) NSUInteger gridGeneration;
 - (NSWindow *)thumbnailWindow;
 - (void)panelDidClose;
 - (void)endKeyPress:(NSEvent *)event;
@@ -109,7 +111,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)clearCell;
 - (void)imageSelected:(id)sender;
--(void)appleRemoteAction:(NSString*)characters;
+- (void)appleRemoteAction:(NSString *)characters repeating:(BOOL)repeating;
 -(void)action:(NSEvent*)event;
 -(void)wheelAction:(NSEvent*)event;
 -(void)wheelSetting:(float)set;

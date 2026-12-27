@@ -1,6 +1,7 @@
 #import "COReadingNavigation.h"
+#import "COReadingNavigationInternal.h"
 #import "COBookRecords.h"
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 #import "COReadingPosition.h"
 #import "COReadingSession.h"
 #import "NSString_Compare.h"
@@ -343,7 +344,7 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		_folderShuffled = state.shuffledNames != nil;
 		// Resolve the order before choosing a resume index or preparing pixels.
 		// Fresh directory entries are already in Finder order, including additions.
-		if (_folderShuffled) [loader.pathArray setArray:COPathsInFolderShuffle(loader.pathArray, state.shuffledNames)];
+		if (_folderShuffled) [loader replaceOrder:COPathsInFolderShuffle(loader.pathArray, state.shuffledNames)];
 		else [loader applyInitialSort:_unshuffledSortMode descending:_descending];
 	}
 	return self;
@@ -403,7 +404,7 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 {
 	NSString *child = _readingSequence.items[_thumbnailAnchorPage - 1];
 	COImageLoader *loader = _readingSequence.loader;
-	[COImageLoader sortPaths:loader.pathArray mode:mode descending:descending];
+	[loader sortBy:mode descending:descending];
 	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
 	_thumbnailAnchorPage = (int)[_readingSequence.items indexOfObject:child] + 1;
 	_sortMode = mode;

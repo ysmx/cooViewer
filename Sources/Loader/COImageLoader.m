@@ -1,7 +1,7 @@
 #import "XADWrapper.h"
 #import "XADItem.h"
 #import "Controller.h"
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 #import "cooViewer-Swift.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -341,8 +341,14 @@ static BOOL COIsListableFile(COFileKind kind)
 	return descending ? paths.reverseObjectEnumerator.allObjects : paths;
 }
 
-+ (void)sortPaths:(NSMutableArray<NSString *> *)paths mode:(int)mode descending:(BOOL)descending
+- (void)replaceOrder:(NSArray<NSString *> *)paths
 {
+	if (paths != contentPathArray) [contentPathArray setArray:paths];
+}
+
+- (void)sortBy:(int)mode descending:(BOOL)descending
+{
+	NSMutableArray *paths = contentPathArray;
 	if (mode == 1) {
 		for (NSInteger i = (NSInteger)paths.count - 1; i > 0; i--) {
 			[paths exchangeObjectAtIndex:i withObjectAtIndex:arc4random_uniform((uint32_t)(i + 1))];
@@ -350,21 +356,19 @@ static BOOL COIsListableFile(COFileKind kind)
 		return;
 	}
 	if (mode == 0) [paths sortUsingSelector:@selector(finderCompareS:)];
-	NSArray *sorted = [self orderedPaths:paths sort:mode descending:descending];
-	if (sorted != paths) [paths setArray:sorted];
+	[self replaceOrder:[COImageLoader orderedPaths:paths sort:mode descending:descending]];
 }
 
 - (void)applyInitialSort:(NSInteger)order descending:(BOOL)descending
 {
-	NSArray *sorted = [COImageLoader orderedPaths:contentPathArray sort:self.canSortByDate ? order : 0 descending:descending];
-	if (sorted != contentPathArray) [contentPathArray setArray:sorted];
+	[self replaceOrder:[COImageLoader orderedPaths:contentPathArray sort:self.canSortByDate ? order : 0 descending:descending]];
 }
 
 - (NSString *)password
 {
 	return password;
 }
-- (NSMutableArray*)pathArray
+- (NSArray<NSString *> *)pathArray
 {
 	return emptyDisplayPaths ?: contentPathArray;
 }

@@ -207,6 +207,7 @@
 		76C79A7E0D3CFD0C0071BBF4 /* comic.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A7C0D3CFD0C0071BBF4 /* comic.tiff */; };
 		76C79A7F0D3CFD0C0071BBF4 /* comic_a.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A7D0D3CFD0C0071BBF4 /* comic_a.tiff */; };
 		76C79A920D3D03360071BBF4 /* base.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76C79A910D3D03360071BBF4 /* base.tiff */; };
+		CEB8000025A64236AC41D909 /* Controller_reader.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D908 /* Controller_reader.m */; };
 		76CB9075097B9E110009A972 /* Controller_input.m in Sources */ = {isa = PBXBuildFile; fileRef = 76CB9073097B9E100009A972 /* Controller_input.m */; };
 		76D3F8D1082F6A5100B9E97E /* ThumbnailPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = 76D3F8CF082F6A5100B9E97E /* ThumbnailPanel.m */; };
 		76D3F8D2082F6A5100B9E97E /* ThumbnailPanel.h in Headers */ = {isa = PBXBuildFile; fileRef = 76D3F8D0082F6A5100B9E97E /* ThumbnailPanel.h */; };
@@ -300,6 +301,11 @@
 		C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COAppearanceStore.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D902 /* COReadingNavigation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingNavigation.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D912 /* COReadingSession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSession.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D904 /* COReadingNavigationInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigationInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D905 /* COViewerActions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COViewerActions.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D906 /* COInputInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COInputInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D907 /* COReaderInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReaderInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D908 /* Controller_reader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Controller_reader.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D903 /* COReadingNavigation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigation.h; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D913 /* COReadingSession.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingSession.h; sourceTree = "<group>"; };
 		CEB9000025A64236AC41D902 /* COReadingSettings.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSettings.m; sourceTree = "<group>"; };
@@ -369,6 +375,7 @@
 		76225B4E0D435F9400161AC8 /* XADWrapper.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = XADWrapper.m; sourceTree = "<group>"; };
 		76225CA20D43756000161AC8 /* XADItem.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = XADItem.h; sourceTree = "<group>"; };
 		76225CA30D43756000161AC8 /* XADItem.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = XADItem.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D90A /* COImageOrder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COImageOrder.h; sourceTree = "<group>"; };
 		76344C0809595C74003761DA /* COImageLoader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COImageLoader.h; sourceTree = "<group>"; };
 		76344C0909595C74003761DA /* COImageLoader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = COImageLoader.m; sourceTree = "<group>"; };
 		763759370C3913050047DF92 /* ThumbnailMatrix.h */ = {isa = PBXFileReference; fileEncoding = 0; lastKnownFileType = sourcecode.c.h; path = ThumbnailMatrix.h; sourceTree = "<group>"; };
@@ -595,6 +602,7 @@
 			isa = PBXGroup;
 			children = (
 				76344C0809595C74003761DA /* COImageLoader.h */,
+				CEB8000025A64236AC41D90A /* COImageOrder.h */,
 				76344C0909595C74003761DA /* COImageLoader.m */,
 				EAA1000025A64236AC41D903 /* COImageRequests.h */,
 				EAA1000025A64236AC41D902 /* COImageRequests.m */,
@@ -740,6 +748,11 @@
 				C0B1DEC625274ABCBDA00033 /* COSettingsCleanup.h */,
 				C0B1DEC625274ABCBDA00023 /* COBookRecords.h */,
 				C0B1DEC625274ABCBDA00013 /* COAppearanceStore.h */,
+				CEB8000025A64236AC41D904 /* COReadingNavigationInternal.h */,
+				CEB8000025A64236AC41D905 /* COViewerActions.h */,
+				CEB8000025A64236AC41D906 /* COInputInternal.h */,
+				CEB8000025A64236AC41D907 /* COReaderInternal.h */,
+				CEB8000025A64236AC41D908 /* Controller_reader.m */,
 				CEB8000025A64236AC41D903 /* COReadingNavigation.h */,
 				CEB8000025A64236AC41D913 /* COReadingSession.h */,
 				CEB9000025A64236AC41D903 /* COReadingSettings.h */,
@@ -1168,6 +1181,7 @@
 				EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */,
 				CAC1200125A64236AC41D901 /* COPreviewCache.m in Sources */,
 				76CB9075097B9E110009A972 /* Controller_input.m in Sources */,
+				CEB8000025A64236AC41D909 /* Controller_reader.m in Sources */,
 				76B88ED2097FC1D8006DDB12 /* COPDFImage.m in Sources */,
 				7655CDD009806A8F00465FD1 /* COPDFImageRep.m in Sources */,
 				766DE03909936CF5004DD915 /* COColorPopUpButton.m in Sources */,
@@ -1677,7 +1691,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1750,7 +1764,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1825,7 +1839,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1859,7 +1873,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1885,7 +1899,7 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = cooViewer_Prefix.pch;
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
@@ -1986,7 +2000,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
 				INFOPLIST_FILE = info.plist;
-				OTHER_CFLAGS = "";
+				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";

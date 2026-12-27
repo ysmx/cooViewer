@@ -2,7 +2,7 @@
 #import "COBookRecords.h"
 #import "COReadingNavigation.h"
 #import "COReadingPosition.h"
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 
 @implementation COBookShuffle {
 	NSArray<NSNumber *> *_saved, *_display;
@@ -136,7 +136,7 @@
 {
 	if (!_order) return;
 	NSArray *order = [self items:_order underRoot:loader.filePath];
-	[loader.pathArray setArray:COPathsInSavedOrder(loader.pathArray, order, YES)];
+	[loader replaceOrder:COPathsInSavedOrder(loader.pathArray, order, YES)];
 }
 
 - (NSRange)rangeInLoader:(COImageLoader *)loader allowRelocation:(BOOL)relocate

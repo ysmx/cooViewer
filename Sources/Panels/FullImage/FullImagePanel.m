@@ -16,7 +16,7 @@
 
 - (void)performClose:(id)sender
 {
-	[target cancelNavigationFrom:COInputOriginal];
+	[target originalPanelEndedInput:self cancelMove:YES];
 	[super performClose:sender];
 }
 
@@ -24,6 +24,7 @@
 {
 	[target endKeyRepeats];
 	// A password or resume prompt can take focus during the move.
+	[target originalPanelEndedInput:self cancelMove:NO];
 	[super performClose:self];
 	[super resignKeyWindow];
 }
@@ -33,7 +34,8 @@
 
 - (void)keyDown:(NSEvent *)event
 {
-	if (![target acceptKeyEvent:event surface:COInputOriginal]) return;
+	id<COOriginalActions> actions = [target actionsForOriginalPanel:self];
+	if (!actions || ![target acceptKeyEvent:event surface:COInputOriginal]) return;
 	NSString *characters = [event charactersIgnoringModifiers];
 	if (!characters.length) return;
 	unichar character = [characters characterAtIndex:0];
@@ -75,10 +77,10 @@
 		NSRect visible = [clip documentVisibleRect];
 		NSRect document = [clip documentRect];
 		if (backwards) {
-			if (NSMinY(visible) <= NSMinY(document)) [target prevOriginal];
+			if (NSMinY(visible) <= NSMinY(document)) [actions moveOriginalForward:NO];
 			else [view scrollUp];
 		} else {
-			if (NSMaxY(visible) >= NSMaxY(document)) [target nextOriginal];
+			if (NSMaxY(visible) >= NSMaxY(document)) [actions moveOriginalForward:YES];
 			else [view scrollDown];
 		}
 	} else {
@@ -89,14 +91,14 @@
 		}
 		
 		ViewerActionResolution *binding = [ViewerActionResolver resolveKeyActionWithCharacter:character
-			modifier:cMod bindings:keyArray ?: @[] readFromLeft:[target readFromLeft] surface:InputTriggerKindFullImagePanel];
+			modifier:cMod bindings:keyArray ?: @[] readFromLeft:actions.context.readFromLeft surface:InputTriggerKindFullImagePanel];
 		if (!binding) {
 			[super keyDown:event];
 			return;
 		}
 		switch (binding.action) {
-			case 0: [target nextOriginal]; break;
-			case 1: [target prevOriginal]; break;
+			case 0: [actions moveOriginalForward:YES]; break;
+			case 1: [actions moveOriginalForward:NO]; break;
 			case 30: case 31: case 32: case 33: {
 				id value = binding.binding[@"value"];
 				if (![value respondsToSelector:@selector(intValue)]) return;

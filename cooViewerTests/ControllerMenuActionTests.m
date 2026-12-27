@@ -9,7 +9,7 @@
 //
 
 #import <XCTest/XCTest.h>
-#import "Controller.h"
+#import "COReaderInternal.h"
 #import "PreferenceController.h"
 #import "AccessoryView.h"
 #import "MenuTestSupport.h"
@@ -56,15 +56,19 @@
 }
 @end
 
+@interface Controller (CommandTesting)
+- (COViewerCommand *)commandForAction:(int)action;
+@end
+
 @interface MenuViewerStub : Controller
 @property BOOL movedBack;
 @property BOOL navigationAvailable;
 @end
 @implementation MenuViewerStub
 - (void)prevPage { self.movedBack = YES; }
-- (COViewerCommand *)commandForAction:(int)action grid:(ThumbnailController *)grid
+- (COViewerCommand *)commandForAction:(int)action
 {
-	if (!self.navigationAvailable) return [super commandForAction:action grid:grid];
+	if (!self.navigationAvailable) return [super commandForAction:action];
 	return [COViewerCommand action:action surface:COInputReader waiting:NO position:nil];
 }
 @end

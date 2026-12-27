@@ -19,6 +19,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Check viewer input API
+        run: ./script/test_viewer_api.sh
+
       - name: Build app (Development configuration)
         run: |
           xcodebuild \

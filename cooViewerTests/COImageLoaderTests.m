@@ -12,7 +12,7 @@
 #import <XCTest/XCTest.h>
 #import <CoreServices/CoreServices.h>
 #include <sys/stat.h>
-#import "COImageLoader.h"
+#import "COImageOrder.h"
 #import "XADWrapper.h"
 #import "XADItem.h"
 
@@ -206,13 +206,13 @@
 {
 	COImageLoader *loader = [[COImageLoader alloc] initWithPath:[self makeTempDirectoryWithSampleImages]
 												 readSubFolder:YES controller:nil folderContent:COFolderPagesFromImage];
-	[loader.pathArray setArray:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
+	[loader replaceOrder:@[@"A/1.png", @"A/2.png", @"B/3.png", @"C/4.png", @"C/5.png"]];
 	XCTAssertEqual([loader prevFolder:1], 3);
 	XCTAssertEqual([loader prevFolder:2], 0);
 	XCTAssertEqual([loader prevFolder:3], 0);
 	XCTAssertEqual([loader prevFolder:4], 2);
 	XCTAssertEqual([loader prevFolder:5], 3);
-	[loader.pathArray setArray:@[@"A/1.png", @"B/2.png"]];
+	[loader replaceOrder:@[@"A/1.png", @"B/2.png"]];
 	XCTAssertEqual([loader prevFolder:1], 1);
 	XCTAssertEqual([loader prevFolder:2], 0);
 }

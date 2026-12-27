@@ -35,6 +35,14 @@
 - (void)makeKeyWindow { self.requestedKey = YES; }
 @end
 
+@interface FocusTestPanel : ThumbnailPanel
+@property BOOL showing;
+@end
+@implementation FocusTestPanel
+- (BOOL)isVisible { return self.showing; }
+- (void)performClose:(id)sender { self.showing = NO; [super performClose:sender]; }
+@end
+
 @interface FocusRecordingViewer : Controller
 @property int keyReturns;
 @end
@@ -68,7 +76,8 @@
 	[self.viewer setValue:self.window forKey:@"window"];
 	self.grid = [ThumbnailController new];
 	[self.grid setValue:self.viewer forKey:@"controller"];
-	self.panel = [[ThumbnailPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
+	[self.viewer setValue:self.grid forKey:@"thumController"];
+	self.panel = [[FocusTestPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
 		styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
 	[self.panel setValue:self.grid forKey:@"target"];
 	[self.grid setValue:self.panel forKey:@"panel"];
@@ -167,6 +176,7 @@
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
 	[self.panel becomeKeyWindow];
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
+	[(FocusTestPanel *)self.panel setShowing:YES];
 	[self.grid setPageKey:[PreferenceController defaultKeyArray]];
 	[self.panel sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
 		timestamp:0 windowNumber:self.panel.windowNumber context:nil characters:@"t" charactersIgnoringModifiers:@"t"
