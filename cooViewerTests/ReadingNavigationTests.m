@@ -34,6 +34,8 @@
 		XCTAssertEqual([read shouldListEmptyFolder:empty], purpose == COOpenNew || purpose == COOpenNamedSibling);
 		XCTAssertFalse([read shouldListEmptyFolder:cancelled]);
 		XCTAssertFalse([read shouldListEmptyFolder:missing]);
+		COOpenIntent *grid = [COOpenIntent open:purpose content:COFolderPages recursive:NO grid:YES];
+		XCTAssertEqual([grid shouldListEmptyFolder:empty], purpose == COOpenNew);
 		COOpenIntent *selected = [COOpenIntent open:purpose content:COFolderPagesFromImage recursive:NO grid:NO];
 		XCTAssertFalse([selected shouldListEmptyFolder:empty]);
 	}
@@ -94,13 +96,18 @@
 
 - (NSArray *)candidates:(COSiblingOrder *)order action:(COSiblingAction)action
 {
+	return [self candidates:order action:action crossing:YES];
+}
+
+- (NSArray *)candidates:(COSiblingOrder *)order action:(COSiblingAction)action crossing:(BOOL)crossing
+{
 	COSiblingMove *move = [[COSiblingMove alloc] initFrom:nil surface:COInputThumbnails intent:nil
-		action:action start:COSiblingFirstPage crossing:NO scrollToEnd:NO];
+		action:action start:COSiblingFirstPage crossing:crossing scrollToEnd:NO];
 	NSMutableArray *result = [NSMutableArray array];
 	NSString *path;
 	while ((path = [move takeNextCandidateInOrder:order]) && result.count < 12) [result addObject:path];
 	XCTAssertNil(path);
-	XCTAssertEqual([order canMove:action], result.count > 0);
+	if (!crossing) XCTAssertEqual([order canMove:action], result.count > 0);
 	return result;
 }
 
@@ -112,16 +119,30 @@
 	XCTAssertEqualObjects([self candidates:leaf action:COViewerNextFolder], (@[@"C", @"03", @"01"]));
 	XCTAssertEqualObjects([self candidates:leaf action:COViewerPreviousFolder], (@[@"A", @"01", @"03"]));
 	COSiblingOrder *last = [[COSiblingOrder alloc] initWithPaths:@[@"A", @"B"] currentPath:@"B" outer:series images:nil];
-	XCTAssertEqualObjects([self candidates:last action:COViewerLastFolder], (@[@"03"]));
-	XCTAssertEqualObjects([self candidates:last action:COViewerFirstFolder], (@[@"A", @"01"]));
+	XCTAssertEqualObjects([self candidates:last action:COViewerNextFolder], (@[@"03", @"01"]));
+	XCTAssertEqualObjects([self candidates:last action:COViewerPreviousFolder], (@[@"A", @"01", @"03"]));
+}
+
+- (void)testVerticalMovesStayOnTheirLevelAndFollowTheMenu
+{
+	COSiblingOrder *series = [[COSiblingOrder alloc] initWithPaths:@[@"/01", @"/02"] currentPath:@"/01"];
+	NSArray *images = @[@"/01/C/1.jpg", @"/01/B/1.jpg", @"/01/A/1.jpg"];
+	COSiblingOrder *last = [[COSiblingOrder alloc] initWithPaths:@[@"/01/A", @"/01/B", @"/01/C"] currentPath:@"/01/C" outer:series images:images];
+	XCTAssertEqualObjects([self candidates:last action:COViewerNextFolder crossing:NO], (@[@"/01/A", @"/01/B"]));
+	XCTAssertEqualObjects([self candidates:last action:COViewerPreviousFolder crossing:NO], (@[@"/01/B", @"/01/A"]));
+	XCTAssertEqualObjects([self candidates:last action:COViewerFirstFolder crossing:NO], (@[@"/01/A", @"/01/B"]));
+	XCTAssertEqualObjects([self candidates:last action:COViewerLastFolder crossing:NO], (@[]));
+	COSiblingOrder *only = [[COSiblingOrder alloc] initWithPaths:@[@"/01/A"] currentPath:@"/01/A" outer:series images:nil];
+	XCTAssertEqualObjects([self candidates:only action:COViewerNextFolder crossing:NO], (@[]));
+	XCTAssertEqualObjects([self candidates:only action:COViewerNextFolder], (@[@"/02"]));
 }
 
 - (void)testOnlyVolumeWrapsChaptersButDoesNotReopenAnOnlyChild
 {
 	COSiblingOrder *series = [[COSiblingOrder alloc] initWithPaths:@[@"01"] currentPath:@"01"];
 	COSiblingOrder *single = [[COSiblingOrder alloc] initWithPaths:@[@"A"] currentPath:@"A" outer:series images:nil];
-	XCTAssertFalse([single canMove:COViewerPreviousFolder]);
-	XCTAssertFalse([single canMove:COViewerNextFolder]);
+	XCTAssertEqualObjects([self candidates:single action:COViewerPreviousFolder], (@[]));
+	XCTAssertEqualObjects([self candidates:single action:COViewerNextFolder], (@[]));
 	COSiblingOrder *last = [[COSiblingOrder alloc] initWithPaths:@[@"B", @"C", @"D"] currentPath:@"D" outer:single images:nil];
 	XCTAssertEqualObjects([self candidates:last action:COViewerNextFolder], (@[@"B", @"C"]));
 	XCTAssertEqualObjects([self candidates:last action:COViewerPreviousFolder], (@[@"C", @"B"]));

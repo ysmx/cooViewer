@@ -103,7 +103,8 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths;
 @end
 
-// The menu lists this level. Sequential movement can continue outside a chapter.
+// The menu and the sibling commands stay on this level. Only reading past an
+// edge can continue outside a chapter.
 @interface COSiblingOrder : NSObject
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
 @property (nonatomic, readonly) NSUInteger current;

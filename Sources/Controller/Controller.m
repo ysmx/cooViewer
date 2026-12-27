@@ -1657,10 +1657,14 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COSiblingMove *move = info[@"move"];
 	NSArray *marks = info[@"volume"] ? [[marksArray copy] autorelease] :
 		[self marksForImagePairings:incoming.settings[@"imagePairings"] loader:images.loader];
-	NSString *child = images.items[incoming.anchor], *path = child.stringByDeletingLastPathComponent;
+	// Reading past an edge follows the image. A chosen folder is listed itself,
+	// however far below it the first image lies.
+	NSString *child = images.items[incoming.anchor];
+	NSString *path = move.crossing ? child.stringByDeletingLastPathComponent : info[@"path"];
 	NSMutableDictionary *listing = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"path":path, @"gridChild":child, @"defaultRecursive":@(readSubFolder)
+		@"path":path, @"defaultRecursive":@(readSubFolder)
 	}];
+	listing[@"gridChild"] = CODirectChild(path, child);
 	listing[@"folderState"] = [readingSession stateForFolder:path reference:nil];
 	NSBlockOperation *enumerate = [NSBlockOperation blockOperationWithBlock:^{
 		if (![self isCurrentOpenPageLoadSequence:info[@"sequence"]]) return;
@@ -2010,6 +2014,17 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			  openPageElapsed,
 			  candidate ? (long)candidate.mode : -1L,
 			  candidate ? [candidate itemCount] : 0);
+	}
+
+	// A chosen folder can hold only archives or folders. Browse it like any
+	// other listing, and leave the reader on what it can still read.
+	COOpenIntent *request = loadInfo[@"intent"];
+	if (request.grid && self.activeGrid && candidate.usesImagePages && candidate.loadState == COImageLoadEmpty &&
+		(move ? !move.crossing : request.purpose == COOpenNamedSibling)) {
+		[progressIndicator stopAnimation:self];
+		[self endPendingNavigation];
+		[self explorePath:loadInfo[@"path"] selecting:nil parents:loadInfo[@"parents"] page:move ? @0 : nil];
+		return;
 	}
 
 	if (candidate.loadState == COImageLoadFailed) {

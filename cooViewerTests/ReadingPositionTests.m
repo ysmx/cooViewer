@@ -6109,7 +6109,7 @@
 	[grid.grid renewRows:3 columns:3];
 	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
 	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
-	for (NSNumber *key in @[@(NSLeftArrowFunctionKey), @('w'), @('s'), @(NSRightArrowFunctionKey)]) {
+	for (NSNumber *key in @[@(NSLeftArrowFunctionKey), @(NSRightArrowFunctionKey), @('a'), @('d')]) {
 		BOOL entering = [self.viewer.readingSequence.root isEqual:archive];
 		grid.filled = [self expectationWithDescription:@"Cross recursive volume boundary"];
 		[self loadBook:^{ [grid action:[self navigationKey:key.intValue flags:0]]; } expectedPages:entering ? 2 : 3];
@@ -6118,10 +6118,13 @@
 		[[self.viewer valueForKey:@"siblingScan"] waitUntilFinished];
 		[self waitForShelf];
 		XCTAssertEqualObjects([self.siblings.submenu.itemArray valueForKey:@"representedObject"], (@[leaf]));
-		if (![self.viewer.displayActions commandForAction:COViewerPreviousFolder]) {
-			XCTFail(@"Previous volume is reachable even when this chapter has no siblings");
-			break;
-		}
+		NSNumber *serial = [self.viewer valueForKey:@"openPageLoadSequence"];
+		for (NSNumber *vertical in @[@(NSUpArrowFunctionKey), @(NSDownArrowFunctionKey), @('w'), @('s')])
+			[grid action:[self navigationKey:vertical.intValue flags:0]];
+		XCTAssertNil([self.viewer.displayActions commandForAction:COViewerNextFolder]);
+		XCTAssertEqualObjects([self.viewer valueForKey:@"openPageLoadSequence"], serial);
+		XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, leaf);
+		XCTAssertTrue(grid.isVisible);
 	}
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
@@ -6131,6 +6134,7 @@
 	[self enableSiblingKeys];
 	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
 	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
 	NSString *first = [self portraitVolume:@"01/01" count:2];
 	NSString *second = [self portraitVolume:@"01/02" count:2];
 	NSString *next = [self portraitVolume:@"02" count:4];
@@ -6140,8 +6144,148 @@
 	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
 	for (NSString *target in @[second, next]) {
 		grid.filled = [self expectationWithDescription:target];
-		[self loadBook:^{ [grid action:[self navigationKey:NSDownArrowFunctionKey flags:0]]; } expectedPages:4];
+		[self loadBook:^{ [grid action:[self navigationKey:NSLeftArrowFunctionKey flags:0]]; } expectedPages:4];
 		XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, target);
+	}
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (NSString *)archiveVolume:(NSString *)name
+{
+	NSString *folder = [[self.directory stringByAppendingPathComponent:@"Series"] stringByAppendingPathComponent:name];
+	XCTAssertTrue([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]);
+	[self copyBook:[NSString stringWithFormat:@"Series/%@/extra.zip", name]];
+	return folder;
+}
+
+// A move may replace the reader or only list a folder. Either ends in a grid.
+- (void)moveGrid:(ReadingThumbnails *)grid key:(unichar)key flags:(NSEventModifierFlags)flags
+{
+	self.viewer.opened = nil;
+	[self fillBookmarks:grid action:^{ [grid action:[self navigationKey:key flags:flags]]; }];
+	grid.filled = nil;
+}
+
+// The vertical axis follows the folder tree, whichever way it was opened and
+// however far the first image lies below the destination.
+- (void)testVerticalKeysListTheNeighborItselfForEveryReadingRange
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *flat = [self portraitVolume:@"00" count:2];
+	NSString *deep = [self portraitVolume:@"01/child/grandchild" count:2];
+	NSString *start = [self portraitVolume:@"02" count:2];
+	NSString *middle = deep.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+	NSString *books = [self archiveVolume:@"03"];
+	for (NSNumber *recursive in @[@YES, @NO]) for (NSNumber *photo in @[@YES, @NO]) {
+		[self.viewer setValue:recursive forKey:@"readSubFolder"];
+		[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+		if (photo.boolValue) [self openPhoto:[start stringByAppendingPathComponent:@"001.jpg"] expectedPages:2];
+		else [self open:start expectedPages:2];
+		ReadingThumbnails *grid = [self installClosedGrid];
+		[grid.grid renewRows:3 columns:3];
+		[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+		NSArray *steps = @[
+			@[@(NSUpArrowFunctionKey), middle, @[@"child"]], @[@('w'), flat, @[@"001.jpg", @"002.jpg"]],
+			@[@(NSDownArrowFunctionKey), middle, @[@"child"]], @[@('s'), start, @[@"001.jpg", @"002.jpg"]],
+			@[@('s'), books, @[@"extra.zip"]], @[@(NSDownArrowFunctionKey), flat, @[@"001.jpg", @"002.jpg"]],
+			@[@(NSUpArrowFunctionKey), books, @[@"extra.zip"]]];
+		for (NSArray *step in steps) {
+			[self moveGrid:grid key:[step[0] intValue] flags:0];
+			XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, step[1]);
+			XCTAssertEqualObjects([[self folderSlots:grid] componentsJoinedByString:@"+"], [step[2] componentsJoinedByString:@"+"]);
+			XCTAssertTrue(grid.isVisible);
+			XCTAssertFalse(self.viewer.isOpeningBook);
+			XCTAssertFalse(self.viewer.isBookShelf);
+			[[self.viewer valueForKey:@"siblingScan"] waitUntilFinished];
+			[self waitForShelf];
+			XCTAssertEqualObjects([self.siblings.submenu.itemArray valueForKey:@"representedObject"], (@[flat, middle, start, books]));
+		}
+		[grid action:[self navigationKey:0x1B flags:0]];
+		[self.viewer setValue:nil forKey:@"thumController"];
+	}
+}
+
+- (void)testClosingAfterMovingUpToANestedFolderReadsItsFirstImage
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	NSString *leaf = [self portraitVolume:@"01/child/leaf" count:3];
+	NSString *start = [self portraitVolume:@"02" count:2];
+	[self openPhoto:[start stringByAppendingPathComponent:@"001.jpg"] expectedPages:2];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:3 columns:3];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	[self moveGrid:grid key:NSUpArrowFunctionKey flags:0];
+	XCTAssertEqualObjects([self folderSlots:grid], (@[@"child"]));
+	[grid action:[self navigationKey:0x1B flags:0]];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, [leaf stringByAppendingPathComponent:@"001.jpg"]);
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.stringByDeletingLastPathComponent, leaf);
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, leaf);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testBrowsingAFolderWithoutImagesKeepsTheReaderHistoryAndNextVolume
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
+	NSString *start = [self portraitVolume:@"01" count:2];
+	NSString *books = [self archiveVolume:@"02"];
+	NSString *next = [self portraitVolume:@"03" count:2];
+	for (NSNumber *named in @[@NO, @YES]) {
+		[self openPhoto:[start stringByAppendingPathComponent:@"002.jpg"] expectedPages:2];
+		ReadingThumbnails *grid = [self installClosedGrid];
+		[grid.grid renewRows:3 columns:3];
+		[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+		void (^browse)(void) = ^{
+			self.viewer.opened = nil;
+			if (named.boolValue) [self.viewer openFromSameDir:[self siblingItemForPath:books]];
+			else [grid action:[self navigationKey:NSDownArrowFunctionKey flags:0]];
+		};
+		[self explore:grid action:browse count:1];
+		XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, books);
+		[grid action:[self navigationKey:'t' flags:0]];
+		XCTAssertFalse(grid.isVisible);
+		XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, [start stringByAppendingPathComponent:@"002.jpg"]);
+		[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+		[self explore:grid action:browse count:1];
+		[self moveGrid:grid key:NSDownArrowFunctionKey flags:0];
+		[grid action:[self navigationKey:'t' flags:0]];
+		[self.viewer waitForInFlightLoad];
+		XCTAssertFalse(self.viewer.isBookShelf);
+		XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, [next stringByAppendingPathComponent:@"001.jpg"]);
+		[self.viewer setValue:nil forKey:@"thumController"];
+	}
+	[self openPhoto:[start stringByAppendingPathComponent:@"002.jpg"] expectedPages:2];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:next loads:2];
+}
+
+- (void)testVerticalKeysWrapWithinChaptersInFolderOrder
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	NSString *a = [self portraitVolume:@"01/A" count:2], *b = [self portraitVolume:@"01/B" count:2], *c = [self portraitVolume:@"01/C" count:2];
+	[self copyBook:@"Series/02.zip"];
+	[self open:a.stringByDeletingLastPathComponent expectedPages:6];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:3 columns:3];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	for (NSNumber *descending in @[@NO, @YES]) {
+		if (descending.boolValue) [self fillBookmarks:grid action:^{ [self.viewer.displayActions selectSort:5]; }];
+		for (NSString *target in @[b, c, a]) {
+			[self moveGrid:grid key:NSDownArrowFunctionKey flags:0];
+			XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, target);
+		}
+		[self moveGrid:grid key:NSUpArrowFunctionKey flags:0];
+		XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, c);
+		[self moveGrid:grid key:NSUpArrowFunctionKey flags:NSEventModifierFlagOption];
+		XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, a);
 	}
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
@@ -6180,6 +6324,7 @@
 	[self enableSiblingKeys];
 	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
 	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
 	NSString *first = [self portraitVolume:@"01/A" count:2];
 	[self portraitVolume:@"01/B" count:2];
 	NSString *next = [self copyBook:@"Series/02.zip"];
@@ -6191,7 +6336,7 @@
 	XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.root, first);
 	XCTAssertEqualObjects(self.viewer.readingSequence.items.lastObject.stringByDeletingLastPathComponent, first);
 	grid.filled = [self expectationWithDescription:@"A is the last chapter in descending order"];
-	[self loadBook:^{ [grid action:[self navigationKey:'s' flags:0]]; } expectedPages:3];
+	[self loadBook:^{ [grid action:[self navigationKey:'a' flags:0]]; } expectedPages:3];
 	XCTAssertEqualObjects(self.viewer.readingSequence.root, next);
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
@@ -6201,6 +6346,7 @@
 	[self enableSiblingKeys];
 	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
 	[self.viewer setValue:@YES forKey:@"readSubFolder"];
+	[self.viewer setValue:@(COLoopSiblingFirstPage) forKey:@"loopCheck"];
 	NSString *chapter = [self portraitVolume:@"01/A" count:2];
 	[self archiveWithoutImages:@"Series/01/B.zip"];
 	NSString *broken = [self.directory stringByAppendingPathComponent:@"Series/01/C.zip"];
@@ -6211,7 +6357,7 @@
 	[grid.grid renewRows:3 columns:3];
 	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
 	grid.filled = nil;
-	[self navigate:NSDownArrowFunctionKey flags:0 path:next loads:3];
+	[self navigate:NSLeftArrowFunctionKey flags:0 path:next loads:3];
 	XCTAssertTrue(grid.isVisible);
 	XCTAssertFalse(self.viewer.isOpeningBook);
 	[self.viewer setValue:nil forKey:@"thumController"];

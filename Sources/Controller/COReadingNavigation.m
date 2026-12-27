@@ -20,7 +20,8 @@
 - (BOOL)shouldListEmptyFolder:(COImageLoader *)loader
 {
 	// Sequential reading passes this candidate by. Restoration needs its exact target.
-	return (_purpose == COOpenNew || _purpose == COOpenNamedSibling) && _content == COFolderPages &&
+	// A sibling named in a grid is listed there, without replacing the reader.
+	return (_purpose == COOpenNew || (_purpose == COOpenNamedSibling && !_grid)) && _content == COFolderPages &&
 		loader.mode == COImageLoaderModeDirectory && loader.loadState == COImageLoadEmpty;
 }
 
@@ -253,31 +254,47 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 	return self;
 }
 
-- (NSUInteger)indexForAction:(COSiblingAction)action
+static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblingAction action)
 {
-	NSUInteger count = _movement.count;
 	if (!count) return NSNotFound;
 	NSUInteger index;
 	if (action == COViewerFirstFolder) index = 0;
 	else if (action == COViewerLastFolder) index = count - 1;
-	else if (_position == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
-	else index = (_position + (COBackwards(action) ? count - 1 : 1)) % count;
-	return index == _position ? NSNotFound : index;
+	else if (position == NSNotFound) index = COBackwards(action) ? count - 1 : 0;
+	else index = (position + (COBackwards(action) ? count - 1 : 1)) % count;
+	return index == position ? NSNotFound : index;
 }
 
+- (NSUInteger)indexForAction:(COSiblingAction)action
+{
+	return COSiblingIndex(_paths.count, _current, action);
+}
+
+// Moving between siblings goes round the level listed in the menu, in the
+// menu's order. An only child has nowhere to go.
+- (NSString *)siblingForAction:(COSiblingAction)action offset:(NSUInteger)offset
+{
+	NSUInteger start = [self indexForAction:action], count = _paths.count;
+	if (start == NSNotFound) return nil;
+	BOOL back = COBackwards(action);
+	NSUInteger length = _current == NSNotFound ? count : count - 1;
+	if (_current != NSNotFound && (action == COViewerFirstFolder || action == COViewerLastFolder))
+		length = back ? count - 1 - _current : _current;
+	return offset < length ? _paths[(start + (back ? count - offset : offset)) % count] : nil;
+}
+
+// Reading past the end of a chapter continues outside it.
 // Consume the requested offset in reading order, without materializing a
 // second list of every book on each key press. Inner levels stop at the
 // edge. Only a single-volume series may wrap back into its own chapters.
 - (NSString *)candidateForAction:(COSiblingAction)action offset:(NSUInteger *)offset
 {
 	BOOL back = COBackwards(action);
-	BOOL endpoint = action == COViewerFirstFolder || action == COViewerLastFolder;
 	NSUInteger count = _movement.count;
 	NSUInteger available = count - (_position != NSNotFound);
-	NSUInteger start = [self indexForAction:action];
+	NSUInteger start = COSiblingIndex(count, _position, action);
 	NSUInteger length = available;
 	if (start == NSNotFound) length = 0;
-	else if (_position != NSNotFound && endpoint) length = back ? count - 1 - _position : _position;
 	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
 	if (*offset < length) {
 		NSUInteger index = (start + (back ? count - *offset : *offset)) % count;
@@ -285,7 +302,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 	}
 	*offset -= length;
 	NSString *path = [_outer candidateForAction:action offset:offset];
-	if (path || !_outer || !_onlyVolume || endpoint) return path;
+	if (path || !_outer || !_onlyVolume) return path;
 	NSUInteger remainder = available - length;
 	if (*offset < remainder) return _movement[back ? count - 1 - *offset : *offset];
 	*offset -= remainder;
@@ -294,8 +311,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 
 - (BOOL)canMove:(COSiblingAction)action
 {
-	NSUInteger offset = 0;
-	return [self candidateForAction:action offset:&offset] != nil;
+	return [self indexForAction:action] != NSNotFound;
 }
 @end
 
@@ -323,6 +339,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 {
 	if (!_order) _order = order;
 	NSUInteger offset = _attempt++;
+	if (!_crossing) return [_order siblingForAction:_action offset:offset];
 	return [_order candidateForAction:_action offset:&offset];
 }
 @end
