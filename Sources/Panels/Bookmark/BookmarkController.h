@@ -28,12 +28,8 @@
 
 - (void)setSplitViewPosition:(NSSplitView *)splitView position:(NSString *)position;
 
-// currentBookPath is the currently-open book's path (nil if none is open);
-// when given, that book's row is pre-selected so its bookmarks show
-// immediately -- this is the single entry point for both the "editing the
-// open book" and "browsing every book's bookmarks" cases, which used to be
-// two separate screens (see #57's design discussion for why they were merged).
--(void)editAllBookmark:(NSString*)currentBookPath;
+// A folder's items and its images can have different records at the same path.
+- (void)editBookmarksSelectingKey:(NSString *)key;
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem;
 
 - (IBAction)deleteRow:(id)sender;

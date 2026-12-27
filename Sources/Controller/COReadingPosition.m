@@ -171,6 +171,11 @@ static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLo
 	return shown;
 }
 
+- (BOOL)displayedFileHasChanged
+{
+	return _displayedVersion && ![_displayedVersion isEqual:COFileVersion(_originalPath)];
+}
+
 - (COOriginalFile *)originalForFileAction
 {
 	if (!_displayedVersion) return nil;

@@ -57,6 +57,15 @@
 @property (atomic, copy, readonly) NSArray<NSImage *> *pages;
 @end
 
+// A window's temporary choices for a folder are shared by its row, item
+// grid and parent preview. A worker may retain this immutable snapshot.
+@interface COFolderViewState : NSObject
+@property (nonatomic, readonly) NSArray<NSString *> *shuffledNames;
+@end
+
+FOUNDATION_EXPORT COReadingSettings COResolveViewSettings(NSUserDefaults *defaults, NSDictionary *record,
+	COImageLoader *loader, COFolderViewState *state);
+
 // Main-thread state for one viewer. Ranges are relative to the live order;
 // saved locations carry their own identity across changes of order.
 @interface COReadingSession : NSObject
@@ -70,8 +79,10 @@
 @property (nonatomic, readonly) NSRange currentRange;
 @property (nonatomic, readonly) COReadingLocation *remembered, *returnLocation;
 @property (nonatomic, readonly) COSwitchbackMove *pending;
-- (NSArray<NSString *> *)shuffledNamesForFolder:(NSString *)path reference:(NSDictionary *)reference;
+- (COFolderViewState *)stateForFolder:(NSString *)path reference:(NSDictionary *)reference;
 - (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference;
+- (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
+				   reference:(NSDictionary *)reference;
 - (void)resetViewport;
 - (void)remember:(COReadingLocation *)location;
 - (void)forget:(COReadingLocation *)location;

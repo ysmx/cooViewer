@@ -35,6 +35,8 @@
 @property (nonatomic, readonly) BOOL cover;
 // An undisplayed slot can be opened, but cannot authorize deleting a file.
 - (COReadingPosition *)positionForImage:(NSImage *)image;
+// Check only on an explicit file operation, never when validating the UI.
+- (BOOL)displayedFileHasChanged;
 - (COOriginalFile *)originalForFileAction;
 - (BOOL)belongsTo:(COReadingSequence *)sequence;
 @end

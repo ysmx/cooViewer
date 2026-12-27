@@ -1,7 +1,8 @@
 #import <Foundation/Foundation.h>
 #import "COImageLoader.h"
+#import "COReadingSettings.h"
 
-@class COReadingSequence, COReadingPosition, COThumbnailPage, COBookmarkRevision;
+@class COReadingSequence, COReadingPosition, COThumbnailPage, COBookmarkRevision, COFolderViewState;
 
 typedef NS_ENUM(NSInteger, COOpenPurpose) {
 	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenFolderGrid
@@ -17,6 +18,22 @@ typedef NS_ENUM(NSInteger, COOpenPurpose) {
 - (BOOL)shouldListEmptyFolder:(COImageLoader *)loader;
 - (BOOL)browsesDocument:(COImageLoader *)loader;
 - (BOOL)showsGridForLoader:(COImageLoader *)loader;
+@end
+
+// Main-thread input during one open. It expires with the request, while
+// the disk worker continues to use its original, immutable intent.
+typedef NS_ENUM(NSInteger, CORequestedView) {
+	COViewAsRequested, COViewReader, COViewThumbnails
+};
+
+@interface COPendingOpen : NSObject
+@property (nonatomic, readonly) COReadingPosition *origin;
+@property (nonatomic, readonly) NSString *selectedImage;
+@property (nonatomic, readonly) BOOL closesWithGrid;
+@property (nonatomic, readonly) CORequestedView view;
+- (instancetype)initFrom:(COReadingPosition *)origin selectedImage:(NSString *)image closesWithGrid:(BOOL)close;
+- (void)toggleThumbnails;
+- (BOOL)dismissThumbnails;
 @end
 
 // Persisted key bindings use these action numbers.
@@ -80,7 +97,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 @interface COFolderOrder : NSObject
 @property (nonatomic, readonly) NSString *path;
 @property (nonatomic, readonly) BOOL readFromLeft;
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names;
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults folderState:(COFolderViewState *)state;
 - (instancetype)initWithShelf:(COReadingSequence *)shelf sort:(NSInteger)sort descending:(BOOL)descending readFromLeft:(BOOL)left;
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths;
 @end
@@ -137,20 +154,40 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 @property (nonatomic, copy) NSArray *pages;
 @property (atomic, copy) NSDictionary<NSString *, COThumbnailPage *> *grid;
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
-				folderShuffle:(NSArray<NSString *> *)names;
+				  folderState:(COFolderViewState *)state;
+@end
+
+// A position, its order and its bookmarks must come from the same sequence.
+// Both a row and a grid can browse folder items. A grid can also browse pages.
+@protocol COReadingContext <NSObject>
+- (COReadingSequence *)readingSequence;
+- (int)nowPage;
+- (int)thumbnailAnchorPage;
+- (BOOL)targetsLastPage;
+- (int)readMode;
+- (BOOL)readFromLeft;
+- (int)sortMode;
+- (int)unshuffledSortMode;
+- (BOOL)sortDescending;
+- (NSArray<NSDictionary *> *)bookmarkArray;
+- (NSArray<NSDictionary *> *)availableBookmarks;
+- (NSUndoManager *)bookmarkUndoManager;
 @end
 
 // A folder can be browsed over an open spread. Its item indexes, order and
 // bookmarks belong to the directory, independently of the pages beneath it.
-@interface COFolderGrid : NSObject
-@property (nonatomic, readonly) COReadingSequence *sequence;
-@property (nonatomic, readonly) int anchorPage;
+@interface COFolderGrid : NSObject <COReadingContext>
+@property (nonatomic, readonly) COReadingSequence *readingSequence;
+@property (nonatomic, readonly) int thumbnailAnchorPage;
 @property (nonatomic) int readMode;
 @property (nonatomic, readonly) int sortMode, unshuffledSortMode;
-@property (nonatomic, readonly) BOOL descending;
-@property (nonatomic, copy) NSArray<NSDictionary *> *bookmarks;
+@property (nonatomic, readonly) BOOL sortDescending;
+@property (nonatomic, copy) NSArray<NSDictionary *> *bookmarkArray;
 @property (nonatomic, strong) COBookmarkRevision *revision;
-@property (nonatomic, readonly) NSUndoManager *undoManager;
-- (instancetype)initWithLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation bookmarks:(NSArray *)bookmarks;
+@property (nonatomic, readonly) NSUndoManager *bookmarkUndoManager;
+// Before publication the folder owns input but has no selectable positions.
+- (void)publishLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation
+			bookmarks:(NSArray *)bookmarks record:(NSDictionary *)record;
+- (BOOL)applySettings:(COReadingSettings)settings;
 - (void)sortBy:(int)mode descending:(BOOL)descending;
 @end

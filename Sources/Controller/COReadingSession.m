@@ -221,37 +221,75 @@
 }
 @end
 
+@interface COFolderViewState ()
+@property (nonatomic, copy) NSArray<NSString *> *shuffledNames;
+@property (nonatomic, copy) NSDictionary *overrides;
+@end
+
+@implementation COFolderViewState
+@end
+
+COReadingSettings COResolveViewSettings(NSUserDefaults *defaults, NSDictionary *record, COImageLoader *loader,
+										COFolderViewState *state)
+{
+	if (!state.overrides.count) return COResolveReadingSettings(defaults, record, loader);
+	NSMutableDictionary *settings = [record mutableCopy] ?: [NSMutableDictionary new];
+	[settings addEntriesFromDictionary:state.overrides];
+	return COResolveReadingSettings(defaults, settings, loader);
+}
+
 @implementation COReadingSession {
 	__weak COImageLoader *_displayedBook;
-	NSMutableDictionary<id<NSCopying>, NSArray<NSString *> *> *_folderShuffles;
+	NSMutableDictionary<id<NSCopying>, COFolderViewState *> *_folders;
 }
 
 // Use the identity captured at open, even if the folder has since been
 // replaced at the same path. Some volumes only support path-based lookup.
-static id<NSCopying> COFolderShuffleKey(NSString *path, NSDictionary *reference)
+static id<NSCopying> COFolderKey(NSString *path, NSDictionary *reference)
 {
 	NSDictionary *identity = reference ? reference[@"fileIdentity"] : COBookFileIdentity(path);
 	return identity ?: path.precomposedStringWithCanonicalMapping;
 }
 
-- (NSArray<NSString *> *)shuffledNamesForFolder:(NSString *)path reference:(NSDictionary *)reference
+- (COFolderViewState *)stateForFolder:(NSString *)path reference:(NSDictionary *)reference
 {
-	if (!_folderShuffles.count || !path.length) return nil;
-	return _folderShuffles[COFolderShuffleKey(path, reference)];
+	if (!_folders.count || !path.length) return nil;
+	return _folders[COFolderKey(path, reference)];
+}
+
+- (void)storeFolder:(id<NSCopying>)key names:(NSArray *)names overrides:(NSDictionary *)overrides
+{
+	if (!names && !overrides.count) {
+		[_folders removeObjectForKey:key];
+		return;
+	}
+	COFolderViewState *state = [COFolderViewState new];
+	state.shuffledNames = names;
+	state.overrides = overrides;
+	if (!_folders) _folders = [NSMutableDictionary dictionary];
+	_folders[key] = state;
 }
 
 - (void)setFolderShuffled:(BOOL)shuffled sequence:(COReadingSequence *)sequence reference:(NSDictionary *)reference
 {
-	if (COReadingKindForLoader(sequence.loader) != COReadingFolder || !sequence.root.length) return;
-	if (!shuffled && !_folderShuffles.count) return;
-	id<NSCopying> key = COFolderShuffleKey(sequence.root, reference);
-	if (!shuffled) {
-		[_folderShuffles removeObjectForKey:key];
-		return;
+	if (!sequence.loader.listsFolderItems || !sequence.root.length || (!shuffled && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(sequence.root, reference);
+	[self storeFolder:key names:shuffled ? COFolderItemNames(sequence.items) : nil overrides:_folders[key].overrides];
+}
+
+- (void)updateFolderSettings:(NSDictionary *)changes saved:(BOOL)saved sequence:(COReadingSequence *)sequence
+				   reference:(NSDictionary *)reference
+{
+	if (!sequence.loader.listsFolderItems || !sequence.root.length || (saved && !_folders.count)) return;
+	id<NSCopying> key = COFolderKey(sequence.root, reference);
+	COFolderViewState *previous = _folders[key];
+	NSMutableDictionary *overrides = [previous.overrides mutableCopy] ?: [NSMutableDictionary new];
+	if (!changes) [overrides removeAllObjects];
+	else {
+		// Persisted edits supersede temporary choices for just those fields.
+		for (NSString *field in changes) overrides[field] = saved ? nil : changes[field];
 	}
-	if (!_folderShuffles) _folderShuffles = [NSMutableDictionary dictionary];
-	// The immutable snapshot can also be read by sibling and preview workers.
-	_folderShuffles[key] = COFolderItemNames(sequence.items);
+	[self storeFolder:key names:previous.shuffledNames overrides:overrides];
 }
 
 - (void)showRange:(NSRange)range inSequence:(COReadingSequence *)sequence

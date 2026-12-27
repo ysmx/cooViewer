@@ -2,7 +2,7 @@
 #import "COBookRecords.h"
 #import "COImageLoader.h"
 #import "COReadingPosition.h"
-#import "COReadingSettings.h"
+#import "COReadingSession.h"
 #import "NSString_Compare.h"
 
 @implementation COOpenIntent
@@ -32,6 +32,30 @@
 - (BOOL)showsGridForLoader:(COImageLoader *)loader
 {
 	return _grid || [self browsesDocument:loader];
+}
+@end
+
+@implementation COPendingOpen
+- (instancetype)initFrom:(COReadingPosition *)origin selectedImage:(NSString *)image closesWithGrid:(BOOL)close
+{
+	if ((self = [super init])) {
+		_origin = origin;
+		_selectedImage = [image copy];
+		_closesWithGrid = close;
+	}
+	return self;
+}
+
+- (void)toggleThumbnails
+{
+	_view = _view == COViewThumbnails ? COViewReader : COViewThumbnails;
+}
+
+- (BOOL)dismissThumbnails
+{
+	if (_view != COViewThumbnails) return NO;
+	_view = COViewReader;
+	return YES;
 }
 @end
 
@@ -109,7 +133,7 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 	return self;
 }
 
-- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults shuffledNames:(NSArray<NSString *> *)names
+- (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults folderState:(COFolderViewState *)state
 {
 	if ((self = [super init])) {
 		_path = [path copy];
@@ -122,8 +146,8 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 			settings = record;
 			break;
 		}
-		COReadingSettings values = COResolveReadingSettings(defaults, settings, nil);
-		_shuffledNames = [names copy];
+		COReadingSettings values = COResolveViewSettings(defaults, settings, nil, state);
+		_shuffledNames = state.shuffledNames;
 		_sort = values.sortMode;
 		_descending = values.descending;
 		_readFromLeft = values.readMode & 1;
@@ -308,18 +332,18 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 
 @implementation COBookPresentation
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
-				folderShuffle:(NSArray<NSString *> *)names
+				  folderState:(COFolderViewState *)state
 {
 	if ((self = [super init])) {
 		_settings = [settings copy];
-		COReadingSettings values = COResolveReadingSettings(defaults, settings, loader);
+		COReadingSettings values = COResolveViewSettings(defaults, settings, loader, state);
 		_unshuffledSortMode = values.sortMode;
 		_descending = values.descending;
 		_readMode = values.readMode;
-		_folderShuffled = names != nil;
+		_folderShuffled = state.shuffledNames != nil;
 		// Resolve the order before choosing a resume index or preparing pixels.
 		// Fresh directory entries are already in Finder order, including additions.
-		if (_folderShuffled) [loader.pathArray setArray:COPathsInFolderShuffle(loader.pathArray, names)];
+		if (_folderShuffled) [loader.pathArray setArray:COPathsInFolderShuffle(loader.pathArray, state.shuffledNames)];
 		else [loader applyInitialSort:_unshuffledSortMode descending:_descending];
 	}
 	return self;
@@ -328,31 +352,62 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 
 @implementation COFolderGrid
 
-- (instancetype)initWithLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation bookmarks:(NSArray *)bookmarks
+- (instancetype)init
 {
-	if (!(self = [super init]) || !loader.isBookShelf) return nil;
+	if ((self = [super init])) {
+		_bookmarkUndoManager = [NSUndoManager new];
+		_bookmarkUndoManager.groupsByEvent = NO;
+	}
+	return self;
+}
+
+- (void)publishLoader:(COImageLoader *)loader presentation:(COBookPresentation *)presentation
+			bookmarks:(NSArray *)bookmarks record:(NSDictionary *)record
+{
+	NSParameterAssert(loader.isBookShelf && !_readingSequence);
 	_readMode = presentation.readMode;
 	_unshuffledSortMode = presentation.unshuffledSortMode;
 	_sortMode = presentation.folderShuffled ? 1 : _unshuffledSortMode;
-	_descending = presentation.descending;
-	_undoManager = [NSUndoManager new];
-	_undoManager.groupsByEvent = NO;
-	_sequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
-	_anchorPage = presentation.anchor + 1;
-	_bookmarks = [bookmarks copy];
-	_revision = [COBookmarkRevision revisionOfRecord:presentation.settings];
-	return self;
+	_sortDescending = presentation.descending;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
+	_thumbnailAnchorPage = presentation.anchor + 1;
+	_bookmarkArray = [bookmarks copy];
+	_revision = [COBookmarkRevision revisionOfRecord:record];
+}
+
+- (BOOL)readFromLeft { return _readMode & 1; }
+- (int)nowPage { return _thumbnailAnchorPage; }
+- (BOOL)targetsLastPage { return NO; }
+
+- (NSArray<NSDictionary *> *)availableBookmarks
+{
+	return [COReadingSequence availableBookmarks:_bookmarkArray inItems:_readingSequence.items];
+}
+
+- (BOOL)applySettings:(COReadingSettings)settings
+{
+	BOOL order = _unshuffledSortMode != settings.sortMode || _sortDescending != settings.descending;
+	if (!order && _readMode == settings.readMode) return NO;
+	_readMode = settings.readMode;
+	if (_sortMode == 1) {
+		// The new defaults take effect when the user leaves shuffle.
+		_unshuffledSortMode = settings.sortMode;
+		_sortDescending = settings.descending;
+	} else if (order) {
+		[self sortBy:settings.sortMode descending:settings.descending];
+	}
+	return YES;
 }
 
 - (void)sortBy:(int)mode descending:(BOOL)descending
 {
-	NSString *child = _sequence.items[_anchorPage - 1];
-	COImageLoader *loader = _sequence.loader;
+	NSString *child = _readingSequence.items[_thumbnailAnchorPage - 1];
+	COImageLoader *loader = _readingSequence.loader;
 	[COImageLoader sortPaths:loader.pathArray mode:mode descending:descending];
-	_sequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
-	_anchorPage = (int)[_sequence.items indexOfObject:child] + 1;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:nil];
+	_thumbnailAnchorPage = (int)[_readingSequence.items indexOfObject:child] + 1;
 	_sortMode = mode;
 	if (mode != 1) _unshuffledSortMode = mode;
-	_descending = descending;
+	_sortDescending = descending;
 }
 @end

@@ -117,19 +117,14 @@
 
 // The page bar always follows the reader. Only the panel can be browsing
 // the items of a folder over a different, still-live sequence of images.
-- (COReadingSequence *)gridSequence { return controller.folderGrid.sequence ?: controller.readingSequence; }
-- (int)readerPage { return controller.folderGrid ? controller.folderGrid.anchorPage : controller.nowPage; }
-- (int)anchorPage { return controller.folderGrid ? controller.folderGrid.anchorPage : controller.thumbnailAnchorPage; }
-- (BOOL)targetsLastPage { return !controller.folderGrid && controller.targetsLastPage; }
-- (BOOL)readFromLeft { return controller.folderGrid ? controller.folderGrid.readMode & 1 : controller.readFromLeft; }
-- (int)sortMode { return controller.folderGrid ? controller.folderGrid.sortMode : controller.sortMode; }
-- (BOOL)sortDescending { return controller.folderGrid ? controller.folderGrid.descending : controller.sortDescending; }
-
-- (NSArray *)availableBookmarks
-{
-	COFolderGrid *folder = controller.folderGrid;
-	return folder ? [COReadingSequence availableBookmarks:folder.bookmarks inItems:folder.sequence.items] : controller.availableBookmarks;
-}
+- (COReadingSequence *)gridSequence { return controller.displayContext.readingSequence; }
+- (int)readerPage { return controller.displayContext.nowPage; }
+- (int)anchorPage { return controller.displayContext.thumbnailAnchorPage; }
+- (BOOL)targetsLastPage { return controller.displayContext.targetsLastPage; }
+- (BOOL)readFromLeft { return controller.displayContext.readFromLeft; }
+- (int)sortMode { return controller.displayContext.sortMode; }
+- (BOOL)sortDescending { return controller.displayContext.sortDescending; }
+- (NSArray *)availableBookmarks { return controller.displayContext.availableBookmarks; }
 
 // The panel browses this position without committing it to the reader.
 - (int)gridPage
@@ -146,7 +141,7 @@
 - (BOOL)usesSpreads
 {
 	if (_spreadOverride) return imageLoader.supportsSpreads && _spreadOverride.boolValue;
-	return COReadsSpreads(imageLoader, controller.readMode);
+	return COReadsSpreads(imageLoader, controller.displayContext.readMode);
 }
 
 - (void)awakeFromNib
@@ -627,7 +622,14 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 
 - (BOOL)bookmarksOnly { return bookmarkMode; }
 
-- (BOOL)awaitingFolderItems { return !imageLoader && controller.isOpeningBook; }
+- (BOOL)awaitingFolderItems { return controller.awaitingFolderItems; }
+
+- (BOOL)deferMoveUntilListed:(void (^)(ThumbnailController *))move
+{
+	if (!self.awaitingFolderItems) return NO;
+	self.moveWhenListed = move;
+	return YES;
+}
 
 - (void)prepareFolderGrid
 {
@@ -1067,7 +1069,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	if (item.bookmark) {
 		firstMark = item.bookmark[@"name"] ?: @"";
 	} else {
-		for (NSDictionary *mark in (controller.folderGrid.bookmarks ?: controller.bookmarkArray)) {
+		for (NSDictionary *mark in controller.displayContext.bookmarkArray) {
 			int page = [mark[@"page"] intValue] - 1;
 			if (page != first && !(paired && page == last)) continue;
 			if (![COReadingSequence bookmark:mark belongsToItems:self.gridSequence.items]) continue;
@@ -1249,7 +1251,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	if (matrix.window) NSAccessibilityPostNotification(matrix, NSAccessibilityLayoutChangedNotification);
 }
 
-- (NSUndoManager *)bookmarkUndoManager { return controller.folderGrid.undoManager ?: controller.bookmarkUndoManager; }
+- (NSUndoManager *)bookmarkUndoManager { return controller.displayContext.bookmarkUndoManager; }
 
 - (void)refreshBookmarkIndicators
 {
@@ -1292,14 +1294,15 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	int row = (int)tmprow, col = (int)tmpcol;
 	switch ([sender tag]) {
 		case COThumbnailRemoveBookmark:
-			if (!lastCell.bookmarkPage || ![controller removeBookmarkWithPage:lastCell.bookmarkPage folder:controller.folderGrid]) return;
+			if (!lastCell.bookmarkPage || ![controller removeBookmarkAtPosition:
+				[self.gridSequence positionAtIndex:lastCell.bookmarkPage - 1]]) return;
 			[matrix removeBookmarkIconAtRow:row column:col];
 			if (bookmarkMode) [self showBookmarkThumbnail];
 			else [self refreshBookmarkForCell:lastCell row:row column:col];
 			break;
 		case COThumbnailAddBookmark:
 			if (lastCell.bookmarkPage) return;
-			[controller addBookmarkWithPage:lastCell.position.index + 1 folder:controller.folderGrid];
+			[controller addBookmarkAtPosition:lastCell.position];
 			[self refreshBookmarkForCell:lastCell row:row column:col];
 			break;
 		case COThumbnailToggleSpread:
@@ -1413,9 +1416,9 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	// A folder can have the opposite direction to the pages underneath.
 	if (self.awaitingFolderItems && !repeating &&
 		(binding.action == 0 || binding.action == 1 || binding.action == 4 || binding.action == 5 || binding.action == 19)) {
-		self.moveWhenListed = ^(ThumbnailController *grid) {
+		[self deferMoveUntilListed:^(ThumbnailController *grid) {
 			[grid co_performThumbnailKeyAction:character modifier:cMod repeating:NO];
-		};
+		}];
 		return;
 	}
 	[self performGridAction:binding.action repeating:repeating];
@@ -1433,8 +1436,8 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	action = command.action;
 	if (repeating && (action == 18 || action == 19 || COIsBookNavigation(action))) return;
 	if (!imageLoader && action != 18) {
-		if (!repeating && self.awaitingFolderItems && action != COViewerOpenSelectedItem)
-			self.moveWhenListed = ^(ThumbnailController *grid) { [grid performGridAction:action repeating:NO]; };
+		if (!repeating && action != COViewerOpenSelectedItem)
+			[self deferMoveUntilListed:^(ThumbnailController *grid) { [grid performGridAction:action repeating:NO]; }];
 		return;
 	}
 	// A held key can advance again after the current grid is complete.
@@ -1447,8 +1450,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		return;
 	}
 	if (action == 19) {
-		if (controller.folderGrid) [controller changeFolderGridDirection:!self.readFromLeft];
-		else [controller co_performChangeReadMode];
+		[controller changeDisplayedReadMode:!self.readFromLeft];
 		return;
 	}
 	switch (action) {
@@ -1488,8 +1490,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 - (void)browseGridAtOrdinal:(int)ordinal
 {
 	if (!imageLoader) {
-		if (self.awaitingFolderItems)
-			self.moveWhenListed = ^(ThumbnailController *grid) { [grid browseGridAtOrdinal:ordinal]; };
+		[self deferMoveUntilListed:^(ThumbnailController *grid) { [grid browseGridAtOrdinal:ordinal]; }];
 		return;
 	}
 	if (bookmarkMode) {
@@ -1602,8 +1603,6 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 -(IBAction)sortDescending:(id)sender
 {
 	if (self.sortMode == 1) return;
-	BOOL descending = [sender state] == NSControlStateValueOn;
-	if (controller.folderGrid) [controller sortFolderGrid:self.sortMode descending:descending remember:YES];
-	else [controller setSortDescending:descending page:0];
+	[controller changeDisplayedSort:[sender state] == NSControlStateValueOn ? 5 : 4];
 }
 @end

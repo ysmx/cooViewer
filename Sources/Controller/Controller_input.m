@@ -13,8 +13,9 @@
 #import <IOKit/pwr_mgt/IOPMLib.h>
 
 @interface Controller (SortPrivate)
+- (void)recordReadingChanges:(NSDictionary *)settings context:(id<COReadingContext>)source;
 - (NSArray *)mappedShelfBookmarks:(NSArray *)bookmarks loader:(COImageLoader *)loader;
-- (BOOL)commitBookmarkList:(NSArray *)displayed folder:(COFolderGrid *)folder;
+- (BOOL)commitBookmarkList:(NSArray *)displayed context:(id<COReadingContext>)source;
 - (NSDictionary *)shelfItemForPosition:(COReadingPosition *)position;
 - (void)useSavedBookOrderDescending:(BOOL)descending;
 - (BOOL)co_sortModeSupportsDescending:(int)mode;
@@ -517,6 +518,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 		}
 	} else if (character == 0x1B) {
 		//esc
+		if ([pendingOpen dismissThumbnails]) return;
 		if ([imageView pageMover]) {
 			[imageView cancelPageEntry];
 			return;
@@ -1467,7 +1469,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)revealPosition:(COReadingPosition *)position
 {
-	if (!position.originalPath.length || (![position belongsTo:readingSequence] && ![position belongsTo:self.folderGrid.sequence])) return;
+	if (!position.originalPath.length || ![position belongsTo:self.displayContext.readingSequence]) return;
 	[[NSWorkspace sharedWorkspace] selectFile:position.originalPath inFileViewerRootedAtPath:@""];
 }
 
@@ -1574,30 +1576,33 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 
 - (void)changeReadMode:(int)mode
 {
-	[self applyReadMode:mode rememberForBook:rememberBookSettings];
+	int previous = readMode;
+	[self applyReadMode:mode];
+	if (readingSequence.listing || readMode != previous) {
+		NSDictionary *changes = imageLoader.isPhotoSequence ?
+			@{@"readMode":@(readMode), @"explicitImageMode":@YES} : @{@"readMode":@(readMode)};
+		[self recordReadingChanges:changes context:self];
+	}
 	[thumController refreshReadingSettings];
 }
 
-- (void)applyReadMode:(int)mode rememberForBook:(BOOL)remember
+- (void)applyReadMode:(int)mode
 {
 	if (imageLoader && !imageLoader.supportsSpreads && !self.isBookShelf) mode |= 2;
 	if (readMode == mode) {
 		return;
 	}
 	[self cancelSwitchback];
-	if (remember && imageLoader.isPhotoSequence) currentBookSetting[@"explicitImageMode"] = @YES;
 	if (self.isBookShelf) {
 		// The shelf has a direction, but no single/spread switch of its own.
 		[imageView finishShelfMotion];
 		readMode = (readMode & 2) | (mode & 1);
-		if (remember) currentBookSetting[@"readMode"] = @(readMode);
 		[imageView setNeedsDisplay:YES];
 		return;
 	}
 	readMode = mode;
 	[self clearComposedImage];
 	if (readerLoad && !readerLoad.prefetch) {
-		if (remember) currentBookSetting[@"readMode"] = @(mode);
 		[self viewSet];
 		[self goTo:readerLoad.index array:nil];
 		return;
@@ -1613,12 +1618,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 	} else {
 		return;
 	}
-	
-	
-	if (remember) {
-		[currentBookSetting setObject:[NSNumber numberWithInt:mode] forKey:@"readMode"];
-	}
-	
+
 	[self viewSet];
 	[self imageDisplay];
 	
@@ -1679,13 +1679,13 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 		[screenCacheArray removeAll];
 	}
 	// Never persist shuffle (mode==1) to book settings — shuffle is always started explicitly
-	if (rememberBookSettings && p>-1 && mode != 1) {
-		[currentBookSetting setObject:[NSNumber numberWithInt:mode] forKey:@"sortMode"];
-		[currentBookSetting setObject:[NSNumber numberWithBool:sortDescending] forKey:@"sortDescending"];
+	if (p >= 0 && mode != 1) {
+		NSDictionary *changes = @{@"sortMode":@(mode), @"sortDescending":@(sortDescending)};
+		[self recordReadingChanges:changes context:self];
 	}
 	
 	if (p >= 0) [self goTo:p array:nil];
-	[thumController refreshReadingSettings];
+	if (self.displayContext == self) [thumController refreshReadingSettings];
 }
 
 - (void)setSortDescending:(BOOL)descending page:(int)p
@@ -1778,22 +1778,6 @@ unsigned short COShelfKeyCode(COShelfSlot slot)
 	nowPage = 0;
 	[self lookahead];
 	[self imageDisplay];
-}
-- (BOOL)targetsLastPage { return [readingAnchor belongsTo:readingSequence]; }
-
-- (int)thumbnailAnchorPage
-{
-	return self.targetsLastPage ? readingAnchor.index + 1 : self.nowPage;
-}
-
-- (void)showThumbnail
-{
-	[self endKeyRepeats];
-	[self cancelNavigationFrom:COInputReader];
-	readerLoad.step = COReaderStay;
-	if (self.isBookShelf) [imageView finishShelfMotion];
-	if ([self showFolderThumbnails]) return;
-	[thumController showThumbnail:self.thumbnailAnchorPage];
 }
 
 - (NSString *)co_bookmarkTitleForPage:(int)page
@@ -2214,11 +2198,12 @@ static NSString *COIntervalTitle(double seconds)
 // those entries and their list indexes, never an entire book or a snapshot
 // of unrelated marks. Sorting changes page numbers, not the item identity.
 - (BOOL)changeBookmarkIndexes:(NSIndexSet *)indexes inserting:(NSArray *)marks item:(NSString *)item
-					  action:(NSString *)name folder:(COFolderGrid *)folder
+					  action:(NSString *)name context:(id<COReadingContext>)source
 {
-	NSArray *bookmarks = folder.bookmarks ?: bookmarkArray;
-	COImageLoader *loader = folder.sequence.loader ?: imageLoader;
-	NSUndoManager *manager = folder.undoManager ?: self.bookmarkUndoManager;
+	if (!source || source != self.displayContext) return NO;
+	NSArray *bookmarks = source.bookmarkArray;
+	COImageLoader *loader = source.readingSequence.loader;
+	NSUndoManager *manager = source.bookmarkUndoManager;
 	BOOL replay = manager.isUndoing || manager.isRedoing;
 	NSArray *inverse = nil;
 	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarks];
@@ -2227,7 +2212,7 @@ static NSString *COIntervalTitle(double seconds)
 		if (replay && loader.mode == COImageLoaderModeDirectory) {
 			marks = [self mappedShelfBookmarks:marks loader:loader];
 		} else if (replay && item) {
-			NSUInteger page = [completeMutableArray indexOfObject:item];
+			NSUInteger page = [source.readingSequence.items indexOfObject:item];
 			if (page == NSNotFound) return NO;
 			NSMutableArray *mapped = [NSMutableArray arrayWithCapacity:marks.count];
 			for (NSDictionary *mark in marks) {
@@ -2244,14 +2229,12 @@ static NSString *COIntervalTitle(double seconds)
 		inverse = [bookmarks objectsAtIndexes:indexes];
 		[updated removeObjectsAtIndexes:indexes];
 	}
-	if (![self commitBookmarkList:updated.count ? updated : nil folder:folder]) return NO;
+	if (![self commitBookmarkList:updated.count ? updated : nil context:source]) return NO;
 	BOOL begin = manager.groupingLevel == 0;
 	if (begin) [manager beginUndoGrouping];
-	__weak COFolderGrid *owner = folder;
-	BOOL folderEdit = folder != nil;
+	__weak id<COReadingContext> owner = source;
 	[manager registerUndoWithTarget:self handler:^(Controller *target) {
-		if (folderEdit && (!owner || owner != target.folderGrid)) return;
-		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name folder:owner];
+		[target changeBookmarkIndexes:indexes inserting:inverse item:item action:name context:owner];
 	}];
 	[manager setActionName:name];
 	if (begin) [manager endUndoGrouping];
@@ -2262,43 +2245,39 @@ static NSString *COIntervalTitle(double seconds)
 
 - (BOOL)removeBookmarkWithPage:(int)page
 {
-	return [self removeBookmarkWithPage:page folder:nil];
+	return [self removeBookmarkAtPosition:[self positionAtIndex:page - 1]];
 }
 
-- (BOOL)removeBookmarkWithPage:(int)page folder:(COFolderGrid *)folder
+- (BOOL)removeBookmarkAtPosition:(COReadingPosition *)position
 {
-	COReadingSequence *sequence = folder.sequence ?: readingSequence;
-	if (sequence.loader.showsEmptyPlaceholder) return NO;
-	NSArray *bookmarks = folder.bookmarks ?: bookmarkArray;
-	NSIndexSet *matches = [bookmarks indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
-		if (folder) return [mark[@"page"] intValue] == page && [COReadingSequence bookmark:mark belongsToItems:sequence.items];
-		return [self bookmark:mark matchesPage:page];
+	id<COReadingContext> source = self.displayContext;
+	if (![position belongsTo:source.readingSequence]) return NO;
+	NSIndexSet *matches = [source.bookmarkArray indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
+		return [mark[@"page"] intValue] == position.index + 1 && [COReadingSequence bookmark:mark belongsToItems:position.sequence.items];
 	}];
 	if (!matches.count) return NO;
-	NSString *item = [sequence positionAtIndex:page - 1].item;
-	return [self changeBookmarkIndexes:matches inserting:nil item:item action:NSLocalizedString(@"Bookmark Removal", @"") folder:folder];
+	return [self changeBookmarkIndexes:matches inserting:nil item:position.item action:NSLocalizedString(@"Bookmark Removal", @"") context:source];
 }
 
 - (void)addBookmarkWithPage:(int)page
 {
-	[self addBookmarkWithPage:page folder:nil];
+	[self addBookmarkAtPosition:[self positionAtIndex:page - 1]];
 }
 
-- (void)addBookmarkWithPage:(int)page folder:(COFolderGrid *)folder
+- (void)addBookmarkAtPosition:(COReadingPosition *)position
 {
-	COReadingSequence *sequence = folder.sequence ?: readingSequence;
-	COReadingPosition *position = [sequence positionAtIndex:page - 1];
-	if (!position) return;
-	NSUInteger count = (folder.bookmarks ?: bookmarkArray).count;
+	id<COReadingContext> source = self.displayContext;
+	if (![position belongsTo:source.readingSequence]) return;
+	NSUInteger count = source.bookmarkArray.count;
 	NSString *name = position.cover ? position.item.lastPathComponent : [NSString stringWithFormat:@"bookmark%lu", count + 1];
-	NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:@{@"name":name, @"page":@(page).stringValue}];
-	if (sequence.loader.mode == COImageLoaderModeDirectory) {
+	NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:@{@"name":name, @"page":@(position.index + 1).stringValue}];
+	if (position.sequence.loader.mode == COImageLoaderModeDirectory) {
 		NSDictionary *item = [self shelfItemForPosition:position];
 		if (!item) return;
 		mark[@"shelfItem"] = item;
 	}
 	[self changeBookmarkIndexes:[NSIndexSet indexSetWithIndex:count] inserting:@[mark]
-		item:position.item action:NSLocalizedString(@"Bookmark Addition", @"") folder:folder];
+		item:position.item action:NSLocalizedString(@"Bookmark Addition", @"") context:source];
 }
 - (void)trashLeft
 {

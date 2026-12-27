@@ -203,16 +203,18 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	return result == DIALOG_OK;
 }
 
-- (void)editAllBookmark:(NSString *)currentBookPath
+- (void)editBookmarksSelectingKey:(NSString *)key
 {
 	// These tables outlive the draft. Clear the old selection before replacing its rows.
 	[allBookNameTableView deselectAll:nil];
 	[allBookmarkTableView deselectAll:nil];
-	NSString *key = nil;
-	if (currentBookPath) [controller searchFromBookSettings:currentBookPath key:&key];
 	NSDictionary *original = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	allBookmark = [original mutableCopy];
 	bookNameArray = [COBookmarkBookNames(original) mutableCopy];
+	// Display and edit numbers in the same order. Keep the original record
+	// untouched for conflict detection, including when only the order changed.
+	NSArray *draft = key ? [controller bookmarkDraftForDisplayedRecord:original[key]] : nil;
+	if (draft) [self setBookmarks:draft forBookNamed:key];
 
 	[allBookNameTableView setDataSource:self];
 	[allBookNameTableView setDelegate:self];
@@ -232,6 +234,7 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 		[allBookNameTableView scrollRowToVisible:row];
 	}
 	if ([self runBookmarkPanel]) {
+		if (draft && [draft isEqual:allBookmark[key][@"bookmarks"]]) allBookmark[key] = original[key];
 		[controller applyBookmarkEdits:allBookmark original:original];
 	}
 	[allBookmark release];
@@ -309,20 +312,13 @@ static const int kNewBookmarkPlaceholderPage = 1;
 {
 	// Only an explicit edit can attach an item to a formerly numeric entry.
 	// A page number in another book must never use the active book's order.
-	COReadingSequence *sequence = controller.readingSequence;
-	if (sequence && sequence.loader.mode == COImageLoaderModeDirectory) {
-		NSString *active = nil;
-		[controller searchFromBookSettings:sequence.root key:&active];
-		if ([name isEqual:active]) {
-			NSDictionary *item = [controller shelfItemAtIndex:[bookmarks[row][@"page"] intValue] - 1];
-			if (item) {
-				NSMutableArray *entries = [[bookmarks mutableCopy] autorelease];
-				NSMutableDictionary *mark = [[entries[row] mutableCopy] autorelease];
-				mark[@"shelfItem"] = item;
-				entries[row] = mark;
-				bookmarks = entries;
-			}
-		}
+	NSDictionary *item = [controller bookmarkItemForKey:name page:[bookmarks[row][@"page"] intValue]];
+	if (item) {
+		NSMutableArray *entries = [[bookmarks mutableCopy] autorelease];
+		NSMutableDictionary *mark = [[entries[row] mutableCopy] autorelease];
+		mark[@"shelfItem"] = item;
+		entries[row] = mark;
+		bookmarks = entries;
 	}
 	[self setBookmarks:bookmarks forBookNamed:name];
 }
@@ -386,15 +382,12 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		return;
 	}
 
-	NSInteger row = allBookmarkTableView.selectedRow;
-	if ([[self bookmarkAtRow:row][@"unresolvedImagePage"] boolValue]) { NSBeep(); return; }
+	NSDictionary *bookmark = [self bookmarkAtRow:allBookmarkTableView.selectedRow];
+	if ([bookmark[@"unresolvedImagePage"] boolValue]) { NSBeep(); return; }
 	[controller stopSlideshow];
 	NSDictionary *settings = [self selectedBook];
-	if (settings[@"directoryRecursive"] || settings[@"shelfReadSubFolder"] || [settings[@"imageFolderBook"] boolValue] ||
-		[self bookmarkAtRow:row][@"shelfItem"]) {
-		[controller openDirectoryAtPath:path bookmark:[self bookmarkAtRow:row] settings:settings];
-	} else if (row >= 0) {
-		[controller openBookmarkAtPath:path page:[[self bookmarkAtRow:row][@"page"] intValue]];
+	if (bookmark || settings[@"directoryRecursive"] || settings[@"shelfReadSubFolder"] || [settings[@"imageFolderBook"] boolValue]) {
+		[controller openBookAtPath:path bookmark:bookmark settings:settings];
 	} else {
 		[controller openBookAtPath:path page:nil last:NO];
 	}
