@@ -233,6 +233,11 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 	[secondaryDisplayCoverWindows removeAllObjects];
 }
 
+- (NSScreen *)viewerScreen
+{
+	return window.screen ?: NSScreen.mainScreen;
+}
+
 - (void)co_updateSecondaryDisplayCoverWindows
 {
 	NSScreen *primaryScreen;
@@ -249,10 +254,7 @@ static NSString *const COPagesListFoldersKey = @"pagesListFolders";
 		return;
 	}
 
-	primaryScreen = [window screen];
-	if (primaryScreen == nil) {
-		primaryScreen = [NSScreen mainScreen];
-	}
+	primaryScreen = self.viewerScreen;
 	if (primaryScreen == nil) {
 		return;
 	}

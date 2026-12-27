@@ -121,6 +121,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot);
 
 - (IBAction)fullscreen:(id)sender;
 - (BOOL)isFullScreen;
+@property (nonatomic, readonly) NSScreen *viewerScreen;
 - (BOOL)isSlideshowRunning;
 - (void)refreshSecondaryDisplayCoverWindows;
 - (void)viewSet;

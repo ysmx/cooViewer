@@ -6,7 +6,6 @@
 #import "ThumbnailMatrix.h"
 #import "COPopUpTextField.h"
 
-// ThumbnailPanel.h imports this header for its typed target.
 @class ThumbnailPanel;
 @class ShortcutContext;
 @class COThumbnailItem, COThumbnailPage;

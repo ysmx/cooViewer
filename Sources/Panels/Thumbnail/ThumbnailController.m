@@ -169,8 +169,6 @@
 	maxCacheCount = 0;
 	thumImageArray = [[NSMutableArray allocWithZone:NULL] init];
 	
-	[panel setBackgroundColor:[NSColor clearColor]];
-	[panel setOpaque:NO];
 	[panel setTarget:self];
 	onlyBookmarkButton.accessibilityLabel = NSLocalizedString(@"AX.BookmarksOnly", @"");
 	comicModeButton.accessibilityLabel = NSLocalizedString(@"AX.ShowSpreads", @"");
@@ -230,7 +228,11 @@
 {
 	bookNameNeedsUpdate = NO;
 	if (!nameTextField) return;
-	CGFloat available = NSMinX(nextButton.frame) - NSMinX(nameTextField.frame) - 4;
+	CGFloat edge = NSMinX(nextButton.frame);
+	NSRect housing = [nameTextField.superview convertRect:panel.cameraHousing fromView:nil];
+	if (NSMinY(housing) < NSMaxY(nameTextField.frame) && NSMinX(housing) > NSMinX(nameTextField.frame))
+		edge = MIN(edge, NSMinX(housing));
+	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
 	NSString *name = imageLoader.isPhotoSequence ? [self.gridSequence positionAtIndex:self.readerPage - 1].item.lastPathComponent
 		: imageLoader.displayPath.lastPathComponent;
 	[nameTextField setParentName:controller.parentBookName currentName:name
@@ -1219,7 +1221,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	[matrix setPrototype:prototype];
 	while (matrix.numberOfRows) [matrix removeRow:0];
 	
-	[panel setFrame:[[NSScreen mainScreen] frame] display:NO];
+	[panel fitToViewer];
 	[matrix renewRows:rows columns:columns];
 	
 	NSRect rect = [matrix frame];
