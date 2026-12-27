@@ -50,8 +50,18 @@
 	target = tar;
 }
 
+// Cover the menu bar and the Dock instead of hiding them. When the grid closes,
+// restoring NSApp.presentationOptions can send another app to the front.
+- (void)becomeKeyWindow
+{
+	[super becomeKeyWindow];
+	self.level = NSMainMenuWindowLevel + 1;
+}
+
 -(void)resignKeyWindow
 {
+	// Dialogs and settings opened from the grid have to appear above it.
+	self.level = NSFloatingWindowLevel;
 	[target endKeyRepeats];
 	[super resignKeyWindow];
 }
@@ -94,15 +104,8 @@
 
 - (void)makeKeyAndOrderFront:(id)sender
 {
-	[viewerWindow setThumbnailsVisible:YES];
 	[self fitToViewer];
 	[super makeKeyAndOrderFront:sender];
-}
-
-- (void)close
-{
-	[super close];
-	[viewerWindow setThumbnailsVisible:NO];
 }
 
 - (void)performClose:(id)sender

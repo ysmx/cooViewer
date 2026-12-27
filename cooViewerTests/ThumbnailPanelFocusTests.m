@@ -92,13 +92,32 @@
 	[super tearDown];
 }
 
-- (void)testGridHidesTheMenuBarAndDockOverAWindowedViewer
+// Changing these options on close makes macOS move another app to the front.
+- (void)testOpeningAndClosingTheGridLeavesThePresentationOptionsAlone
 {
 	self.window.focused = YES;
-	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
-	[self.panel performClose:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
+	for (NSNumber *fullscreen in @[@NO, @YES]) {
+		[self.window setFullScreen:fullscreen.boolValue];
+		for (NSNumber *hide in @[@YES, @NO]) {
+			[self.window setHideMenuBar:hide.boolValue];
+			NSApplicationPresentationOptions reading = NSApp.presentationOptions;
+			[self.panel makeKeyAndOrderFront:nil];
+			[self.panel becomeKeyWindow];
+			XCTAssertEqual(NSApp.presentationOptions, reading);
+			[self.panel performClose:nil];
+			XCTAssertEqual(NSApp.presentationOptions, reading);
+		}
+	}
+}
+
+- (void)testGridCoversTheMenuBarAndDockUntilAnotherWindowTakesInput
+{
+	[self.panel becomeKeyWindow];
+	XCTAssertGreaterThan(self.panel.level, NSMainMenuWindowLevel);
+	XCTAssertGreaterThan(self.panel.level, CGWindowLevelForKey(kCGDockWindowLevelKey));
+	[self.panel resignKeyWindow];
+	XCTAssertLessThan(self.panel.level, NSModalPanelWindowLevel);
+	XCTAssertGreaterThan(self.panel.level, self.window.level);
 }
 
 - (void)testDelayedFileActivationGivesInputToTheAlreadyOpenGrid
@@ -141,38 +160,6 @@
 	XCTAssertEqual(panel.backgroundColor.alphaComponent, 1);
 	XCTAssertGreaterThan(panel.level, reader.level);
 	for (NSWindow *child in reader.childWindows) XCTAssertGreaterThan(panel.level, child.level);
-}
-
-- (void)testReopeningThumbnailsRestoresTheOriginalDockOptions
-{
-	self.window.focused = YES;
-	NSApplicationPresentationOptions prior = NSApplicationPresentationAutoHideDock |
-		NSApplicationPresentationDisableCursorLocationAssistance;
-	NSApp.presentationOptions = prior;
-	for (int pass = 0; pass < 2; pass++) {
-		[self.panel makeKeyAndOrderFront:nil];
-		XCTAssertTrue(NSEqualRects(self.panel.frame, self.viewer.viewerScreen.frame));
-		XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock |
-			NSApplicationPresentationDisableCursorLocationAssistance);
-		[self.panel close];
-		XCTAssertEqual(NSApp.presentationOptions, prior);
-	}
-}
-
-- (void)testChangingTheFullscreenMenuPreferenceWaitsUntilTheGridCloses
-{
-	self.window.focused = YES;
-	[self.window setFullScreen:YES];
-	[self.panel makeKeyAndOrderFront:nil];
-	NSApplicationPresentationOptions hidden = NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock;
-	XCTAssertEqual(NSApp.presentationOptions, hidden);
-	[self.window setHideMenuBar:NO];
-	XCTAssertEqual(NSApp.presentationOptions, hidden);
-	[self.window setHideMenuBar:YES];
-	XCTAssertEqual(NSApp.presentationOptions, hidden);
-	[self.window setHideMenuBar:NO];
-	[self.panel performClose:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
 - (void)testThumbnailToolbarStartsAtTheTopOfTheScreen
@@ -274,7 +261,7 @@
 	NSApplicationPresentationOptions automatic = NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock;
 	XCTAssertEqual(NSApp.presentationOptions, automatic);
 	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
+	XCTAssertEqual(NSApp.presentationOptions, automatic);
 	[self.grid setPageKey:[PreferenceController defaultKeyArray]];
 	[self.panel sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
 		timestamp:0 windowNumber:self.panel.windowNumber context:nil characters:@"t" charactersIgnoringModifiers:@"t"
@@ -293,14 +280,11 @@
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 }
 
-- (void)testAlwaysVisibleMenuBarReturnsWhenTheGridCloses
+- (void)testOriginalImagePanelRespectsTheViewersAlwaysVisibleMenuBar
 {
 	self.window.focused = YES;
 	[self.window setFullScreen:YES];
 	[self.window setHideMenuBar:NO];
-	[self.panel makeKeyAndOrderFront:nil];
-	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock);
-	[self.panel performClose:nil];
 	XCTAssertEqual(NSApp.presentationOptions, NSApplicationPresentationDefault);
 	FullImagePanel *original = [[FullImagePanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
 		styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:YES];

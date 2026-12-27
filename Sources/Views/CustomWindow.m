@@ -50,27 +50,19 @@ NSRect COFitWindowFrameToVisibleFrame(NSRect windowFrame, NSRect visibleFrame)
 
 - (void)updatePresentationForVisibleViewer:(BOOL)visible
 {
-	// The reader lets AppKit reveal the menu bar at the top edge. The grid has its
-	// own toolbar there, so it hides both the menu bar and the Dock until it closes.
+	// The viewer and its panels share one presentation. Let AppKit reveal the
+	// menu bar at the top edge without changing the foreground application.
 	BOOL automatic = visible && fullscreen && hideMenuBar;
-	BOOL presenting = automatic || thumbnailsVisible;
-	if (!presenting && !managesPresentation) return;
+	if (automatic == managesMenuBar) return;
+	managesMenuBar = automatic;
 	NSApplicationPresentationOptions current = NSApp.presentationOptions;
 	const NSApplicationPresentationOptions mask = NSApplicationPresentationAutoHideMenuBar |
 		NSApplicationPresentationHideMenuBar | NSApplicationPresentationAutoHideDock | NSApplicationPresentationHideDock;
-	if (!managesPresentation) savedMenuAndDockOptions = current & mask;
-	managesPresentation = presenting;
-	NSApplicationPresentationOptions desired = savedMenuAndDockOptions;
-	if (thumbnailsVisible) desired = NSApplicationPresentationHideMenuBar | NSApplicationPresentationHideDock;
-	else if (automatic) desired = NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock;
+	if (automatic) savedMenuAndDockOptions = current & mask;
+	NSApplicationPresentationOptions desired = automatic
+		? NSApplicationPresentationAutoHideMenuBar | NSApplicationPresentationHideDock
+		: savedMenuAndDockOptions;
 	if ((current & mask) != desired) NSApp.presentationOptions = (current & ~mask) | desired;
-}
-
-- (void)setThumbnailsVisible:(BOOL)visible
-{
-	if (thumbnailsVisible == visible) return;
-	thumbnailsVisible = visible;
-	[self updatePresentationForVisibleViewer:self.isVisible && !self.isMiniaturized];
 }
 
 - (NSRect)fullscreenFrame
