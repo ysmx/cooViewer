@@ -25,7 +25,7 @@ Default key assignments have been redesigned around `W` / `A` / `S` / `D` and su
 | `↓` / `↑`, `S` / `W` | Next / previous book or folder at the same level (`⌥` for last / first, `⇧` for subfolder start) |
 | `E` / `⌘↓` / `Return` | Open Selected Item |
 | `Q` / `⌘↑` | Enclosing Folder (`Hold ⌘` to preview position in enclosing folder) |
-| `H`–`;` / `Y`–`/` | Open by Position (up to 5 slots in folders, up to 5 × 3 in thumbnails) |
+| `H`–`;` / `Y`–`/` | Open by Position (up to 5 slots in the Folder Browser, up to 5 × 3 in thumbnails) |
 | `V` / `R` / `⇧R` | Cycle View Modes / Cycle Reading Mode / Toggle Spread |
 | `⇧Q` / `⇧E` | Actual Size on Left / Right in a separate window |
 | `B` / `⇧B` / `⌥B` | Next / Previous Bookmark across books and folders / Add/Remove Bookmark |
@@ -34,15 +34,21 @@ Default key assignments have been redesigned around `W` / `A` / `S` / `D` and su
 
 Edit key and mouse assignments directly in “Settings → Input”. On first launch after updating, press `Return` (“Apply These Assignments”) to adopt the new defaults while keeping your existing customizations (choosing an action for each conflicting key), and restore anytime in “Settings → Input → Keyboard → Restore Previous…”. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
 
-### Folders and thumbnails
+### Folder Browser and thumbnails
 
-By default, you can read the images in a folder as pages, even when that folder also contains subfolders, archives, or PDFs. Turn past the last page to keep reading in the next book when the corresponding Loop option is enabled. Opening an image starts at that image and respects your spread settings.
+In **Settings → General → When opening a folder**, choose **Start at First Image** (the default) or **Show Folder Browser**. The Folder Browser shows one item per slot in a horizontal row. Press `Return` to open the center item. Opening a specific image starts there. With Loop set to continue to another book, you can keep reading across volumes with the arrow keys.
 
-With “Settings → General → When opening a folder → Browse Items”, press `T` to see the images, archives, PDFs, and subfolders together, even if you opened an image directly. Press `T` again or `Esc` to return to your page or spread.
+Press `T` on an image to see all the images, archives, PDFs, and subfolders in its own folder. The current spread stays together. Each subfolder gets one preview with up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
 
-With “Start Reading”, `T` shows page thumbnails. Choose “Go → Show Items in This Folder” to browse the other items in the folder.
+Use `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you switched volumes, you’ll return to the new volume. **Go → Show Folder Browser** centers the current image in its folder.
 
-In the parent folder, each subfolder still occupies one slot with a preview of up to six images. Choose folder slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
+In the thumbnail grid, right-click either image in a spread to edit its bookmark. Images in the current reading sequence use the book’s bookmarks. Covers, images outside that sequence, and items in a grid opened from the Folder Browser use the folder’s bookmarks. If both records mark the same image, the first removal clears the book’s entry.
+
+Use `⌘Z` to undo a grid edit before closing the grid or changing folders. Editing the book’s bookmarks from the folder grid clears the reader’s earlier bookmark undo history.
+
+Turn on **Settings → Appearance → Show thumbnails on open** to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
+
+Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in **Settings → Appearance → Layout**.
 
 ### Switchback
 

@@ -78,6 +78,12 @@
 		[_items[index].stringByDeletingLastPathComponent isEqual:_items[index + 1].stringByDeletingLastPathComponent];
 }
 
+- (int)pairingStartForIndex:(int)index
+{
+	if ([self canStartSpreadAtIndex:index]) return index;
+	return index > 0 && [self canStartSpreadAtIndex:index - 1] ? index - 1 : -1;
+}
+
 // A temporary error image can be drawn but cannot stand in for a page
 // in the reusable composite. This test never touches the disk.
 - (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second

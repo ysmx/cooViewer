@@ -2,7 +2,7 @@
 #import "COReadingNavigation.h"
 #import "COReadingPosition.h"
 
-@class COFolderPreview, COPositionKeyboard, ThumbnailController;
+@class COFolderPreview, COPositionKeyboard, ThumbnailController, COFolderThumbnailLayout;
 
 static const NSSize COPageBarPreviewSize = {200, 200};
 
@@ -82,7 +82,8 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 - (void)thumbnailControllerDidClose:(ThumbnailController *)grid;
 - (BOOL)awaitingFolderItems;
 - (BOOL)isOpeningBook;
-- (BOOL)canPairSize:(NSSize)size page:(int)page withPrevious:(BOOL)previous;
+- (COFolderThumbnailLayout *)folderThumbnailLayout;
+- (BOOL)canPairThumbnailSize:(NSSize)size page:(int)page withPrevious:(BOOL)previous;
 - (NSMenu *)openSameFolderMenuItem;
 - (void)cancelFolderPreviewsInView:(NSView *)view;
 - (COFolderPreview *)folderPreviewAtIndex:(int)index inView:(NSView *)view cover:(COImageSource *)cover;

@@ -51,6 +51,7 @@
 		C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00022 /* COBookRecords.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D902 /* COReadingNavigation.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		CEB8000025A64236AC41D921 /* COFolderThumbnailLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB8000025A64236AC41D912 /* COReadingSession.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB9000025A64236AC41D902 /* COReadingSettings.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1400025A64236AC41D901 /* COShelfCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1400025A64236AC41D902 /* COShelfCache.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
@@ -300,8 +301,10 @@
 		C0B1DEC625274ABCBDA00022 /* COBookRecords.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COBookRecords.m; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COAppearanceStore.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D902 /* COReadingNavigation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingNavigation.m; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COFolderThumbnailLayout.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D912 /* COReadingSession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingSession.m; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D904 /* COReadingNavigationInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingNavigationInternal.h; sourceTree = "<group>"; };
+		CEB8000025A64236AC41D923 /* COFolderThumbnailLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COFolderThumbnailLayout.h; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D905 /* COViewerActions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COViewerActions.h; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D906 /* COInputInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COInputInternal.h; sourceTree = "<group>"; };
 		CEB8000025A64236AC41D907 /* COReaderInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReaderInternal.h; sourceTree = "<group>"; };
@@ -630,6 +633,8 @@
 			isa = PBXGroup;
 			children = (
 				76FE6986082E4C6E00283560 /* ThumbnailController.h */,
+				CEB8000025A64236AC41D923 /* COFolderThumbnailLayout.h */,
+				CEB8000025A64236AC41D922 /* COFolderThumbnailLayout.m */,
 				763EFA1B0D3B27FB0014522D /* ThumbnailController.m */,
 				76D3F8D0082F6A5100B9E97E /* ThumbnailPanel.h */,
 				76D3F8CF082F6A5100B9E97E /* ThumbnailPanel.m */,
@@ -1163,6 +1168,7 @@
 				C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */,
 				C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */,
 				CEB8000025A64236AC41D901 /* COReadingNavigation.m in Sources */,
+				CEB8000025A64236AC41D921 /* COFolderThumbnailLayout.m in Sources */,
 				CEB8000025A64236AC41D911 /* COReadingSession.m in Sources */,
 				CEB9000025A64236AC41D901 /* COReadingSettings.m in Sources */,
 				BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */,

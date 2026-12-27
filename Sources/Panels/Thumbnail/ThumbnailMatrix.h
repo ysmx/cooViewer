@@ -27,7 +27,9 @@ typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
 @property (nonatomic, retain) COReadingPosition *pairedPosition;
 @property (nonatomic, readonly) BOOL hasPage;
 @property (nonatomic) BOOL current;
-@property (nonatomic) int bookmarkPage;
+@property (nonatomic) BOOL firstBookmarked, secondBookmarked;
+@property (nonatomic, readonly) int bookmarkPage;
+- (BOOL)isBookmarkedPosition:(COReadingPosition *)position;
 @end
 
 @interface ThumbnailMatrix : NSMatrix
@@ -45,5 +47,6 @@ typedef NS_ENUM(NSInteger, COThumbnailMenuAction) {
 - (void)setBookmarkIconAtRow:(int)row column:(int)column left:(BOOL)b;
 - (void)removeBookmarkIconAtRow:(int)row column:(int)column;
 - (void)resetGridOverlays;
+- (COReadingPosition *)positionForContextItem:(NSMenuItem *)item;
 - (COThumbnailCell *)cellForContextItem:(NSMenuItem *)item;
 @end

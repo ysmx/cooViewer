@@ -702,11 +702,11 @@ static NSTextField *COLayoutLabel(NSString *string)
 {
 	NSView *pane = layoutBox.contentView;
 	if (!pane || shelfColumnsButton) return;
-	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder slots", @""), 2, COMaxShelfColumns);
+	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder Browser slots", @""), 2, COMaxShelfColumns);
 	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1, COMaxThumbnailColumns);
 	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1, COMaxThumbnailRows);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
-		@[COLayoutLabel(NSLocalizedString(@"Folder", @"")), shelfColumnsButton,
+		@[COLayoutLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"slots", @"")), NSGridCell.emptyContentView, NSGridCell.emptyContentView],
 		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]

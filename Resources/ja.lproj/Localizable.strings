@@ -336,7 +336,7 @@
 "Show in Finder(right)" = "右の画像をFinder に表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
-"Show Thumbnail" = "サムネイルを表示";
+"Show Thumbnail" = "サムネイル一覧を表示";
 
 /* No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer.No comment provided by engineer. */
 "ShowLoupe" = "ルーペを表示";
@@ -470,14 +470,14 @@
 "Clear failed" = "消去できません";
 
 /* Appearance — layout */
-"Folder" = "フォルダ";
+"Folder Browser" = "フォルダブラウザ";
 "slots" = "枠";
-"Thumbnails" = "サムネイル";
+"Thumbnails" = "サムネイル一覧";
 "cols ×" = "列 ×";
 "rows" = "段";
-"Folder slots" = "フォルダの表示枠数";
-"Thumbnail columns" = "サムネイルの列数";
-"Thumbnail rows" = "サムネイルの段数";
+"Folder Browser slots" = "フォルダブラウザの表示枠数";
+"Thumbnail columns" = "サムネイル一覧の列数";
+"Thumbnail rows" = "サムネイル一覧の段数";
 "Image" = "画像";
 "Browse" = "閲覧";
 "Sort Order" = "並び順";
@@ -508,8 +508,8 @@
 "Resume at item %i?" = "%i番目の項目から再開しますか？";
 "Show Navigation Bar" = "移動バーを表示";
 "Hide Navigation Bar" = "移動バーを隠す";
-"Show Thumbnails" = "サムネイルを表示";
-"Close Thumbnails" = "サムネイルを閉じる";
+"Show Thumbnails" = "サムネイル一覧を表示";
+"Close Thumbnails" = "サムネイル一覧を閉じる";
 "Show Loupe" = "ルーペを表示";
 "Hide Loupe" = "ルーペを隠す";
 "Show Left Image at Actual Size" = "左の画像を実寸で表示";
@@ -790,6 +790,7 @@
 
 /* Folder, page and thumbnail accessibility */
 "No Bookmarks" = "ブックマークなし";
+"AX.FolderBrowser" = "フォルダブラウザ、%@";
 "AX.Folder" = "フォルダ「%@」";
 "AX.Book" = "本「%@」";
 "AX.Image" = "画像「%@」";

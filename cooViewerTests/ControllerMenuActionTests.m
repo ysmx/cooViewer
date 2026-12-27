@@ -168,7 +168,17 @@
 	NSButton *recursive = [editor valueForKey:@"readSubFolderCheck"];
 	XCTAssertNotNil(opening);
 	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
-	XCTAssertEqualObjects(opening.itemTitles, (japanese ? @[@"読み始める", @"横一覧で選ぶ"] : @[@"Start Reading", @"Browse Items"]));
+	XCTAssertEqualObjects(opening.itemTitles, (japanese ? @[@"先頭の画像から表示", @"フォルダブラウザを表示"] : @[@"Start at First Image", @"Show Folder Browser"]));
+	NSButton *automatic = [editor valueForKey:@"showThumbnailCheck"];
+	XCTAssertNotNil(automatic);
+	XCTAssertEqualObjects(automatic.title, japanese ? @"開くときにサムネイル一覧を表示" : @"Show thumbnails on open");
+	XCTAssertLessThanOrEqual(automatic.intrinsicContentSize.width, NSWidth(automatic.frame));
+	NSInteger selected = opening.indexOfSelectedItem;
+	for (NSInteger i = 0; i < opening.numberOfItems; ++i) {
+		[opening selectItemAtIndex:i];
+		XCTAssertLessThanOrEqual(opening.intrinsicContentSize.width, NSWidth(opening.frame), @"%@", opening.title);
+	}
+	[opening selectItemAtIndex:selected];
 	NSTextField *label = nil;
 	for (NSTextField *field in opening.superview.subviews) {
 		if ([field isKindOfClass:NSTextField.class] &&
@@ -316,7 +326,7 @@
 	NSMenuItem *items = [go itemWithTag:COViewerShowFolderItems];
 	XCTAssertEqualObjects(items.keyEquivalent, @"");
 	XCTAssertEqualObjects(items.title, [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"]
-		? @"このフォルダの項目を表示" : @"Show Items in This Folder");
+		? @"フォルダブラウザを表示" : @"Show Folder Browser");
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreen:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(fitToScreenWidth:)));
 	XCTAssertNotNil(COTestMenuItem(view, NSApp.delegate, @selector(noScale:)));

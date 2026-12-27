@@ -23,7 +23,7 @@ typedef NS_ENUM(NSInteger, COReaderStep) {
 - (instancetype)initWithSequence:(COReadingSequence *)sequence index:(int)index
 							initial:(NSArray<NSImage *> *)initial count:(NSInteger)count prefetch:(BOOL)prefetch;
 // Fetch the missing neighbor without moving the cursor off the visible page.
-- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence endingWith:(NSImage *)last;
+- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence atIndex:(int)index endingWith:(NSImage *)last;
 // Continuations owned and used exclusively by the main thread.
 @property (nonatomic, weak) COReadingLocation *reservation;
 @property (nonatomic) BOOL backwardPair, scrollToEnd, pairOnArrival;

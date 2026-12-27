@@ -15,6 +15,8 @@
 - (instancetype)initWithLoader:(COImageLoader *)loader outerArchive:(COImageLoader *)archive;
 - (COReadingPosition *)positionAtIndex:(int)index;
 - (BOOL)canStartSpreadAtIndex:(int)index;
+// Manual pairing prefers the next image, then the previous one in this section.
+- (int)pairingStartForIndex:(int)index;
 - (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second;
 - (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index;
 + (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items

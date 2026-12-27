@@ -97,7 +97,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 
 -(void)showThumbnail:(int)nowPage;
 - (void)prepareFolderGrid;
-- (void)displayFolderGrid;
+- (void)displayExplorationAtPage:(int)page;
 - (BOOL)awaitingFolderItems;
 - (BOOL)deferMoveUntilListed:(void (^)(ThumbnailController *grid))move;
 - (void)refreshGridAtPage:(int)page;

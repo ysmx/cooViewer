@@ -5,7 +5,7 @@
 @class COReadingSequence, COReadingPosition, COThumbnailPage, COBookmarkRevision, COFolderViewState;
 
 typedef NS_ENUM(NSInteger, COOpenPurpose) {
-	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenFolderGrid
+	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenExplore
 };
 
 // Capture the requested sequence and its presentation before disk access.

@@ -15,6 +15,7 @@ typedef struct {
 
 FOUNDATION_EXPORT COReadingKind COReadingKindForLoader(COImageLoader *loader);
 FOUNDATION_EXPORT COReadingKind COReadingKindForRecord(NSDictionary *record);
+FOUNDATION_EXPORT BOOL COCanPair(NSSize originalSize, int page, BOOL previous, NSArray *marks, int threshold);
 FOUNDATION_EXPORT BOOL COReadsSpreads(COImageLoader *loader, int readMode);
 FOUNDATION_EXPORT NSString *const COOpenImageFoldersAsBooksKey;
 FOUNDATION_EXPORT BOOL COStartsReadingFolders(NSUserDefaults *defaults);

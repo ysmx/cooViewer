@@ -450,7 +450,7 @@
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-57"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Show Items in This Folder" tag="71" id="nav-item-71">
+                            <menuItem title="Show Folder Browser" tag="71" id="nav-item-71">
                                 <connections>
                                     <action selector="performViewerMenuAction:" target="484" id="nav-act-71"/>
                                 </connections>
@@ -701,13 +701,13 @@
                                         <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-popup">
                                             <rect key="frame" x="414" y="165" width="156" height="22"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <popUpButtonCell key="cell" type="push" title="Start Reading" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="folder-open-read" id="folder-open-cell">
+                                            <popUpButtonCell key="cell" type="push" title="Start at First Image" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="folder-open-read" id="folder-open-cell">
                                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                 <font key="font" metaFont="smallSystem"/>
                                                 <menu key="menu" title="When opening a folder" id="folder-open-menu">
                                                     <items>
-                                                        <menuItem title="Start Reading" state="on" id="folder-open-read"/>
-                                                        <menuItem title="Browse Items" id="folder-open-browse"/>
+                                                        <menuItem title="Start at First Image" state="on" id="folder-open-read"/>
+                                                        <menuItem title="Show Folder Browser" id="folder-open-browse"/>
                                                     </items>
                                                 </menu>
                                             </popUpButtonCell>
@@ -1319,7 +1319,7 @@
                                         <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2105">
                                             <rect key="frame" x="18" y="58" width="211" height="18"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <buttonCell key="cell" type="check" title="Show thumbnail view on open" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4317">
+                                            <buttonCell key="cell" type="check" title="Show thumbnails on open" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4317">
                                                 <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                 <font key="font" metaFont="system"/>
                                             </buttonCell>

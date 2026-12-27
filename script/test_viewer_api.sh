@@ -51,6 +51,11 @@ void checkViewerAPI(Controller *viewer, id<COThumbnailHost> host, ThumbnailContr
     [viewer co_performNextPage]; // expected-error {{not found}}
     [viewer addBookmarkWithPage:1]; // expected-error {{not found}}
     [viewer switchBindWithPage:1]; // expected-error {{not found}}
+    [viewer changeThumbnailPairingAtPage:1 paired:YES]; // expected-error {{not found}}
+    [viewer readThumbnail:item pairedWith:nil]; // expected-error {{not found}}
+    [viewer exploreFolder:@"/" selecting:nil]; // expected-error {{not found}}
+    [viewer editableBookmarksForContext:host.displayContext]; // expected-error {{not found}}
+    [viewer commitBookmarkList:@[] context:host.displayContext]; // expected-error {{not found}}
     [viewer openPosition:item restorePage:0]; // expected-error {{not found}}
     [viewer commandForAction:0 grid:nil]; // expected-error {{not found}}
     [viewer bookmarkUndoManager]; // expected-error {{may not respond}}
@@ -61,8 +66,16 @@ void checkViewerAPI(Controller *viewer, id<COThumbnailHost> host, ThumbnailContr
     [[viewer actionsForOriginalPanel:nil] selectSort:5]; // expected-error {{not found}}
     [host readerActions]; // expected-error {{not found}}
     [host readingSequence]; // expected-error {{not found}}
+    [host canPairSize:NSZeroSize page:1 withPrevious:NO]; // expected-error {{not found}}
+    [host readThumbnail:item pairedWith:nil]; // expected-error {{not found}}
+    [host.displayContext storedBookmarks]; // expected-error {{not found}}
+    [host.displayContext setStoredBookmarks:@[]]; // expected-error {{not found}}
+    [host.displayContext setPairings:@[]]; // expected-error {{not found}}
+    [host.displayContext sortBy:0 descending:YES]; // expected-error {{not found}}
     [host.displayContext setReadMode:1]; // expected-error {{not found}}
+    [[COBookPresentation alloc] initWithExploration:host.displayContext settings:nil orderedPages:nil atIndex:0]; // expected-error {{not found}}
     [[COBookPresentation alloc] initWithLoader:item.sequence.loader settings:nil defaults:nil folderState:nil]; // expected-error {{not found}}
+    [[COImageLoader alloc] initWithImagesInListing:item.sequence.loader recursive:NO]; // expected-error {{not found}}
     [item.sequence.loader sortBy:0 descending:YES]; // expected-error {{not found}}
     [item.sequence.loader replaceOrder:@[]]; // expected-error {{not found}}
     [item.sequence.loader applyInitialSort:0 descending:YES]; // expected-error {{not found}}

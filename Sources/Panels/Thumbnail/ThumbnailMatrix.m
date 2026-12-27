@@ -53,7 +53,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 @interface COThumbnailReference : NSObject
 - (instancetype)initWithCell:(COThumbnailCell *)cell;
 @property (nonatomic, readonly) COThumbnailCell *currentCell;
-@property (nonatomic, readonly) int bookmarkPage;
+@property (nonatomic, weak) COReadingPosition *target;
 @end
 
 @implementation COThumbnailReference {
@@ -69,7 +69,7 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 		_first = cell.position;
 		_second = cell.pairedPosition;
 		_paired = cell.paired;
-		_bookmarkPage = cell.bookmarkPage;
+		_target = cell.position;
 	}
 	return self;
 }
@@ -125,6 +125,16 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	[_folderPreview release];
 	[_pairedImage release];
 	[super dealloc];
+}
+
+- (BOOL)isBookmarkedPosition:(COReadingPosition *)position
+{
+	return position && (position == _position ? _firstBookmarked : position == _pairedPosition && _secondBookmarked);
+}
+
+- (int)bookmarkPage
+{
+	return _firstBookmarked ? _position.index + 1 : _secondBookmarked ? _pairedPosition.index + 1 : 0;
 }
 
 - (NSString *)accessibilityHelp { return COPositionKeyHelp(self.positionKey); }
@@ -236,7 +246,8 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	ThumbnailMatrix *matrix = (ThumbnailMatrix *)view;
 	COThumbnailLayout layout = [self layoutForFrame:frame];
 	if (NSIsEmptyRect(layout.image)) return;
-	BOOL selected = self.position && self.position.index + 1 == matrix.selectedShelfPage;
+	BOOL selected = self.position && (self.position.index + 1 == matrix.selectedShelfPage ||
+		(self.pairedPosition && self.pairedPosition.index + 1 == matrix.selectedShelfPage));
 	CODrawThumbnailArt(layout.first, self.image, self.folderPreview, self.position.cover, self.coverPageCount);
 	if (self.paired) CODrawThumbnailArt(layout.second, self.pairedImage, nil, NO, 0);
 	if (selected) {
@@ -471,15 +482,27 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 
 	NSMenu *menu = [[[super menu] copy] autorelease];
 	COThumbnailReference *reference = [[[COThumbnailReference alloc] initWithCell:cell] autorelease];
+	if (cell.paired) {
+		COThumbnailLayout layout = [cell layoutForFrame:[self cellFrameAtRow:row column:column]];
+		if (NSPointInRect(point, layout.second.bounds)) reference.target = cell.pairedPosition;
+	}
+	BOOL marked = [cell isBookmarkedPosition:reference.target];
 	for (NSMenuItem *item in menu.itemArray) {
 		if (item.isSeparatorItem) continue;
 		if (item.tag == COThumbnailAddBookmark) {
-			if (cell.bookmarkPage) item.tag = COThumbnailRemoveBookmark;
-			item.title = cell.bookmarkPage ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
+			if (marked) item.tag = COThumbnailRemoveBookmark;
+			item.title = marked ? NSLocalizedString(@"Remove Bookmark", @"") : NSLocalizedString(@"Add Bookmark", @"");
 		}
 		item.representedObject = reference;
 	}
 	return menu;
+}
+
+- (COReadingPosition *)positionForContextItem:(NSMenuItem *)item
+{
+	if (![self cellForContextItem:item]) return nil;
+	id target = item.representedObject;
+	return [target isKindOfClass:COThumbnailReference.class] ? [(COThumbnailReference *)target target] : target;
 }
 
 - (COThumbnailCell *)cellForContextItem:(NSMenuItem *)item
@@ -488,13 +511,14 @@ static void CODrawThumbnailArt(COThumbnailArtwork art, NSImage *image, COFolderP
 	if ([target isKindOfClass:COThumbnailReference.class]) {
 		COThumbnailReference *reference = target;
 		COThumbnailCell *cell = reference.currentCell;
+		if (!reference.target) return nil;
 		if ((item.tag == COThumbnailAddBookmark || item.tag == COThumbnailRemoveBookmark) &&
-			reference.bookmarkPage != cell.bookmarkPage) return nil;
+			[cell isBookmarkedPosition:reference.target] != (item.tag == COThumbnailRemoveBookmark)) return nil;
 		return cell;
 	}
 	if ([target isKindOfClass:COReadingPosition.class]) {
 		for (COThumbnailCell *cell in self.cells)
-			if (cell.position == target) return cell;
+			if (cell.position == target || cell.pairedPosition == target) return cell;
 	}
 	return nil;
 }

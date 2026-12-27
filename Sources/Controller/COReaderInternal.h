@@ -113,7 +113,7 @@
 - (void)cancelSwitchback;
 - (void)forgetSwitchbackPositionsInCurrentBook;
 - (BOOL)stepShelfBy:(int)step scrollToEnd:(BOOL)scroll;
-- (void)readThumbnail:(COReadingPosition *)position pairedWith:(COReadingPosition *)other;
+- (BOOL)readThumbnail:(COReadingPosition *)position pairedWith:(COReadingPosition *)other;
 - (int)restorePageForCurrentDisplay;
 - (BOOL)openParentFolder;
 - (BOOL)openArchiveAtPath:(NSString*)path;
@@ -168,6 +168,7 @@
 - (void)goToLast;
 - (void)anchorLastPage;
 - (void)goToFirst;
++ (void)appendPairingAtPage:(int)first paired:(BOOL)paired toMarks:(NSMutableArray *)marks;
 + (void)removeSupersededPagePairingsFrom:(NSMutableArray *)marks;
 - (void)switchBindWithPage:(int)page;
 - (void)switchSingleWithPage:(int)page;

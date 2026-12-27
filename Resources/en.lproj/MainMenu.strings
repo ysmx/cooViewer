@@ -960,8 +960,8 @@
 "4277.title" = "Read nested folders";
 
 "folder-open-label-cell.title" = "When opening a folder";
-"folder-open-read.title" = "Start Reading";
-"folder-open-browse.title" = "Browse Items";
+"folder-open-read.title" = "Start at First Image";
+"folder-open-browse.title" = "Show Folder Browser";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "Reopen the last item on launch";
@@ -1026,8 +1026,8 @@
 /* Class = "NSButtonCell"; title = "Hide menu bar in fullscreen"; ObjectID = "4316"; */
 "4316.title" = "Hide menu bar in fullscreen";
 
-/* Class = "NSButtonCell"; title = "Show thumbnail view on open"; ObjectID = "4317"; */
-"4317.title" = "Show thumbnail view on open";
+/* Class = "NSButtonCell"; title = "Show thumbnails on open"; ObjectID = "4317"; */
+"4317.title" = "Show thumbnails on open";
 
 /* Class = "NSButtonCell"; title = "OK"; ObjectID = "4318"; */
 "4318.title" = "OK";
@@ -1193,7 +1193,7 @@
 "mouse-nav-56.title" = "Last Book or Folder";
 "nav-item-57.title" = "Open Selected Item";
 
-"nav-item-71.title" = "Show Items in This Folder";
+"nav-item-71.title" = "Show Folder Browser";
 "key-nav-57.title" = "Open Selected Item";
 "mouse-nav-57.title" = "Open Selected Item";
 "nav-item-58.title" = "Enclosing Folder";

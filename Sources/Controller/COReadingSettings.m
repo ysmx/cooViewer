@@ -26,6 +26,22 @@ COReadingKind COReadingKindForRecord(NSDictionary *record)
 	return COReadingBook;
 }
 
+BOOL COCanPair(NSSize originalSize, int page, BOOL previous, NSArray *marksArray, int singleSetting)
+{
+	if ([marksArray count] > 0 && page >= 0) {
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i",page]]) {
+			return NO;
+		}
+		// A manual pair names its partner. Neither page can also be
+		// consumed by a different spread approached from the other side.
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page,page+1]]) return !previous;
+		if ([marksArray containsObject:[NSString stringWithFormat:@"%i-%i",page-1,page]]) return previous;
+	}
+	int width = (int)originalSize.width;
+	int height = (int)originalSize.height;
+	return height > 0 && (float)width / height <= (float)singleSetting / 1000;
+}
+
 BOOL COReadsSpreads(COImageLoader *loader, int readMode)
 {
 	return loader.supportsSpreads && readMode < 2;

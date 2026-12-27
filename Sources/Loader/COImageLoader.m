@@ -160,6 +160,23 @@ static BOOL COIsListableFile(COFileKind kind)
 	return [self initWithPath:path displayPath:path readSubFolder:recursive controller:owner folderContent:content previewOperation:nil];
 }
 
+- (instancetype)initWithImagesInListing:(COImageLoader *)listing recursive:(BOOL)recursive
+{
+	if (!(self = [super init])) return nil;
+	if (!listing.isBookShelf) { [self release]; return nil; }
+	contentPathArray = [NSMutableArray new];
+	for (int i = 0; i < listing.itemCount; ++i)
+		if (![listing isCoverAtIndex:i]) [contentPathArray addObject:listing.pathArray[i]];
+	if (!contentPathArray.count) { [self release]; return nil; }
+	filePath = [listing.filePath copy];
+	displayPath = [listing.displayPath copy];
+	mode = COImageLoaderModeDirectory;
+	_folderContent = COFolderPagesFromImage;
+	readSubFolder = recursive;
+	_requests = [[COImageRequests alloc] initWithLoader:self];
+	return self;
+}
+
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation
 {
 	return [self initWithPath:path displayPath:path readSubFolder:NO controller:nil folderContent:COFolderItems previewOperation:operation];

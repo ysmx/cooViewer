@@ -1164,7 +1164,8 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 
 - (NSString *)accessibilityLabel
 {
-	if (target.isBookShelf) return target.readingSequence.root.lastPathComponent;
+	if (target.isBookShelf) return [NSString stringWithFormat:NSLocalizedString(@"AX.FolderBrowser", @""),
+		target.readingSequence.root.lastPathComponent];
 	return COPageAccessibilityLabel([target displayedPositionAtIndex:0], [target displayedPositionAtIndex:1])
 		?: super.accessibilityLabel;
 }

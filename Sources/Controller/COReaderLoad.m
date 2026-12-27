@@ -27,9 +27,9 @@
 	return self;
 }
 
-- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence endingWith:(NSImage *)last
+- (instancetype)initPairingPreviousIn:(COReadingSequence *)sequence atIndex:(int)index endingWith:(NSImage *)last
 {
-	if ((self = [self initWithSequence:sequence index:(int)sequence.items.count - 2 initial:@[] count:1 prefetch:YES])) {
+	if ((self = [self initWithSequence:sequence index:index initial:@[] count:1 prefetch:YES])) {
 		_pairingEnd = last;
 		self.qualityOfService = NSQualityOfServiceUserInitiated;
 	}
