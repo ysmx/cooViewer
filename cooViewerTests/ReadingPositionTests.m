@@ -7808,6 +7808,7 @@ static int COSetLastUsedDate(NSString *path)
 	XCTAssertEqualObjects(grid.status.stringValue, @"1-3/7");
 	[self.viewer keyAction:[self navigationKey:0x1B flags:0]];
 	XCTAssertFalse(grid.isVisible);
+	[self.viewer waitForInFlightLoad];
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"003.jpg");
 	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item.lastPathComponent, @"004.jpg");
 	XCTAssertEqual(self.viewer.image1, first);
