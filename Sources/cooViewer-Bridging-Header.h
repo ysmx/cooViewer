@@ -4,3 +4,4 @@
 //
 //
 #import "Controller/COPositionKeyboard.h"
+#import "Panels/Preference/COColorPopUpButton.h"

@@ -40,7 +40,7 @@ import SwiftUI
 			item.identifier = page.rawValue
 			if page == .appearance {
 				originalAppearance = item.view
-				appearance.prepare()
+				appearance.prepare { [weak self] in self?.refresh() }
 				let host = NSHostingView(rootView: AppearancePreferences(session: self))
 				host.sizingOptions = []
 				item.view = host
@@ -163,40 +163,41 @@ private struct PreferencesForm: View, PreferenceRows {
 				Section("History and Resume") {
 					toggle(session.reopen)
 					number("Recent items", session.recentCount)
-					HStack {
-						check(session.rememberPosition)
-						Spacer()
-						Text("Resume Reading")
-						choice("Resume Reading", session.resume)
+					related {
+						toggle(session.rememberPosition)
+						menu("Resume Reading", session.resume)
 					}
 				}
 				Section("Slideshow") {
 					LabeledContent("Interval (seconds)") {
-						PreferenceControl(control: session.slider)
-							.frame(maxWidth: 240).frame(height: 24)
-							.accessibilityLabel(Text("Interval (seconds)"))
-						field(session.interval, label: "Interval (seconds)")
+						HStack(spacing: 12) {
+							PreferenceControl(control: session.slider)
+								.frame(width: 280, height: 24)
+								.accessibilityLabel(Text("Interval (seconds)"))
+							field(session.interval, label: "Interval (seconds)")
+						}
 					}
 				}
 			case .reading:
 				Section("Reading Direction and Spreads") {
-					HStack {
-						Text("Reading Direction")
-						choice("Reading Direction", session.direction)
-						Spacer()
-						check(session.spreads)
+					sampled {
+						SpreadSample(leftToRight: session.direction.indexOfSelectedItem == 1, spread: session.spreads.state == .on)
+					} rows: {
+						menu("Reading Direction", session.direction)
+						toggle(session.spreads)
 					}
-					toggle(session.rememberChanges)
-				}
-				Section("Input.Display") {
-					menu("Maximum enlargement", session.enlargement)
 					LabeledContent("Single page at 1,000 px height") {
 						HStack(spacing: 6) {
 							Text("Width exceeds")
 							field(session.singleWidth, label: "Single page when wider than (px at 1000 px height)")
 							Text(verbatim: "px")
 						}
+						.foregroundStyle(.primary)
 					}
+					toggle(session.rememberChanges)
+				}
+				Section("Input.Display") {
+					menu("Maximum enlargement", session.enlargement)
 				}
 			case .folders:
 				Section("Folder contents") {
@@ -227,6 +228,23 @@ protocol PreferenceRows: View {
 
 @available(macOS 13, *)
 extension PreferenceRows {
+	// Dividers separate topics; settings that depend on each other share one row.
+	func related<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
+		VStack(spacing: 10) { rows() }
+	}
+
+	func sampled<Sample: View, Rows: View>(@ViewBuilder _ sample: () -> Sample,
+										   @ViewBuilder rows: () -> Rows) -> some View {
+		HStack(spacing: 14) {
+			sample()
+				.padding(5)
+				.frame(width: 64, height: 48)
+				.background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+				.accessibilityHidden(true)
+			related(rows)
+		}
+	}
+
 	func field(_ control: NSTextField, label: LocalizedStringKey) -> some View {
 		PreferenceControl(control: control).frame(width: 80, height: 24).accessibilityLabel(Text(label))
 	}
@@ -260,6 +278,29 @@ extension PreferenceRows {
 	func menu(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
 		Picker(label, selection: selection(control)) {
 			ForEach(control.itemTitles.indices, id: \.self) { Text(control.itemTitles[$0]) }
+		}
+	}
+}
+
+@available(macOS 13, *)
+private struct SpreadSample: View {
+	let leftToRight: Bool
+	let spread: Bool
+
+	var body: some View {
+		VStack(spacing: 3) {
+			HStack(spacing: 1) {
+				ForEach(spread ? (leftToRight ? [1, 2] : [2, 1]) : [1], id: \.self) { page in
+					Text(verbatim: "\(page)")
+						.font(.system(size: 11, weight: .medium))
+						.foregroundStyle(.white)
+						.frame(width: 19, height: 26)
+						.background(Color.accentColor.opacity(0.75), in: RoundedRectangle(cornerRadius: 1.5))
+				}
+			}
+			Image(systemName: leftToRight ? "arrow.right" : "arrow.left")
+				.font(.system(size: 8, weight: .bold))
+				.foregroundStyle(.secondary)
 		}
 	}
 }

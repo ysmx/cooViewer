@@ -865,7 +865,9 @@
 "Appearance.Border color" = "枠線の色";
 "Appearance.Read portion" = "既読部分の色";
 "Appearance.Reset appearance" = "外観をリセット";
-"Appearance.Position and Size" = "位置とサイズ";
+"Appearance.Position and bar size" = "位置とバーのサイズ";
+"Appearance.Change…" = "変更…";
+"Appearance.Reset" = "リセット";
 "Appearance.Position and Bar Size…" = "位置とバーのサイズ…";
 "Appearance.Reset position and bar size" = "位置とバーのサイズをリセット";
 

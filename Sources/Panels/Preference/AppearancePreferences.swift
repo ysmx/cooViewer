@@ -3,26 +3,32 @@ import SwiftUI
 @available(macOS 13, *)
 @MainActor @objcMembers final class IndicatorControls: NSObject {
 	var show, autoHide, fontButton: NSButton!
-	var textColor, background, border: NSPopUpButton!
+	var textColor, background, border: COColorPopUpButton!
 	var preview: NSTextField!
-	var reset: (() -> Void)!
+	var resetButton: NSButton!
 }
 
 @available(macOS 13, *)
 @MainActor @objcMembers final class AppearanceControls: NSObject {
 	let number = IndicatorControls()
 	let bar = IndicatorControls()
-	var background, shelfColumns, thumbnailColumns, thumbnailRows, readColor: NSPopUpButton!
+	var shelfColumns, thumbnailColumns, thumbnailRows: NSPopUpButton!
+	var background, readColor: COColorPopUpButton!
 	var syncBackground, fitOriginal, hideMenu, showThumbnails, barThumbnails: NSButton!
 	var loupeSize, loupeRate: NSTextField!
 	var position, resetPosition: (() -> Void)!
 
+	@nonobjc private var colorChanges: [NSKeyValueObservation] = []
+
 	// Move the controls that use AppKit panels or formatter validation into the form.
-	func prepare() {
-		for indicator in [number, bar] {
-			indicator.preview.removeFromSuperview()
-			indicator.preview.setContentHuggingPriority(.defaultLow, for: .vertical)
-			indicator.preview.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+	// Color panels change these buttons outside SwiftUI, so the previews observe them.
+	@nonobjc func prepare(colorChanged: @escaping @MainActor () -> Void) {
+		let colors: [COColorPopUpButton] = [
+			background, readColor, number.textColor, number.background, number.border,
+			bar.textColor, bar.background, bar.border
+		]
+		colorChanges = colors.map { button in
+			button.observe(\.currentColor) { _, _ in MainActor.assumeIsolated { colorChanged() } }
 		}
 		let controls: [NSControl] = [
 			background, loupeSize, loupeRate, readColor,
@@ -45,54 +51,64 @@ struct AppearancePreferences: View, PreferenceRows {
 	var body: some View {
 		Form {
 			display
+			layout
 			indicator("Appearance.Numbers", controls.number)
 			indicator("Appearance.Navigation Bar", controls.bar)
-			Section("Appearance.Position and Size") {
-				HStack {
-					Button("Appearance.Position and Bar Size…") { controls.position() }
-					Spacer()
-					Button("Appearance.Reset position and bar size") { controls.resetPosition() }
+			Section {
+				LabeledContent("Appearance.Position and bar size") {
+					HStack(spacing: 8) {
+						Button("Appearance.Reset") { controls.resetPosition() }
+							.accessibilityLabel(Text("Appearance.Reset position and bar size"))
+						Button("Appearance.Change…") { controls.position() }
+							.accessibilityLabel(Text("Appearance.Position and Bar Size…"))
+					}
 				}
 			}
 		}
 		.formStyle(.grouped)
 	}
 
-	@ViewBuilder private var display: some View {
+	private var display: some View {
 		Section("Appearance.View") {
-			HStack {
-				Text("Appearance.Background")
-				color("Appearance.Background", controls.background)
-				Spacer()
-				check(controls.syncBackground)
+			related {
+				LabeledContent("Appearance.Background") { color("Appearance.Background", controls.background) }
+				toggle(controls.syncBackground)
 			}
 			toggle(controls.hideMenu)
 			toggle(controls.fitOriginal)
+			LabeledContent("Appearance.Loupe") {
+				HStack(spacing: 8) {
+					Text("Appearance.Size (px)")
+					field(controls.loupeSize, label: "Appearance.Size (px)")
+					Text("Appearance.Magnification").padding(.leading, 12)
+					field(controls.loupeRate, label: "Appearance.Magnification")
+				}
+				.foregroundStyle(.primary)
+			}
 		}
+	}
+
+	private var layout: some View {
 		Section("Appearance.Layout") {
-			HStack {
+			sampled {
 				LayoutSample(columns: controls.shelfColumns.selectedItem?.tag ?? 1, rows: 1)
-				Text("Folder Browser")
-				Spacer()
-				dimension("Folder Browser slots", controls.shelfColumns, singular: "%ld slot", plural: "%ld slots")
+			} rows: {
+				LabeledContent("Folder Browser") {
+					dimension("Folder Browser slots", controls.shelfColumns, singular: "%ld slot", plural: "%ld slots")
+				}
 			}
-			HStack {
+			sampled {
 				LayoutSample(columns: controls.thumbnailColumns.selectedItem?.tag ?? 1, rows: controls.thumbnailRows.selectedItem?.tag ?? 1)
-				Text("Thumbnails")
-				Spacer()
-				dimension("Thumbnail columns", controls.thumbnailColumns, singular: "%ld column", plural: "%ld columns")
-				Text(verbatim: "×")
-				dimension("Thumbnail rows", controls.thumbnailRows, singular: "%ld row", plural: "%ld rows")
-			}
-			toggle(controls.showThumbnails)
-		}
-		Section("Appearance.Loupe") {
-			HStack {
-				Text("Appearance.Size (px)")
-				field(controls.loupeSize, label: "Appearance.Size (px)")
-				Spacer()
-				Text("Appearance.Magnification")
-				field(controls.loupeRate, label: "Appearance.Magnification")
+			} rows: {
+				LabeledContent("Thumbnails") {
+					HStack(spacing: 8) {
+						dimension("Thumbnail columns", controls.thumbnailColumns, singular: "%ld column", plural: "%ld columns")
+						Text(verbatim: "×")
+						dimension("Thumbnail rows", controls.thumbnailRows, singular: "%ld row", plural: "%ld rows")
+					}
+					.foregroundStyle(.primary)
+				}
+				toggle(controls.showThumbnails)
 			}
 		}
 	}
@@ -110,47 +126,95 @@ struct AppearancePreferences: View, PreferenceRows {
 	}
 
 	private func indicator(_ title: LocalizedStringKey, _ item: IndicatorControls) -> some View {
-		Section(title) {
+		let isBar = item === controls.bar
+		return Section(title) {
 			HStack(spacing: 16) {
 				check(item.show)
 				check(item.autoHide)
-				if item === controls.bar { check(controls.barThumbnails) }
+				if isBar { check(controls.barThumbnails) }
 				Spacer()
-				Button("Appearance.Reset appearance") {
-					item.reset()
-					session.refresh()
-				}
+				PreferenceControl(control: item.resetButton)
+					.fixedSize()
+					.accessibilityLabel(Text("Appearance.Reset appearance"))
 			}
-			VStack(spacing: 10) {
-				HStack(spacing: 12) {
-					IndicatorPreview(field: item.preview)
-						.frame(maxWidth: .infinity)
-						.frame(height: 40)
-						.clipShape(RoundedRectangle(cornerRadius: 6))
-					Text("Appearance.Font")
-					PreferenceControl(control: item.fontButton).frame(width: 190, height: 26)
+			VStack(spacing: 12) {
+				preview(item)
+				LabeledContent("Appearance.Font") {
+					PreferenceControl(control: item.fontButton).frame(width: 220, height: 26)
 				}
-				HStack(spacing: 10) {
-					labeledColor("Appearance.Text color", item.textColor)
-					labeledColor("Appearance.Background", item.background)
-					labeledColor("Appearance.Border color", item.border)
-					if item === controls.bar { labeledColor("Appearance.Read portion", controls.readColor) }
+				// Both indicators share this grid, so equal colors stay in equal places.
+				Grid(horizontalSpacing: 24, verticalSpacing: 8) {
+					GridRow {
+						labeledColor("Appearance.Text color", item.textColor)
+						labeledColor("Appearance.Background", item.background)
+					}
+					GridRow {
+						labeledColor("Appearance.Border color", item.border)
+						if isBar { labeledColor("Appearance.Read portion", controls.readColor) }
+						else { Color.clear.frame(height: 1).accessibilityHidden(true) }
+					}
 				}
 			}
 		}
 	}
 
-	private func labeledColor(_ title: LocalizedStringKey, _ button: NSPopUpButton) -> some View {
-		VStack(alignment: .leading, spacing: 4) {
+	private func preview(_ item: IndicatorControls) -> some View {
+		let font = item.preview.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+		let text = item.preview.stringValue
+		let size = (text as NSString).size(withAttributes: [.font: font])
+		let width = max(item === controls.bar ? 80 : 280, ceil(size.width) + 24)
+		return VStack(spacing: 8) {
+			Text(verbatim: text)
+				.font(Font(font))
+				.lineLimit(1)
+				.minimumScaleFactor(0.01)
+				.foregroundStyle(shade(item.textColor))
+				.padding(.horizontal, 10)
+				.frame(maxWidth: width)
+				.frame(height: min(84, max(40, ceil(size.height) + 8)))
+				.background(shade(item.background))
+				.clipShape(RoundedRectangle(cornerRadius: 6))
+				.overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(shade(item.border)))
+			if item === controls.bar {
+				Capsule()
+					.fill(shade(item.background))
+					.overlay {
+						GeometryReader { bar in
+							shade(controls.readColor)
+								.frame(width: bar.size.width * 0.6)
+								.frame(maxWidth: .infinity, alignment: session.direction.indexOfSelectedItem == 1 ? .leading : .trailing)
+						}
+						.clipShape(Capsule())
+					}
+					.overlay(Capsule().strokeBorder(shade(item.border)))
+					.frame(height: 12)
+			}
+		}
+		.padding(12)
+		.frame(maxWidth: .infinity)
+		.background(shade(controls.background))
+		.clipShape(RoundedRectangle(cornerRadius: 8))
+		.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+		.environment(\.layoutDirection, .leftToRight)
+		.accessibilityHidden(true)
+	}
+
+	private func shade(_ button: COColorPopUpButton) -> Color {
+		Color(nsColor: button.currentColor ?? .clear)
+	}
+
+	private func labeledColor(_ title: LocalizedStringKey, _ button: COColorPopUpButton) -> some View {
+		HStack(spacing: 8) {
 			Text(title)
+			Spacer(minLength: 0)
 			color(title, button)
 		}
-		.frame(maxWidth: .infinity, alignment: .leading)
+		.frame(maxWidth: .infinity)
 	}
 
-	private func color(_ title: LocalizedStringKey, _ button: NSPopUpButton) -> some View {
+	private func color(_ title: LocalizedStringKey, _ button: COColorPopUpButton) -> some View {
 		PreferenceControl(control: button)
-			.frame(minWidth: 110, maxWidth: 148, minHeight: 26)
+			.frame(width: 148, height: 26)
 			.accessibilityLabel(Text(title))
 	}
 }
@@ -169,19 +233,5 @@ private struct LayoutSample: View {
 				}
 			}
 		}
-		.frame(width: 44, height: 28)
-		.padding(.trailing, 6)
-		.accessibilityHidden(true)
-	}
-}
-
-@available(macOS 13, *)
-private struct IndicatorPreview: NSViewRepresentable {
-	let field: NSTextField
-	func makeNSView(context: Context) -> NSTextField { field }
-	func updateNSView(_ nsView: NSTextField, context: Context) {}
-
-	func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
-		proposal.replacingUnspecifiedDimensions(by: nsView.intrinsicContentSize)
 	}
 }

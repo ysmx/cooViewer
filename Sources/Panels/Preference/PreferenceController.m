@@ -1564,8 +1564,9 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 			appearance.barThumbnails = pageBarShowThumbCheck;
 			appearance.readColor = pageBarReadedColor;
 			__block PreferenceController *owner = self; // Non-retaining under MRC.
-			appearance.number.reset = ^{ [owner resetPageNumberAppearance:nil]; };
-			appearance.bar.reset = ^{ [owner resetPageBarAppearance:nil]; };
+			NSString *resetTitle = NSLocalizedString(@"Appearance.Reset", @"");
+			appearance.number.resetButton = [NSButton buttonWithTitle:resetTitle target:self action:@selector(resetPageNumberAppearance:)];
+			appearance.bar.resetButton = [NSButton buttonWithTitle:resetTitle target:self action:@selector(resetPageBarAppearance:)];
 			appearance.position = ^{ [owner setPosition:nil]; };
 			appearance.resetPosition = ^{ [owner resetPageBarPositionAndSize:nil]; };
 			[session installIn:preferences];
@@ -1736,6 +1737,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
 	[self co_setPreviewFont:newFont forTextField:textField];
+	if (@available(macOS 13, *)) [session refresh];
 }
 
 - (IBAction)showFontPanel:(id)sender
