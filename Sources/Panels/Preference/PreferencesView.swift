@@ -10,10 +10,12 @@ import SwiftUI
 	var folderView, imageScope, loop, previous: NSPopUpButton!
 	var recentCount, singleWidth, interval: NSTextField!
 	var slider: NSSlider!
+	let appearance = AppearanceControls()
 
 	@nonobjc @Published fileprivate var page = PreferencesPage.general
 
-	private var originalGeneral: NSView?
+	// The Objective-C controller has non-retaining outlets into both nib panes.
+	private var originalGeneral, originalAppearance: NSView?
 
 	func refresh() { objectWillChange.send() }
 	func selectionChanged() {
@@ -36,10 +38,16 @@ import SwiftUI
 		tabs.translatesAutoresizingMaskIntoConstraints = false
 		for (item, page) in zip(original.dropFirst(), [PreferencesPage.appearance, .input, .advanced]) {
 			item.identifier = page.rawValue
-			if page != .input, let pane = item.view {
+			if page == .appearance {
+				originalAppearance = item.view
+				appearance.prepare()
+				let host = NSHostingView(rootView: AppearancePreferences(session: self))
+				host.sizingOptions = []
+				item.view = host
+			} else if page == .advanced, let pane = item.view {
 				let size = pane.frame.size
 				let host = NSHostingView(rootView: ScrollView {
-					LegacyPane(pane: pane)
+					PreferenceControl(control: pane)
 						.frame(width: size.width, height: size.height)
 						.frame(maxWidth: .infinity)
 						.padding(.vertical, 8)
@@ -48,6 +56,9 @@ import SwiftUI
 				item.view = host
 			}
 		}
+		slider.removeFromSuperview()
+		slider.controlSize = .regular
+		slider.numberOfTickMarks = 0
 		for field in [recentCount!, singleWidth!, interval!] {
 			field.removeFromSuperview()
 			field.controlSize = .regular
@@ -68,7 +79,7 @@ import SwiftUI
 
 		panel.styleMask.insert(.resizable)
 		panel.contentMinSize = NSSize(width: 800, height: 400)
-		panel.setContentSize(NSSize(width: 860, height: 580))
+		panel.setContentSize(NSSize(width: 860, height: 660))
 		let sidebar = NSHostingView(rootView: PreferencesSidebar(session: self))
 		sidebar.sizingOptions = []
 		sidebar.translatesAutoresizingMaskIntoConstraints = false
@@ -131,7 +142,7 @@ private struct PreferencesSidebar: View {
 }
 
 @available(macOS 13, *)
-private struct PreferencesForm: View {
+private struct PreferencesForm: View, PreferenceRows {
 	@ObservedObject var session: PreferencesSession
 	let page: PreferencesPage
 
@@ -147,9 +158,9 @@ private struct PreferencesForm: View {
 				}
 				Section("Slideshow") {
 					LabeledContent("Interval (seconds)") {
-						Slider(value: value(session.interval, \.doubleValue),
-							in: session.slider.minValue...session.slider.maxValue, step: 0.1)
-							.frame(maxWidth: 240)
+						PreferenceControl(control: session.slider)
+							.frame(maxWidth: 240).frame(height: 24)
+							.accessibilityLabel(Text("Interval (seconds)"))
 						field(session.interval, label: "Interval (seconds)")
 					}
 				}
@@ -181,30 +192,31 @@ private struct PreferencesForm: View {
 		}
 		.formStyle(.grouped)
 	}
+}
 
-	private func value<T>(_ field: NSTextField, _ key: ReferenceWritableKeyPath<NSTextField, T>) -> Binding<T> {
-		Binding(get: { field[keyPath: key] }, set: {
-			session.objectWillChange.send()
-			field[keyPath: key] = $0
-		})
+@available(macOS 13, *)
+protocol PreferenceRows: View {
+	var session: PreferencesSession { get }
+}
+
+@available(macOS 13, *)
+extension PreferenceRows {
+	func field(_ control: NSTextField, label: LocalizedStringKey) -> some View {
+		PreferenceControl(control: control).frame(width: 80, height: 24).accessibilityLabel(Text(label))
 	}
 
-	private func field(_ control: NSTextField, label: LocalizedStringKey) -> some View {
-		PreferenceNumberField(field: control).frame(width: 80, height: 24).accessibilityLabel(Text(label))
-	}
-
-	private func number(_ label: LocalizedStringKey, _ control: NSTextField) -> some View {
+	func number(_ label: LocalizedStringKey, _ control: NSTextField) -> some View {
 		LabeledContent { field(control, label: label) } label: { Text(label) }
 	}
 
-	private func toggle(_ control: NSButton) -> some View {
+	func toggle(_ control: NSButton) -> some View {
 		Toggle(control.title, isOn: Binding(get: { control.state == .on }, set: {
 			session.objectWillChange.send()
 			control.state = $0 ? .on : .off
 		}))
 	}
 
-	private func menu(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
+	func menu(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
 		Picker(label, selection: Binding(get: { control.indexOfSelectedItem }, set: {
 			session.objectWillChange.send()
 			control.selectItem(at: $0)
@@ -214,16 +226,9 @@ private struct PreferencesForm: View {
 	}
 }
 
-// Use the original formatter and field editor so OK commits synchronously,
-// even when the user has not pressed Return.
-private struct PreferenceNumberField: NSViewRepresentable {
-	let field: NSTextField
-	func makeNSView(context: Context) -> NSTextField { field }
-	func updateNSView(_ nsView: NSTextField, context: Context) {}
-}
-
-private struct LegacyPane: NSViewRepresentable {
-	let pane: NSView
-	func makeNSView(context: Context) -> NSView { pane }
-	func updateNSView(_ nsView: NSView, context: Context) {}
+// Preserve AppKit target/action, formatter validation and synchronous edits on OK.
+struct PreferenceControl<Control: NSView>: NSViewRepresentable {
+	let control: Control
+	func makeNSView(context: Context) -> Control { control }
+	func updateNSView(_ nsView: Control, context: Context) {}
 }

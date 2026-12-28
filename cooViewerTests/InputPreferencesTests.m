@@ -1481,6 +1481,37 @@
 	XCTAssertNil(color);
 }
 
+- (void)testAppearanceLoupeAndSlideshowKeepEditsUntilOK
+{
+	if (@available(macOS 13, *)) {
+		NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+		[self.settings setDouble:3 forKey:@"SlideshowDelay"];
+		[self.settings setInteger:400 forKey:@"LoupeSize"];
+		for (NSNumber *save in @[@NO, @YES]) {
+			[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
+			[self modal:^{
+				[tabs selectTabViewItemWithIdentifier:@"General"];
+				[tabs.window.contentView layoutSubtreeIfNeeded];
+				NSSlider *slider = [self.preferences valueForKey:@"slideshowSlider"];
+				NSTextField *delay = [self.preferences valueForKey:@"slideshowTextField"];
+				XCTAssertEqual(slider.window, tabs.window);
+				XCTAssertEqualWithAccuracy(slider.doubleValue, 3, 0.01);
+				slider.doubleValue = 12.3;
+				[slider sendAction:slider.action to:slider.target];
+				XCTAssertEqualWithAccuracy(delay.doubleValue, 12.3, 0.01);
+				[tabs selectTabViewItemWithIdentifier:@"Appearance"];
+				[tabs.window.contentView layoutSubtreeIfNeeded];
+				NSTextField *size = [self.preferences valueForKey:@"loupeSizeTextField"];
+				XCTAssertEqual(size.window, tabs.window);
+				XCTAssertEqual(size.integerValue, 400);
+				size.integerValue = 320;
+			} save:save.boolValue];
+			XCTAssertEqualWithAccuracy([self.settings doubleForKey:@"SlideshowDelay"], save.boolValue ? 12.3 : 3, 0.01);
+			XCTAssertEqual([self.settings integerForKey:@"LoupeSize"], save.boolValue ? 320 : 400);
+		}
+	}
+}
+
 - (void)testAppearanceSettingsRejectWrongTypesAndSaveAllColorsAndFonts
 {
 	NSDictionary *outlets = @{

@@ -850,3 +850,20 @@
 "Order" = "順序";
 "At the first or last item" = "先頭・末尾での動作";
 "Scrolling to the previous item" = "スクロールで前の項目に戻るとき";
+
+/* Appearance */
+"Appearance.View" = "表示";
+"Appearance.Numbers" = "番号表示";
+"Appearance.Navigation Bar" = "移動バー";
+"Appearance.Background" = "背景色";
+"Appearance.Layout" = "レイアウト";
+"Appearance.Loupe" = "ルーペ";
+"Appearance.Size (px)" = "サイズ（px）";
+"Appearance.Magnification" = "拡大率";
+"Appearance.Font" = "フォント";
+"Appearance.Text color" = "文字色";
+"Appearance.Border color" = "枠線の色";
+"Appearance.Read portion" = "既読部分の色";
+"Appearance.Reset appearance" = "外観をリセット";
+"Appearance.Position and Bar Size…" = "位置とバーのサイズ…";
+"Appearance.Reset position and bar size" = "位置とバーのサイズをリセット";

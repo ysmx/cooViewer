@@ -1536,6 +1536,38 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 			session.singleWidth = singleSettingTextField;
 			session.interval = slideshowTextField;
 			session.slider = slideshowSlider;
+			AppearanceControls *appearance = session.appearance;
+			appearance.background = viewBackGroundColor;
+			appearance.syncBackground = secondaryDisplayBackgroundSyncCheck;
+			appearance.fitOriginal = fitOriginalCheck;
+			appearance.hideMenu = hideMenubarCheck;
+			appearance.showThumbnails = showThumbnailCheck;
+			appearance.shelfColumns = shelfColumnsButton;
+			appearance.thumbnailColumns = thumbnailColumnsButton;
+			appearance.thumbnailRows = thumbnailRowsButton;
+			appearance.loupeSize = loupeSizeTextField;
+			appearance.loupeRate = loupeRateTextField;
+			appearance.number.show = showPageNumCheck;
+			appearance.number.autoHide = pageNumAutoHideCheck;
+			appearance.number.preview = fontTextField;
+			appearance.number.fontButton = pageNumberFontButton;
+			appearance.number.textColor = pageColor;
+			appearance.number.background = pageBGColor;
+			appearance.number.border = pageBorderColor;
+			appearance.bar.show = showPageBarCheck;
+			appearance.bar.autoHide = pageBarAutoHideCheck;
+			appearance.bar.preview = pageBarFontTextField;
+			appearance.bar.fontButton = pageBarFontButton;
+			appearance.bar.textColor = pageBarFontColor;
+			appearance.bar.background = pageBarBGColor;
+			appearance.bar.border = pageBarBorderColor;
+			appearance.barThumbnails = pageBarShowThumbCheck;
+			appearance.readColor = pageBarReadedColor;
+			__block PreferenceController *owner = self; // Non-retaining under MRC.
+			appearance.number.reset = ^{ [owner resetPageNumberAppearance:nil]; };
+			appearance.bar.reset = ^{ [owner resetPageBarAppearance:nil]; };
+			appearance.position = ^{ [owner setPosition:nil]; };
+			appearance.resetPosition = ^{ [owner resetPageBarPositionAndSize:nil]; };
 			[session installIn:preferences];
 		}
 		[session refresh];
@@ -1594,7 +1626,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)setValueToSlider:(id)sender
 {
 	slideshowSlider.doubleValue = COSlideshowDelay(slideshowTextField.doubleValue);
-	if (@available(macOS 13, *)) [session refresh];
 }
 
 - (IBAction)sliderMoved:(id)sender

@@ -835,3 +835,20 @@
 "Order" = "Order";
 "At the first or last item" = "At the first or last item";
 "Scrolling to the previous item" = "Scrolling to the previous item";
+
+/* Appearance */
+"Appearance.View" = "View";
+"Appearance.Numbers" = "Numbers";
+"Appearance.Navigation Bar" = "Navigation Bar";
+"Appearance.Background" = "Background";
+"Appearance.Layout" = "Layout";
+"Appearance.Loupe" = "Loupe";
+"Appearance.Size (px)" = "Size (px)";
+"Appearance.Magnification" = "Magnification";
+"Appearance.Font" = "Font";
+"Appearance.Text color" = "Text color";
+"Appearance.Border color" = "Border color";
+"Appearance.Read portion" = "Read portion";
+"Appearance.Reset appearance" = "Reset appearance";
+"Appearance.Position and Bar Size…" = "Position and Bar Size…";
+"Appearance.Reset position and bar size" = "Reset position and bar size";
