@@ -868,3 +868,13 @@
 "Appearance.Position and Size" = "位置とサイズ";
 "Appearance.Position and Bar Size…" = "位置とバーのサイズ…";
 "Appearance.Reset position and bar size" = "位置とバーのサイズをリセット";
+
+/* Layout dimensions */
+"%ld slot" = "%ld枠";
+"%ld slots" = "%ld枠";
+"%ld column" = "%ld列";
+"%ld columns" = "%ld列";
+"%ld row" = "%ld段";
+"%ld rows" = "%ld段";
+"Single page at 1,000 px height" = "単ページ判定（高さ1,000 px 換算）";
+"Width exceeds" = "幅 ＞";

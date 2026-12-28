@@ -853,3 +853,13 @@
 "Appearance.Position and Size" = "Position and Size";
 "Appearance.Position and Bar Size…" = "Position and Bar Size…";
 "Appearance.Reset position and bar size" = "Reset position and bar size";
+
+/* Layout dimensions */
+"%ld slot" = "%ld slot";
+"%ld slots" = "%ld slots";
+"%ld column" = "%ld column";
+"%ld columns" = "%ld columns";
+"%ld row" = "%ld row";
+"%ld rows" = "%ld rows";
+"Single page at 1,000 px height" = "Single page at 1,000 px height";
+"Width exceeds" = "Width exceeds";

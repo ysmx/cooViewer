@@ -162,9 +162,13 @@ private struct PreferencesForm: View, PreferenceRows {
 			case .general:
 				Section("History and Resume") {
 					toggle(session.reopen)
-					toggle(session.rememberPosition)
-					menu("Resume Reading", session.resume)
 					number("Recent items", session.recentCount)
+					HStack {
+						check(session.rememberPosition)
+						Spacer()
+						Text("Resume Reading")
+						choice("Resume Reading", session.resume)
+					}
 				}
 				Section("Slideshow") {
 					LabeledContent("Interval (seconds)") {
@@ -176,22 +180,34 @@ private struct PreferencesForm: View, PreferenceRows {
 				}
 			case .reading:
 				Section("Reading Direction and Spreads") {
-					menu("Reading Direction", session.direction)
-					toggle(session.spreads)
+					HStack {
+						Text("Reading Direction")
+						choice("Reading Direction", session.direction)
+						Spacer()
+						check(session.spreads)
+					}
 					toggle(session.rememberChanges)
 				}
 				Section("Input.Display") {
 					menu("Maximum enlargement", session.enlargement)
-					number("Single page when wider than (px at 1000 px height)", session.singleWidth)
+					LabeledContent("Single page at 1,000 px height") {
+						HStack(spacing: 6) {
+							Text("Width exceeds")
+							field(session.singleWidth, label: "Single page when wider than (px at 1000 px height)")
+							Text(verbatim: "px")
+						}
+					}
 				}
 			case .folders:
 				Section("Folder contents") {
 					menu("Initial folder view", session.folderView)
 					menu("Image range", session.imageScope)
-				}
-				Section("Sort Order") {
-					menu("Sort By", session.sortField)
-					menu("Order", session.sortOrder)
+					LabeledContent("Sort Order") {
+						HStack(spacing: 8) {
+							choice("Sort By", session.sortField)
+							choice("Order", session.sortOrder)
+						}
+					}
 				}
 				Section("Navigation") {
 					menu("At the first or last item", session.loop)
@@ -226,11 +242,23 @@ extension PreferenceRows {
 		}))
 	}
 
-	func menu(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
-		Picker(label, selection: Binding(get: { control.indexOfSelectedItem }, set: {
+	func check(_ control: NSButton) -> some View {
+		toggle(control).toggleStyle(.checkbox).fixedSize()
+	}
+
+	func choice(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
+		menu(label, control).labelsHidden().fixedSize()
+	}
+
+	func selection(_ control: NSPopUpButton) -> Binding<Int> {
+		Binding(get: { control.indexOfSelectedItem }, set: {
 			session.objectWillChange.send()
 			control.selectItem(at: $0)
-		})) {
+		})
+	}
+
+	func menu(_ label: LocalizedStringKey, _ control: NSPopUpButton) -> some View {
+		Picker(label, selection: selection(control)) {
 			ForEach(control.itemTitles.indices, id: \.self) { Text(control.itemTitles[$0]) }
 		}
 	}
