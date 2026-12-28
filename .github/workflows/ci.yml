@@ -25,6 +25,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Check beta build numbering
+        run: python3 script/test_beta_plists.py
+
       - name: Check viewer input API
         run: ./script/test_viewer_api.sh
 

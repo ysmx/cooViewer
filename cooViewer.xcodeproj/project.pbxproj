@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXContainerItemProxy section */
+		C0B183000000000000000005 /* BetaVersion proxy */ = {isa = PBXContainerItemProxy; containerPortal = 29B97313FDCFA39411CA2CEA; proxyType = 1; remoteGlobalIDString = C0B183000000000000000001; remoteInfo = BetaVersion; };
+		C0B183000000000000000004 /* BetaVersion proxy */ = {isa = PBXContainerItemProxy; containerPortal = 29B97313FDCFA39411CA2CEA; proxyType = 1; remoteGlobalIDString = C0B183000000000000000001; remoteInfo = BetaVersion; };
 		B5740CFECDEC490483DD3FEA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 29B97313FDCFA39411CA2CEA /* Project object */;
@@ -19,6 +21,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
+		C0B183000000000000000007 /* BetaVersion dependency */ = {isa = PBXTargetDependency; target = C0B183000000000000000001; targetProxy = C0B183000000000000000005; };
+		C0B183000000000000000006 /* BetaVersion dependency */ = {isa = PBXTargetDependency; target = C0B183000000000000000001; targetProxy = C0B183000000000000000004; };
 		91BF7CF84B2C4B899FFDEB97 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 8D1107260486CEB800E47090 /* cooViewer */;
@@ -965,6 +969,41 @@
 		};
 /* End PBXHeadersBuildPhase section */
 
+/* Begin PBXAggregateTarget section */
+		C0B183000000000000000001 /* BetaVersion */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = C0B183000000000000000003;
+			buildPhases = (C0B183000000000000000002,);
+			dependencies = ();
+			name = BetaVersion;
+			productName = BetaVersion;
+		};
+/* End PBXAggregateTarget section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0B183000000000000000002 /* Generate beta Info.plists */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/script/generate_beta_plists.py",
+				"$(SRCROOT)/Info.plist",
+				"$(SRCROOT)/Sources/QuickLook/Thumbnail/Info.plist",
+				"$(SRCROOT)/Sources/QuickLook/Preview/Info.plist",
+			);
+			name = "Generate beta Info.plists";
+			outputPaths = (
+				"$(PROJECT_TEMP_DIR)/BetaVersion/cooViewer.plist",
+				"$(PROJECT_TEMP_DIR)/BetaVersion/cooViewerThumbnail.plist",
+				"$(PROJECT_TEMP_DIR)/BetaVersion/cooViewerPreview.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/python3 \"$SCRIPT_INPUT_FILE_0\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXNativeTarget section */
 		30DE82C9300F8D2200FEA0DE /* cooViewerTests */ = {
 			isa = PBXNativeTarget;
@@ -1012,8 +1051,8 @@
 			productReference = 8D1107320486CEB800E47090 /* cooViewer.app */;
 			productType = "com.apple.product-type.application";
 		};
-		F1580769E95B42BEB7788C06 /* cooViewerThumbnail */ = {isa = PBXNativeTarget; buildConfigurationList = 03175D10504F4B6C361BA25A; buildPhases = (4ACDFE096F3B692CCC0658A4, 2839EC493FAB496664CD2930, C0E701202612250000000006, F4E47AA0284CE7046FD47010,); buildRules = (); dependencies = (); name = cooViewerThumbnail; productName = cooViewerThumbnail; productReference = 314D5CB434A9A41E17082FB1; productType = "com.apple.product-type.app-extension"; };
-		FEF319E6E730C67B2B23759D /* cooViewerPreview */ = {isa = PBXNativeTarget; buildConfigurationList = 1F4662C8976D1B02E40CBE84; buildPhases = (B5BB9D73521299FDFB85B103, 83EB5A619733F1C8312F1885, C0E701202612250000000007, 03A8ECEE34A05C8A0E659279,); buildRules = (); dependencies = (); name = cooViewerPreview; productName = cooViewerPreview; productReference = 044FE20C19EF1E154355C16F; productType = "com.apple.product-type.app-extension"; };
+		F1580769E95B42BEB7788C06 /* cooViewerThumbnail */ = {isa = PBXNativeTarget; buildConfigurationList = 03175D10504F4B6C361BA25A; buildPhases = (4ACDFE096F3B692CCC0658A4, 2839EC493FAB496664CD2930, C0E701202612250000000006, F4E47AA0284CE7046FD47010,); buildRules = (); dependencies = (C0B183000000000000000006,); name = cooViewerThumbnail; productName = cooViewerThumbnail; productReference = 314D5CB434A9A41E17082FB1; productType = "com.apple.product-type.app-extension"; };
+		FEF319E6E730C67B2B23759D /* cooViewerPreview */ = {isa = PBXNativeTarget; buildConfigurationList = 1F4662C8976D1B02E40CBE84; buildPhases = (B5BB9D73521299FDFB85B103, 83EB5A619733F1C8312F1885, C0E701202612250000000007, 03A8ECEE34A05C8A0E659279,); buildRules = (); dependencies = (C0B183000000000000000007,); name = cooViewerPreview; productName = cooViewerPreview; productReference = 044FE20C19EF1E154355C16F; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1040,6 +1079,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				C0B183000000000000000001 /* BetaVersion */,
 				F1580769E95B42BEB7788C06,
 				FEF319E6E730C67B2B23759D,
 				8D1107260486CEB800E47090 /* cooViewer */,
@@ -1292,6 +1332,12 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		C0B18300000000000000000A /* Development */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Development; };
+		C0B18300000000000000000B /* Deployment */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Deployment; };
+		C0B18300000000000000000C /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Release; };
+		C0B18300000000000000000D /* Development2 */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Development2; };
+		C0B18300000000000000000E /* Deployment2 */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Deployment2; };
+		C0B18300000000000000000F /* Default */ = {isa = XCBuildConfiguration; buildSettings = { ENABLE_USER_SCRIPT_SANDBOXING = NO; SDKROOT = macosx; }; name = Default; };
 		30DE82CE300F8D2200FEA0DE /* Development */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1683,7 +1729,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1702,7 +1748,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -1758,7 +1804,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1775,7 +1821,7 @@
 				GCC_WARN_UNUSED_PARAMETER = NO;
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -1832,7 +1878,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					/Library/Frameworks,
@@ -1850,7 +1896,7 @@
 				GCC_WARN_UNUSED_VALUE = NO;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "";
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -1868,7 +1914,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1884,7 +1930,7 @@
 				GCC_WARN_UNUSED_PARAMETER = NO;
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -1901,7 +1947,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -1910,7 +1956,7 @@
 				GCC_ENABLE_OBJC_EXCEPTIONS = NO;
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = cooViewer_Prefix.pch;
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -1995,7 +2041,7 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1.8.2;
+				CURRENT_PROJECT_VERSION = 1.8.4;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(FRAMEWORK_SEARCH_PATHS_QUOTED_1)",
 					"\"$(SRCROOT)\"",
@@ -2011,7 +2057,7 @@
 				GCC_WARN_UNUSED_PARAMETER = NO;
 				GCC_WARN_UNUSED_VALUE = NO;
 				HEADER_SEARCH_PATHS = "";
-				INFOPLIST_FILE = info.plist;
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				OTHER_CFLAGS = "$(inherited) -Werror -Wno-error=strict-prototypes";
 				OTHER_LDFLAGS = "";
 				CLANG_ENABLE_MODULES = YES;
@@ -2063,7 +2109,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2089,7 +2135,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2115,7 +2161,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2141,7 +2187,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2167,7 +2213,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2193,7 +2239,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerThumbnail";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.thumbnail";
-				INFOPLIST_FILE = "Sources/QuickLook/Thumbnail/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Thumbnail/cooViewerThumbnail.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2219,7 +2265,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2245,7 +2291,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2271,7 +2317,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2297,7 +2343,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2323,7 +2369,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2349,7 +2395,7 @@
 			buildSettings = {
 				PRODUCT_NAME = "cooViewerPreview";
 				PRODUCT_BUNDLE_IDENTIFIER = "jp.coo.cooViewer.preview";
-				INFOPLIST_FILE = "Sources/QuickLook/Preview/Info.plist";
+				INFOPLIST_FILE = "$(PROJECT_TEMP_DIR)/BetaVersion/$(TARGET_NAME).plist";
 				CODE_SIGN_ENTITLEMENTS = "Sources/QuickLook/Preview/cooViewerPreview.entitlements";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = "Manual";
@@ -2373,6 +2419,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		C0B183000000000000000003 /* Beta version configurations */ = {isa = XCConfigurationList; buildConfigurations = (C0B18300000000000000000A, C0B18300000000000000000B, C0B18300000000000000000C, C0B18300000000000000000D, C0B18300000000000000000E, C0B18300000000000000000F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		30DE82D4300F8D2200FEA0DE /* Build configuration list for PBXNativeTarget "cooViewerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

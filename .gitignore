@@ -109,3 +109,6 @@ cooViewer.xcodeproj/*.pbxuser
 !cooViewer.xcodeproj/xcshareddata/
 !cooViewer.xcodeproj/xcshareddata/xcschemes/
 !cooViewer.xcodeproj/xcshareddata/xcschemes/*.xcscheme
+
+# Worktree-local beta build numbers
+/.beta-builds/

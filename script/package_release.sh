@@ -24,7 +24,6 @@ DERIVED_DATA_PATH="/tmp/cooViewer-release-derived"
 # Signed bundles must stay outside iCloud, which can attach Finder metadata.
 BUILD_ROOT="${COOVIEWER_BUILD_ROOT:-/tmp/cooViewer-release-products}"
 BUILD_APP="$BUILD_ROOT/$CONFIGURATION/$APP_NAME.app"
-INFO_PLIST="$ROOT_DIR/Info.plist"
 
 FORCE=0
 SKIP_BUILD=0
@@ -44,7 +43,7 @@ With --upload, authenticated gh is required to verify the GitHub-signed PR merge
 If the GitHub Release does not exist yet, it is created from the existing
 remote tag and the matching section in update-notes.md.
 
-If VERSION is omitted, CFBundleShortVersionString is read from Info.plist.
+If VERSION is omitted, CFBundleShortVersionString is read from the built app.
 COOVIEWER_BUILD_ROOT overrides /tmp/cooViewer-release-products.
 COOVIEWER_DIST_ROOT overrides the project dist directory.
 EOF
@@ -89,26 +88,6 @@ while (($#)); do
   esac
   shift
 done
-
-if [[ -z "$VERSION" ]]; then
-  VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")"
-fi
-
-DIST_DIR_REL="${COOVIEWER_DIST_ROOT:-$ROOT_DIR/dist}/v$VERSION"
-STAGING_APP_REL="$DIST_DIR_REL/$APP_NAME.app"
-ZIP_PATH_REL="$DIST_DIR_REL/$APP_NAME.zip"
-CASK_PATH_REL="$DIST_DIR_REL/$CASK_FILE_NAME"
-DEFAULT_CASK_OUT="$ROOT_DIR/../homebrew-cooviewer/Casks/$CASK_FILE_NAME"
-if [[ -z "$CASK_OUT" ]]; then
-  # Prefer the sibling Homebrew tap checkout when it exists. This keeps the
-  # normal release flow ready for committing the cask update, while still
-  # falling back to dist/ on machines that only have this repository.
-  if [[ -d "$(dirname "$DEFAULT_CASK_OUT")" ]]; then
-    CASK_OUT="$DEFAULT_CASK_OUT"
-  else
-    CASK_OUT="$CASK_PATH_REL"
-  fi
-fi
 
 build_app() {
   xcodebuild \
@@ -427,12 +406,6 @@ upload_zip() {
   jq -r '.browser_download_url' "$asset_json"
 }
 
-if [[ "$FORCE" -eq 0 && ( -e "$STAGING_APP_REL" || -e "$ZIP_PATH_REL" ) ]]; then
-  echo "output already exists: $DIST_DIR_REL" >&2
-  echo "use --force to overwrite" >&2
-  exit 1
-fi
-
 cd "$ROOT_DIR"
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
@@ -441,6 +414,32 @@ fi
 
 if [[ ! -d "$BUILD_APP" ]]; then
   echo "build product not found: $BUILD_APP" >&2
+  exit 1
+fi
+
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUILD_APP/Contents/Info.plist")"
+fi
+
+DIST_DIR_REL="${COOVIEWER_DIST_ROOT:-$ROOT_DIR/dist}/v$VERSION"
+STAGING_APP_REL="$DIST_DIR_REL/$APP_NAME.app"
+ZIP_PATH_REL="$DIST_DIR_REL/$APP_NAME.zip"
+CASK_PATH_REL="$DIST_DIR_REL/$CASK_FILE_NAME"
+DEFAULT_CASK_OUT="$ROOT_DIR/../homebrew-cooviewer/Casks/$CASK_FILE_NAME"
+if [[ -z "$CASK_OUT" ]]; then
+  # Prefer the sibling Homebrew tap checkout when it exists. This keeps the
+  # normal release flow ready for committing the cask update, while still
+  # falling back to dist/ on machines that only have this repository.
+  if [[ -d "$(dirname "$DEFAULT_CASK_OUT")" ]]; then
+    CASK_OUT="$DEFAULT_CASK_OUT"
+  else
+    CASK_OUT="$CASK_PATH_REL"
+  fi
+fi
+
+if [[ "$FORCE" -eq 0 && ( -e "$STAGING_APP_REL" || -e "$ZIP_PATH_REL" ) ]]; then
+  echo "output already exists: $DIST_DIR_REL" >&2
+  echo "use --force to overwrite" >&2
   exit 1
 fi
 
