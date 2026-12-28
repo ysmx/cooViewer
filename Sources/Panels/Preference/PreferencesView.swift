@@ -78,8 +78,12 @@ import SwiftUI
 		selectionChanged()
 
 		panel.styleMask.insert(.resizable)
-		panel.contentMinSize = NSSize(width: 800, height: 400)
-		panel.setContentSize(NSSize(width: 860, height: 660))
+		// Match System Settings while preserving the nib's 587-point detail area.
+		let width: CGFloat = 740
+		let sidebarWidth = width - 587
+		panel.contentMinSize = NSSize(width: width, height: 400)
+		panel.contentMaxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+		panel.setContentSize(NSSize(width: width, height: 660))
 		let sidebar = NSHostingView(rootView: PreferencesSidebar(session: self))
 		sidebar.sizingOptions = []
 		sidebar.translatesAutoresizingMaskIntoConstraints = false
@@ -90,7 +94,7 @@ import SwiftUI
 		content.addSubview(separator)
 		NSLayoutConstraint.activate([
 			sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-			sidebar.widthAnchor.constraint(equalToConstant: 184),
+			sidebar.widthAnchor.constraint(equalToConstant: sidebarWidth),
 			sidebar.topAnchor.constraint(equalTo: content.topAnchor),
 			sidebar.bottomAnchor.constraint(equalTo: separator.topAnchor),
 			tabs.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
@@ -132,8 +136,14 @@ private struct PreferencesSidebar: View {
 				get: { session.page },
 				set: { if let page = $0 { session.select(page) } }
 			)) { page in
-				Label(LocalizedStringKey(page.rawValue), systemImage: page.icon)
-					.padding(.vertical, 4)
+				HStack(spacing: 5) {
+					Image(systemName: page.icon)
+						.frame(width: 16)
+						.foregroundStyle(.secondary)
+						.accessibilityHidden(true)
+					Text(LocalizedStringKey(page.rawValue))
+				}
+				.padding(.vertical, 4)
 			}
 			.listStyle(.sidebar)
 			Divider()

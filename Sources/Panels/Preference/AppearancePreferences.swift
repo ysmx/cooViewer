@@ -41,36 +41,25 @@ import SwiftUI
 struct AppearancePreferences: View, PreferenceRows {
 	@ObservedObject var session: PreferencesSession
 	private var controls: AppearanceControls { session.appearance }
-	private enum Pane { case view, numbers, bar }
-	@State private var pane = Pane.view
 
 	var body: some View {
-		VStack(spacing: 0) {
-			Picker("Appearance", selection: $pane) {
-				Text("Appearance.View").tag(Pane.view)
-				Text("Appearance.Numbers").tag(Pane.numbers)
-				Text("Appearance.Navigation Bar").tag(Pane.bar)
-			}
-			.labelsHidden()
-			.pickerStyle(.segmented)
-			.frame(maxWidth: 360)
-			.padding(.top, 16)
-			.padding(.bottom, 8)
-
-			Form {
-				if pane == .view {
-					display
-				} else {
-					indicator(pane == .numbers ? controls.number : controls.bar)
+		Form {
+			display
+			indicator("Appearance.Numbers", controls.number)
+			indicator("Appearance.Navigation Bar", controls.bar)
+			Section("Appearance.Position and Size") {
+				HStack {
+					Button("Appearance.Position and Bar Size…") { controls.position() }
+					Spacer()
+					Button("Appearance.Reset position and bar size") { controls.resetPosition() }
 				}
 			}
-			.formStyle(.grouped)
-			.id(pane)
 		}
+		.formStyle(.grouped)
 	}
 
 	@ViewBuilder private var display: some View {
-		Section {
+		Section("Appearance.View") {
 			color("Appearance.Background", controls.background)
 			toggle(controls.syncBackground)
 			toggle(controls.hideMenu)
@@ -88,13 +77,11 @@ struct AppearancePreferences: View, PreferenceRows {
 		}
 	}
 
-	@ViewBuilder private func indicator(_ item: IndicatorControls) -> some View {
-		Section {
+	private func indicator(_ title: LocalizedStringKey, _ item: IndicatorControls) -> some View {
+		Section(title) {
 			toggle(item.show)
 			toggle(item.autoHide)
-			if pane == .bar { toggle(controls.barThumbnails) }
-		}
-		Section {
+			if item === controls.bar { toggle(controls.barThumbnails) }
 			IndicatorPreview(field: item.preview)
 				.frame(maxWidth: .infinity)
 				.frame(height: 40)
@@ -105,17 +92,10 @@ struct AppearancePreferences: View, PreferenceRows {
 			color("Appearance.Text color", item.textColor)
 			color("Appearance.Background", item.background)
 			color("Appearance.Border color", item.border)
-			if pane == .bar { color("Appearance.Read portion", controls.readColor) }
+			if item === controls.bar { color("Appearance.Read portion", controls.readColor) }
 			Button("Appearance.Reset appearance") {
 				item.reset()
 				session.refresh()
-			}
-		}
-		Section {
-			HStack {
-				Button("Appearance.Position and Bar Size…") { controls.position() }
-				Spacer()
-				Button("Appearance.Reset position and bar size") { controls.resetPosition() }
 			}
 		}
 	}

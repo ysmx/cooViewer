@@ -271,6 +271,10 @@
 		[self modal:^{
 			NSWindow *panel = tabs.window;
 			NSSize size = panel.contentView.bounds.size;
+			XCTAssertLessThanOrEqual(NSWidth(panel.frame), 740);
+			XCTAssertLessThanOrEqual(panel.contentMaxSize.width, 740);
+			XCTAssertLessThan(panel.contentMinSize.height, size.height);
+			XCTAssertGreaterThan(panel.contentMaxSize.height, size.height);
 			[panel setContentSize:panel.contentMinSize];
 			[panel.contentView layoutSubtreeIfNeeded];
 			XCTAssertEqual(tabs.tabViewType, NSNoTabsNoBorder);
