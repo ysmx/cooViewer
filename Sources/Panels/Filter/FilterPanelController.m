@@ -6,6 +6,7 @@
 //
 
 #import "FilterPanelController.h"
+#import "Controller.h"
 
 static const NSInteger kFilterLabelTag = 1001;
 static const NSInteger kFilterCloseButtonTag = 1002;
@@ -978,6 +979,8 @@ static CGFloat COVRectIntersectionArea(NSRect rectA, NSRect rectB)
 - (BOOL)validateMenuItem:(NSMenuItem *)anItem
 {
     if (anItem.action == @selector(openFilterPanel:)) {
+        Controller *viewer = (Controller *)NSApp.delegate;
+        anItem.keyEquivalent = [viewer hasCustomCommandKey:@"7"] ? @"" : @"7";
         anItem.title = [filterPanel isVisible] ? NSLocalizedString(@"Hide Filters", @"") : NSLocalizedString(@"Show Filters", @"");
     }
     return YES;

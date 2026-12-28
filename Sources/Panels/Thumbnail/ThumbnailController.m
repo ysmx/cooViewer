@@ -1662,7 +1662,11 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 			if (!event.isARepeat) [self openCell:cell];
 			return;
 		}
-		if (cMod == COKeyModifierCommand && character == 'f') {
+		if (cMod == (COKeyModifierCommand | COKeyModifierShift) && (character == 'F' || character == 'f')) {
+			if (!event.isARepeat && controller.readingFilterQuery.length) [controller clearReadingFilter:self];
+			return;
+		}
+		if (cMod == COKeyModifierCommand && character == 'f' && ![controller hasCustomCommandKey:@"f"]) {
 			if (!event.isARepeat) [controller showReadingFilter:self];
 			return;
 		}

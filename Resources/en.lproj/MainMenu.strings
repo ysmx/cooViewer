@@ -1204,14 +1204,14 @@
 "image-menu.title" = "Image";
 "nav-item-15.title" = "Show Right Image at Actual Size";
 "nav-item-16.title" = "Show Left Image at Actual Size";
-"usF-pH-ycg.title" = "Show Filters";
+"usF-pH-ycg.title" = "Show Image Adjustments";
 "ascending-sort.title" = "Ascending";
 "descending-sort.title" = "Descending";
 "interval-top.title" = "Slide Interval";
 "interval-submenu.title" = "Slide Interval";
 "pgi-box-001.title" = "Position Indicator";
 
-"EcN-5h-84Q.title" = "Filter";
+"EcN-5h-84Q.title" = "Image Adjustments";
 "Uaz-oE-D3D.title" = "“Old” does not work correctly on Retina displays.";
 "d2l-3m-4H7.title" = "GPU rendering is faster but may blur images.";
 "dB2-ab-cel.title" = "Delete";
@@ -1225,5 +1225,5 @@
 "zTS-oP-Rs1.title" = "Open Smart Folder…";
 "zTS-oP-Rs3.title" = "Reload Smart Folder";
 
-"flt-by-nam.title" = "Filter by Name…";
+"flt-by-nam.title" = "Filter…";
 "flt-by-clr.title" = "Clear Filter";

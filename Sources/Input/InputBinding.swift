@@ -124,14 +124,16 @@ struct ShortcutKey: Hashable {
 	}
 	static let modeKeys = "1234".unicodeScalars.map { command($0) }
 	static let close = command("w")
-	static let filters = command("f", 1)
+	static let filterByName = command("f")
+	static let clearFilter = command("f", 1)
+	static let imageAdjustments = command("7")
 	static let undo = command("z")
 	static let redo = command("z", 1)
 	static let menuKeys: [Int32: ShortcutKey] = [
 		41: command("5"), 40: command("6"), 48: command("o", 1), 46: close, 50: command("m")
 	]
 	private static let applicationKeys = Set(modeKeys).union(menuKeys.values).union([
-		command("o"), command("q"), command(","), command("h"), command("h", 2), command("w", 2), filters
+		command("o"), command("q"), command(","), command("h"), command("h", 2), command("w", 2), clearFilter
 	])
 
 	// AppKit may report a shifted equivalent in either case. Compare the

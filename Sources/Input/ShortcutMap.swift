@@ -511,7 +511,15 @@ struct ShortcutMap: Equatable {
 					.filter { $0.selectsGridNumber(hasBinding: bound.contains($0)) }
 				rows.append(ShortcutRow(inputString("GridRange"), [.digits(Set(digits))]))
 			}
-			if section.name == "Image" && regular { rows.append(ShortcutRow(inputString("GuideFilters"), [.key(.filters)])) }
+			if section.name == "Navigation" && !c.original {
+				if !bindings.contains(where: { ShortcutKey(binding: $0) == .filterByName }) {
+					rows.append(ShortcutRow(inputString("GuideFilterByName"), [.key(.filterByName)]))
+				}
+				rows.append(ShortcutRow(inputString("GuideClearFilter"), [.key(.clearFilter)]))
+			}
+			if section.name == "Image" && regular && !bindings.contains(where: { ShortcutKey(binding: $0) == .imageAdjustments }) {
+				rows.append(ShortcutRow(inputString("GuideFilters"), [.key(.imageAdjustments)]))
+			}
 			if section.name == "JumpTo" && c.enteringNumber {
 				rows += [ShortcutRow(inputString("Digits"), [.numberEntry]), ShortcutRow(inputString("DeleteDigit"), [.deleteDigit])]
 			}

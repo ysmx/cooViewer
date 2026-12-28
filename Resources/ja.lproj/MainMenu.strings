@@ -1178,8 +1178,8 @@
 /* Class = "NSTextFieldCell"; title = "GPU rendering is faster but may blur images."; ObjectID = "d2l-3m-4H7"; */
 "d2l-3m-4H7.title" = "GPUで描画すると高速になりますが、画像がぼやける場合があります。";
 
-/* Class = "NSWindow"; title = "Filter"; ObjectID = "EcN-5h-84Q"; */
-"EcN-5h-84Q.title" = "フィルター";
+/* Class = "NSWindow"; title = "Image Adjustments"; ObjectID = "EcN-5h-84Q"; */
+"EcN-5h-84Q.title" = "画像調整";
 
 /* Class = "NSTextFieldCell"; title = "Use CALayer:"; ObjectID = "tyl-Re-5pI"; */
 "tyl-Re-5pI.title" = "CALayerを使用：";
@@ -1187,8 +1187,8 @@
 /* Class = "NSTextFieldCell"; title = "“Old” does not work correctly on Retina displays."; ObjectID = "Uaz-oE-D3D"; */
 "Uaz-oE-D3D.title" = "「旧方式」はRetinaディスプレイで正常に動作しません。";
 
-/* Class = "NSMenuItem"; title = "Show Filters"; ObjectID = "usF-pH-ycg"; */
-"usF-pH-ycg.title" = "フィルターを表示";
+/* Class = "NSMenuItem"; title = "Show Image Adjustments"; ObjectID = "usF-pH-ycg"; */
+"usF-pH-ycg.title" = "画像調整を表示";
 
 "nav-top.title" = "移動";
 "nav-menu.title" = "移動";
@@ -1247,5 +1247,5 @@
 "zTS-oP-Rs1.title" = "スマートフォルダを開く…";
 "zTS-oP-Rs3.title" = "スマートフォルダを再読み込み";
 
-"flt-by-nam.title" = "絞り込む…";
-"flt-by-clr.title" = "絞り込みを解除";
+"flt-by-nam.title" = "フィルター…";
+"flt-by-clr.title" = "フィルターを解除";

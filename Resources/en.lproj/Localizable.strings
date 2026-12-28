@@ -410,16 +410,16 @@
 "Blur" = "Blur";
 
 /* Filter panel title */
-"Filters" = "Filters";
+"Filters" = "Image Adjustments";
 
 /* Filter panel hint */
-"Search to add filters and adjust each one individually." = "Search to add filters and adjust each one individually.";
+"Search to add filters and adjust each one individually." = "Search to add effects and adjust each one individually.";
 
 /* Add filter button */
-"Add Filter" = "Add Filter";
+"Add Filter" = "Add Effect";
 
 /* Filter search field placeholder */
-"Search Filters" = "Search Filters";
+"Search Filters" = "Search Effects";
 
 /* Preference checkbox */
 "Sync background with external display" = "Sync background with external display";
@@ -538,8 +538,8 @@
 "%@ (%@)" = "%@ (%@)";
 "Enter Full Screen" = "Enter Full Screen";
 "Exit Full Screen" = "Exit Full Screen";
-"Show Filters" = "Show Filters";
-"Hide Filters" = "Hide Filters";
+"Show Filters" = "Show Image Adjustments";
+"Hide Filters" = "Hide Image Adjustments";
 "Page Order (Ascending)" = "Page Order (Ascending)";
 "Page Order (Descending)" = "Page Order (Descending)";
 "Basic (Fit to Screen)" = "Basic (Fit to Screen)";
@@ -738,7 +738,9 @@
 "Input.OriginalDown" = "Screen Down / Next Image";
 "Bookmark Removal" = "Bookmark Removal";
 "Bookmark Addition" = "Bookmark Addition";
-"Input.GuideFilters" = "Toggle Filters";
+"Input.GuideFilterByName" = "Filter…";
+"Input.GuideClearFilter" = "Clear Filter";
+"Input.GuideFilters" = "Toggle Image Adjustments";
 
 /* Settings cleanup */
 "Remove settings, bookmarks, and reading positions for deleted books?" = "Remove settings, bookmarks, and reading positions for deleted books?";

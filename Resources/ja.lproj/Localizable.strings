@@ -433,16 +433,16 @@
 "Blur" = "ぼかし";
 
 /* Filter panel title */
-"Filters" = "フィルター";
+"Filters" = "画像調整";
 
 /* Filter panel hint */
 "Search to add filters and adjust each one individually." = "検索して追加し、カードごとに調整できます";
 
 /* Add filter button */
-"Add Filter" = "フィルターを追加";
+"Add Filter" = "効果を追加";
 
 /* Filter search field placeholder */
-"Search Filters" = "フィルターを検索";
+"Search Filters" = "効果を検索";
 
 /* Preference checkbox */
 "Sync background with external display" = "拡張ディスプレイの背景を同期";
@@ -561,8 +561,8 @@
 "%@ (%@)" = "%@（%@）";
 "Enter Full Screen" = "フルスクリーンにする";
 "Exit Full Screen" = "フルスクリーンを解除";
-"Show Filters" = "フィルターを表示";
-"Hide Filters" = "フィルターを隠す";
+"Show Filters" = "画像調整を表示";
+"Hide Filters" = "画像調整を隠す";
 "Page Order (Ascending)" = "ページ順（昇順）";
 "Page Order (Descending)" = "ページ順（降順）";
 "Basic (Fit to Screen)" = "基本（全体表示）";
@@ -761,7 +761,9 @@
 "Input.OriginalDown" = "1画面下へ／次の画像";
 "Bookmark Removal" = "ブックマークの削除";
 "Bookmark Addition" = "ブックマークの追加";
-"Input.GuideFilters" = "フィルターを表示／非表示";
+"Input.GuideFilterByName" = "フィルター…";
+"Input.GuideClearFilter" = "フィルターを解除";
+"Input.GuideFilters" = "画像調整を表示／非表示";
 
 /* Settings cleanup */
 "Remove settings, bookmarks, and reading positions for deleted books?" = "削除済みの本の設定、ブックマーク、再開位置を削除しますか？";

@@ -72,6 +72,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 // The grid may render its own context and request input for this panel.
 // Reader state and its page-number operations are intentionally absent.
 @protocol COThumbnailHost <NSObject>
+- (BOOL)hasCustomCommandKey:(NSString *)key;
 - (IBAction)showReadingFilter:(id)sender;
 - (IBAction)clearReadingFilter:(id)sender;
 @property (nonatomic, readonly) NSString *readingFilterQuery;

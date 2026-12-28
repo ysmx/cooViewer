@@ -3639,6 +3639,17 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	[queue addOperation:operation];
 }
 
+- (BOOL)hasCustomCommandKey:(NSString *)key
+{
+	int layer = [ViewerActionResolver layerForKind:self.activeGrid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard mode:fitScreenMode];
+	NSArray *mode = layer == 1 ? keyArrayMode2 : layer == 2 ? keyArrayMode3 : nil;
+	for (NSArray *bindings in @[mode ?: @[], keyArray ?: @[]])
+		for (NSDictionary *binding in bindings)
+			if ([binding[@"modifier"] intValue] == COKeyModifierCommand &&
+				[[binding[@"key"] lowercaseString] isEqual:key]) return YES;
+	return NO;
+}
+
 - (IBAction)showReadingFilter:(id)sender
 {
 	if (filterEditor.isVisible) { [filterEditor selectAll]; return; }
@@ -6368,18 +6379,7 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	COReadingKind kind = COReadingKindForLoader(loader);
 	BOOL grid = self.activeGrid != nil;
 	if (anItem.action == @selector(showReadingFilter:)) {
-		int layer = [ViewerActionResolver layerForKind:grid ? InputTriggerKindThumbnail : InputTriggerKindKeyboard mode:fitScreenMode];
-		NSArray *mode = layer == 1 ? keyArrayMode2 : layer == 2 ? keyArrayMode3 : nil;
-		BOOL custom = NO;
-		for (NSArray *bindings in @[mode ?: @[], keyArray ?: @[]]) {
-			for (NSDictionary *binding in bindings) {
-				if ([binding[@"modifier"] intValue] == COKeyModifierCommand && [[binding[@"key"] lowercaseString] isEqual:@"f"]) {
-					custom = YES;
-					break;
-				}
-			}
-		}
-		anItem.keyEquivalent = custom ? @"" : @"f";
+		anItem.keyEquivalent = [self hasCustomCommandKey:@"f"] ? @"" : @"f";
 		return self.canFilterReading && (!NSApp.keyWindow || (grid ? self.thumbnailMenuActive : window.isKeyWindow));
 	}
 	if (anItem.action == @selector(clearReadingFilter:)) return readingQuery.length && !filterEditor.isVisible;
