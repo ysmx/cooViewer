@@ -1965,8 +1965,9 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 			NSUInteger selection = COIndexOfPath(route.items, item[@"temppath"]);
 			if (selection != NSNotFound) child = route.items[selection];
 		}
-	} else if (!move && !request[@"shelfItem"] && intent.purpose == COOpenNew) {
-		int index = [self resumeIndexForLoader:listing historyPath:nil progress:nil];
+	} else if (!move && !request[@"shelfItem"] && intent.purpose == COOpenNew && ![request[@"last"] boolValue]) {
+		NSNumber *page = request[@"page"];
+		int index = page ? page.intValue : [self resumeIndexForLoader:listing historyPath:nil progress:nil];
 		// A new open can supersede this search inside the resume dialog.
 		if (operation != searchOperation) return;
 		if (index >= 0 && index < listing.realItemCount) child = route.items[index];

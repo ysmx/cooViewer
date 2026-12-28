@@ -931,6 +931,31 @@ static int COSetLastUsedDate(NSString *path)
 	[self assertCenteredShelfIndex:0];
 }
 
+- (void)testSmartFolderExplicitPositionTakesPrecedenceOverResume
+{
+	NSString *third = [self copyBook:@"C.zip"];
+	NSString *path = [self smartFolder:@"Read" matching:@[third, self.book, self.other]];
+	[self.viewer setValue:@0 forKey:@"goToLastPageMode"];
+	[self loadBook:^{ [self.viewer openBookAtPath:path page:@1 last:NO]; }];
+	[self assertCenteredShelfIndex:1];
+	[self closeBook];
+
+	[self loadBook:^{ [self.viewer openBookAtPath:path page:@0 last:NO]; }];
+	[self assertCenteredShelfIndex:0];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self closeBook];
+
+	[self loadBook:^{ [self.viewer openBookAtPath:path page:nil last:YES]; }];
+	[self assertCenteredShelfIndex:2];
+	XCTAssertEqual(self.viewer.resumePrompts, 0U);
+	[self closeBook];
+
+	[self open:path];
+	[self assertCenteredShelfIndex:2];
+	XCTAssertEqual(self.viewer.resumePrompts, 1U);
+}
+
 - (void)testSmartFolderNewOpenWinsInsideResumeConfirmation
 {
 	NSString *path = [self smartFolder:@"Read" matching:@[self.book, self.other]];
