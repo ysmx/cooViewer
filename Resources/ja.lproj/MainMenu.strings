@@ -961,8 +961,11 @@
 /* Class = "NSMenuItem"; title = "Never"; ObjectID = "4261"; */
 "4261.title" = "しない";
 
-/* Class = "NSTextFieldCell"; title = "Loop :"; ObjectID = "4275"; */
-"4275.title" = "ループ：";
+"folder-nav.title" = "フォルダと移動";
+"reading-history.title" = "履歴と再開";
+
+/* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
+"4275.title" = "ループ";
 
 "folder-open-label-cell.title" = "フォルダの初期表示";
 "folder-open-read.title" = "先頭の画像から表示";
@@ -975,8 +978,8 @@
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "起動時に前回の項目を開く";
 
-/* Class = "NSTextFieldCell"; title = "Number of recent items:"; ObjectID = "4279"; */
-"4279.title" = "最近開いた項目の数：";
+/* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
+"4279.title" = "最近開いた項目の数";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -984,13 +987,13 @@
 /* Class = "NSButtonCell"; title = "Remember the last position"; ObjectID = "4281"; */
 "4281.title" = "前回の位置を記憶する";
 
-/* Class = "NSTextFieldCell"; title = "Resume from the last position:"; ObjectID = "4282"; */
-"4282.title" = "前回の位置から再開：";
+/* Class = "NSTextFieldCell"; title = "Resume reading"; ObjectID = "4282"; */
+"4282.title" = "前回の位置から再開";
 
-/* Class = "NSTextFieldCell"; title = "Return to Last Position and Open Recent always resume from the saved position."; ObjectID = "4284"; */
-"4284.title" = "「前回の位置に戻る」と「最近開いた項目」では、常に前回の位置から再開します。";
+/* Class = "NSTextFieldCell"; title = "Open Recent and Return to Last Position always resume reading."; ObjectID = "4284"; */
+"4284.title" = "「前回の位置に戻る」と「最近開いた項目」は常に前回の位置から再開します。";
 
-/* Class = "NSTextFieldCell"; title = "When scrolling back to the previous item"; ObjectID = "4285"; */
+/* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
 "4285.title" = "スクロールで前の項目に戻るとき";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */

@@ -232,6 +232,33 @@
 	}
 }
 
+- (void)testGeneralSettingsGroupNavigationAndHistoryWithoutOverlaps
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	NSView *navigation = [[editor valueForKey:@"folderOpenPopUpButton"] superview];
+	NSView *history = [[editor valueForKey:@"goToLastPopUpButton"] superview];
+	XCTAssertNotEqual(navigation, history);
+	for (NSString *key in @[@"imageScopePopUpButton", @"loopPopUpButton", @"prevPageActionPopUpButton"])
+		XCTAssertEqual([[editor valueForKey:key] superview], navigation);
+	for (NSString *key in @[@"openLastFolderCheck", @"alwaysRememberLastCheck", @"numberOfOpenRecentTextField"])
+		XCTAssertEqual([[editor valueForKey:key] superview], history);
+	if (!navigation || !history) return;
+	for (NSView *group in @[navigation, history]) {
+		NSArray<NSView *> *views = group.subviews;
+		for (NSUInteger i = 0; i < views.count; ++i) {
+			NSView *control = views[i];
+			XCTAssertTrue(NSContainsRect(group.bounds, control.frame), @"%@", control);
+			for (NSUInteger j = 0; j < i; ++j)
+				XCTAssertFalse(NSIntersectsRect(control.frame, views[j].frame), @"%@ / %@", control, views[j]);
+			if (![control isKindOfClass:NSTextField.class]) continue;
+			NSTextField *label = (NSTextField *)control;
+			if (label.editable) continue;
+			NSSize size = [label.cell cellSizeForBounds:NSMakeRect(0, 0, NSWidth(label.frame), CGFLOAT_MAX)];
+			XCTAssertLessThanOrEqual(ceil(size.height), NSHeight(label.frame), @"%@", label.stringValue);
+		}
+	}
+}
+
 - (void)testGeneralSettingsShareOneDirectionAndSortOrderWithoutShuffle
 {
 	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];

@@ -950,8 +950,11 @@
 /* Class = "NSMenuItem"; title = "Never"; ObjectID = "4261"; */
 "4261.title" = "Never";
 
-/* Class = "NSTextFieldCell"; title = "Loop :"; ObjectID = "4275"; */
-"4275.title" = "Loop :";
+"folder-nav.title" = "Folders and Navigation";
+"reading-history.title" = "History and Resume";
+
+/* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
+"4275.title" = "Loop";
 
 "folder-open-label-cell.title" = "Initial folder view";
 "folder-open-read.title" = "Start at First Image";
@@ -964,8 +967,8 @@
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "Reopen the last item on launch";
 
-/* Class = "NSTextFieldCell"; title = "Number of recent items:"; ObjectID = "4279"; */
-"4279.title" = "Number of recent items:";
+/* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
+"4279.title" = "Recent items";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -973,14 +976,14 @@
 /* Class = "NSButtonCell"; title = "Remember the last position"; ObjectID = "4281"; */
 "4281.title" = "Remember the last position";
 
-/* Class = "NSTextFieldCell"; title = "Resume from the last position:"; ObjectID = "4282"; */
-"4282.title" = "Resume from the last position:";
+/* Class = "NSTextFieldCell"; title = "Resume reading"; ObjectID = "4282"; */
+"4282.title" = "Resume reading";
 
-/* Class = "NSTextFieldCell"; title = "Return to Last Position and Open Recent always resume from the saved position."; ObjectID = "4284"; */
-"4284.title" = "Return to Last Position and Open Recent always resume from the saved position.";
+/* Class = "NSTextFieldCell"; title = "Open Recent and Return to Last Position always resume reading."; ObjectID = "4284"; */
+"4284.title" = "Open Recent and Return to Last Position always resume reading.";
 
-/* Class = "NSTextFieldCell"; title = "When scrolling back to the previous item"; ObjectID = "4285"; */
-"4285.title" = "When scrolling back to the previous item";
+/* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
+"4285.title" = "Scrolling to the previous item";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "Reset";
