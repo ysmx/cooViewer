@@ -486,7 +486,8 @@
 	// PDF pages are rasterized for this view. Track the page, not the resulting bitmap.
 	originalPageIndex = index;
 	[fullImageView setImage:[self co_imageForFullSizeDisplay:source]];
-	[fullImagePanel setTitle:[NSString localizedStringWithFormat:NSLocalizedString(@"Actual Size — %@", @""), [completeMutableArray[index] lastPathComponent]]];
+	NSString *name = [self readerItemNameAtIndex:index];
+	[fullImagePanel setTitle:[NSString localizedStringWithFormat:NSLocalizedString(@"Actual Size — %@", @""), name]];
 	if ([fullImagePanel isVisible]) [fullImagePanel setSelfMaxSize];
 	[fullImageView scrollToTop];
 	if ([source isKindOfClass:COStoredCover.class]) {

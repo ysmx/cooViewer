@@ -83,6 +83,7 @@
 	NSUndoManager *bookmarkUndoManager;
 	NSMutableArray *archiveNavigationStack;
 }
+- (NSString *)readerItemNameAtIndex:(int)index;
 - (COSearchRoute *)navigationRoute;
 // Only a filter confirmed against the active route may update the reader. nil clears it.
 - (BOOL)applySearchFilter:(COSearchFilter)filter toRoute:(COSearchRoute *)route;

@@ -4986,7 +4986,10 @@ static NSString *COShortBookTitle(NSString *name)
 	if (!location) return nil;
 	for (NSUInteger i = range.location; i < NSMaxRange(range); ++i)
 		if (![self canRecordPageAtIndex:i]) return nil;
-	location.name = COShortBookTitle(currentBookName ?: currentBookPath.lastPathComponent);
+	// A search label can end with a distinguishing folder such as “Series.1”.
+	// Only abbreviate plain filenames, where a suffix really is an extension.
+	NSString *name = currentBookName ?: currentBookPath.lastPathComponent;
+	location.name = searchRoute && ![name isEqual:currentBookPath.lastPathComponent] ? name : COShortBookTitle(name);
 	location.reference = currentBookReference;
 	location.parents = archiveNavigationStack;
 	if (searchRoute) {
@@ -6346,38 +6349,22 @@ static NSString *CORecentLocation(NSDictionary *entry, NSDictionary *names)
 	[imageView setPageString:[self pageTextFieldString]];
 }
 
-- (NSString*)pageTextFieldString
+- (NSString *)readerItemNameAtIndex:(int)index
 {
-	if (numberSwitch && [self co_firstImagePageIndex] >= 0 && nowPage <= [self pageCount]) {
-		if (!secondImage) {
-			int i = nowPage - 1;
-			return [NSString stringWithFormat:@"#%d/%d (%@)",
-					nowPage,
-					(int)[completeMutableArray count],
-					[[completeMutableArray objectAtIndex:i] lastPathComponent]];
-		} else if (secondImage) {
-			int i = nowPage - 1;
-			int iS = i - 1;
-			if (readMode == 1 || readMode == 3) {
-				return [NSString stringWithFormat:@"#%d-%d/%d (%@ | %@)",
-						i,
-						nowPage,
-						(int)[completeMutableArray count],
-						[[completeMutableArray objectAtIndex:iS] lastPathComponent],
-						[[completeMutableArray objectAtIndex:i] lastPathComponent]];
-			} else {
-				return [NSString stringWithFormat:@"#%d-%d/%d (%@ | %@)",
-						i,
-						nowPage,
-						(int)[completeMutableArray count],
-						[[completeMutableArray objectAtIndex:i] lastPathComponent],
-						[[completeMutableArray objectAtIndex:iS] lastPathComponent]];
-			}
-		}
-	}
-	return nil;
+	NSString *item = completeMutableArray[index];
+	return [imageLoader displayNameForItem:item] ?: item.lastPathComponent;
 }
 
+- (NSString *)pageTextFieldString
+{
+	int first = self.co_firstImagePageIndex;
+	if (!numberSwitch || imageLoader.showsEmptyPlaceholder || first < 0 || nowPage > self.pageCount) return nil;
+	NSString *name = [self readerItemNameAtIndex:first];
+	if (!secondImage) return [NSString stringWithFormat:@"#%d/%d (%@)", nowPage, self.pageCount, name];
+	NSString *other = [self readerItemNameAtIndex:first + 1];
+	return [NSString stringWithFormat:@"#%d-%d/%d (%@ | %@)", first + 1, nowPage, self.pageCount,
+		self.readFromLeft ? name : other, self.readFromLeft ? other : name];
+}
 
 - (IBAction)changeReadModeMenu:(NSMenuItem *)sender
 {
@@ -6895,18 +6882,14 @@ static NSString *CORecentLocation(NSDictionary *entry, NSDictionary *names)
 }
 -(BOOL)indicator
 {
-	return pageBar;
+	return pageBar && !imageLoader.showsEmptyPlaceholder;
 }
 
 -(float)nowPar
 {
-	float count = [completeMutableArray count];
-	float temp = nowPage;
-	float par = temp/count;
-	if (par > 1) {
-		par = 0.0;
-	}
-	return par;
+	int count = self.pageCount;
+	if (!count || imageLoader.showsEmptyPlaceholder || nowPage > count) return 0;
+	return (float)nowPage / count;
 }
 
 -(int)nowPage

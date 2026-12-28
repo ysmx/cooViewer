@@ -234,7 +234,8 @@
 	if (NSMinY(housing) < NSMaxY(nameTextField.frame) && NSMinX(housing) > NSMinX(nameTextField.frame))
 		edge = MIN(edge, NSMinX(housing));
 	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
-	NSString *name = imageLoader.isPhotoSequence ? [self.gridSequence positionAtIndex:self.readerPage - 1].item.lastPathComponent
+	NSString *name = imageLoader.isPhotoSequence ?
+		[imageLoader displayNameForItem:[self.gridSequence positionAtIndex:self.readerPage - 1].item]
 		: [controller displayNameForBookAtPath:imageLoader.displayPath];
 	[nameTextField setParentName:controller.parentBookName currentName:name
 		maxWidth:available target:self action:@selector(showParent:)];
@@ -374,7 +375,9 @@
 {
 	matrix.selectedShelfPage = imageLoader.isBookShelf ? self.gridPage : 0;
 	[self assignPositionKeysForCount:count];
-	if (_folderBatch) {
+	if (imageLoader.searchResults && imageLoader.showsEmptyPlaceholder) {
+		stateTextField.stringValue = imageLoader.searchResults.emptyMessage;
+	} else if (_folderBatch) {
 		stateTextField.stringValue = _folderBatch.status;
 	} else if (fillState == COGridBookmarks) {
 		stateTextField.stringValue = bookmarkGridCount
@@ -1020,6 +1023,11 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 - (void)fillPageGrid
 {
 	if (fillState != COGridPages) return;
+	// The reader's empty-state image is not a search hit or a thumbnail.
+	if (imageLoader.searchResults && imageLoader.showsEmptyPlaceholder) {
+		[self finishGridFill];
+		return;
+	}
 	int columns = (int)matrix.numberOfColumns, rows = (int)matrix.numberOfRows;
 	if (columns < 1 || rows < 1 || !pathArray.count) {
 		[self cancelGridFill];

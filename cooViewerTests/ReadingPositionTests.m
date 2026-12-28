@@ -1146,9 +1146,11 @@ static int COSetLastUsedDate(NSString *path)
 
 - (void)testSmartFolderDistinguishesEmptyFromUnsupportedResults
 {
+	[self.viewer setValue:@YES forKey:@"numberSwitch"];
 	NSString *path = [self smartFolder:@"Empty" matching:@[]];
 	[self open:path expectedPages:1];
 	XCTAssertEqualObjects(self.canvas.accessibilityLabel, NSLocalizedString(@"No matching items.", @""));
+	XCTAssertNil(self.viewer.pageTextFieldString);
 	NSString *other = [self.directory stringByAppendingPathComponent:@"Readme.txt"];
 	XCTAssertTrue([@"plain text" writeToFile:other atomically:YES encoding:NSUTF8StringEncoding error:nil]);
 	self.viewer.searchMatches = @[other];
@@ -1577,6 +1579,50 @@ static int COSetLastUsedDate(NSString *path)
 	if (self.viewer.isBookShelf) [self waitForShelf];
 }
 
+- (void)testSmartFolderNumberAndActualSizeIdentifyTheSamePhoto
+{
+	[self enableSiblingKeys];
+	[self.viewer setValue:@YES forKey:@"numberSwitch"];
+	[self.viewer setValue:@YES forKey:@"pageBar"];
+	NSString *a = [self addImage:@"First/1.png" width:500], *b = [self addImage:@"Second/1.png" width:520];
+	NSString *path = [self smartFolder:@"Photos" matching:@[self.book, b, a]];
+	[self open:path];
+	XCTAssertEqualObjects(self.viewer.pageTextFieldString, @"#1/3 (1.png — First)");
+	[self navigate:NSCarriageReturnCharacter flags:0 path:path count:2];
+	COVisibleOriginalPanel *panel = [COVisibleOriginalPanel new];
+	[self.viewer setValue:panel forKey:@"fullImagePanel"];
+	[self.viewer displayOriginalPageAtIndex:0];
+	XCTAssertTrue([panel.title containsString:@"1.png — First"], @"%@", panel.title);
+	[self.viewer nextOriginal];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertTrue([panel.title containsString:@"1.png — Second"], @"%@", panel.title);
+	XCTAssertEqualObjects(self.viewer.pageTextFieldString, @"#2/2 (1.png — Second)");
+	[self.viewer setValue:nil forKey:@"fullImagePanel"];
+	[self filterSearch:^BOOL(NSString *item) { return [item isEqual:b]; }];
+	XCTAssertEqualObjects(self.viewer.pageTextFieldString, @"#1/1 (1.png — Second)");
+	XCTAssertTrue(self.viewer.indicator);
+	[self filterSearch:^BOOL(NSString *item) { return NO; }];
+	XCTAssertNil(self.viewer.pageTextFieldString);
+	XCTAssertFalse(self.viewer.indicator);
+	XCTAssertEqual(self.viewer.nowPar, 0);
+	[self filterSearch:nil];
+	XCTAssertTrue(self.viewer.indicator);
+	XCTAssertEqualObjects(self.viewer.pageTextFieldString, @"#2/2 (1.png — Second)");
+}
+
+- (void)testSmartFolderSwitchbackLabelKeepsTheParentOfSameNamedArchives
+{
+	[self enableSiblingKeys];
+	[self addImage:@"Series.1/1.png" width:500];
+	[self addImage:@"Series.2/1.png" width:520];
+	NSString *a = [self copyBook:@"Series.1/01.cbz"], *b = [self copyBook:@"Series.2/01.cbz"];
+	[self open:[self smartFolder:@"Books" matching:@[b, a]] expectedPages:2];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:a count:3];
+	[self rememberHere];
+	[self navigate:NSDownArrowFunctionKey flags:0 path:b count:3];
+	XCTAssertTrue([self.switchbackMenuTitle containsString:@"01.cbz — Series.1"], @"%@", self.switchbackMenuTitle);
+}
+
 - (void)testSmartFolderFilteredVolumeOrderIsSharedByMenuArrowsPreviewAndReturn
 {
 	[self enableSiblingKeys];
@@ -1991,7 +2037,10 @@ static int COSetLastUsedDate(NSString *path)
 		XCTAssertTrue([self.viewer applySearchFilter:^BOOL(NSString *item) { return NO; } toRoute:self.viewer.navigationRoute]);
 	} count:0];
 	XCTAssertNil(grid.selectedOpenPosition);
+	XCTAssertEqualObjects(grid.status.stringValue, NSLocalizedString(@"No matching items.", @""));
+	for (COThumbnailCell *cell in grid.grid.cells) XCTAssertNil(cell.image);
 	[self explore:grid action:^{ XCTAssertTrue([self.viewer applySearchFilter:nil toRoute:self.viewer.navigationRoute]); } count:3];
+	XCTAssertEqualObjects(grid.status.stringValue, @"1-3/3");
 	XCTAssertEqualObjects(grid.selectedOpenPosition.item, b);
 	XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.items, (@[c, b, a]));
 	[grid action:[self navigationKey:0x1B flags:0]];
