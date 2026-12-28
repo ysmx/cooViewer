@@ -123,6 +123,7 @@ static NSString *COFold(NSString *text)
 	NSInteger result = 0;
 	for (XADItem *entry in archive.contents) @autoreleasepool {
 		if (op.cancelled) return -1;
+		if (_didInspectItem) _didInspectItem();
 		NSString *item = entry.path;
 		if (entry.empty || [item.lastPathComponent hasPrefix:@"._"] ||
 			[item hasPrefix:@"__MACOSX/"] || [item containsString:@"/__MACOSX/"]) continue;
@@ -141,6 +142,8 @@ static const NSInteger COScanChildren = 3;
 
 - (NSInteger)inspect:(NSString *)path operation:(NSOperation *)op
 {
+	if (_didInspectItem) _didInspectItem();
+	if (op.cancelled) return -1;
 	struct stat info;
 	if (lstat(path.fileSystemRepresentation, &info)) return -1;
 	if (S_ISLNK(info.st_mode)) {

@@ -64,6 +64,17 @@ final class ViewerAccessoryGeometryTests: XCTestCase {
 		XCTAssertLessThan(leftRect.minX, rightRect.minX)
 	}
 
+	func testFilterStaysBesidePageNumberWhenLongNamesNeedTruncation() throws {
+		let page = NSAttributedString(string: "#2/8 (" + String(repeating: "海", count: 80) + ".png)",
+									  attributes: [.font: NSFont.systemFont(ofSize: 13)])
+		let frame = NSRect(x: 0, y: 0, width: 260, height: 180)
+		let label = try XCTUnwrap(ViewerAccessoryGeometry.filterLabel(page: page, query: "海 .png", frame: frame,
+			margin: .zero, position: ViewerAccessoryGeometry.placementTopCenter, bar: .zero))
+		XCTAssertEqual(label.condition?.string, "海 .png")
+		XCTAssertTrue(label.page.string.hasPrefix("#2/8"))
+		XCTAssertLessThanOrEqual(label.rect.width, frame.width)
+	}
+
 	func testPageStringLayoutRectTopCenterIsHorizontallyCentered() {
 		let contentFrame = NSRect(x: 0, y: 0, width: 400, height: 300)
 		let string = NSAttributedString(string: "1 / 10")

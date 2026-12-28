@@ -69,6 +69,26 @@
 	XCTAssertFalse([[self query:@".png"] matchesPage:@"1.pdf" inBook:@"海.pdf"]);
 }
 
+- (void)testProgressCountsVisitedEntriesAndStopsOnCancellation
+{
+	for (int i = 0; i < 8; ++i) {
+		NSString *name = [NSString stringWithFormat:@"%d.png", i];
+		XCTAssertTrue([NSFileManager.defaultManager createFileAtPath:[self.root stringByAppendingPathComponent:name]
+			contents:nil attributes:nil]);
+	}
+	NSOperation *operation = [NSBlockOperation new];
+	COSmartQuery *query = [self query:@"absent"];
+	__block NSInteger count = 0;
+	query.didInspectItem = ^{
+		if (++count == 4) [operation cancel];
+	};
+	XCTAssertEqual([query matchPath:self.root operation:operation], -1);
+	XCTAssertEqual(count, 4);
+	query.didInspectItem = nil;
+	XCTAssertEqual([query matchPath:self.root operation:nil], 0);
+	XCTAssertEqual(count, 4);
+}
+
 - (void)testDirectoryBoundariesAndCancellation
 {
 	NSFileManager *manager = NSFileManager.defaultManager;

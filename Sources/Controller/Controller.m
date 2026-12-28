@@ -127,7 +127,6 @@ static NSString *CORenamedBookPath(NSDictionary *entry)
 	BOOL explicitOpenAtLaunch;
 	COReadingFilterEditor *filterEditor;
 	NSString *readingQuery;
-	NSString *draftQuery;
 	COSmartQuery *smartQuery;
 	NSOperation *queryOperation;
 	COImageLoader *photoOrigin;
@@ -3471,7 +3470,6 @@ static COImageLoader *COAlternativeShelf(COImageLoader *reader)
 {
 	[self cancelSmartEvaluation];
 	[filterEditor dismiss];
-	[draftQuery release]; draftQuery = nil;
 	[readingQuery release]; readingQuery = nil;
 	[smartQuery release]; smartQuery = nil;
 	[photoOrigin release]; photoOrigin = nil;
@@ -3482,7 +3480,7 @@ static COImageLoader *COAlternativeShelf(COImageLoader *reader)
 {
 	if (currentBookName && [window isKindOfClass:NSWindow.class]) window.title = readingQuery.length ?
 		[NSString stringWithFormat:@"%@   ·   %@", currentBookName, readingQuery] : currentBookName;
-	[imageView.accessoryView setReadingFilter:readingQuery fullscreen:readingQuery.length && self.isFullScreen];
+	[imageView.accessoryView setReadingFilter:readingQuery];
 	[thumController updateReadingFilter:readingQuery editing:filterEditor.isVisible target:self];
 }
 
@@ -3530,11 +3528,6 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 
 - (void)commitSmartQuery:(NSString *)text
 {
-	[self evaluateSmartQuery:text preview:NO];
-}
-
-- (void)evaluateSmartQuery:(NSString *)text preview:(BOOL)preview
-{
 	[self cancelSmartEvaluation];
 	text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 	COSmartQuery *query = text.length ? [[[COSmartQuery alloc] initWithString:text] autorelease] : nil;
@@ -3547,7 +3540,7 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	int anchor = photoOrigin ? photoOriginAnchor : self.readerFilterAnchor;
 	int gridIndex = self.filterAnchor;
 	BOOL shared = self.activeGrid && !grid;
-	BOOL mayList = (!preview || photoOrigin) && (!self.activeGrid || photoOrigin) && !route && reader.usesImagePages && !reader.readSubFolder;
+	BOOL mayList = (!self.activeGrid || photoOrigin) && !route && reader.usesImagePages && !reader.readSubFolder;
 	NSArray *pages = [[COOriginalOrder(reader) copy] autorelease];
 	NSArray *cells = [[COOriginalOrder(panel) copy] autorelease];
 	BOOL shelf = reader.listsFolderItems;
@@ -3560,32 +3553,54 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	__weak Controller *viewer = self;
 	[operation addExecutionBlock:^{
 		@autoreleasepool {
+			__block NSUInteger visited = 0;
+			__block CFAbsoluteTime nextReport = CFAbsoluteTimeGetCurrent() + 0.25;
+			query.didInspectItem = ^{
+				++visited;
+				CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+				if (now < nextReport || owner.cancelled) return;
+				nextReport = now + 0.25;
+				NSUInteger total = visited;
+				NSOperation *request = owner;
+				[NSOperationQueue.mainQueue addOperationWithBlock:^{
+					Controller *target = viewer;
+					if (target && target->queryOperation == request)
+						[target->filterEditor updateCheckedCount:total];
+				}];
+			};
 			NSDictionary *volumes = COMatchItems(query, route.orderedItems, YES, nil, owner);
 			NSDictionary *pageMatches = reader.searchResults ? volumes : COMatchItems(query, pages, shelf, book, owner);
-			NSDictionary *gridMatches = panel.searchResults ? volumes : COMatchItems(query, cells, gridShelf, gridBook, owner);
+			NSDictionary *gridMatches = panel.searchResults ? volumes :
+				(gridShelf && shelf && [cells isEqualToArray:pages]) ? pageMatches :
+				COMatchItems(query, cells, gridShelf, gridBook, owner);
 			COImageLoader *replacement = nil;
 			if (query && mayList && !owner.cancelled && ![pageMatches.allValues containsObject:@1]) {
 				replacement = COAlternativeShelf(reader);
 				if (replacement) pageMatches = COMatchItems(query, replacement.pathArray, YES, nil, owner);
 			}
+			query.didInspectItem = nil;
 			if (owner.cancelled) return;
 			NSOperation *completed = owner;
 			[NSOperationQueue.mainQueue addOperationWithBlock:^{
 				Controller *target = viewer;
 				if (!target || target->queryOperation != completed) return;
 				[target cancelSmartEvaluation];
-				if (original != target->imageLoader || grid != target->exploration || route != target.navigationRoute) return;
+				if (original != target->imageLoader || grid != target->exploration || route != target.navigationRoute) {
+					if (target->filterEditor.isVisible) [target commitSmartQuery:text];
+					return;
+				}
 				if (route) {
 					COSearchFilter predicate = nil;
 					if (query) predicate = ^BOOL(NSString *path) { return [volumes[path] integerValue] > 0; };
-					if (![target applySearchFilter:predicate toRoute:route]) return;
+					if (![target applySearchFilter:predicate toRoute:route]) {
+						[target->filterEditor finishChecking];
+						return;
+					}
 				}
-				if (!preview) {
-					[target->readingQuery release]; target->readingQuery = [text copy];
-					[target->smartQuery release]; target->smartQuery = [query retain];
-					[target->parentPreview cancel];
-					[target invalidateSiblingMenu];
-				}
+				[target->readingQuery release]; target->readingQuery = [text copy];
+				[target->smartQuery release]; target->smartQuery = [query retain];
+				[target->parentPreview cancel];
+				[target invalidateSiblingMenu];
 				COImageLoader *next = replacement ?: reader;
 				int selected = anchor;
 				if (!reader.searchResults) {
@@ -3624,8 +3639,9 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 				[target showQueryStatus:panel ? gridMatches : pageMatches total:active.searchResults ?
 					route.orderedItems.count : COOriginalOrder(active).count];
 				[target setBookmarkMenu];
-				if (!preview) [target setSameFolderMenu:YES];
+				if (!target->filterEditor.isVisible) [target setSameFolderMenu:YES];
 				[target updateReadingFilterUI];
+				[target->filterEditor finishChecking];
 			}];
 		}
 	}];
@@ -3636,7 +3652,12 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 		queue.maxConcurrentOperationCount = 2;
 		queue.qualityOfService = NSQualityOfServiceUserInitiated;
 	});
-	[queue addOperation:operation];
+	// Superseded keystrokes never start a filesystem walk.
+	if (filterEditor.isVisible && query) {
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+			if (!operation.cancelled) [queue addOperation:operation];
+		});
+	} else [queue addOperation:operation];
 }
 
 - (BOOL)hasCustomCommandKey:(NSString *)key
@@ -3659,21 +3680,22 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	[self endKeyRepeats];
 	[self cancelWheelMove];
 	if (!filterEditor) filterEditor = [COReadingFilterEditor new];
-	[draftQuery release]; draftQuery = [readingQuery copy];
+	NSString *initial = readingQuery ?: @"";
 	__weak Controller *viewer = self;
 	[filterEditor presentInWindow:self.activeGrid ? thumController.thumbnailWindow : window query:readingQuery ?: @""
 		changed:^(NSString *query) {
 			Controller *target = viewer;
 			if (!target) return;
-			[target->draftQuery release]; target->draftQuery = [query copy];
-			[target->filterEditor updateStatus:NSLocalizedString(@"Checking…", @"")];
-			[target evaluateSmartQuery:query preview:YES];
+			[target->filterEditor beginChecking];
+			[target commitSmartQuery:query];
 		} finished:^(BOOL commit) {
 			Controller *target = viewer;
 			if (!target) return;
-			NSString *text = [[(commit ? target->draftQuery : target->readingQuery) copy] autorelease];
+			BOOL changed = ![initial isEqualToString:target->readingQuery ?: @""];
+			if (!commit) [target cancelSmartEvaluation];
 			[target->filterEditor dismiss];
-			[target commitSmartQuery:text ?: @""];
+			if (changed && !commit) [target commitSmartQuery:initial];
+			else if (changed || !target->siblingOrder) [target setSameFolderMenu:YES];
 			[target updateReadingFilterUI];
 		}];
 	COImageLoader *loader = self.navigationSequence.loader;

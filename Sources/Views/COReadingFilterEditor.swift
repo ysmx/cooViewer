@@ -11,6 +11,9 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
     private static let height: CGFloat = 40
     @objc static var headerHeight: CGFloat { topInset + height + 12 }
 
+    private let icon = NSImageView(image: COReadingFilterEditor.filterImage())
+    private let spinner = NSProgressIndicator()
+    private var closeWhenReady = false
     private let bar = NSView()
     private let input = NSTextField()
     private let count = NSTextField(labelWithString: "")
@@ -132,7 +135,12 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
         input.setContentHuggingPriority(.init(1), for: .horizontal)
         input.setContentCompressionResistancePriority(.init(1), for: .horizontal)
 
-        let icon = NSImageView(image: Self.filterImage())
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isIndeterminate = true
+        spinner.isDisplayedWhenStopped = false
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(spinner)
         icon.contentTintColor = NSColor(white: 0.82, alpha: 1)
         let controls = [icon, input, count, clear, confirm] as [NSView]
         for view in controls {
@@ -143,6 +151,10 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
         for (left, right) in zip(controls, controls.dropFirst()) {
             right.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 7).isActive = true
         }
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: icon.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: icon.centerYAnchor)
+        ])
         icon.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12).isActive = true
         confirm.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8).isActive = true
         let inputWidth = input.widthAnchor.constraint(greaterThanOrEqualTo: bar.widthAnchor, multiplier: 0.33)
@@ -155,7 +167,7 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
             button.focusRingType = .none
             button.target = self
             button.action = button === clear ? #selector(clearInput) : #selector(commit)
-            button.toolTip = button === clear ? localized("Clear text", "入力を消す") : localized("Apply filter", "絞り込みを確定")
+            button.toolTip = button === clear ? localized("Clear text", "入力を消す") : localized("Done", "入力を終了")
             button.setAccessibilityLabel(button.toolTip)
             button.widthAnchor.constraint(equalToConstant: 24).isActive = true
             button.heightAnchor.constraint(equalToConstant: 24).isActive = true
@@ -218,7 +230,7 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
                 if event.type == .scrollWheel || event.type == .swipe { return nil }
                 if self.bar.bounds.contains(self.bar.convert(event.locationInWindow, from: nil)) { return event }
                 self.commit()
-                return nil
+                return self.isVisible ? nil : event
             }
             if self.input.currentEditor() == nil { host.makeFirstResponder(self.input) }
             guard let editor = self.input.currentEditor() as? NSTextView else { return event }
@@ -244,6 +256,27 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
                 editor.undoManager?.redo()
             } else { return event }
             return nil
+        }
+    }
+
+    @objc func beginChecking() {
+        closeWhenReady = false
+        icon.isHidden = true
+        spinner.startAnimation(nil)
+        count.stringValue = localized("Checking…", "確認中…")
+        count.toolTip = nil
+    }
+
+    @objc func updateCheckedCount(_ total: UInt) {
+        count.stringValue = localized("\(total) checked", "\(total)件確認済み")
+    }
+
+    @objc func finishChecking() {
+        spinner.stopAnimation(nil)
+        icon.isHidden = false
+        if closeWhenReady {
+            closeWhenReady = false
+            finished?(true)
         }
     }
 
@@ -286,6 +319,8 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
     }
 
     @objc func dismiss() {
+        closeWhenReady = false
+        finishChecking()
         if let monitor = monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         changed = nil
@@ -313,7 +348,8 @@ final class COReadingFilterEditor: NSObject, NSTextFieldDelegate {
             editor.unmarkText()
             publish(editor.string)
         }
-        finished?(true)
+        if icon.isHidden { closeWhenReady = true }
+        else { finished?(true) }
     }
 
     func controlTextDidChange(_ notification: Notification) {

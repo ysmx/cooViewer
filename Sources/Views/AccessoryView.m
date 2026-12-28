@@ -126,15 +126,14 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	}];
 }
 
-- (void)setReadingFilter:(NSString *)query fullscreen:(BOOL)fullscreen
+- (void)setReadingFilter:(NSString *)query
 {
 	if (!query.length) query = nil;
 	if (!query && !readingFilter) return;
-	if ([readingFilter isEqualToString:query] && readingFilterFullscreen == fullscreen) return;
+	if ([readingFilter isEqualToString:query]) return;
 	NSString *updated = [query copy];
 	[readingFilter release];
 	readingFilter = updated;
-	readingFilterFullscreen = fullscreen;
 	[self setNeedsDisplayInRect:pageStringRect];
 	if (!autoHidedPageString) [self setNeedsDisplayInRect:self.pageStringRect];
 	[self setNeedsDisplayInRect:filterMarkRect];
@@ -150,14 +149,18 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	if (!readingFilter || !pageString) return nil;
 	// Measure against the original bar position, independent of the filter suffix.
 	NSRect bar = [controller indicator] ? [self pageBarLayoutRectForContentFrame:frame avoidPageString:YES] : NSZeroRect;
-	return [ViewerAccessoryGeometry filterLabelForPage:pageString query:readingFilter fullscreen:readingFilterFullscreen
+	return [ViewerAccessoryGeometry filterLabelForPage:pageString query:readingFilter
 												 frame:frame margin:pageMargin position:pageStringPosition bar:bar];
 }
 
 - (NSRect)filterMarkForBar:(NSRect)bar
 {
-	if (!readingFilter || pageString) return NSZeroRect;
-	return [ViewerAccessoryGeometry filterMarkForBar:bar bounds:self.bounds position:pageBarPosition];
+	if (!readingFilter || NSIsEmptyRect(bar) || (pageString && !autoHidedPageString)) return NSZeroRect;
+	CGFloat size = MIN(16, MAX(12, NSHeight(bar)));
+	CGFloat text = ceil([readingFilter sizeWithAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:size - 3]}].width);
+	NSRect label = [ViewerAccessoryGeometry filterMarkForBar:bar bounds:self.bounds position:pageBarPosition
+		width:size + MIN(text, 200) + 12];
+	return NSIsEmptyRect(label) ? [ViewerAccessoryGeometry filterMarkForBar:bar bounds:self.bounds position:pageBarPosition width:size] : label;
 }
 
 - (NSRect)paintedBarBounds
@@ -181,6 +184,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
         }
     
         if (autoHidedPageString) {
+            [self setNeedsDisplayInRect:filterMarkRect];
             autoHidedPageString = NO;
 			shouldDisplayPageString = YES;
         }
@@ -467,8 +471,18 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	filterMarkRect = [self filterMarkForBar:pageBarRect];
 	if (!NSIsEmptyRect(filterMarkRect)) {
 		[pageBarBGColor setFill];
-		[[NSBezierPath bezierPathWithOvalInRect:filterMarkRect] fill];
-		[ViewerAccessoryGeometry drawFilterMarkInRect:filterMarkRect color:pageBarFontColor];
+		CGFloat size = NSHeight(filterMarkRect);
+		[[NSBezierPath bezierPathWithRoundedRect:filterMarkRect xRadius:size / 2 yRadius:size / 2] fill];
+		NSRect mark = filterMarkRect;
+		mark.size.width = size;
+		[ViewerAccessoryGeometry drawFilterMarkInRect:mark color:pageBarFontColor];
+		if (NSWidth(filterMarkRect) > size) {
+			NSRect text = NSMakeRect(NSMaxX(mark) + 4, NSMinY(mark), NSWidth(filterMarkRect) - size - 10, size);
+			NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
+			style.lineBreakMode = NSLineBreakByTruncatingTail;
+			[readingFilter drawInRect:text withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:size - 3],
+				NSForegroundColorAttributeName:pageBarFontColor, NSParagraphStyleAttributeName:style}];
+		}
 	}
 	if (!NSIsEmptyRect(pageBarRect)) {
 		NSRect innerRect = NSInsetRect(pageBarRect, 1, 1);
@@ -658,6 +672,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	}
 	if (autoHidePageString) {
 		autoHidedPageString = YES;
+		if (readingFilter && !autoHidedPageBar) [self invalidatePageBar];
 		[self setNeedsDisplayInRect:pageStringRect];
 	}
 }
@@ -671,7 +686,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 - (void)setPageString:(NSString *)string reveal:(BOOL)reveal
 {
 	if (!string && !pageString) return;
-	BOOL markChanged = readingFilter && ((string == nil) != (pageString == nil));
+	BOOL markChanged = readingFilter && ((string == nil) != (pageString == nil) || (reveal && autoHidedPageString));
 	NSAttributedString *updated = string ? [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr] : nil;
 	[pageString release];
 	pageString = updated;

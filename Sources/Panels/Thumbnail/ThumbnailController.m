@@ -270,8 +270,9 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 {
 	_filterButton.target = _clearFilterButton.target = target;
 	if (!editing) {
-		_filterButton.title = query ?: @"";
 		_filterButton.imagePosition = query.length ? NSImageLeft : NSImageOnly;
+		_filterButton.title = query ?: @"";
+		_filterButton.contentTintColor = NSColor.whiteColor;
 		_filterButton.toolTip = query.length ? query : NSLocalizedStringFromTable(@"flt-by-nam.title", @"MainMenu", @"");
 		_filterButton.accessibilityLabel = _filterButton.toolTip;
 	}
@@ -299,7 +300,7 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 	// Only use the title's available space. Paging and sort controls stay fixed.
 	BOOL active = _filterButton.title.length != 0;
 	CGFloat room = MAX(25, edge - NSMinX(nameTextField.frame) - 60);
-	CGFloat width = active ? MIN(MIN(200, room), MAX(25, ceil(_filterButton.intrinsicContentSize.width) + 6)) : 25;
+	CGFloat width = active ? MIN(MIN(200, room), ceil([_filterButton.title sizeWithAttributes:@{NSFontAttributeName:_filterButton.font}].width) + 38) : 25;
 	CGFloat x = edge - width - (active ? 25 : 0) - 8;
 	CGFloat y = NSMidY(nextButton.frame) - 12.5;
 	_filterButton.frame = NSMakeRect(x, y, width, 25);
@@ -471,7 +472,10 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 		pendingItems = nil;
 	}
 	[self displayGridDetailsForCells:cellCount endingAt:now];
-	if (bookNameNeedsUpdate) [self updateBookName];
+	// Paging may replace the grid without reopening the panel.
+	if (!_editingReadingFilter && controller.readingFilterQuery.length)
+		[self updateReadingFilter:controller.readingFilterQuery editing:NO target:controller];
+	else if (bookNameNeedsUpdate) [self updateBookName];
 	[self setThumbnailControlsVisible:YES];
 	hasDisplayedGrid = YES;
 	[gridRead release];
@@ -1255,8 +1259,8 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 {
 	_controlsVisible = visible;
 	BOOL hidden = !visible || _editingReadingFilter;
-	_filterButton.hidden = hidden;
-	_clearFilterButton.hidden = hidden || !_filterButton.title.length;
+	_filterButton.hidden = _editingReadingFilter || (!visible && !_filterButton.title.length);
+	_clearFilterButton.hidden = _editingReadingFilter || !_filterButton.title.length;
 	[sortPopUpButton setHidden:hidden];
 	[sortDescendingButton setHidden:hidden];
 	[stateTextField setHidden:hidden];

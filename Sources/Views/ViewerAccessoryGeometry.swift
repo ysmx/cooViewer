@@ -227,8 +227,8 @@ import AppKit
 }
 
 extension ViewerAccessoryGeometry {
-	@objc(filterLabelForPage:query:fullscreen:frame:margin:position:bar:)
-	static func filterLabel(page: NSAttributedString, query: String, fullscreen: Bool, frame: NSRect,
+	@objc(filterLabelForPage:query:frame:margin:position:bar:)
+	static func filterLabel(page: NSAttributedString, query: String, frame: NSRect,
 							margin: NSPoint, position: Int32, bar: NSRect) -> ReadingFilterLabel? {
 		guard page.length > 0, !query.isEmpty else { return nil }
 		let attributes = page.attributes(at: 0, effectiveRange: nil)
@@ -248,10 +248,24 @@ extension ViewerAccessoryGeometry {
 		let budget = floor(limit) - padding - mark
 		guard budget >= 0 else { return nil }
 		let full = line(page.string)
-		let condition = fullscreen ? line(query) : nil
-		let showCondition = full.size().width + 8 + (condition?.size().width ?? 0) <= budget
-		let visible = shortenedPage(full, width: budget - 4, line: line)
-		let suffix = showCondition ? condition : nil
+		// Reserve the page number and filter before allocating space to file names.
+		let number = line(page.string.components(separatedBy: " (").first ?? page.string)
+		let room = budget - ceil(number.size().width) - 9
+		var suffix: NSAttributedString?
+		if room > 0 {
+			let condition = line(query)
+			if condition.size().width <= room { suffix = condition }
+			else {
+				var low = 1, high = min(query.count, Int(room))
+				while low <= high {
+					let n = (low + high) / 2
+					let candidate = line(String(query.prefix(n)) + "…")
+					if candidate.size().width <= room { suffix = candidate; low = n + 1 }
+					else { high = n - 1 }
+				}
+			}
+		}
+		let visible = shortenedPage(full, width: budget - 4 - (suffix.map { $0.size().width + 4 } ?? 0), line: line)
 		let leading = visible.length == 0 ? 0 : visible.size().width + 4
 		let trailing = suffix.map { $0.size().width + 4 } ?? 0
 		let size = NSSize(width: ceil(padding + leading + mark + trailing), height: original.height)
@@ -309,19 +323,19 @@ extension ViewerAccessoryGeometry {
 		if let condition = label.condition { draw(condition) }
 	}
 
-	@objc(filterMarkForBar:bounds:position:)
-	static func filterMark(bar: NSRect, bounds: NSRect, position: Int32) -> NSRect {
+	@objc(filterMarkForBar:bounds:position:width:)
+	static func filterMark(bar: NSRect, bounds: NSRect, position: Int32, width: CGFloat) -> NSRect {
 		guard !bar.isEmpty else { return .zero }
 		let size = min(16, max(12, bar.height))
-		let left = bar.minX - size - 4
+		let left = bar.minX - width - 4
 		let right = bar.maxX + 4
 		let y = min(max(bounds.minY, bar.midY - size / 2), bounds.maxY - size)
 		for x in placementIsRight(position) ? [left, right] : [right, left] {
-			let rect = NSRect(x: x, y: y, width: size, height: size)
+			let rect = NSRect(x: x, y: y, width: width, height: size)
 			if bounds.contains(rect) { return rect }
 		}
 		let outside = placementIsTop(position) ? bar.maxY + 2 : bar.minY - size - 2
-		let rect = NSRect(x: bounds.midX - size / 2, y: outside, width: size, height: size)
+		let rect = NSRect(x: bar.midX - width / 2, y: outside, width: width, height: size)
 		return bounds.contains(rect) ? rect : .zero
 	}
 

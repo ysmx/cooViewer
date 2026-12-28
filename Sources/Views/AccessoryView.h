@@ -56,7 +56,6 @@
 	BOOL autoHidedPageString;
 	NSAttributedString *pageString;
 	NSString *readingFilter;
-	BOOL readingFilterFullscreen;
 	NSRect filterMarkRect;
 	NSAttributedString *infoString;
 	BOOL hierarchyNotice;
@@ -78,7 +77,7 @@
 - (void)resetTransientAccessories;
 -(void)hideAccessory;
 
-- (void)setReadingFilter:(NSString *)query fullscreen:(BOOL)fullscreen;
+- (void)setReadingFilter:(NSString *)query;
 - (void)setPageString:(NSString *)string;
 - (void)setPageString:(NSString *)string reveal:(BOOL)reveal;
 -(NSString*)pageString;
