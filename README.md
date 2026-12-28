@@ -32,13 +32,19 @@ Default key assignments have been redesigned around `W` / `A` / `S` / `D` and su
 | `⌥C` / `C` | Place Checkpoint / Switch Back between checkpoint and previous position |
 | `?` | “Help → Keyboard Controls” (check assignments by view mode even with no file open) |
 
-Edit key and mouse assignments directly in “Settings → Input”. On first launch after updating, press `Return` (“Apply These Assignments”) to adopt the new defaults while keeping your existing customizations (choosing an action for each conflicting key), and restore anytime in “Settings → Input → Keyboard → Restore Previous…”. See [Keyboard and mouse controls (Japanese)](docs/keybindings.md).
+You can change keyboard and mouse assignments in “Settings → Input”. When upgrading from 1.7.9, you can adopt the new keyboard shortcuts while keeping your custom assignments.
+
+[Keyboard and mouse controls (Japanese)](docs/keybindings.md) · [Migrating and restoring key assignments (Japanese)](docs/usage.md#割り当ての移行と復元)
 
 ### Folder Browser and thumbnails
 
-In **Settings → General → When opening a folder**, choose **Start at First Image** (the default) or **Show Folder Browser**. The Folder Browser shows one item per slot in a horizontal row. Press `Return` to open the center item. Opening a specific image starts there. With Loop set to continue to another book, you can keep reading across volumes with the arrow keys.
+You can read folders of images in two-page spreads, just like archives and PDFs. Press `R` to change the reading mode and `⇧R` to change which pages appear together.
 
-Press `T` on an image to see all the images, archives, PDFs, and subfolders in its own folder. The current spread stays together. Each subfolder gets one preview with up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
+In **Settings → General → When opening a folder**, choose **Start at First Image** (the default) or **Show Folder Browser**.
+
+The Folder Browser shows one item per slot in a horizontal row. Press `Return` to open the center item. Opening a specific image starts there. With Loop set to continue to another book, you can keep reading across volumes with the arrow keys.
+
+While viewing an image, press `T` to see the images, archives, PDFs, and subfolders in the same folder. The grid selects the slot containing the current image. Each subfolder gets one preview with up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
 
 Use `↓` / `↑` to look through neighboring books and folders, and `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you paged past the edge of the grid into another volume with `←` / `→`, you’ll return to that volume. **Go → Show Folder Browser** centers the current image in its folder.
 
