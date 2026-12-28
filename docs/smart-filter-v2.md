@@ -8,12 +8,12 @@
 |---|---|---|
 | 旧フィルターの参照用 | experiment/reading-filter-1.8.3 | v1.8.3b48。実装 45176ae、設計履歴 29d6452 |
 | Finderスマートフォルダの試験完了 | feature/smart-folders | v1.8.4b24。実装 b6ddc43、完了記録 b699903 |
-| V2の開発 | feature/smart-filter-v2 | b699903 から分岐。初回 v1.8.5b1、以降ビルドごとに自動採番 |
+| V2の開発 | release/1.8.3 | b699903 を基に準備した b0b2734 から分岐。初回 v1.8.3b49、以降ビルドごとに自動採番 |
 
-作業場所は cooViewer-smart-filter-v2。旧ブランチは参照用に維持し、一括マージしない。正式リリース番号や配布タグは未決定。ビルド出力を他の試験版と分ける場合は次を用いる。
+作業場所は cooViewer-smart-filter-v2。旧ブランチは参照用に維持し、一括マージしない。次の正式版は v1.8.3 を予定。試験版の番号は正式リリースに数えない。ビルド出力を他の試験版と分ける場合は次を用いる。
 
 ```sh
-COOVIEWER_DERIVED_DATA=/tmp/cooViewer-185-derived COOVIEWER_BUILD_ROOT=/tmp/cooViewer-185-products ./script/build_and_run.sh --build
+COOVIEWER_DERIVED_DATA=/tmp/cooViewer-183-v2-derived COOVIEWER_BUILD_ROOT=/tmp/cooViewer-183-v2-products ./script/build_and_run.sh --build
 ```
 
 ## 1　利用者から見た動作

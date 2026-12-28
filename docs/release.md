@@ -4,15 +4,15 @@
 
 ## ベータ版のビルド番号
 
-本体と両方の Quick Look 拡張の `Info.plist` で、2つのバージョンをすべて `1.8.5b1` のようにそろえる。`CURRENT_PROJECT_VERSION` は `1.8.5` とする。
+本体と両方の Quick Look 拡張の `Info.plist` で、2つのバージョンをすべて `1.8.3b49` のようにそろえる。`CURRENT_PROJECT_VERSION` は `1.8.3` とする。
 
 Xcode の共通ターゲット `BetaVersion` がビルドごとに1回、3つのバンドルに同じ番号を付ける。テスト用のビルドも対象で、`test-without-building` では進まない。実際の番号はビルドログの `cooViewer v…` または完成したアプリで確認できる。採番後にビルドが失敗しても番号は再利用しない。
 
-番号はワークツリーごと、バージョンごとに `.beta-builds/` に保存する。クリーンビルドでも続きから始まり、新規チェックアウトでは `b1` から始まる。正式版では3つのテンプレートを `1.8.5` のようにそろえると、自動採番が止まる。`python3 script/test_beta_plists.py` で作業中の番号を進めずに採番処理を検査できる。
+番号はワークツリーごと、バージョンごとに `.beta-builds/` に保存する。クリーンビルドでも続きから始まり、新規チェックアウトではテンプレートに指定した番号から始まる。旧試験版で使用した `1.8.3b48` までを避け、今回は `1.8.3b49` を開始番号とする。正式版では3つのテンプレートを `1.8.3` のようにそろえると、自動採番が止まる。`python3 script/test_beta_plists.py` で作業中の番号を進めずに採番処理を検査できる。
 
 ## 1. リリース準備
 
-- 最新の `origin/master` から `release/<バージョン>` ブランチを作り、次のファイルを更新する。
+- 通常は最新の `origin/master` から `release/<バージョン>` ブランチを作る。今回は作成済みの `release/1.8.3` と最新の `origin/master` の差分を確認してから、正式版用に次のファイルを更新する。
   - `Info.plist`：`CFBundleShortVersionString` と `CFBundleVersion`
   - `Sources/QuickLook/Preview/Info.plist` と `Sources/QuickLook/Thumbnail/Info.plist`：同じ2項目
   - `cooViewer.xcodeproj/project.pbxproj`：`CURRENT_PROJECT_VERSION`（6か所）

@@ -46,6 +46,15 @@ class BetaVersionTests(unittest.TestCase):
         self.templates("1.8.5b1")
         self.assertEqual(self.build("Release"), "1.8.5b1")
 
+    def test_continue_existing_beta_series(self):
+        self.templates("1.8.3b49")
+        self.assertEqual(self.build("Release"), "1.8.3b49")
+        self.assertEqual(self.build("Development"), "1.8.3b50")
+        self.templates("1.8.3b53")
+        self.assertEqual(self.build("Release"), "1.8.3b53")
+        self.templates("1.8.3")
+        self.assertEqual(self.build("Release"), "1.8.3")
+
     def test_concurrent_build_roots(self):
         self.templates("1.8.4b1")
         with ThreadPoolExecutor(max_workers=4) as pool:
