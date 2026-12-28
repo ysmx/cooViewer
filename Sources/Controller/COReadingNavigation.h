@@ -94,6 +94,24 @@ FOUNDATION_EXPORT NSArray<NSString *> *COPathsInSavedOrder(NSArray<NSString *> *
 FOUNDATION_EXPORT NSArray<NSNumber *> *COIndexesInSavedOrder(NSArray<NSString *> *paths, NSArray<NSString *> *order, BOOL shuffle);
 FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *paths);
 
+// The parent of a search hit is a specific result set, independent of the
+// original's enclosing directory and of any archive that owns extracted data.
+@interface COSearchRoute : NSObject
+@property (nonatomic, readonly) COSearchResults *results;
+@property (nonatomic, readonly) NSArray<NSString *> *items, *volumes;
+@property (nonatomic, readonly) NSString *volume;
+@property (nonatomic, readonly) COReadingSettings settings;
+@property (nonatomic, readonly) BOOL shuffled;
+- (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
+					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled;
+- (COSearchRoute *)routeForVolume:(NSString *)path;
+- (BOOL)isVolumeRoot:(COImageLoader *)loader;
+- (BOOL)volumeHasChanged;
+- (BOOL)returnsToSearch:(COImageLoader *)loader;
+- (COImageLoader *)listing;
+- (NSString *)selectionAfterReload:(COSearchResults *)results selected:(NSString *)path;
+@end
+
 // An immutable parent snapshot for the preview and sibling discovery workers.
 @interface COFolderOrder : NSObject
 @property (nonatomic, readonly) NSString *path;
@@ -125,6 +143,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 @property (nonatomic, readonly) COSiblingAction action;
 @property (nonatomic, readonly) COSiblingStart start;
 @property (nonatomic, readonly) BOOL crossing;
+@property (nonatomic, readonly) BOOL candidateAtTopLevel;
 @property (nonatomic, readonly) BOOL scrollToEnd;
 @property (nonatomic, weak) NSOperation *preparation;
 - (instancetype)initFrom:(COReadingSequence *)sequence surface:(COInputSurface)surface intent:(COOpenIntent *)intent
@@ -148,7 +167,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books);
 + (BOOL)hasCandidateInRecord:(NSDictionary *)record;
 - (instancetype)initFrom:(COReadingSequence *)source books:(NSDictionary *)books currentKey:(NSString *)key forward:(BOOL)forward;
 - (NSDictionary *)takeNextRecordWithKey:(NSString **)key;
-- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items;
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks sequence:(COReadingSequence *)sequence;
 @end
 
 // The incoming book owns its ordering and prepared pixels until the viewer

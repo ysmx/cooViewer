@@ -59,6 +59,12 @@ Universal Binary（Intel x86_64 / Apple Silicon arm64）
 
 「設定 → アピアランス → レイアウト」で、フォルダブラウザの枠数（初期値3枠）とサムネイル一覧の列数・段数（初期値3列×2段）を個別に選べます。
 
+### Finder のスマートフォルダ
+
+Finder で「未読」タグの付いたフォルダや本を検索して保存し、**ファイル → スマートフォルダを開く…** で選びます。保存場所が違う巻も一緒に並びます。`Return` で巻を開き、`↓` で検索結果の次の巻へ、`Q` で元の一覧に戻れます。
+
+タグを付け替えたら、一覧で **ファイル → スマートフォルダを再読み込み** を選びます。[画像だけを見る方法と続きから読む方法](docs/usage.md#finder-のスマートフォルダを開く)
+
 ### スイッチバック
 
 人物紹介や地図のページと本編のように、離れた2か所を行き来する機能です。`⌥C` でチェックポイントを置くと、ほかの本やフォルダに移っても `C` で往復できます（[操作ガイド](docs/usage.md#スイッチバックで2か所を行き来する)）。
@@ -102,7 +108,7 @@ brew install --cask ysmx/cooviewer/cooviewer
 - **アーカイブ**　ZIP、RAR、CBZ、CBR、7z、TAR、GZ、BZ2、XZ、LZH/LHA、CAB など
 - **画像**　JPEG、PNG、GIF、BMP、TIFF、HEIC/HEIF、WebP、AVIF、PSD など
 - **カメラ RAW**　DNG、CR2/CR3、NEF/NRW、ARW/SR2、RAF、RW2、ORF、PEF など
-- **その他**　PDF、CVBDL、画像フォルダ
+- **その他**　PDF、CVBDL、画像フォルダ、Finder のスマートフォルダ（`.savedSearch`）
 
 一部の画像・RAW 形式への対応は macOS のバージョンによって異なります。
 

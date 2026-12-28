@@ -3,6 +3,7 @@
 #import "COFolderThumbnailLayout.h"
 #import "ThumbnailMatrix.h"
 #import "COCoverDrawing.h"
+#import "COSavedSearch.h"
 #import "COPositionKeyboard.h"
 #import "cooViewer-Swift.h"
 
@@ -234,7 +235,7 @@
 		edge = MIN(edge, NSMinX(housing));
 	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
 	NSString *name = imageLoader.isPhotoSequence ? [self.gridSequence positionAtIndex:self.readerPage - 1].item.lastPathComponent
-		: imageLoader.displayPath.lastPathComponent;
+		: COBookDisplayName(imageLoader.displayPath);
 	[nameTextField setParentName:controller.parentBookName currentName:name
 		maxWidth:available target:self action:@selector(showParent:)];
 	[nameTextField setMenu:[controller openSameFolderMenuItem]];
@@ -859,7 +860,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 				*originalSize = page.originalSize;
 				return page.bitmap;
 			};
-			NSArray *marks = bookmarks ? [COReadingSequence availableBookmarks:targets inItems:sequence.items] : nil;
+			NSArray *marks = bookmarks ? [sequence availableBookmarks:targets] : nil;
 			if (layout && spreads && (!bookmarks || sequence.listing)) {
 				int selected = bookmarks && back && marks.count ? [marks.lastObject[@"page"] intValue] - 1 : presentation.anchor;
 				COFolderThumbnailBatch *batch = [layout batchWithCapacity:capacity ordinal:bookmarks && back ? INT_MAX : -1
@@ -1082,6 +1083,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 // containing section when the directory is being read continuously.
 - (NSString *)thumbnailNameAtIndex:(int)index
 {
+	if (imageLoader.searchResults && index >= 0 && index < imageLoader.realItemCount)
+		return [imageLoader displayNameForItem:pathArray[index]];
 	return [imageLoader isCoverAtIndex:index] ? [pathArray[index] lastPathComponent] : [imageLoader sectionAtIndex:index];
 }
 
@@ -1120,10 +1123,10 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 	int first = item.firstIndex, last = item.lastIndex;
 	BOOL paired = first != last;
 	BOOL left = self.readFromLeft;
-	NSString *string = [imageLoader itemNameAtIndex:first].lastPathComponent;
+	NSString *string = [imageLoader displayNameForItem:[imageLoader itemNameAtIndex:first]];
 	NSString *title = [self thumbnailNameAtIndex:first];
 	if (paired) {
-		NSString *otherName = [imageLoader itemNameAtIndex:last].lastPathComponent;
+		NSString *otherName = [imageLoader displayNameForItem:[imageLoader itemNameAtIndex:last]];
 		string = [NSString stringWithFormat:@"%@ | %@", left ? string : otherName, left ? otherName : string];
 	}
 	NSString *firstMark = nil, *lastMark = nil;
@@ -1132,7 +1135,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		for (NSDictionary *mark in controller.displayContext.bookmarkArray) {
 			int page = [mark[@"page"] intValue] - 1;
 			if (page != first && !(paired && page == last)) continue;
-			if (![COReadingSequence bookmark:mark belongsToItems:self.gridSequence.items]) continue;
+			if (![self.gridSequence containsBookmark:mark]) continue;
 			if (page == first) firstMark = firstMark ?: mark[@"name"] ?: @"";
 			else lastMark = mark[@"name"] ?: @"";
 			if (firstMark && (!paired || lastMark)) break;

@@ -83,6 +83,7 @@
 	NSUndoManager *bookmarkUndoManager;
 	NSMutableArray *archiveNavigationStack;
 }
+- (COSearchRoute *)navigationRoute;
 - (void)moveToBookmarkForward:(BOOL)forward;
 - (void)remapShelfPositions;
 - (NSArray *)currentPagePairings;

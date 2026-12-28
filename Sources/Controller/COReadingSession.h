@@ -1,7 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import "COReadingSettings.h"
 
-@class COReadingSequence, COReadingPosition, COImageLoader;
+@class COReadingSequence, COReadingPosition, COImageLoader, COSearchRoute, COOriginalFile;
 
 // A book's saved page numbers refer to its regular order. The reader and
 // thumbnail grid use a temporary permutation of exactly those pages.
@@ -28,6 +28,9 @@
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSDictionary *reference, *shelfItem;
 @property (nonatomic, copy) NSArray<NSDictionary *> *parents;
+@property (nonatomic, strong) COSearchRoute *searchRoute;
+@property (nonatomic, copy) NSString *searchItem;
+@property (nonatomic, strong) COOriginalFile *searchOriginal;
 @property (nonatomic) int fitMode;
 @property (nonatomic, copy) NSValue *scroll;
 @property (nonatomic) BOOL targetsLastPage;

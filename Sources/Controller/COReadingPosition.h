@@ -19,10 +19,9 @@
 - (int)pairingStartForIndex:(int)index;
 - (NSArray *)spreadVersionForFirstImage:(NSImage *)first secondImage:(NSImage *)second;
 - (BOOL)canPairImage:(NSImage *)first withImage:(NSImage *)second atIndex:(int)index;
-+ (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
-					afterPage:(NSNumber *)current forward:(BOOL)forward;
-+ (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items;
-+ (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items;
+- (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks afterPage:(NSNumber *)current forward:(BOOL)forward;
+- (BOOL)containsBookmark:(NSDictionary *)bookmark;
+- (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks;
 @end
 
 // Index distinguishes occurrences within this sequence only. A page, the

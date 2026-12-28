@@ -445,7 +445,8 @@
 
 - (void)revealPosition:(COReadingPosition *)position
 {
-	if (!position.originalPath.length || ![position belongsTo:self.displayContext.readingSequence]) return;
+	if (!position.originalPath.length || ![position belongsTo:self.displayContext.readingSequence] ||
+		self.navigationRoute.volumeHasChanged || (self.navigationRoute && position.displayedFileHasChanged)) return;
 	[[NSWorkspace sharedWorkspace] selectFile:position.originalPath inFileViewerRootedAtPath:@""];
 }
 
@@ -640,7 +641,7 @@
 
 - (NSNumber *)bookmarkPageForward:(BOOL)forward
 {
-	NSDictionary *next = [COReadingSequence bookmarkIn:bookmarkArray items:completeMutableArray
+	NSDictionary *next = [self.readingSequence bookmarkIn:bookmarkArray
 		afterPage:@(self.nowPage) forward:forward];
 	return next ? @([next[@"page"] intValue]) : nil;
 }
@@ -1061,7 +1062,7 @@ static NSString *COIntervalTitle(double seconds)
 	NSMutableArray *updated = [NSMutableArray arrayWithArray:bookmarks];
 	if (marks) {
 		if (indexes.lastIndex >= bookmarks.count + marks.count) return NO;
-		if (replay && imageLoader.mode == COImageLoaderModeDirectory) {
+		if (replay && (imageLoader.mode == COImageLoaderModeDirectory || imageLoader.searchResults)) {
 			marks = [self mappedShelfBookmarks:marks loader:imageLoader];
 		} else if (replay && item) {
 			NSUInteger page = [readingSequence.items indexOfObject:item];
@@ -1102,7 +1103,7 @@ static NSString *COIntervalTitle(double seconds)
 {
 	if (self.activeGrid || ![position belongsTo:readingSequence] || position.displayedFileHasChanged) return NO;
 	NSIndexSet *matches = [bookmarkArray indexesOfObjectsPassingTest:^BOOL(NSDictionary *mark, NSUInteger index, BOOL *stop) {
-		return [mark[@"page"] intValue] == position.index + 1 && [COReadingSequence bookmark:mark belongsToItems:position.sequence.items];
+		return [mark[@"page"] intValue] == position.index + 1 && [position.sequence containsBookmark:mark];
 	}];
 	if (!matches.count) return NO;
 	return [self changeBookmarkIndexes:matches inserting:nil item:position.item action:NSLocalizedString(@"Bookmark Removal", @"")];
@@ -1117,9 +1118,9 @@ static NSString *COIntervalTitle(double seconds)
 {
 	if (self.activeGrid || ![position belongsTo:readingSequence] || position.displayedFileHasChanged) return;
 	NSUInteger count = bookmarkArray.count;
-	NSString *name = position.cover ? position.item.lastPathComponent : [NSString stringWithFormat:@"bookmark%lu", count + 1];
+	NSString *name = position.cover ? [position.sequence.loader displayNameForItem:position.item] : [NSString stringWithFormat:@"bookmark%lu", count + 1];
 	NSMutableDictionary *mark = [NSMutableDictionary dictionaryWithDictionary:@{@"name":name, @"page":@(position.index + 1).stringValue}];
-	if (position.sequence.loader.mode == COImageLoaderModeDirectory) {
+	if (position.sequence.loader.mode == COImageLoaderModeDirectory || position.sequence.loader.searchResults) {
 		NSDictionary *item = [self shelfItemForPosition:position];
 		if (!item) return;
 		mark[@"shelfItem"] = item;
@@ -1143,6 +1144,8 @@ static NSString *COIntervalTitle(double seconds)
 	alert.messageText = NSLocalizedString(@"Move to Trash", @"");
 	alert.informativeText = [NSString localizedStringWithFormat:
 		NSLocalizedString(@"Do you really want to move %@ to the trash?", @""), file.path.lastPathComponent];
+	if (self.navigationRoute)
+		alert.informativeText = [alert.informativeText stringByAppendingFormat:@"\n%@", file.path.stringByDeletingLastPathComponent];
 	[alert addButtonWithTitle:NSLocalizedString(@"Move to Trash", @"")];
 	[alert addButtonWithTitle:NSLocalizedString(@"Cancel", @"")].keyEquivalent = @"\e";
 	[alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
@@ -1160,10 +1163,10 @@ static NSString *COIntervalTitle(double seconds)
 	id<COReaderActions> target = self.readerActions;
 	if (!target || ![position belongsTo:target.context.readingSequence]) return;
 	COOriginalFile *file = position.originalForFileAction;
-	if (!file) { [self reportChangedOriginal]; return; }
+	if (!file || self.navigationRoute.volumeHasChanged) { [self reportChangedOriginal]; return; }
 	[self confirmTrashOfFile:file completion:^(BOOL confirmed) {
 		if (!confirmed || !target.current) return;
-		if (!file.isUnchanged) { [self reportChangedOriginal]; return; }
+		if (!file.isUnchanged || self.navigationRoute.volumeHasChanged) { [self reportChangedOriginal]; return; }
 		NSError *error = nil;
 		if (![self moveOriginalToTrash:file error:&error] && error) [NSApp presentError:error];
 	}];

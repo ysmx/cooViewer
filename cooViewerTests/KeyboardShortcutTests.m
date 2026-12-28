@@ -509,9 +509,20 @@
 	XCTAssertFalse([view.image isKindOfClass:COPDFImage.class]);
 }
 
+- (COImageLoader *)installSampleBook
+{
+	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"zip"];
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+	[self.viewer setValue:loader forKey:@"imageLoader"];
+	[self.viewer setValue:loader.pathArray forKey:@"completeMutableArray"];
+	[self.viewer renewReadingSequence];
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 3U);
+	return loader;
+}
+
 - (void)testBookmarksOutsideTheBookDoNotChangeThePageOrEnableNavigation
 {
-	[self.viewer setValue:@[@"1.png", @"2.png", @"3.png"] forKey:@"completeMutableArray"];
+	[self installSampleBook];
 	[self.viewer setNextPageIndex:2];
 	[self.viewer setValue:@[@{@"page":@0}, @{@"page":@4}] forKey:@"bookmarkArray"];
 	XCTAssertNil([self.viewer bookmarkPageForward:YES]);
@@ -549,11 +560,7 @@
 
 - (void)testRestoringASpreadComposesTheSamePagesThatAreDisplayed
 {
-	NSString *path = [[NSBundle bundleForClass:self.class] pathForResource:@"sample" ofType:@"zip"];
-	COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
-	[self.viewer setValue:loader forKey:@"imageLoader"];
-	[self.viewer setValue:loader.pathArray forKey:@"completeMutableArray"];
-	[self.viewer renewReadingSequence];
+	COImageLoader *loader = [self installSampleBook];
 	NSImage *first = [loader itemAtIndex:1 allowPlaceholder:NO];
 	NSImage *second = [loader itemAtIndex:2 allowPlaceholder:NO];
 	XCTAssertNotNil(first);

@@ -47,6 +47,7 @@
 		EAA1000025A64236AC41D901 /* COImageRequests.m in Sources */ = {isa = PBXBuildFile; fileRef = EAA1000025A64236AC41D902 /* COImageRequests.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		BF4B57C4122B4E7EB06D6501 /* COPositionKeyboard.m in Sources */ = {isa = PBXBuildFile; fileRef = BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */ = {isa = PBXBuildFile; fileRef = CEB1000025A64236AC41D902 /* COReadingPosition.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		CEBD000025A64236AC41D901 /* COSavedSearch.m in Sources */ = {isa = PBXBuildFile; fileRef = CEBD000025A64236AC41D902 /* COSavedSearch.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		C0B1DEC625274ABCBDA00031 /* COSettingsCleanup.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00032 /* COSettingsCleanup.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00022 /* COBookRecords.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
 		C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */ = {isa = PBXBuildFile; fileRef = C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
@@ -297,6 +298,7 @@
 		BF4B57C4122B4E7EB06D6502 /* COPositionKeyboard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COPositionKeyboard.m; sourceTree = "<group>"; };
 		BF4B57C4122B4E7EB06D6503 /* COPositionKeyboard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COPositionKeyboard.h; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D902 /* COReadingPosition.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReadingPosition.m; sourceTree = "<group>"; };
+		CEBD000025A64236AC41D902 /* COSavedSearch.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COSavedSearch.m; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00032 /* COSettingsCleanup.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COSettingsCleanup.m; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00022 /* COBookRecords.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COBookRecords.m; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00012 /* COAppearanceStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COAppearanceStore.m; sourceTree = "<group>"; };
@@ -316,6 +318,7 @@
 		CEB1400025A64236AC41D902 /* COShelfCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COShelfCache.m; sourceTree = "<group>"; };
 		CEB2000025A64236AC41D902 /* COReaderLoad.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = COReaderLoad.m; sourceTree = "<group>"; };
 		CEB1000025A64236AC41D903 /* COReadingPosition.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COReadingPosition.h; sourceTree = "<group>"; };
+		CEBD000025A64236AC41D903 /* COSavedSearch.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COSavedSearch.h; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00033 /* COSettingsCleanup.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COSettingsCleanup.h; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00023 /* COBookRecords.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COBookRecords.h; sourceTree = "<group>"; };
 		C0B1DEC625274ABCBDA00013 /* COAppearanceStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COAppearanceStore.h; sourceTree = "<group>"; };
@@ -607,6 +610,8 @@
 				76344C0809595C74003761DA /* COImageLoader.h */,
 				CEB8000025A64236AC41D90A /* COImageOrder.h */,
 				76344C0909595C74003761DA /* COImageLoader.m */,
+				CEBD000025A64236AC41D903 /* COSavedSearch.h */,
+				CEBD000025A64236AC41D902 /* COSavedSearch.m */,
 				EAA1000025A64236AC41D903 /* COImageRequests.h */,
 				EAA1000025A64236AC41D902 /* COImageRequests.m */,
 				CAC1200125A64236AC41D903 /* COPreviewCache.h */,
@@ -1164,6 +1169,7 @@
 				8D2BC27037F2D70D0A360DA1 /* COCoverDrawing.m in Sources */,
 				FAB66BA658E243909802D2B1 /* COParentPreview.m in Sources */,
 				CEB1000025A64236AC41D901 /* COReadingPosition.m in Sources */,
+				CEBD000025A64236AC41D901 /* COSavedSearch.m in Sources */,
 				C0B1DEC625274ABCBDA00031 /* COSettingsCleanup.m in Sources */,
 				C0B1DEC625274ABCBDA00021 /* COBookRecords.m in Sources */,
 				C0B1DEC625274ABCBDA00011 /* COAppearanceStore.m in Sources */,

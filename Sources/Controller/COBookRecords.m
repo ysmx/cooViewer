@@ -1,4 +1,5 @@
 #import "COBookRecords.h"
+#import "COSavedSearch.h"
 #import <libkern/OSByteOrder.h>
 #import <CoreServices/CoreServices.h>
 #import "cooViewer-Swift.h"
@@ -98,11 +99,14 @@ NSArray *COReversedPairings(NSArray *pairings, NSUInteger count)
 	NSDictionary *_identity;
 	NSData *_alias;
 	NSArray *_bookmarks;
+	NSString *_searchPath;
 }
 
 + (instancetype)revisionOfRecord:(NSDictionary *)record
 {
 	COBookmarkRevision *revision = [self new];
+	if (record[@"smartFolder"] || COIsRegularSavedSearch(record[@"temppath"]))
+		revision->_searchPath = [record[@"temppath"] copy];
 	revision->_identity = [record[@"fileIdentity"] copy];
 	revision->_alias = [record[@"alias"] copy];
 	revision->_bookmarks = [record[@"bookmarks"] copy];
@@ -115,6 +119,7 @@ NSArray *COReversedPairings(NSArray *pairings, NSUInteger count)
 	// Saving or resetting an unrelated override can create or drop a
 	// metadata-only record. Verify the book even when the list is absent.
 	NSDictionary *target = record ?: reference;
+	if (_searchPath) return [_searchPath isEqual:target[@"temppath"]] && COIsRegularSavedSearch(_searchPath);
 	if (_identity) return [_identity isEqual:target[@"fileIdentity"]];
 	if (_alias) return [_alias isEqual:target[@"alias"]];
 	if (!record) return reference[@"alias"] != nil;
@@ -226,7 +231,7 @@ static id COMigratePath(id entry, COBookPathResolver resolve)
 static void COSetReference(NSMutableDictionary *book, NSDictionary *reference)
 {
 	if (!reference) return;
-	for (NSString *key in @[@"alias", @"temppath", @"fileIdentity", @"shelfReadSubFolder", @"photoSequence", @"directoryRecursive", @"imageFolderBook"])
+	for (NSString *key in @[@"alias", @"temppath", @"fileIdentity", @"shelfReadSubFolder", @"photoSequence", @"directoryRecursive", @"imageFolderBook", @"smartFolder"])
 		book[key] = reference[key];
 }
 
@@ -356,6 +361,21 @@ static NSDictionary *CORepairReference(NSDictionary *current, NSDictionary *refe
 	NSArray *pages = [ViewerLastPages updatedWithItems:[_defaults arrayForKey:@"LastPages"] ?: @[]
 		removingIndex:index newEntry:entry];
 	[_defaults setObject:pages forKey:@"LastPages"];
+}
+
+- (void)recordSearch:(NSDictionary *)search replacingIndex:(NSNumber *)searchIndex
+				book:(NSDictionary *)book replacingIndex:(NSNumber *)bookIndex limit:(int)limit
+{
+	NSAssert(NSThread.isMainThread, @"A search and its book share a single history update");
+	NSMutableArray *items = [[_defaults arrayForKey:@"RecentItems"] mutableCopy] ?: [NSMutableArray array];
+	NSMutableIndexSet *remove = [NSMutableIndexSet indexSet];
+	if (searchIndex && searchIndex.unsignedIntegerValue < items.count) [remove addIndex:searchIndex.unsignedIntegerValue];
+	if (bookIndex && bookIndex.unsignedIntegerValue < items.count) [remove addIndex:bookIndex.unsignedIntegerValue];
+	[items removeObjectsAtIndexes:remove];
+	if (book) [items insertObject:book atIndex:0];
+	[items insertObject:search atIndex:0];
+	if (limit >= 0 && items.count > limit) [items removeObjectsInRange:NSMakeRange(limit, items.count - limit)];
+	[_defaults setObject:items forKey:@"RecentItems"];
 }
 
 - (void)recordRecent:(NSDictionary *)entry replacingIndex:(NSNumber *)index limit:(int)limit

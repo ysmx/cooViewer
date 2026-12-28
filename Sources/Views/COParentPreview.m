@@ -1,6 +1,7 @@
 #import "COParentPreview.h"
 #import "COCoverDrawing.h"
 #import "Controller.h"
+#import "COSavedSearch.h"
 #import <Carbon/Carbon.h>
 
 @interface COParentItem : NSObject
@@ -33,22 +34,33 @@
 	return self;
 }
 
+- (instancetype)initWithChild:(NSString *)child searchRoute:(COSearchRoute *)route
+{
+	if ((self = [super init])) {
+		_child = [child copy];
+		_parentPath = route.results.path;
+		_loader = route.listing;
+		_readFromLeft = route.settings.readMode & 1;
+	}
+	return self;
+}
+
 - (BOOL)prepareForOperation:(NSOperation *)operation
 {
 	if (operation.cancelled) return NO;
-	_loader = _archive[@"owner"] ?: [COImageRequests readWithPriority:COReadPreview owner:operation block:^id{
+	_loader = _loader ?: _archive[@"owner"] ?: [COImageRequests readWithPriority:COReadPreview owner:operation block:^id{
 		return [[COImageLoader alloc] initForParentPreview:self->_parentPath operation:operation];
 	}];
 	if (operation.cancelled || _loader.mode < 0 || _loader.showsEmptyPlaceholder) return NO;
 
-	_readFromLeft = _order.readFromLeft;
+	if (_order) _readFromLeft = _order.readFromLeft;
 	NSArray *entries = _loader.pathArray;
 	NSUInteger index;
 	if (_archive) {
 		// The enclosing loader owns the extraction and already has its reading order.
 		index = [_archive[@"page"] unsignedIntegerValue];
 	} else {
-		entries = [_order orderedPaths:entries];
+		if (_order) entries = [_order orderedPaths:entries];
 		NSString *normalized = _child.precomposedStringWithCanonicalMapping;
 		index = [entries indexOfObjectPassingTest:^BOOL(NSString *entry, NSUInteger i, BOOL *stop) {
 			return [entry.precomposedStringWithCanonicalMapping isEqual:normalized];
@@ -64,7 +76,7 @@
 - (NSString *)parentAccessibilityLabel
 {
 	NSString *format = _archive ? NSLocalizedString(@"AX.ParentBook", @"") : NSLocalizedString(@"AX.ParentFolder", @"");
-	return [NSString stringWithFormat:format, _parentPath.lastPathComponent];
+	return [NSString stringWithFormat:format, COBookDisplayName(_parentPath)];
 }
 
 - (COParentItem *)itemAtSlot:(NSUInteger)slot operation:(NSOperation *)operation
@@ -87,7 +99,8 @@
 			priority:COReadPreview owner:operation].image ?: [NSImage imageNamed:@"broken"];
 	}
 	item.pageCount = [_loader coverPageCountAtIndex:index];
-	if ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot))
+	if (_loader.searchResults) item.title = [_loader displayNameForItem:path];
+	else if ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot))
 		item.title = slot == _selectedSlot ? _child.lastPathComponent : path.lastPathComponent;
 	return item;
 }
@@ -185,7 +198,7 @@ typedef struct {
 	NSRectFill(self.bounds);
 	CGFloat width = NSWidth(self.bounds), height = NSHeight(self.bounds);
 	COParentLayout layout = self.previewLayout;
-	CODrawCaption(_listing.parentPath.lastPathComponent, nil, 0,
+	CODrawCaption(COBookDisplayName(_listing.parentPath), nil, 0,
 		NSMakeRect(width * 0.05, height - layout.header, width * 0.9, layout.header), layout.font,
 		[NSColor colorWithWhite:0.78 alpha:1], NO);
 

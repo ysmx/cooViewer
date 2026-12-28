@@ -1,5 +1,6 @@
 #import "COImageRequests.h"
 #import "COImageLoader.h"
+#import "COSavedSearch.h"
 #import "COPreviewCache.h"
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
@@ -173,6 +174,7 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 	NSSize size = NSMakeSize([record[@"width"] doubleValue], [record[@"height"] doubleValue]);
 	if (!COUsableSize(size)) return nil;
 	COImageSource *result = [COImageRequests readWithPriority:priority owner:owner block:^id{
+		if ([loader.searchResults hasChangedHitAtPath:item]) return nil;
 		NSArray *version = COFileVersion(COBackingPath(loader, item));
 		if (![version isEqual:record[@"version"]] || (loader.documentVersion && ![version isEqual:loader.documentVersion])) return nil;
 		COImageSource *preview = [COImageSource new];
@@ -283,6 +285,7 @@ static COImageSource *CORestorePreview(NSDictionary *record, COImageLoader *load
 
 - (COImageSource *)readItem:(NSString *)item loader:(COImageLoader *)loader priority:(COReadPriority)priority
 {
+	if ([loader.searchResults hasChangedHitAtPath:item]) return nil;
 	NSString *path = COBackingPath(loader, item);
 	NSArray *version = COFileVersion(path);
 	if (loader.documentVersion && ![version isEqual:loader.documentVersion]) return nil;

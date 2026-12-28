@@ -62,6 +62,8 @@ unsigned short COShelfKeyCode(COShelfSlot slot);
 - (IBAction)openTheLastPage:(id)sender;
 - (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename;
 - (IBAction)open:(id)sender;
+- (IBAction)openSmartFolder:(id)sender;
+- (IBAction)reloadSmartFolder:(id)sender;
 - (void)openFromSameDir:(id)sender;
 - (void)openFromOpenRecent:(id)sender;
 // A nil page follows the resume preference. @0 explicitly requests the first page.

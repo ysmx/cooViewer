@@ -1,5 +1,6 @@
 #import "COCoverDrawing.h"
 #import "COReadingPosition.h"
+#import "COImageLoader.h"
 #import "COReadingSettings.h"
 #import <CoreText/CoreText.h>
 
@@ -13,7 +14,7 @@ NSString *COCoverAccessibilityLabel(NSString *name, BOOL folder, BOOL cover)
 NSString *COPageAccessibilityLabel(COReadingPosition *position, COReadingPosition *paired)
 {
 	if (!position) return nil;
-	NSString *name = position.item.lastPathComponent;
+	NSString *name = [position.sequence.loader displayNameForItem:position.item];
 	NSString *label;
 	int first = position.index + 1;
 	int last = paired ? paired.index + 1 : first;

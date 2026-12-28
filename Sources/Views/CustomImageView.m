@@ -1,5 +1,6 @@
 #import "CustomImageView.h"
 #import "COCoverDrawing.h"
+#import "COSavedSearch.h"
 #import "NSBezierPath_Adding.h"
 #import "NSAttributedString_Adding.h"
 #import "AccessoryView.h"
@@ -52,7 +53,7 @@ typedef struct {
 - (NSString *)accessibilityLabel
 {
 	COReadingPosition *position = [_sequence positionAtIndex:_index];
-	return position ? COCoverAccessibilityLabel(position.item.lastPathComponent, position.folder, position.cover) : nil;
+	return position ? COCoverAccessibilityLabel([position.sequence.loader displayNameForItem:position.item], position.folder, position.cover) : nil;
 }
 - (BOOL)isAccessibilityEnabled { return [_view positionForShelfButton:self].openPath.length > 0; }
 - (BOOL)accessibilityPerformPress { return [_view openShelfButton:self]; }
@@ -1150,22 +1151,32 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 	return NSMakeRect(anchor.x - self.shelfLabelWidth / 2, anchor.y - 12, self.shelfLabelWidth, 24);
 }
 
+- (NSString *)emptySearchMessage
+{
+	COImageLoader *loader = target.readingSequence.loader;
+	if (!loader.showsEmptyPlaceholder || !loader.searchResults) return nil;
+	return loader.searchResults.hadMatches ? NSLocalizedString(@"No items to display.", @"") :
+		NSLocalizedString(@"No matching items.", @"");
+}
+
 #pragma mark Accessibility
 
 - (BOOL)isAccessibilityElement
 {
-	return target.isBookShelf || super.isAccessibilityElement;
+	return target.isBookShelf || self.emptySearchMessage || super.isAccessibilityElement;
 }
 
 - (NSAccessibilityRole)accessibilityRole
 {
+	if (self.emptySearchMessage) return NSAccessibilityStaticTextRole;
 	return target.isBookShelf ? NSAccessibilityGroupRole : super.accessibilityRole;
 }
 
 - (NSString *)accessibilityLabel
 {
+	if (self.emptySearchMessage) return self.emptySearchMessage;
 	if (target.isBookShelf) return [NSString stringWithFormat:NSLocalizedString(@"AX.FolderBrowser", @""),
-		target.readingSequence.root.lastPathComponent];
+		COBookDisplayName(target.readingSequence.root)];
 	return COPageAccessibilityLabel([target displayedPositionAtIndex:0], [target displayedPositionAtIndex:1])
 		?: super.accessibilityLabel;
 }
@@ -1270,7 +1281,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 {
 	// A filename is only a temporary cue while a photo is loading.
 	COReadingPosition *position = [target positionAtIndex:target.co_firstImagePageIndex];
-	NSString *title = position.item.lastPathComponent;
+	NSString *title = [position.sequence.loader displayNameForItem:position.item];
 	NSNumber *count = position.folder ?
 		[target folderPreviewAtIndex:target.co_firstImagePageIndex inView:self].itemCount : nil;
 	CODrawCaption(title, count, 0, self.shelfTitleRect, MIN(18, MAX(11, self.shelfLabelWidth * 0.044)),
@@ -1418,6 +1429,14 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 
 -(void)drawRect:(NSRect)frameRect
 {
+	NSString *message = self.emptySearchMessage;
+	if (message) {
+		NSRect bounds = NSInsetRect(self.bounds, 12, 0);
+		bounds.origin.y = NSMidY(bounds) - 15;
+		bounds.size.height = 30;
+		CODrawCaption(message, nil, 0, bounds, 17, self.coverInk, NO);
+		return;
+	}
     if (_image == nil && !target.isBookShelf) {
         [super drawRect:frameRect];
     } else {

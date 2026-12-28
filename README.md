@@ -59,6 +59,12 @@ Turn on “Settings → Appearance → Show thumbnails on open” to start a new
 
 Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
 
+### Finder Smart Folders
+
+In Finder, search for folders and books tagged “Unread” and save the search. Choose **File → Open Smart Folder…** in cooViewer to browse matching volumes together, even across drives. Press `Return` to open a volume, `↓` to read the next match, or `Q` to return to the results.
+
+After changing tags, choose **File → Reload Smart Folder** in the Folder Browser to update the results.
+
 ### Switchback
 
 Move back and forth between two places, such as a character list or map and the page you’re reading. Press `⌥C` (“Place Checkpoint”) on any page or spread, then `C` to jump there and back—even across different books or folders ([user guide (Japanese)](docs/usage.md#スイッチバックで2か所を行き来する)).
@@ -102,7 +108,7 @@ brew install --cask ysmx/cooviewer/cooviewer
 - **Archives** — ZIP, RAR, CBZ, CBR, 7z, TAR, GZ, BZ2, XZ, LZH/LHA, CAB, and more
 - **Images** — JPEG, PNG, GIF, BMP, TIFF, HEIC/HEIF, WebP, AVIF, PSD, and more
 - **Camera RAW** — DNG, CR2/CR3, NEF/NRW, ARW/SR2, RAF, RW2, ORF, PEF, and more
-- **Other** — PDF, CVBDL, and image folders
+- **Other** — PDF, CVBDL, image folders, and Finder Smart Folders (`.savedSearch`)
 
 Support for some image and RAW formats varies by macOS version.
 

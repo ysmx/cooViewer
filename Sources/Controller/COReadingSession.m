@@ -72,7 +72,10 @@
 
 - (instancetype)initWithSequence:(COReadingSequence *)sequence range:(NSRange)range shuffled:(BOOL)shuffled
 {
-	if (!(self = [super init]) || !range.length || range.location >= sequence.items.count ||
+	// An empty search can be the return side of a switchback. It has a
+	// display placeholder but no page or original to bind to that slot.
+	BOOL empty = sequence.loader.searchResults && sequence.loader.showsEmptyPlaceholder;
+	if (!(self = [super init]) || (!range.length && !empty) || range.location > sequence.items.count ||
 		range.length > sequence.items.count - range.location) return nil;
 	_mode = sequence.loader.mode;
 	_kind = COReadingKindForLoader(sequence.loader);
@@ -366,7 +369,8 @@ static id<NSCopying> COFolderKey(NSString *path, NSDictionary *reference)
 - (BOOL)commitSwitchback:(COSwitchbackMove *)move inSequence:(COReadingSequence *)sequence shuffled:(BOOL)shuffled
 {
 	if (!move || move != _pending || !_displayedRange.length) return NO;
-	[move.destination bindToSequence:sequence range:_displayedRange shuffled:shuffled];
+	NSRange range = sequence.loader.showsEmptyPlaceholder ? NSMakeRange(0, 0) : _displayedRange;
+	[move.destination bindToSequence:sequence range:range shuffled:shuffled];
 	move.destination.canPair = nil;
 	if (move.origin) _returnLocation = move.origin;
 	_pending = nil;

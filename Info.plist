@@ -1535,7 +1535,7 @@
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>jp.coo.cooViewer.savedsearch</string>
+				<string>com.apple.finder.smart-folder</string>
 			</array>
 			<key>LSTypeIsPackage</key>
 			<false/>
@@ -2362,23 +2362,6 @@
 				<array>
 					<string>nds</string>
 					<string>NDS</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>SavedSearch</string>
-			<key>UTTypeIdentifier</key>
-			<string>jp.coo.cooViewer.savedsearch</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>savedSearch</string>
 				</array>
 			</dict>
 		</dict>

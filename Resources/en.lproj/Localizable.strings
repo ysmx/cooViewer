@@ -801,3 +801,18 @@
 "Unregister “%@”?" = "Unregister “%@”?";
 "Delete %ld Bookmarks" = "Delete %ld Bookmarks";
 "Unregistering will delete all of its bookmarks." = "Unregistering will delete all of its bookmarks.";
+
+"Open Smart Folder" = "Open Smart Folder";
+"Choose a folder containing Smart Folders." = "Choose a folder containing Smart Folders.";
+"No Smart Folders in “%@”." = "No Smart Folders in “%@”.";
+"Access denied to “%@”." = "Access denied to “%@”.";
+"Search location unavailable: %@" = "Search location unavailable: %@";
+"Unsupported Smart Folder scope." = "Unsupported Smart Folder scope.";
+"Unsupported Smart Folder filters." = "Unsupported Smart Folder filters.";
+"Invalid Smart Folder conditions or locations." = "Invalid Smart Folder conditions or locations.";
+"Invalid Spotlight query." = "Invalid Spotlight query.";
+"Spotlight search failed." = "Spotlight search failed.";
+"No matching items." = "No matching items.";
+"No items to display." = "No items to display.";
+"The original has changed. Reload the Smart Folder." = "The original has changed. Reload the Smart Folder.";
+"The Smart Folder could not be opened." = "The Smart Folder could not be opened.";

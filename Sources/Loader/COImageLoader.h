@@ -3,7 +3,7 @@
 #import "COPDFImage.h"
 #import "COPDFImageRep.h"
 
-@class XADWrapper;
+@class XADWrapper, COSearchResults;
 
 // Value 1 ("hetimazip") is reserved/disabled; nothing in this class ever sets it.
 typedef NS_ENUM(NSInteger, COImageLoaderMode) {
@@ -65,6 +65,9 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 - (id)initWithPath:(NSString *)path readSubFolder:(BOOL)boo controller:(id)ctr;
 - (instancetype)initWithPath:(NSString *)path readSubFolder:(BOOL)recursive controller:(id)owner
 			  folderContent:(COFolderContent)content;
+- (instancetype)initWithSearchResults:(COSearchResults *)results orderedPaths:(NSArray<NSString *> *)paths;
+@property (nonatomic, readonly) COSearchResults *searchResults;
+- (NSString *)displayNameForItem:(NSString *)item;
 - (instancetype)initForParentPreview:(NSString *)path operation:(NSOperation *)operation;
 - (id)initWithPath:(NSString *)path displayPath:(NSString *)dispPath readSubFolder:(BOOL)boo controller:(id)ctr;
 

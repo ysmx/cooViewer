@@ -2,6 +2,7 @@
 #import "XADItem.h"
 #import "Controller.h"
 #import "COImageOrder.h"
+#import "COSavedSearch.h"
 #import "cooViewer-Swift.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -160,6 +161,29 @@ static BOOL COIsListableFile(COFileKind kind)
 	return [self initWithPath:path displayPath:path readSubFolder:recursive controller:owner folderContent:content previewOperation:nil];
 }
 
+- (instancetype)initWithSearchResults:(COSearchResults *)results orderedPaths:(NSArray<NSString *> *)paths
+{
+	if (!(self = [super init])) return nil;
+	_searchResults = [results retain];
+	filePath = [results.path copy];
+	displayPath = [filePath copy];
+	mode = COImageLoaderModeSavedSearch;
+	_folderContent = COFolderItems;
+	self.listedFolders = results.folders;
+	contentPathArray = [paths mutableCopy];
+	if (!paths.count) {
+		_showsEmptyPlaceholder = YES;
+		emptyDisplayPaths = [[NSMutableArray alloc] initWithObjects:@"", nil];
+	}
+	_requests = [[COImageRequests alloc] initWithLoader:self];
+	return self;
+}
+
+- (NSString *)displayNameForItem:(NSString *)item
+{
+	return _searchResults ? [_searchResults nameForPath:item] : item.lastPathComponent;
+}
+
 - (instancetype)initWithImagesInListing:(COImageLoader *)listing recursive:(BOOL)recursive
 {
 	if (!(self = [super init])) return nil;
@@ -170,9 +194,10 @@ static BOOL COIsListableFile(COFileKind kind)
 	if (!contentPathArray.count) { [self release]; return nil; }
 	filePath = [listing.filePath copy];
 	displayPath = [listing.displayPath copy];
-	mode = COImageLoaderModeDirectory;
+	mode = listing.mode;
+	_searchResults = [listing.searchResults retain];
 	_folderContent = COFolderPagesFromImage;
-	readSubFolder = recursive;
+	readSubFolder = !listing.searchResults && recursive;
 	_requests = [[COImageRequests alloc] initWithLoader:self];
 	return self;
 }
@@ -220,6 +245,7 @@ static BOOL COIsListableFile(COFileKind kind)
 	[pdfRep release];
 	[_requests release];
 	[_listedFolders release];
+	[_searchResults release];
 	[super dealloc];
 }
 
@@ -256,7 +282,7 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)listsFolderItems
 {
-	return mode == COImageLoaderModeDirectory && _folderContent == COFolderItems;
+	return (mode == COImageLoaderModeDirectory || _searchResults) && _folderContent == COFolderItems;
 }
 
 - (BOOL)isBookShelf
@@ -266,12 +292,12 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)usesImagePages
 {
-	return mode == COImageLoaderModeDirectory && (_folderContent == COFolderPages || _folderContent == COFolderPagesFromImage);
+	return (mode == COImageLoaderModeDirectory || _searchResults) && (_folderContent == COFolderPages || _folderContent == COFolderPagesFromImage);
 }
 
 - (BOOL)isPhotoSequence
 {
-	return mode == COImageLoaderModeDirectory && _folderContent == COFolderPagesFromImage;
+	return self.usesImagePages && _folderContent == COFolderPagesFromImage;
 }
 
 - (BOOL)isImageFolderBook
@@ -286,12 +312,12 @@ static BOOL COIsListableFile(COFileKind kind)
 
 - (BOOL)supportsSpreads
 {
-	return self.usesImagePages || self.usesDocumentPages;
+	return !_searchResults && (self.usesImagePages || self.usesDocumentPages);
 }
 
 - (int)coverPageCountAtIndex:(int)index
 {
-	if (mode != COImageLoaderModeDirectory || index < 0 || index >= self.realItemCount) return 0;
+	if (!self.listsFolderItems || index < 0 || index >= self.realItemCount) return 0;
 	return [self coverPageCountForItem:contentPathArray[index]];
 }
 
@@ -377,12 +403,20 @@ static BOOL COIsListableFile(COFileKind kind)
 		}
 		return;
 	}
+	if (_searchResults) {
+		[self replaceOrder:[_searchResults order:paths sort:mode descending:descending operation:nil]];
+		return;
+	}
 	if (mode == 0) [paths sortUsingSelector:@selector(finderCompareS:)];
 	[self replaceOrder:[COImageLoader orderedPaths:paths sort:mode descending:descending]];
 }
 
 - (void)applyInitialSort:(NSInteger)order descending:(BOOL)descending
 {
+	if (_searchResults && (order == 2 || order == 3)) {
+		[self sortBy:(int)order descending:descending];
+		return;
+	}
 	[self replaceOrder:[COImageLoader orderedPaths:contentPathArray sort:self.canSortByDate ? order : 0 descending:descending]];
 }
 
@@ -771,6 +805,7 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row
 									 progress:(void (^)(NSArray<COImageSource *> *))progress
 {
+	if ([_searchResults hasChangedHitAtPath:directory]) return @[];
 	NSMutableArray *tiles = [NSMutableArray arrayWithCapacity:6];
 	NSSize pixels = NSMakeSize(limit, limit);
 	COImageSource *first = cover ?: row.firstObject ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
@@ -849,6 +884,7 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 #pragma mark -
 - (BOOL)hasMultipleFolders
 {
+	if (_searchResults) return NO;
 	NSString *first = [contentPathArray.firstObject stringByDeletingLastPathComponent];
 	for (NSString *path in contentPathArray) {
 		if (![first isEqualToString:path.stringByDeletingLastPathComponent]) return YES;
@@ -935,8 +971,8 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	return ![controller isCurrentOpenPageLoadSequence:sequenceNumber];
 }
 
-// A photo sequence and a recursive search both collect files, even when
-// an intermediate folder has an image extension. Only searches include books.
+// Image sequences collect photos. Legacy flat numbering also counts books.
+// A folder with a file extension is still a directory.
 - (NSError *)collectFilesInDirectory:(NSString *)directory
 {
 	NSURL *root = [NSURL fileURLWithPath:directory isDirectory:YES];
@@ -995,81 +1031,21 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 	return nil;
 }
 
-static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
-{
-	while (path.length > 1) {
-		path = path.stringByDeletingLastPathComponent;
-		if ([directories containsObject:path]) return YES;
-	}
-	return NO;
-}
-
 - (NSError *)collectSearchPaths:(NSArray<NSString *> *)paths
 {
-	// A query can match a folder, its subfolders and the files inside them.
-	// Expand only the outermost matches, regardless of Spotlight's result order.
-	NSMutableSet *directories = [NSMutableSet set];
-	NSMutableOrderedSet *matches = [NSMutableOrderedSet orderedSet];
-	for (NSString *path in paths) {
-		if ([self shouldCancelContentLoad]) return COReadError(NSUserCancelledError, displayPath);
-		COFileKind kind = COEntryKind(path, nil);
-		if (kind == COFileDirectory && readSubFolder) [directories addObject:path];
-		else if (!COIsListableFile(kind)) continue;
-		[matches addObject:path];
-	}
-	for (NSString *path in matches) {
-		if ([self shouldCancelContentLoad]) return COReadError(NSUserCancelledError, displayPath);
-		if (directories.count && COHasMatchedAncestor(path, directories)) continue;
-		if ([directories containsObject:path]) {
-			NSError *error = [self collectFilesInDirectory:path];
-			if (error) return error;
-		} else {
-			[contentPathArray addObject:path];
-		}
-	}
+	_searchResults = [[COSearchResults alloc] initWithPath:filePath matches:paths operation:previewOperation];
+	if (!_searchResults) return COReadError(NSUserCancelledError, displayPath);
+	self.listedFolders = _searchResults.folders;
+	[contentPathArray addObjectsFromArray:_searchResults.paths];
 	return nil;
-}
-
-- (NSError *)collectSearchResults:(MDQueryRef)query
-{
-	NSMutableArray *paths = [NSMutableArray array];
-	CFIndex count = MDQueryGetResultCount(query);
-	for (CFIndex i = 0; i < count; i++) {
-		if ([self shouldCancelContentLoad]) return COReadError(NSUserCancelledError, displayPath);
-		MDItemRef item = (MDItemRef)MDQueryGetResultAtIndex(query, i);
-		NSString *path = item ? [(id)MDItemCopyAttribute(item, kMDItemPath) autorelease] : nil;
-		if (![path isKindOfClass:NSString.class] || !path.isAbsolutePath)
-			return COReadError(NSFileReadUnknownError, displayPath);
-		[paths addObject:path];
-	}
-	return [self collectSearchPaths:paths];
 }
 
 - (NSError *)collectSavedSearch
 {
 	NSError *error = nil;
-	NSDictionary *doc = [NSDictionary dictionaryWithContentsOfURL:[NSURL fileURLWithPath:filePath] error:&error];
-	if (!doc) return error ?: COReadError(NSFileReadCorruptFileError, displayPath);
-	NSString *raw = doc[@"RawQuery"];
-	NSDictionary *criteria = doc[@"SearchCriteria"];
-	NSArray *scope = [criteria isKindOfClass:NSDictionary.class] ? criteria[@"FXScopeArrayOfPaths"] : nil;
-	if (![raw isKindOfClass:NSString.class] || ![raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length ||
-		![scope isKindOfClass:NSArray.class] || !scope.count)
-		return COReadError(NSFileReadCorruptFileError, displayPath);
-	NSArray *specialScopes = @[(id)kMDQueryScopeHome, (id)kMDQueryScopeComputer, (id)kMDQueryScopeNetwork,
-		(id)kMDQueryScopeAllIndexed, (id)kMDQueryScopeComputerIndexed, (id)kMDQueryScopeNetworkIndexed];
-	for (NSString *path in scope) {
-		if (![path isKindOfClass:NSString.class] || (!path.isAbsolutePath && ![specialScopes containsObject:path]))
-			return COReadError(NSFileReadCorruptFileError, displayPath);
-	}
-	MDQueryRef query = MDQueryCreate(kCFAllocatorDefault, (CFStringRef)raw, NULL, NULL);
-	if (!query) return COReadError(NSFileReadCorruptFileError, displayPath);
-	MDQuerySetSearchScope(query, (CFArrayRef)scope, 0);
-	if ([self shouldCancelContentLoad]) error = COReadError(NSUserCancelledError, displayPath);
-	else if (!MDQueryExecute(query, kMDQuerySynchronous)) error = COReadError(NSFileReadUnknownError, displayPath);
-	else error = [self collectSearchResults:query];
-	CFRelease(query);
-	return error;
+	COSavedSearch *search = [[[COSavedSearch alloc] initWithPath:filePath error:&error] autorelease];
+	NSArray *paths = [search matchesForOperation:previewOperation error:&error];
+	return paths ? [self collectSearchPaths:paths] : error;
 }
 
 - (NSError *)collectPDF
@@ -1167,6 +1143,8 @@ static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
 		return COReadError(NSFileReadInvalidFileNameError, displayPath);
 	} else if (kind == COFileSavedSearch) {
 		mode = COImageLoaderModeSavedSearch;
+		readSubFolder = NO;
+		_folderContent = COFolderItems;
 		error = [self collectSavedSearch];
 	} else if (COIsBook(kind)) {
 		_documentVersion = [COFileVersion(filePath) retain];
@@ -1177,7 +1155,7 @@ static BOOL COHasMatchedAncestor(NSString *path, NSSet<NSString *> *directories)
 	} else {
 		return COReadError(NSFileReadInvalidFileNameError, displayPath);
 	}
-	if (!error && mode != COImageLoaderModePDF) [contentPathArray sortUsingSelector:@selector(finderCompareS:)];
+	if (!error && mode != COImageLoaderModePDF && !_searchResults) [contentPathArray sortUsingSelector:@selector(finderCompareS:)];
 	return error;
 }
 

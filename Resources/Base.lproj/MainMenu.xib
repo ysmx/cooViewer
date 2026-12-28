@@ -108,6 +108,16 @@
                                     <action selector="open:" target="484" id="487"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Open Smart Folder…" id="zTS-oP-Rs1">
+                                <connections>
+                                    <action selector="openSmartFolder:" target="484" id="zTS-oP-Rs2"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Reload Smart Folder" id="zTS-oP-Rs3">
+                                <connections>
+                                    <action selector="reloadSmartFolder:" target="484" id="zTS-oP-Rs4"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Return to Last Position" keyEquivalent="O" id="1513">
                                 <connections>
                                     <action selector="openTheLastPage:" target="484" id="1515"/>

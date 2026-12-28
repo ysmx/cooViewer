@@ -1,9 +1,21 @@
 #import "COReadingNavigation.h"
 
+// This runs on its own worker. No reader request or disk queue is held
+// while Spotlight gathers paths, matches folders and orders the results.
+typedef NSArray<NSString *> *(^COSearchMatches)(NSOperation *operation, NSError **error);
+@interface COSearchOperation : NSOperation
+@property (nonatomic, readonly) COSearchRoute *route;
+@property (nonatomic, readonly) NSError *error;
+- (instancetype)initWithPath:(NSString *)path settings:(COReadingSettings)settings reloading:(COSearchRoute *)previous
+					 matches:(COSearchMatches)matches;
+- (instancetype)initReorderingResults:(COSearchResults *)results reloading:(COSearchRoute *)previous;
+@end
+
 // Initializing the presentation applies the first sort in place. Only an
 // unpublished loader can be handed to it, before a sequence owns the order.
 @interface COBookPresentation ()
 @property (nonatomic, copy) NSArray *shuffledPairings;
+- (instancetype)initWithSearchRoute:(COSearchRoute *)route settings:(NSDictionary *)record atIndex:(int)index;
 - (instancetype)initWithExploration:(id<COReadingContext>)context settings:(NSDictionary *)record
 		orderedPages:(NSArray *)ordered atIndex:(int)index;
 - (instancetype)initWithLoader:(COImageLoader *)loader settings:(NSDictionary *)settings defaults:(NSUserDefaults *)defaults
@@ -23,6 +35,7 @@ typedef NS_ENUM(NSInteger, COGridSettingsChange) {
 // the reader. A position becomes a reading destination only on confirmation.
 @interface COGridExploration : NSObject <COReadingContext>
 @property (nonatomic, copy) NSArray<NSDictionary *> *parents;
+@property (nonatomic, strong) COSearchRoute *searchRoute;
 @property (nonatomic, copy) NSArray<NSString *> *pairings;
 @property (nonatomic, readonly) COBookShuffle *shuffle;
 - (COBookPresentation *)presentationAtIndex:(int)index settings:(NSDictionary *)record;

@@ -2,6 +2,7 @@
 #import "COReadingNavigationInternal.h"
 #import "COBookRecords.h"
 #import "COImageOrder.h"
+#import "COSavedSearch.h"
 #import "COReadingPosition.h"
 #import "COReadingSession.h"
 #import "NSString_Compare.h"
@@ -114,6 +115,148 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 {
 	return COPathsAtIndexes(paths, COIndexesInSavedOrder(COFolderItemNames(paths), names, YES));
 }
+
+@implementation COSearchRoute
+- (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
+					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled
+{
+	return [self initWithResults:results items:items settings:settings shuffled:shuffled operation:nil];
+}
+
+- (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
+					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled operation:(NSOperation *)operation
+{
+	if (!(self = [super init])) return nil;
+	_results = results;
+	_items = [items copy];
+	_settings = settings;
+	_shuffled = shuffled;
+	NSMutableArray *volumes = [NSMutableArray array];
+	for (NSString *path in _items) {
+		if (operation.cancelled) return nil;
+		if ([results isVolume:path]) [volumes addObject:path];
+	}
+	_volumes = [volumes copy];
+	return self;
+}
+
+- (COSearchRoute *)routeForVolume:(NSString *)path
+{
+	if (_volume == path || [_volume isEqual:path]) return self;
+	if (path && ![_results isVolume:path]) return nil;
+	COSearchRoute *route = [COSearchRoute new];
+	route->_results = _results;
+	route->_items = _items;
+	route->_volumes = _volumes;
+	route->_volume = [path copy];
+	route->_settings = _settings;
+	route->_shuffled = _shuffled;
+	return route;
+}
+
+- (BOOL)isVolumeRoot:(COImageLoader *)loader
+{
+	return _volume && [_volume.precomposedStringWithCanonicalMapping isEqual:loader.filePath.precomposedStringWithCanonicalMapping];
+}
+
+- (BOOL)volumeHasChanged
+{
+	return _volume && ![_results containsOriginalAtPath:_volume];
+}
+
+- (BOOL)returnsToSearch:(COImageLoader *)loader
+{
+	return loader.searchResults ? loader.isPhotoSequence : [self isVolumeRoot:loader] && !loader.isPhotoSequence;
+}
+
+- (COImageLoader *)listing
+{
+	return [[COImageLoader alloc] initWithSearchResults:_results orderedPaths:_items];
+}
+
+- (NSString *)selectionAfterReload:(COSearchResults *)results selected:(NSString *)path
+{
+	NSUInteger anchor = path ? [_items indexOfObject:path] : NSNotFound;
+	if (anchor == NSNotFound) return nil;
+	for (NSUInteger i = anchor; i < _items.count; ++i)
+		if ([results hasSameItem:_items[i] as:_results]) return _items[i];
+	for (NSUInteger i = anchor; i > 0; --i)
+		if ([results hasSameItem:_items[i - 1] as:_results]) return _items[i - 1];
+	return nil;
+}
+
+- (NSArray<NSString *> *)shuffleAfterReload:(COSearchResults *)results ordered:(NSArray *)ordered operation:(NSOperation *)operation
+{
+	NSMutableArray *paths = [NSMutableArray arrayWithCapacity:results.paths.count];
+	for (NSString *item in _items) {
+		if (operation.cancelled) return nil;
+		if ([results hasSameItem:item as:_results]) [paths addObject:item];
+	}
+	for (NSString *item in ordered) {
+		if (operation.cancelled) return nil;
+		if (![results hasSameItem:item as:_results]) [paths addObject:item];
+	}
+	return paths;
+}
+@end
+
+@implementation COSearchOperation {
+	NSString *_path;
+	COSearchMatches _matches;
+	COReadingSettings _settings;
+	COSearchRoute *_previous;
+	COSearchResults *_collected;
+}
+
+- (instancetype)initWithPath:(NSString *)path settings:(COReadingSettings)settings reloading:(COSearchRoute *)previous
+					 matches:(COSearchMatches)matches
+{
+	if ((self = [super init])) {
+		_path = [path copy];
+		_matches = [matches copy];
+		_settings = previous ? previous.settings : settings;
+		_previous = previous;
+		self.qualityOfService = NSQualityOfServiceUserInitiated;
+	}
+	return self;
+}
+
+- (instancetype)initReorderingResults:(COSearchResults *)results reloading:(COSearchRoute *)previous
+{
+	if ((self = [self initWithPath:results.path settings:previous.settings reloading:previous matches:nil]))
+		_collected = results;
+	return self;
+}
+
+- (void)main
+{
+	@autoreleasepool {
+		BOOL shuffled = _previous.shuffled;
+		NSInteger sort = shuffled ? 0 : _settings.sortMode;
+		BOOL descending = !shuffled && _settings.descending;
+		COSearchResults *results = _collected;
+		NSArray *paths;
+		if (results) {
+			paths = [results order:results.paths sort:sort descending:descending operation:self];
+		} else {
+			NSError *error = nil;
+			NSArray *matches = _matches(self, &error);
+			if (self.cancelled) return;
+			if (!matches) {
+				_error = error ?: [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadCorruptFileError userInfo:nil];
+				return;
+			}
+			results = [[COSearchResults alloc] initWithPath:_path matches:matches sort:sort descending:descending
+				reloading:_previous.results operation:self];
+			paths = results.paths;
+		}
+		if (!paths || self.cancelled) return;
+		if (shuffled) paths = [_previous shuffleAfterReload:results ordered:paths operation:self];
+		if (!self.cancelled)
+			_route = [[COSearchRoute alloc] initWithResults:results items:paths settings:_settings shuffled:shuffled operation:self];
+	}
+}
+@end
 
 @implementation COFolderOrder {
 	NSArray<NSString *> *_items, *_shuffledNames;
@@ -286,7 +429,7 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 // Consume the requested offset in reading order, without materializing a
 // second list of every book on each key press. Inner levels stop at the
 // edge. Only a single-volume series may wrap back into its own chapters.
-- (NSString *)candidateForAction:(COSiblingAction)action offset:(NSUInteger *)offset
+- (NSString *)candidateForAction:(COSiblingAction)action offset:(NSUInteger *)offset topLevel:(BOOL *)topLevel
 {
 	BOOL back = COBackwards(action);
 	NSUInteger count = _movement.count;
@@ -297,10 +440,11 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
 	if (*offset < length) {
 		NSUInteger index = (start + (back ? count - *offset : *offset)) % count;
+		*topLevel = !_outer;
 		return _movement[index];
 	}
 	*offset -= length;
-	NSString *path = [_outer candidateForAction:action offset:offset];
+	NSString *path = [_outer candidateForAction:action offset:offset topLevel:topLevel];
 	if (path || !_outer || !_onlyVolume) return path;
 	NSUInteger remainder = available - length;
 	if (*offset < remainder) return _movement[back ? count - 1 - *offset : *offset];
@@ -346,7 +490,8 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 	if (!_order) _order = order;
 	NSUInteger offset = _attempt++;
 	if (!_crossing) return [_order siblingForAction:_action offset:offset];
-	return [_order candidateForAction:_action offset:&offset];
+	_candidateAtTopLevel = NO;
+	return [_order candidateForAction:_action offset:&offset topLevel:&_candidateAtTopLevel];
 }
 @end
 
@@ -377,8 +522,12 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 + (BOOL)hasCandidateInRecord:(NSDictionary *)record
 {
 	if (![record[@"alias"] length]) return NO;
-	for (NSDictionary *mark in record[@"bookmarks"])
-		if (![mark[@"unresolvedImagePage"] boolValue] && (mark[@"shelfItem"] || [mark[@"page"] intValue] > 0)) return YES;
+	BOOL search = [record[@"smartFolder"] boolValue] || (COIsSavedSearchPath(record[@"temppath"]) &&
+		!record[@"shelfReadSubFolder"] && !record[@"photoSequence"] && !record[@"imageFolderBook"]);
+	for (NSDictionary *mark in record[@"bookmarks"]) {
+		if ([mark[@"unresolvedImagePage"] boolValue] || mark[@"shelfItem"][@"searchSession"]) continue;
+		if (mark[@"shelfItem"] || (!search && [mark[@"page"] intValue] > 0)) return YES;
+	}
 	return NO;
 }
 
@@ -412,13 +561,26 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	return _books[name];
 }
 
-- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
+- (NSDictionary *)firstBookmarkIn:(NSArray<NSDictionary *> *)marks sequence:(COReadingSequence *)sequence
 {
-	return [COReadingSequence bookmarkIn:marks items:items afterPage:nil forward:_forward];
+	return [sequence bookmarkIn:marks afterPage:nil forward:_forward];
 }
 @end
 
 @implementation COBookPresentation
+- (instancetype)initWithSearchRoute:(COSearchRoute *)route settings:(NSDictionary *)record atIndex:(int)index
+{
+	if ((self = [super init])) {
+		_settings = [record copy];
+		_unshuffledSortMode = route.settings.sortMode;
+		_descending = route.settings.descending;
+		_readMode = route.settings.readMode | 2;
+		_folderShuffled = route.shuffled;
+		_anchor = index;
+	}
+	return self;
+}
+
 - (instancetype)initWithExploration:(id<COReadingContext>)context settings:(NSDictionary *)record
 		orderedPages:(NSArray *)ordered atIndex:(int)index
 {
@@ -511,7 +673,8 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 - (void)projectBookmarks:(NSArray *)bookmarks fromSequence:(COReadingSequence *)pages
 {
 	_bookmarkArray = _storedBookmarks ?: @[];
-	if (!_readingSequence.listing || !pages.loader.usesImagePages || !bookmarks.count) return;
+	if (!_readingSequence.listing || !pages.loader.usesImagePages || !bookmarks.count ||
+		_readingSequence.loader.searchResults || pages.loader.searchResults) return;
 
 	// Match paths in memory first. Checking every bookmarked file in a
 	// recursive volume would also hit the disk for unrelated chapters.
@@ -527,13 +690,13 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		[visible addObject:projection];
 	}
 	// Validate the original identities against the files in this listing.
-	NSArray *valid = [COReadingSequence availableBookmarks:visible inItems:_readingSequence.items];
+	NSArray *valid = [_readingSequence availableBookmarks:visible];
 	_bookmarkArray = [valid arrayByAddingObjectsFromArray:_bookmarkArray];
 }
 
 - (NSArray<NSDictionary *> *)availableBookmarks
 {
-	NSArray *marks = [COReadingSequence availableBookmarks:_bookmarkArray inItems:_readingSequence.items];
+	NSArray *marks = [_readingSequence availableBookmarks:_bookmarkArray];
 	if (!_readingSequence.listing) return marks;
 	// Multiple names and both records can address a single file. Keep the
 	// names in the menu, but only one occurrence in the filtered grid.
@@ -553,7 +716,8 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 - (BOOL)followImages:(COReadingSequence *)images settings:(COReadingSettings)settings
 			shuffled:(BOOL)shuffled keepAnchor:(BOOL)keepAnchor
 {
-	if (!_readingSequence.listing || !images.loader.usesImagePages) return NO;
+	if (!_readingSequence.listing || !images.loader.usesImagePages ||
+		_readingSequence.loader.searchResults != images.loader.searchResults) return NO;
 	COImageLoader *loader = _readingSequence.loader;
 	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
 	NSMutableArray *files = [NSMutableArray array];

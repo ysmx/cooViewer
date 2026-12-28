@@ -1,10 +1,11 @@
 #import <Cocoa/Cocoa.h>
 
-@class Controller, COFolderOrder;
+@class Controller, COFolderOrder, COSearchRoute;
 
 // Read-only snapshot of the destination of the existing parent command.
 @interface COParentListing : NSObject
 - (instancetype)initWithChild:(NSString *)child archive:(NSDictionary *)archive order:(COFolderOrder *)order;
+- (instancetype)initWithChild:(NSString *)child searchRoute:(COSearchRoute *)route;
 - (BOOL)prepareForOperation:(NSOperation *)operation;
 @property (nonatomic, readonly) NSString *parentPath;
 @property (nonatomic, readonly) NSArray<NSString *> *paths;

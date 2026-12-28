@@ -40,4 +40,6 @@ FOUNDATION_EXPORT NSArray *COReversedPairings(NSArray *pairings, NSUInteger coun
 					  atIndex:(NSUInteger)index fromRecord:(NSDictionary *)record;
 - (void)recordPage:(NSDictionary *)entry replacingIndex:(NSNumber *)index;
 - (void)recordRecent:(NSDictionary *)entry replacingIndex:(NSNumber *)index limit:(int)limit;
+- (void)recordSearch:(NSDictionary *)search replacingIndex:(NSNumber *)searchIndex
+				book:(NSDictionary *)book replacingIndex:(NSNumber *)bookIndex limit:(int)limit;
 @end

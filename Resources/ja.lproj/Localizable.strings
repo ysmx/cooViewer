@@ -816,3 +816,18 @@
 "Could not open “%@”." = "「%@」を開けませんでした。";
 "%@ Check the file and try opening it again." = "%@ ファイルを確認して、もう一度開いてください。";
 "The contents could not be read." = "内容を読み込めませんでした。";
+
+"Open Smart Folder" = "スマートフォルダを開く";
+"Choose a folder containing Smart Folders." = "スマートフォルダの保存先を選択してください。";
+"No Smart Folders in “%@”." = "“%@”にはスマートフォルダがありません。";
+"Access denied to “%@”." = "“%@”へのアクセス権がありません。";
+"Search location unavailable: %@" = "検索場所が見つかりません。%@";
+"Unsupported Smart Folder scope." = "このスマートフォルダの検索範囲には対応していません。";
+"Unsupported Smart Folder filters." = "このスマートフォルダの絞り込み条件には対応していません。";
+"Invalid Smart Folder conditions or locations." = "スマートフォルダの検索条件または検索場所が正しくありません。";
+"Invalid Spotlight query." = "Spotlight の検索式が正しくありません。";
+"Spotlight search failed." = "Spotlight の検索に失敗しました。";
+"No matching items." = "一致する項目がありません";
+"No items to display." = "表示できる項目がありません";
+"The original has changed. Reload the Smart Folder." = "元の項目が変わりました。スマートフォルダを再読み込みしてください。";
+"The Smart Folder could not be opened." = "スマートフォルダを開けませんでした。";

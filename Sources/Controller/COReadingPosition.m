@@ -1,5 +1,6 @@
 #import "COReadingPosition.h"
 #import "COImageLoader.h"
+#import "COSavedSearch.h"
 #import "cooViewer-Swift.h"
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -37,6 +38,7 @@
 
 + (BOOL)settings:(NSDictionary *)settings matchLoader:(COImageLoader *)loader defaultRecursive:(BOOL)recursive
 {
+	if (loader.searchResults) return COIsSavedSearchPath(settings[@"temppath"]);
 	if (loader.isImageFolderBook || [settings[@"imageFolderBook"] boolValue])
 		return loader.isImageFolderBook && [settings[@"imageFolderBook"] boolValue] &&
 			loader.readSubFolder == [settings[@"directoryRecursive"] boolValue];
@@ -107,38 +109,43 @@
 		(!_outerArchive || [_outerVersion isEqual:COFileVersion(_outerArchive)]);
 }
 
-static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLookup *lookup)
+- (BOOL)containsBookmark:(NSDictionary *)bookmark lookup:(COItemLookup *)lookup
 {
 	int page = [bookmark[@"page"] intValue];
-	if (page < 1 || page > items.count || [bookmark[@"unresolvedImagePage"] boolValue]) return NO;
-	NSDictionary *identity = bookmark[@"shelfItem"][@"fileIdentity"];
-	return !identity || [identity isEqual:lookup ? [lookup identityAtIndex:page - 1] : COBookFileIdentity(items[page - 1])];
+	if (page < 1 || page > _items.count || [bookmark[@"unresolvedImagePage"] boolValue]) return NO;
+	NSDictionary *item = bookmark[@"shelfItem"];
+	NSString *path = _items[page - 1];
+	COSearchResults *results = _loader.searchResults;
+	if (results && (![item[@"temppath"] isEqual:path] || ![results containsOriginalAtPath:path])) return NO;
+	if (item[@"searchSession"]) return [item[@"searchSession"] isEqual:[results sessionIdentityForPath:path]];
+	NSDictionary *identity = item[@"fileIdentity"];
+	if (!identity) return !results;
+	return [identity isEqual:lookup ? [lookup identityAtIndex:page - 1] : COBookFileIdentity(path)];
 }
 
-+ (BOOL)bookmark:(NSDictionary *)bookmark belongsToItems:(NSArray<NSString *> *)items
+- (BOOL)containsBookmark:(NSDictionary *)bookmark
 {
-	return COAvailableBookmark(bookmark, items, nil);
+	return [self containsBookmark:bookmark lookup:nil];
 }
 
-+ (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks items:(NSArray<NSString *> *)items
-					afterPage:(NSNumber *)current forward:(BOOL)forward
+- (NSDictionary *)bookmarkIn:(NSArray<NSDictionary *> *)marks afterPage:(NSNumber *)current forward:(BOOL)forward
 {
-	if (!items.count || !marks.count) return nil;
+	if (!_items.count || !marks.count) return nil;
 	NSMutableArray *pages = [NSMutableArray arrayWithCapacity:marks.count];
 	for (NSDictionary *mark in marks) [pages addObject:@([mark[@"page"] intValue])];
-	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:items];
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_items];
 	NSInteger index = [ViewerBookmarkSearch firstIndexInPages:pages afterPage:current forward:forward accepting:^BOOL(NSInteger i) {
-		return COAvailableBookmark(marks[i], items, lookup);
+		return [self containsBookmark:marks[i] lookup:lookup];
 	}];
 	return index == NSNotFound ? nil : marks[index];
 }
 
-+ (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks inItems:(NSArray<NSString *> *)items
+- (NSArray<NSDictionary *> *)availableBookmarks:(NSArray<NSDictionary *> *)bookmarks
 {
-	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:items];
+	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_items];
 	NSMutableArray *available = [NSMutableArray arrayWithCapacity:bookmarks.count];
 	for (NSDictionary *bookmark in bookmarks)
-		if (COAvailableBookmark(bookmark, items, lookup)) [available addObject:bookmark];
+		if ([self containsBookmark:bookmark lookup:lookup]) [available addObject:bookmark];
 	return available;
 }
 @end
@@ -179,12 +186,13 @@ static BOOL COAvailableBookmark(NSDictionary *bookmark, NSArray *items, COItemLo
 
 - (BOOL)displayedFileHasChanged
 {
+	if (_sequence.loader.searchResults && ![_sequence.loader.searchResults containsOriginalAtPath:_item]) return YES;
 	return _displayedVersion && ![_displayedVersion isEqual:COFileVersion(_originalPath)];
 }
 
 - (COOriginalFile *)originalForFileAction
 {
-	if (!_displayedVersion) return nil;
+	if (!_displayedVersion || (_sequence.loader.searchResults && ![_sequence.loader.searchResults containsOriginalAtPath:_item])) return nil;
 	return [[COOriginalFile alloc] initWithPath:_originalPath expectedVersion:_displayedVersion];
 }
 

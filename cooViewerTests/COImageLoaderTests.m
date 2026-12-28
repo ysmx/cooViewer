@@ -12,7 +12,9 @@
 #import <XCTest/XCTest.h>
 #import <CoreServices/CoreServices.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #import "COImageOrder.h"
+#import "COSavedSearch.h"
 #import "XADWrapper.h"
 #import "XADItem.h"
 
@@ -636,18 +638,21 @@
 		XCTAssertTrue([hits writeToFile:path atomically:YES]);
 		COImageLoader *flat = [[COFixtureSearchLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
 		COImageLoader *recursive = [[COFixtureSearchLoader alloc] initWithPath:path readSubFolder:YES controller:nil];
-		XCTAssertEqual(flat.realItemCount, 2);
-		XCTAssertEqual(recursive.realItemCount, 3);
-		XCTAssertEqualObjects([NSSet setWithArray:flat.pathArray], ([NSSet setWithObjects:photo, other, nil]));
-		XCTAssertEqualObjects([NSSet setWithArray:recursive.pathArray], ([NSSet setWithObjects:photo, book, other, nil]));
+		for (COImageLoader *loader in @[flat, recursive]) {
+			XCTAssertEqual(loader.realItemCount, 3);
+			XCTAssertTrue(loader.isBookShelf);
+			XCTAssertEqualObjects(loader.listedFolders, ([NSSet setWithObjects:folder, child, nil]));
+			XCTAssertEqualObjects([NSSet setWithArray:loader.pathArray], ([NSSet setWithObjects:folder, child, other, nil]));
+			for (int i = 0; i < loader.itemCount; ++i) XCTAssertTrue([loader isCoverAtIndex:i]);
+		}
+		XCTAssertTrue(([[hits arrayByAddingObjectsFromArray:@[book, photo, book]] writeToFile:path atomically:YES]));
+		COImageLoader *mixed = [[COFixtureSearchLoader alloc] initWithPath:path readSubFolder:YES controller:nil];
+		XCTAssertEqual(mixed.realItemCount, 4);
+		XCTAssertTrue([mixed.pathArray containsObject:book]);
 	}
 }
 
-// A .savedSearch file's scope only makes sense as an absolute path fixed at
-// test-run time, so it's synthesized here rather than checked in as a static
-// fixture - the loader reads RawQuery/SearchCriteria.FXScopeArrayOfPaths
-// straight out of the plist and hands them to MDQueryCreate/
-// MDQuerySetSearchScope (see -[COImageLoader collectSavedSearch]).
+// Use the actual absolute path of this test's directory for the Spotlight scope.
 - (NSString *)makeSavedSearchFileScopedToDirectory:(NSString *)directory
 {
 	NSDictionary *doc = @{
@@ -660,6 +665,171 @@
 	NSString *path = [self.tempDirectoryPath stringByAppendingPathComponent:@"query.savedSearch"];
 	XCTAssertTrue([doc writeToFile:path atomically:YES], @"failed to write .savedSearch fixture");
 	return path;
+}
+
+- (void)testFinderSavedSearchPreservesScopeAndRejectsContradictions
+{
+	NSString *path = [self makeSavedSearchFileScopedToDirectory:NSTemporaryDirectory()];
+	NSString *scope = self.tempDirectoryPath;
+	NSString *query = @"kMDItemFSName = '*.png'";
+	NSMutableDictionary *parameters = [@{@"RawQuery":query, @"SearchScopes":@[@[scope.stringByResolvingSymlinksInPath]],
+		@"FinderFilesOnly":@NO, @"UserFilesOnly":@YES} mutableCopy];
+	NSDictionary *doc = @{@"RawQuery":query, @"RawQueryDict":parameters, @"SearchCriteria":@{@"FXScopeArrayOfPaths":@[scope]}};
+	XCTAssertTrue([doc writeToFile:path atomically:YES]);
+	COSavedSearch *search = [[COSavedSearch alloc] initWithPath:path error:nil];
+	XCTAssertEqualObjects(search.query, query);
+	XCTAssertEqualObjects(search.scopes, @[scope]);
+	for (NSDictionary *change in @[@{@"SearchScopes":@[@"/"]}, @{@"SearchScopes":@[@"kMDQueryScopeComputer"]},
+		@{@"SearchScopes":@[@"kMDQueryScopeMyFiles"]}, @{@"SearchScopes":@[scope, [scope stringByAppendingPathComponent:@"absent"]]},
+		@{@"RawQuery":@"kMDItemFSName = '*'"}, @{@"FinderFilesOnly":@YES}, @{@"UserFilesOnly":@NO}]) {
+		NSDictionary *original = parameters.copy;
+		[parameters addEntriesFromDictionary:change];
+		XCTAssertTrue([doc writeToFile:path atomically:YES]);
+		NSError *error;
+		XCTAssertNil([[COSavedSearch alloc] initWithPath:path error:&error], @"%@", change);
+		XCTAssertNotNil(error);
+		[parameters setDictionary:original];
+	}
+	NSString *link = [scope stringByAppendingPathComponent:@"link.savedSearch"];
+	XCTAssertTrue([NSFileManager.defaultManager createSymbolicLinkAtPath:link withDestinationPath:path error:nil]);
+	XCTAssertFalse(COIsRegularSavedSearch(link));
+	XCTAssertNil([[COSavedSearch alloc] initWithPath:link error:nil]);
+}
+
+- (void)testDistinctSearchNamesUseTheVisibleSuffixEvenAtTheVolumeRoot
+{
+	NSString *shorter = @"/Books/1.cbz", *longer = @"/Volumes/Data/Books/1.cbz";
+	NSDictionary *names = CODistinctNames(@[shorter, longer, @"/Other/1.cbz", @"/Other/2.cbz"], nil);
+	XCTAssertEqualObjects(names[shorter], @"1.cbz — /Books");
+	XCTAssertEqualObjects(names[longer], @"1.cbz — Data/Books");
+	XCTAssertEqualObjects(names[@"/Other/1.cbz"], @"1.cbz — Other");
+	XCTAssertNil(names[@"/Other/2.cbz"]);
+}
+
+- (void)testSearchGroupsImagesOnlyThroughReadableParents
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSString *folder = [root stringByAppendingPathComponent:@"Nested"];
+	NSString *inside = [folder stringByAppendingPathComponent:@"page.png"];
+	NSString *visible = [root stringByAppendingPathComponent:@"01.png"];
+	NSFileManager *files = NSFileManager.defaultManager;
+	XCTAssertTrue([files createDirectoryAtPath:folder withIntermediateDirectories:NO attributes:nil error:nil]);
+	XCTAssertTrue([files copyItemAtPath:visible toPath:inside error:nil]);
+	NSArray *hits = @[inside, visible, folder, root];
+	NSString *path = [root stringByAppendingPathComponent:@"Unread.savedSearch"];
+	XCTAssertEqual(chmod(folder.fileSystemRepresentation, 0111), 0);
+	@try {
+		XCTSkipIf(access(folder.fileSystemRepresentation, R_OK) == 0, @"Process bypasses directory permissions");
+		COSearchResults *results = [[COSearchResults alloc] initWithPath:path matches:hits operation:nil];
+		XCTAssertEqualObjects(results.inaccessiblePath, folder);
+		XCTAssertEqualObjects(results.folders, [NSSet setWithObject:root]);
+		XCTAssertEqualObjects([NSSet setWithArray:results.paths], ([NSSet setWithObjects:root, inside, nil]));
+	} @finally {
+		XCTAssertEqual(chmod(folder.fileSystemRepresentation, 0700), 0);
+	}
+	COSearchResults *readable = [[COSearchResults alloc] initWithPath:path matches:hits operation:nil];
+	XCTAssertNil(readable.inaccessiblePath);
+	XCTAssertEqualObjects([NSSet setWithArray:readable.paths], ([NSSet setWithObjects:root, folder, nil]));
+}
+
+- (void)testSearchAcceptsOnlyReadableDirectoriesAcrossAllScopes
+{
+	NSString *path = [self makeSavedSearchFileScopedToDirectory:NSTemporaryDirectory()];
+	NSString *root = self.tempDirectoryPath;
+	NSString *other = [root stringByAppendingPathComponent:@"Books"];
+	NSFileManager *files = NSFileManager.defaultManager;
+	XCTAssertTrue([files createDirectoryAtPath:other withIntermediateDirectories:NO attributes:nil error:nil]);
+	NSMutableDictionary *criteria = [@{@"FXScopeArrayOfPaths":@[root, other]} mutableCopy];
+	NSDictionary *doc = @{@"RawQuery":@"kMDItemFSName = '*.png'", @"SearchCriteria":criteria,
+		@"RawQueryDict":@{@"SearchScopes":@[@[other, root]]}};
+	XCTAssertTrue([doc writeToFile:path atomically:YES]);
+	COSavedSearch *search = [[COSavedSearch alloc] initWithPath:path error:nil];
+	XCTAssertEqualObjects(search.scopes, (@[root, other]));
+	for (NSString *invalid in @[path, [root stringByAppendingPathComponent:@"Unplugged"]]) {
+		criteria[@"FXScopeArrayOfPaths"] = @[root, invalid];
+		XCTAssertTrue([doc writeToFile:path atomically:YES]);
+		NSError *error = nil;
+		XCTAssertNil([[COSavedSearch alloc] initWithPath:path error:&error]);
+		XCTAssertEqual(error.code, NSFileReadNoSuchFileError);
+		XCTAssertEqualObjects(error.userInfo[NSFilePathErrorKey], invalid);
+	}
+}
+
+- (void)testSavedSearchExtensionOnADirectoryKeepsTheDirectory
+{
+	NSString *root = [self makeTempDirectoryWithSampleImages];
+	NSString *folder = [root stringByAppendingPathComponent:@"Photos.savedSearch"];
+	NSString *photo = [folder stringByAppendingPathComponent:@"Inside.png"];
+	NSFileManager *files = NSFileManager.defaultManager;
+	XCTAssertTrue([files createDirectoryAtPath:folder withIntermediateDirectories:NO attributes:nil error:nil]);
+	XCTAssertTrue([files copyItemAtPath:[root stringByAppendingPathComponent:@"01.png"] toPath:photo error:nil]);
+	XCTAssertFalse(COIsRegularSavedSearch(folder));
+	XCTAssertEqualObjects(COBookDisplayName(folder), @"Photos.savedSearch");
+	COImageLoader *loader = [[COImageLoader alloc] initWithPath:folder readSubFolder:NO controller:nil];
+	XCTAssertEqual(loader.mode, COImageLoaderModeDirectory);
+	XCTAssertNil(loader.searchResults);
+	XCTAssertEqualObjects(loader.pathArray, @[photo]);
+}
+
+- (void)testFinderSavedSearchFilesMatchIndexedSamples
+{
+	NSString *root = NSProcessInfo.processInfo.environment[@"COOVIEWER_FINDER_SEARCHES"];
+	XCTSkipUnless(root.length, @"Set COOVIEWER_FINDER_SEARCHES to a directory with Finder samples");
+	for (NSString *name in @[@"TestMac", @"TestBooks"]) {
+		NSString *path = [root stringByAppendingFormat:@"/Saved/%@.savedSearch", name];
+		NSError *error;
+		COSavedSearch *search = [[COSavedSearch alloc] initWithPath:path error:&error];
+		XCTAssertNotNil(search, @"%@", error);
+		NSArray *hits = [search matchesForOperation:nil error:&error];
+		NSMutableSet *expected = [NSMutableSet set];
+		NSArray *folders = [name isEqual:@"TestMac"] ? @[@"Books", @"Other"] : @[@"Books"];
+		for (NSString *folder in folders) {
+			NSString *directory = [root stringByAppendingPathComponent:folder];
+			for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil])
+				if ([file hasPrefix:root.lastPathComponent]) [expected addObject:[directory stringByAppendingPathComponent:file]];
+		}
+		XCTAssertEqual(expected.count, [name isEqual:@"TestMac"] ? 8 : 5);
+		XCTAssertEqualObjects([NSSet setWithArray:hits], expected, @"%@", error);
+		COImageLoader *loader = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+		XCTAssertEqualObjects([NSSet setWithArray:loader.pathArray], expected, @"%@", loader.loadError);
+	}
+}
+
+// Keep the Finder-authored scopes and flags. Constrain all variants to the
+// unique fixture name so even a computer-wide search reads only the samples.
+- (void)testFinderScopesWithTagsTypesDatesAndCompoundConditions
+{
+	NSString *root = NSProcessInfo.processInfo.environment[@"COOVIEWER_FINDER_SEARCHES"];
+	XCTSkipUnless(root.length, @"Set COOVIEWER_FINDER_SEARCHES to the indexed samples in docs/viewer-input.md");
+	NSString *path = [self makeSavedSearchFileScopedToDirectory:root];
+	NSString *tag = [NSString stringWithFormat:@"kMDItemUserTags == 'Test-%@'cd", [root.lastPathComponent componentsSeparatedByString:@"-"].lastObject];
+	NSString *images = @"kMDItemContentTypeTree == 'public.image'";
+	NSString *recent = @"kMDItemFSContentChangeDate >= $time.today(-7)";
+	NSDictionary *cases = @{tag:@[@"02.png"], images:@[@"01.png", @"02.png", @"03.png"],
+		recent:@[@"01.png", @"02.png", @"4.zip", @"5.pdf"],
+		[NSString stringWithFormat:@"%@ && %@", images, recent]:@[@"01.png", @"02.png"]};
+	for (NSString *name in @[@"TestMac", @"TestBooks"]) {
+		NSURL *url = [NSURL fileURLWithPath:[root stringByAppendingFormat:@"/Saved/%@.savedSearch", name]];
+		NSMutableDictionary *doc = [[NSDictionary dictionaryWithContentsOfURL:url error:nil] mutableCopy];
+		NSMutableDictionary *raw = [doc[@"RawQueryDict"] mutableCopy];
+		doc[@"RawQueryDict"] = raw;
+		NSString *base = doc[@"RawQuery"];
+		XCTAssertTrue([base containsString:root.lastPathComponent]);
+		if (![base containsString:root.lastPathComponent]) return;
+		for (NSString *condition in cases) {
+			doc[@"RawQuery"] = raw[@"RawQuery"] = [NSString stringWithFormat:@"(%@) && (%@)", base, condition];
+			XCTAssertTrue([doc writeToFile:path atomically:YES]);
+			NSMutableSet *expected = [NSMutableSet set];
+			for (NSString *suffix in cases[condition]) {
+				NSString *leaf = [root.lastPathComponent stringByAppendingFormat:@"-%@", suffix];
+				[expected addObject:[root stringByAppendingFormat:@"/Books/%@", leaf]];
+				if ([name isEqual:@"TestMac"] && [suffix hasSuffix:@".png"])
+					[expected addObject:[root stringByAppendingFormat:@"/Other/%@", leaf]];
+			}
+			COImageLoader *listing = [[COImageLoader alloc] initWithPath:path readSubFolder:NO controller:nil];
+			XCTAssertEqualObjects([NSSet setWithArray:listing.pathArray], expected, @"%@ %@ %@", name, condition, listing.loadError);
+		}
+	}
 }
 
 - (void)testMalformedSavedSearchFailsWithoutQueryingAnUnintendedScope

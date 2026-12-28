@@ -73,6 +73,35 @@ extension NSString {
 		return (try? FileManager.default.attributesOfItem(atPath: path.resolvingSymlinksInPath))?[key] as? Date
 	}
 
+	// Search hits have unrelated roots. Only a tie in the visible name
+	// should make the enclosing directory affect the position of a book.
+	@objc(searchPaths:sort:descending:operation:)
+	static func searchPaths(_ paths: [NSString], sort: Int, descending: Bool, operation: Operation?) -> [NSString]? {
+		let key: FileAttributeKey? = sort == 2 ? .creationDate : sort == 3 ? .modificationDate : nil
+		var entries: [(path: NSString, name: NSString, date: Date?)] = []
+		entries.reserveCapacity(paths.count)
+		for path in paths {
+			if operation?.isCancelled == true { return nil }
+			entries.append((path, path.lastPathComponent as NSString, key.flatMap { date(at: path, key: $0) }))
+		}
+		do {
+			try entries.sort { lhs, rhs in
+				if operation?.isCancelled == true { throw CocoaError(.userCancelled) }
+				if lhs.date != rhs.date { return (lhs.date ?? .distantPast) < (rhs.date ?? .distantPast) }
+				let name = lhs.name.co_finderCompareS(rhs.name)
+				if name != .orderedSame { return name == .orderedAscending }
+				let parent = (lhs.path.deletingLastPathComponent as NSString)
+					.co_finderCompareS(rhs.path.deletingLastPathComponent as NSString)
+				if parent != .orderedSame { return parent == .orderedAscending }
+				return (lhs.path as String).utf8.lexicographicallyPrecedes((rhs.path as String).utf8)
+			}
+		} catch {
+			return nil
+		}
+		if descending { entries.reverse() }
+		return entries.map(\.path)
+	}
+
 	static func sortedPaths(_ paths: [NSString], dateForPath: (NSString) -> Date?) -> [NSString] {
 		var entries = paths.map { (path: $0, date: dateForPath($0)) }
 		entries.sort { lhs, rhs in
