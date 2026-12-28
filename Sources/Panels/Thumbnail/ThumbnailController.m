@@ -158,6 +158,27 @@
 
 - (BOOL)usesSlotLayout { return _folderLayout && self.usesSpreads && (!bookmarkMode || imageLoader.isBookShelf); }
 
+// Preserve the right edge and the gaps between tools. The filename uses
+// the space remaining before the first right-aligned control.
+static void COFitThumbnailTool(NSView *control, NSSize minimum)
+{
+	NSRect frame = control.frame;
+	CGFloat extra = ceil(minimum.width) - NSWidth(frame);
+	if (extra > 0) {
+		for (NSView *tool in control.superview.subviews) {
+			if ((tool.autoresizingMask & NSViewMinXMargin) && NSMaxX(tool.frame) <= NSMinX(frame))
+				tool.frame = NSOffsetRect(tool.frame, -extra, 0);
+		}
+		frame.origin.x -= extra;
+		frame.size.width += extra;
+	}
+	if (minimum.height > NSHeight(frame)) {
+		frame.origin.y = floor(NSMidY(frame) - ceil(minimum.height) / 2);
+		frame.size.height = ceil(minimum.height);
+	}
+	control.frame = frame;
+}
+
 - (void)awakeFromNib
 {
 	bookmarkMode = [[NSUserDefaults standardUserDefaults] boolForKey:@"ThumbnailOnlyBookmark"];	
@@ -202,22 +223,22 @@
 	buttonFrame.size.height = sortFrame.size.height;
 	[button setFrame:buttonFrame];
 	sortFrame.size.width = buttonFrame.origin.x - sortFrame.origin.x - 4;
-	// Leave room for the longest sort title beside the localized checkbox.
-	// The filename already fits the space up to the first right-aligned tool.
-	CGFloat extra = ceil(sortPopUpButton.intrinsicContentSize.width - NSWidth(sortFrame));
-	if (extra > 0) {
-		for (NSView *tool in sortPopUpButton.superview.subviews) {
-			if ((tool.autoresizingMask & NSViewMinXMargin) && NSMaxX(tool.frame) <= NSMinX(sortFrame))
-				tool.frame = NSOffsetRect(tool.frame, -extra, 0);
-		}
-		sortFrame.origin.x -= extra;
-		sortFrame.size.width += extra;
-	}
 	[sortPopUpButton setFrame:sortFrame];
 	[[sortPopUpButton superview] addSubview:button];
 	sortDescendingButton = button;
-	
-	
+	COFitThumbnailTool(sortPopUpButton, sortPopUpButton.intrinsicContentSize);
+
+	// Reserve space once so controls stay put when an empty search fills up.
+	NSCell *sample = [[stateTextField.cell copy] autorelease];
+	NSSize statusSize = stateTextField.frame.size;
+	for (NSString *message in @[NSLocalizedString(@"No matching items.", @""), NSLocalizedString(@"No items to display.", @""),
+		NSLocalizedString(@"No Bookmarks", @"")]) {
+		sample.stringValue = message;
+		NSSize size = sample.cellSize;
+		statusSize.width = MAX(statusSize.width, size.width);
+		statusSize.height = MAX(statusSize.height, size.height);
+	}
+	COFitThumbnailTool(stateTextField, statusSize);
 }
 
 - (void)showParent:(id)sender

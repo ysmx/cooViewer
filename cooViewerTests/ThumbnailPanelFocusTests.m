@@ -292,6 +292,22 @@
 	XCTAssertLessThanOrEqual(NSMaxX(popup.frame), NSMinX(descending.frame));
 }
 
+- (void)testThumbnailStatusFitsLocalizedEmptyMessagesBesideDescending
+{
+	ThumbnailController *grid = [(Controller *)NSApp.delegate valueForKey:@"thumController"];
+	NSTextField *status = [grid valueForKey:@"stateTextField"];
+	NSButton *descending = [grid valueForKey:@"sortDescendingButton"];
+	XCTAssertLessThanOrEqual(NSMaxX(descending.frame), NSMinX(status.frame));
+	XCTAssertTrue(NSContainsRect(status.superview.bounds, status.frame));
+	NSCell *cell = [status.cell copy];
+	for (NSString *message in @[NSLocalizedString(@"No matching items.", @""), NSLocalizedString(@"No items to display.", @""),
+		NSLocalizedString(@"No Bookmarks", @"")]) {
+		cell.stringValue = message;
+		XCTAssertGreaterThanOrEqual(NSWidth(status.bounds), cell.cellSize.width, @"%@", message);
+		XCTAssertGreaterThanOrEqual(NSHeight(status.bounds), cell.cellSize.height, @"%@", message);
+	}
+}
+
 - (void)testFullscreenMenuStaysAutomaticAtTheTopEdgeAfterClosingThumbnailsWithT
 {
 	[self.window setFullScreen:YES];
