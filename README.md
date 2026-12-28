@@ -17,14 +17,15 @@ Universal Binary (Intel x86_64 / Apple Silicon arm64)
 
 ### Redesigned keyboard controls
 
-Default key assignments have been redesigned around `W` / `A` / `S` / `D` and surrounding keys so core viewing actions can be completed with your left hand alone.
+With the default shortcuts, you can use `W`, `A`, `S`, `D` and the surrounding keys to perform the main viewing actions with your left hand.
 
 | Key | Action |
 | --- | --- |
-| `←` / `→`, `A` / `D` | Previous / next image, page, or item (`⌥` for start / end, `⇧` to shift spread by 1 page) |
+| `←` / `→`, `A` / `D` | Move between images, pages, or items (`⌥` for start / end, `⇧` to shift spread by 1 page) |
 | `↓` / `↑`, `S` / `W` | Next / previous book or folder at the same level (`⌥` for last / first, `⇧` for subfolder start) |
 | `E` / `⌘↓` / `Return` | Open Selected Item |
-| `Q` / `⌘↑` | Enclosing Folder (`Hold ⌘` to preview position in enclosing folder) |
+| `Q` / `⌘↑` | Go to the enclosing folder (hold `⌘` to preview your position there) |
+| `T` | Show or hide the thumbnail grid |
 | `H`–`;` / `Y`–`/` | Open by Position (up to 5 slots in the Folder Browser, up to 5 × 3 in thumbnails) |
 | `V` / `R` / `⇧R` | Cycle View Modes / Cycle Reading Mode / Toggle Spread |
 | `⇧Q` / `⇧E` | Actual Size on Left / Right in a separate window |
@@ -40,21 +41,23 @@ You can change keyboard and mouse assignments in “Settings → Input”. When 
 
 You can read folders of images in two-page spreads, just like archives and PDFs. Press `R` to change the reading mode and `⇧R` to change which pages appear together.
 
-In **Settings → General → When opening a folder**, choose **Start at First Image** (the default) or **Show Folder Browser**.
+In “Settings → General → When opening a folder”, choose what you see when you first open a folder. The options are “Start at First Image” (default) and “Show Folder Browser”.
 
-The Folder Browser shows one item per slot in a horizontal row. Press `Return` to open the center item. Opening a specific image starts there. With Loop set to continue to another book, you can keep reading across volumes with the arrow keys.
+The Folder Browser shows one item per slot in a horizontal row. Use the left and right arrow keys to select an item and press `Return` to open the center item. Opening an image file directly starts you at that image. With “Loop” set to move to the next or previous book or folder, you can keep reading with just the arrow keys.
 
-While viewing an image, press `T` to see the images, archives, PDFs, and subfolders in the same folder. The grid selects the slot containing the current image. Each subfolder gets one preview with up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
+While viewing an image, choose “Go → Show Folder Browser” to open its folder with that image in the center.
 
-Use `↓` / `↑` to look through neighboring books and folders, and `Q` to go up a level. Press `Esc` or `T` to return to your original view after browsing. If you paged past the edge of the grid into another volume with `←` / `→`, you’ll return to that volume. **Go → Show Folder Browser** centers the current image in its folder.
+Press `T` to open the thumbnail grid. When you’re viewing an image, the grid shows the images, archives, PDFs, and subfolders in the same folder and selects the slot containing the current image. Each subfolder occupies one slot with a preview of up to six images. In the Folder Browser, `T` keeps the center item selected. Inside an archive or PDF, `T` shows its pages.
 
-Images and their thumbnails share the same sort order, shuffle, and reading direction. The book icon in the toolbar changes the spread layout for the grid only.
+In the grid, use `↓` / `↑` to browse neighboring books and folders and `Q` to go up a level. Press `Esc` or `T` without opening an image to return to your original view. If you use `←` / `→` to move past the edge of the grid into another book or folder, closing the grid takes you there.
 
-Use the grid to find bookmarked items or filter by bookmark. Add and remove bookmarks while viewing images or using the Folder Browser. After returning to the same view, press `⌘Z` to undo your last bookmark change.
+Images and their thumbnails share the same reading direction and sort order, including shuffle. Use the book icon in the toolbar to switch between single pages and two-page spreads in the grid only.
 
-Turn on **Settings → Appearance → Show thumbnails on open** to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
+Use the grid to find bookmarked items or filter by bookmark. Add and remove bookmarks while viewing images or using the Folder Browser. After returning to the same view, press `⌘Z` to undo the last addition or removal. [Using bookmarks (Japanese)](docs/usage.md#ブックマークを付けて読み返す)
 
-Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in **Settings → Appearance → Layout**.
+Turn on “Settings → Appearance → Show thumbnails on open” to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
+
+Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
 
 ### Switchback
 
@@ -67,11 +70,11 @@ Move back and forth between two places, such as a character list or map and the 
 
 ### Reading and saved previews
 
-- Set shared reading direction and sort order in “Settings → General → Viewing Defaults”, and override or remember per item in the “Browse” menu
-- “Browse → Sort By → Shuffle” or “Sort Order → Shuffle” in the thumbnail toolbar (kept per folder until the window closes)
-- “Settings → Advanced → Save previews to disk” to reuse covers and thumbnails across launches
-- Menu shortcuts reflect your key assignments, reading direction, and view mode
-- “Browse → Slide Interval” to change the slideshow interval, with expanded position and color options for the counter and navigation bar
+- Set the default reading direction and sort order in “Settings → General → Viewing Defaults”. Use the “Browse” menu to change and save them for individual items.
+- Choose “Browse → Sort By → Shuffle” or “Sort Order → Shuffle” in the thumbnail toolbar. Each folder keeps its shuffled order until you close the window.
+- “Settings → Advanced → Save previews to disk” is on by default, so cooViewer can reuse covers and thumbnails across launches.
+- Menu shortcuts reflect your key assignments, reading direction, and view mode.
+- Use “Browse → Slide Interval” to change the slideshow interval. You can also customize the position and colors of the counter and navigation bar.
 
 ### Stability and Japanese filenames
 
