@@ -182,7 +182,7 @@
 	NSTextField *label = nil;
 	for (NSTextField *field in opening.superview.subviews) {
 		if ([field isKindOfClass:NSTextField.class] &&
-			[field.stringValue isEqual:japanese ? @"フォルダを開いたとき" : @"When opening a folder"]) label = field;
+			[field.stringValue isEqual:japanese ? @"フォルダの初期表示" : @"When opening a folder"]) label = field;
 	}
 	XCTAssertNotNil(label);
 	XCTAssertEqual(opening.superview, recursive.superview);

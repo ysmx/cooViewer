@@ -967,7 +967,7 @@
 /* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
 "4277.title" = "サブフォルダを読み込む";
 
-"folder-open-label-cell.title" = "フォルダを開いたとき";
+"folder-open-label-cell.title" = "フォルダの初期表示";
 "folder-open-read.title" = "先頭の画像から表示";
 "folder-open-browse.title" = "フォルダブラウザを表示";
 
