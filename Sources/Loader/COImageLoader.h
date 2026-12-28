@@ -1,3 +1,4 @@
+@class COReadingFilter;
 #import <Cocoa/Cocoa.h>
 #import "COImageRequests.h"
 #import "COPDFImage.h"
@@ -87,6 +88,8 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 @property (nonatomic, readonly) COImageLoadState loadState;
 @property (nonatomic, readonly) int realItemCount;
 @property (nonatomic, readonly) BOOL showsEmptyPlaceholder;
+@property (nonatomic, readonly) COReadingFilter *readingFilter;
+- (int)originalIndex:(int)index;
 // A shelf always keeps each visible child folder in its own slot.
 @property (nonatomic, readonly, copy) NSSet<NSString *> *listedFolders;
 @property (nonatomic, readonly) BOOL readSubFolder;

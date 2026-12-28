@@ -45,6 +45,7 @@
 @end
 
 @interface Controller (ReadingPositionTesting)
+- (void)commitSmartQuery:(NSString *)text;
 - (NSArray<NSString *> *)searchMatchesAtPath:(NSString *)path operation:(NSOperation *)operation error:(NSError **)error;
 // Set up reader state explicitly, including tests for applying defaults behind a panel.
 - (void)applyReaderSort:(int)mode descending:(BOOL)descending page:(int)page;
@@ -636,6 +637,211 @@ static int COSetLastUsedDate(NSString *path)
 	XCTAssertTrue([@{} writeToFile:file atomically:YES]);
 	self.viewer.searchMatches = paths;
 	return file;
+}
+
+- (void)applySmartQuery:(NSString *)text
+{
+	[self.viewer commitSmartQuery:text];
+	NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+	while ([[self.viewer valueForKey:@"smartQueryPending"] boolValue]) {
+		if (deadline.timeIntervalSinceNow <= 0) {
+			XCTFail(@"Timed out applying query '%@'", text);
+			return;
+		}
+		[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+	}
+	[self.viewer waitForInFlightLoad];
+	if (self.viewer.isBookShelf) [self waitForShelf];
+}
+
+- (void)testSmartQueryPhotoReprojectsFromOriginalOrderAfterEmptyResult
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	NSString *first = [self addImage:@"Photos/01-sea.png" width:600];
+	NSString *anchor = [self addImage:@"Photos/02-hill.png" width:600];
+	NSString *last = [self addImage:@"Photos/03-sea.png" width:600];
+	[self openPhoto:anchor expectedPages:3];
+	[self applySmartQuery:@"missing"];
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 0U);
+	[self applySmartQuery:@"sea"];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, last]));
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, last);
+	[self applySmartQuery:@""];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, anchor, last]));
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, anchor);
+}
+
+- (void)testSmartQuerySortPreservesHiddenPhotos
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	NSString *first = [self addImage:@"Photos/01-sea.png" width:600];
+	NSString *anchor = [self addImage:@"Photos/02-hill.png" width:600];
+	NSString *last = [self addImage:@"Photos/03-sea.png" width:600];
+	[self openPhoto:anchor expectedPages:3];
+	[self applySmartQuery:@"sea"];
+	[self.viewer.displayActions selectSort:5];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[last, first]));
+	[self applySmartQuery:@""];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[last, anchor, first]));
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, anchor);
+}
+
+- (void)testSmartQueryArchiveRestoresOriginalPageAfterEmptyAndSingleResult
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	[self open:self.book];
+	[self.viewer goTo:1 array:nil];
+	[self.viewer waitForInFlightLoad];
+	[self applySmartQuery:@"missing"];
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 0U);
+	XCTAssertFalse(self.viewer.isBookShelf);
+	[self applySmartQuery:@"03"];
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 1U);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"03.png");
+	[self applySmartQuery:@""];
+	XCTAssertEqual(self.viewer.pageCount, 3);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item.lastPathComponent, @"02.png");
+}
+
+- (void)testSmartQueryMixedFolderReturnsFromTemporaryShelfToPhotos
+{
+	[self.preferences setInteger:2 forKey:@"ReadMode"];
+	NSString *anchor = [self addImage:@"Mixed/hill.png" width:600];
+	NSString *sea = [self addImage:@"Mixed/sea.png" width:600];
+	NSString *child = [self addImage:@"Mixed/Trip/lake.png" width:600].stringByDeletingLastPathComponent;
+	[self openPhoto:anchor expectedPages:2];
+	[self applySmartQuery:@"missing"];
+	XCTAssertTrue(self.viewer.readingSequence.loader.listsFolderItems);
+	XCTAssertTrue(self.viewer.readingSequence.loader.showsEmptyPlaceholder);
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 0U);
+	[self applySmartQuery:@"lake"];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, @[child]);
+	[self applySmartQuery:@"sea"];
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, sea);
+	[self applySmartQuery:@""];
+	XCTAssertFalse(self.viewer.isBookShelf);
+	XCTAssertEqual(self.viewer.pageCount, 2);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, anchor);
+}
+
+- (void)testSmartQueryReenterMixedFolder
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	NSString *first = [self addImage:@"Series/A/other.png" width:600].stringByDeletingLastPathComponent;
+	NSString *child = [self addImage:@"Series/A/Trip/hit.png" width:600].stringByDeletingLastPathComponent;
+	NSString *last = [self addImage:@"Series/C/hit.png" width:600].stringByDeletingLastPathComponent;
+	[self open:last expectedPages:1];
+	[self applySmartQuery:@"hit"];
+	[self navigate:NSUpArrowFunctionKey flags:0 path:first count:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, @[child]);
+	[self navigate:'q' flags:0 path:first.stringByDeletingLastPathComponent count:2];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:first count:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, @[child]);
+	[self applySmartQuery:@"other"];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items.firstObject.lastPathComponent, @"other.png");
+}
+
+- (void)testSmartQueryFolderArrowsAndParentUseTheSameMatchingChildren
+{
+	[self enableSiblingKeys];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	NSString *first = [self addImage:@"Series/01/sea.png" width:600].stringByDeletingLastPathComponent;
+	NSString *hidden = [self addImage:@"Series/02/hill.png" width:600].stringByDeletingLastPathComponent;
+	[self addImage:@"Series/03/lake.png" width:600];
+	NSString *last = [self addImage:@"Series/04/sea.png" width:600].stringByDeletingLastPathComponent;
+	[self open:hidden expectedPages:1];
+	[self applySmartQuery:@"sea"];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, hidden);
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 0U);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:last count:1];
+	[self navigate:NSUpArrowFunctionKey flags:0 path:first count:1];
+	COParentListing *parent = self.viewer.parentListing;
+	XCTAssertTrue([parent prepareForOperation:nil]);
+	XCTAssertEqualObjects(parent.paths, (@[first, last]));
+	[self navigate:'q' flags:0 path:first.stringByDeletingLastPathComponent count:2];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, last]));
+	[self assertCenteredShelfIndex:0];
+	[self applySmartQuery:@""];
+	XCTAssertEqual(self.viewer.pageCount, 4);
+	[self assertCenteredShelfIndex:0];
+}
+
+- (void)testSmartQueryClearingKeepsTheSavedSearchAndExcludesPhysicalNeighbors
+{
+	[self enableSiblingKeys];
+	NSString *first = [self copyBook:@"01-hill.zip"];
+	[self copyBook:@"02-sea.zip"];
+	NSString *last = [self copyBook:@"03-sea.zip"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[last, first]];
+	[self open:path expectedPages:2];
+	COSearchRoute *original = self.viewer.navigationRoute;
+	self.viewer.beforeSearch = ^(NSOperation *operation) { XCTFail(@"Repeated the Spotlight query"); };
+	[self applySmartQuery:@"sea"];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, @[last]);
+	[self applySmartQuery:@""];
+	XCTAssertEqual(self.viewer.navigationRoute.results, original.results);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, last]));
+	[self assertCenteredShelfIndex:0];
+}
+
+- (void)testSmartQueryReloadIncludesNewMatches
+{
+	[self enableSiblingKeys];
+	NSString *first = [self copyBook:@"01-hill.zip"];
+	NSString *last = [self copyBook:@"03-sea.zip"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[last, first]];
+	[self open:path expectedPages:2];
+	[self applySmartQuery:@"sea"];
+	NSString *extra = [self copyBook:@"02-sea.zip"];
+	self.viewer.searchMatches = @[first, extra, last];
+	[self loadBook:^{ [self.viewer reloadSmartFolder:nil]; } expectedPages:2];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[extra, last]));
+	[self applySmartQuery:@""];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, extra, last]));
+}
+
+- (void)testSmartQueryGridUsesLatestProjectionAfterChangingCondition
+{
+	[self enableSiblingKeys];
+	[self open:self.book];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:2 columns:3];
+	[self.viewer commitSmartQuery:@"missing"];
+	[self applySmartQuery:@"03"];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	NSMutableArray *visiblePages = [NSMutableArray array];
+	for (COThumbnailCell *cell in grid.grid.cells)
+		if (cell.position) [visiblePages addObject:cell.position.item.lastPathComponent];
+	XCTAssertEqualObjects(visiblePages, @[@"03.png"]);
+	[self fillBookmarks:grid action:^{ [self applySmartQuery:@"02"]; }];
+	[visiblePages removeAllObjects];
+	for (COThumbnailCell *cell in grid.grid.cells)
+		if (cell.position) [visiblePages addObject:cell.position.item.lastPathComponent];
+	XCTAssertEqualObjects(visiblePages, @[@"02.png"]);
+	[self fillBookmarks:grid action:^{ [self applySmartQuery:@""]; }];
+	XCTAssertEqual(self.viewer.readingSequence.items.count, 3U);
+	grid.filled = nil;
+}
+
+- (void)testSmartQuerySpreadRequiresAdjacentOriginalPages
+{
+	[self.preferences setInteger:0 forKey:@"ReadMode"];
+	[self.viewer setValue:@740 forKey:@"singleSetting"];
+	NSString *first = [self addImage:@"Spread/01-sea.png" width:600];
+	NSString *second = [self addImage:@"Spread/02-hill.png" width:600];
+	NSString *third = [self addImage:@"Spread/03-sea.png" width:600];
+	[self openPhoto:first expectedPages:3];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	[self applySmartQuery:@"sea"];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[first, third]));
+	XCTAssertFalse(self.viewer.hasSecondImage);
+	[self applySmartQuery:@""];
+	XCTAssertTrue(self.viewer.hasSecondImage);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:1].item, second);
 }
 
 - (void)testSmartFolderVolumesKeepTheirParentAndNaturalOrderAcrossRoots

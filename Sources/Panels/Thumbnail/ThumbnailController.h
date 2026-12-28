@@ -39,7 +39,6 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
     IBOutlet ThumbnailMatrix *matrix;
     IBOutlet ThumbnailPanel *panel;
 
-	NSArray<NSString *> *pathArray;
 	int now;
     IBOutlet NSPopUpButton *sortPopUpButton;
 	NSButton *sortDescendingButton;
@@ -84,6 +83,8 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 @property (nonatomic, readonly) BOOL browsing;
 @property (nonatomic, readonly) NSUInteger gridGeneration;
 - (NSWindow *)thumbnailWindow;
+@property (nonatomic, readonly) BOOL editingReadingFilter;
+- (void)updateReadingFilter:(NSString *)query editing:(BOOL)editing target:(id)target;
 - (void)panelDidClose;
 - (void)endKeyPress:(NSEvent *)event;
 - (void)endKeyRepeats;

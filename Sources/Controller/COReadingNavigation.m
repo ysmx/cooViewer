@@ -3,6 +3,7 @@
 #import "COBookRecords.h"
 #import "COImageOrder.h"
 #import "COSavedSearch.h"
+#import "COSmartQuery.h"
 #import "COReadingPosition.h"
 #import "COReadingSession.h"
 #import "NSString_Compare.h"
@@ -347,6 +348,11 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 }
 @end
 
+@interface COSiblingOrder ()
+- (instancetype)initWithOrderedPaths:(NSArray *)paths currentPath:(NSString *)path outer:(COSiblingOrder *)outer
+	images:(NSArray *)images order:(COFolderOrder *)order operation:(NSOperation *)operation;
+@end
+
 @implementation COFolderOrder {
 	NSArray<NSString *> *_items, *_shuffledNames;
 	NSInteger _sort;
@@ -385,6 +391,44 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 		_readFromLeft = values.readMode & 1;
 	}
 	return self;
+}
+
+- (COFolderOrder *)orderWithSmartQuery:(COSmartQuery *)query
+{
+	if (_smartQuery == query) return self;
+	COFolderOrder *order = [COFolderOrder new];
+	order->_path = _path;
+	order->_items = _items;
+	order->_shuffledNames = _shuffledNames;
+	order->_sort = _sort;
+	order->_descending = _descending;
+	order->_readFromLeft = _readFromLeft;
+	order.smartQuery = query;
+	return order;
+}
+
+- (NSArray<NSString *> *)visiblePaths:(NSArray<NSString *> *)paths index:(NSUInteger *)index
+	unknown:(NSUInteger *)unknown operation:(NSOperation *)operation
+{
+	if (unknown) *unknown = 0;
+	if (!_smartQuery) return paths;
+	NSUInteger original = *index;
+	NSMutableArray *visible = [NSMutableArray array];
+	for (NSUInteger i = 0; i < paths.count; ++i) {
+		if (operation.cancelled) return nil;
+		if (i == original) *index = visible.count;
+		NSInteger match = [_smartQuery matchPath:paths[i] operation:operation];
+		if (match > 0) [visible addObject:paths[i]];
+		else if (match < 0 && unknown) ++*unknown;
+	}
+	return operation.cancelled ? nil : visible.copy;
+}
+
+- (COSiblingOrder *)siblingOrderWithOrderedPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images operation:(NSOperation *)operation
+{
+	if (!_smartQuery) return [[COSiblingOrder alloc] initWithPaths:paths currentPath:path outer:outer images:images];
+	return [[COSiblingOrder alloc] initWithOrderedPaths:paths currentPath:path outer:outer images:images order:self operation:operation];
 }
 
 - (NSArray<NSString *> *)orderedPaths:(NSArray<NSString *> *)paths
@@ -460,7 +504,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 
 @implementation COSiblingOrder {
 	NSArray *_movement;
-	NSUInteger _position, _hiddenSlot;
+	NSUInteger _position, _hiddenSlot, _hiddenChapterSlot;
 	BOOL _onlyVolume;
 }
 
@@ -492,7 +536,8 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 	order->_movement = _movement;
 	order->_position = _position;
 	order->_current = _current;
-	order->_hiddenSlot = NSNotFound;
+	order->_hiddenSlot = _hiddenSlot;
+	order->_hiddenChapterSlot = _hiddenChapterSlot;
 	return order;
 }
 
@@ -506,7 +551,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 {
 	if ((self = [super init])) {
 		_paths = [paths copy] ?: @[];
-		_hiddenSlot = NSNotFound;
+		_hiddenSlot = _hiddenChapterSlot = NSNotFound;
 		_outer = outer;
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		_current = [_paths indexOfObjectPassingTest:^BOOL(NSString *item, NSUInteger i, BOOL *stop) {
@@ -516,6 +561,41 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 		_movement = outer ? COChapterPaths(_paths, images) : _paths;
 		_position = _current == NSNotFound ? NSNotFound : [_movement indexOfObject:_paths[_current]];
 	}
+	return self;
+}
+
+- (instancetype)initWithOrderedPaths:(NSArray *)paths currentPath:(NSString *)path outer:(COSiblingOrder *)outer
+	images:(NSArray *)images order:(COFolderOrder *)order operation:(NSOperation *)operation
+{
+	if (!(self = [self initWithPaths:paths currentPath:path outer:outer images:images])) return nil;
+	NSUInteger slot = _current;
+	NSArray *visible = [order visiblePaths:_paths index:&slot unknown:NULL operation:operation];
+	if (!visible) return nil;
+	// Project the already ordered chapters. Removing a chapter before ordering
+	// would move other books into different slots in a recursive reader.
+	BOOL hidden = _current != NSNotFound && (slot >= visible.count || ![visible[slot] isEqual:_paths[_current]]);
+	if (_movement == _paths) {
+		_movement = visible;
+		_position = slot;
+	} else {
+		NSUInteger original = _position;
+		NSSet *matches = [NSSet setWithArray:visible];
+		NSMutableArray *chapters = [NSMutableArray arrayWithCapacity:visible.count];
+		for (NSUInteger i = 0; i < _movement.count; ++i) {
+			if (operation.cancelled) return nil;
+			if (i == original) _position = chapters.count;
+			if ([matches containsObject:_movement[i]]) [chapters addObject:_movement[i]];
+		}
+		_movement = chapters.copy;
+	}
+	_paths = visible;
+	_current = slot;
+	if (hidden) {
+		_hiddenSlot = slot;
+		_hiddenChapterSlot = _position;
+		_current = _position = NSNotFound;
+	}
+	if (!outer) _onlyVolume = _paths.count == 1 && _current == 0;
 	return self;
 }
 
@@ -563,7 +643,10 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 	NSUInteger available = count - (_position != NSNotFound);
 	NSUInteger start = _outer ? COSiblingIndex(count, _position, action) : [self indexForAction:action];
 	NSUInteger length = available;
-	if (start == NSNotFound) length = 0;
+	if (_outer && _hiddenChapterSlot != NSNotFound) {
+		length = back ? _hiddenChapterSlot : count - _hiddenChapterSlot;
+		if (length) start = back ? _hiddenChapterSlot - 1 : _hiddenChapterSlot;
+	} else if (start == NSNotFound) length = 0;
 	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
 	if (*offset < length) {
 		NSUInteger index = (start + (back ? count - *offset : *offset)) % count;
@@ -756,6 +839,12 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 @end
 
 @implementation COGridExploration
+
+- (void)renewFilteredSequence
+{
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:_readingSequence.loader outerArchive:[self outerArchive]];
+}
+
 
 - (COImageLoader *)outerArchive
 {

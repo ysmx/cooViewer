@@ -831,3 +831,5 @@
 "No items to display." = "表示できる項目がありません";
 "The original has changed. Reload the Smart Folder." = "元の項目が変わりました。スマートフォルダを再読み込みしてください。";
 "The Smart Folder could not be opened." = "スマートフォルダを開けませんでした。";
+
+"Checking…" = "確認中…";

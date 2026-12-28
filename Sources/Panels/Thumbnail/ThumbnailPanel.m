@@ -1,5 +1,6 @@
 #import "ThumbnailPanel.h"
 #import "CustomWindow.h"
+#import "cooViewer-Swift.h"
 
 @implementation ThumbnailPanel
 
@@ -37,6 +38,12 @@
 
 	// The backdrop fills the display even when the toolbar has to sit below the camera housing.
 	NSView *grid = [self.contentView retain];
+	// Center the nib's toolbar in the same band as the editor, before autoresizing.
+	CGFloat toolbar = NSHeight(grid.bounds) - NSMaxY(matrix.frame);
+	CGFloat offset = floor((COReadingFilterEditor.headerHeight - toolbar) / 2);
+	for (NSView *control in grid.subviews) {
+		if (control != matrix) control.frame = NSOffsetRect(control.frame, 0, -offset);
+	}
 	self.contentView = [[[NSView alloc] initWithFrame:grid.bounds] autorelease];
 	grid.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	[self.contentView addSubview:grid];
@@ -94,6 +101,13 @@
 		grid.frame = content;
 		break;
 	}
+	// Reserve the centered editor's safe area even when the toolbar fits beside the camera.
+	CGFloat top = NSMaxY(self.contentView.bounds);
+	if (!NSIsEmptyRect(housing)) top = MIN(top, NSMinY(housing));
+	if (@available(macOS 11, *)) top = MIN(top, NSMaxY(self.contentView.bounds) - self.contentView.safeAreaInsets.top);
+	NSRect frame = matrix.frame;
+	frame.size.height = MAX(0, top - COReadingFilterEditor.headerHeight - NSMinY(frame));
+	matrix.frame = frame;
 }
 
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen
@@ -116,7 +130,9 @@
 
 - (void)sendEvent:(NSEvent *)theEvent
 {
-	if ([theEvent type] == NSEventTypeKeyDown) {
+	if (target.editingReadingFilter && (theEvent.type == NSEventTypeKeyDown || theEvent.type == NSEventTypeKeyUp)) {
+		[super sendEvent:theEvent];
+	} else if ([theEvent type] == NSEventTypeKeyDown) {
 		[target action:theEvent];
 	} else if (theEvent.type == NSEventTypeKeyUp) {
 		[target endKeyPress:theEvent];
@@ -127,7 +143,7 @@
 
 - (void)scrollWheel:(NSEvent *)theEvent
 {
-	if (setting == 0) {
+	if (target.editingReadingFilter || setting == 0) {
 		return;
 	}
 	[target wheelAction:theEvent];

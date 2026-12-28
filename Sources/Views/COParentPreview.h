@@ -9,7 +9,7 @@
 - (BOOL)prepareForOperation:(NSOperation *)operation;
 @property (nonatomic, readonly) NSString *parentPath;
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
-@property (nonatomic, readonly) NSUInteger selectedSlot;
+@property (nonatomic, readonly) NSUInteger selectedSlot, unknownCount;
 @property (nonatomic, readonly) BOOL readFromLeft;
 @end
 

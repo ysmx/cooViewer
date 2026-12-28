@@ -1224,3 +1224,6 @@
 
 "zTS-oP-Rs1.title" = "Open Smart Folder…";
 "zTS-oP-Rs3.title" = "Reload Smart Folder";
+
+"flt-by-nam.title" = "Filter by Name…";
+"flt-by-clr.title" = "Clear Filter";

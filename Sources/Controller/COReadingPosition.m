@@ -76,6 +76,7 @@
 - (BOOL)canStartSpreadAtIndex:(int)index
 {
 	if (!_loader.supportsSpreads || index < 0 || (NSUInteger)index + 1 >= _items.count) return NO;
+	if ([_loader originalIndex:index + 1] != [_loader originalIndex:index] + 1) return NO;
 	return !_recursive || !_loader.usesImagePages ||
 		[_items[index].stringByDeletingLastPathComponent isEqual:_items[index + 1].stringByDeletingLastPathComponent];
 }

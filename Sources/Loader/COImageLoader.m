@@ -14,6 +14,8 @@ static NSError *COReadError(NSInteger code, NSString *path)
 }
 
 @interface COImageLoader ()
+@property (nonatomic, copy) NSArray *unfilteredBookmarks;
+@property (nonatomic, copy) NSArray *unfilteredMarks;
 @property (nonatomic, readwrite, copy) NSSet<NSString *> *listedFolders;
 @end
 static const NSUInteger COCoverSearchLimit = 4096;
@@ -235,6 +237,9 @@ static BOOL COIsListableFile(COFileKind kind)
 	[displayPath release];
 	[password release];
 	[archiveContainer release];
+	[_readingFilter release];
+	[_unfilteredBookmarks release];
+	[_unfilteredMarks release];
 	[contentPathArray release];
 	[emptyDisplayPaths release];
 	[coverPageCounts release];
@@ -387,6 +392,24 @@ static BOOL COIsListableFile(COFileKind kind)
 		paths = [ViewerFileSort paths:paths sortedByDate:key];
 	}
 	return descending ? paths.reverseObjectEnumerator.allObjects : paths;
+}
+
+- (int)originalIndex:(int)index
+{
+	return _readingFilter ? (int)[_readingFilter originalIndex:index] : index;
+}
+
+- (void)applyReadingFilter:(COReadingFilter *)filter
+{
+	if (!_readingFilter && !filter) return;
+	NSMutableArray *visible = [(filter ? filter.paths : _readingFilter.source) mutableCopy];
+	[contentPathArray release];
+	contentPathArray = visible;
+	[_readingFilter release];
+	_readingFilter = [filter retain];
+	_showsEmptyPlaceholder = visible.count == 0;
+	[emptyDisplayPaths release];
+	emptyDisplayPaths = _showsEmptyPlaceholder ? [[NSMutableArray alloc] initWithObjects:@"", nil] : nil;
 }
 
 - (void)replaceOrder:(NSArray<NSString *> *)paths
@@ -843,6 +866,8 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 {
 	if (thumbnail) *thumbnail = nil;
 	if (index < 0 || index >= self.itemCount) return nil;
+	if (self.showsEmptyPlaceholder && _readingFilter && allowPlaceholder)
+		return [COReadingFilterEditor emptyImageForName:self.displayPath.lastPathComponent query:_readingFilter.query];
 	if (self.showsEmptyPlaceholder) return allowPlaceholder ? [NSImage imageNamed:@"empty"] : nil;
 	NSString *backing = [self itemPathAtIndex:index];
 	NSArray *version = COFileVersion(backing);

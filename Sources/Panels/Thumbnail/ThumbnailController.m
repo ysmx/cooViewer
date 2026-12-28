@@ -89,6 +89,9 @@
 @end
 
 @interface ThumbnailController ()
+@property (nonatomic, readwrite) BOOL editingReadingFilter;
+@property (nonatomic) BOOL controlsVisible;
+@property (nonatomic, assign) NSButton *filterButton, *clearFilterButton;
 @property (nonatomic, retain) COFolderThumbnailLayout *folderLayout, *documentLayout;
 @property (nonatomic, retain) COFolderThumbnailBatch *folderBatch;
 // nil follows the current book. A toolbar choice lasts only for this open grid.
@@ -239,6 +242,23 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 		statusSize.height = MAX(statusSize.height, size.height);
 	}
 	COFitThumbnailTool(stateTextField, statusSize);
+
+	_filterButton = [NSButton buttonWithImage:COReadingFilterEditor.filterImage target:nil action:@selector(showReadingFilter:)];
+	_clearFilterButton = [NSButton buttonWithTitle:@"×" target:nil action:@selector(clearReadingFilter:)];
+	for (NSButton *control in @[_filterButton, _clearFilterButton]) {
+		control.bordered = NO;
+		control.hidden = YES;
+		control.frame = NSMakeRect(NSMinX(nextButton.frame) - 32, NSMidY(nextButton.frame) - 12.5, 25, 25);
+		control.appearance = sortPopUpButton.appearance;
+		control.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+		[nextButton.superview addSubview:control];
+	}
+	_filterButton.font = [NSFont systemFontOfSize:13];
+	_filterButton.cell.lineBreakMode = NSLineBreakByTruncatingTail;
+	_clearFilterButton.font = [NSFont systemFontOfSize:18];
+	_clearFilterButton.toolTip = NSLocalizedStringFromTable(@"flt-by-clr.title", @"MainMenu", @"");
+	_clearFilterButton.accessibilityLabel = _clearFilterButton.toolTip;
+	[self updateReadingFilter:controller.readingFilterQuery editing:NO target:controller];
 }
 
 - (void)showParent:(id)sender
@@ -246,18 +266,49 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 	[self performGridAction:COViewerParentFolder repeating:NO];
 }
 
+- (void)updateReadingFilter:(NSString *)query editing:(BOOL)editing target:(id)target
+{
+	_filterButton.target = _clearFilterButton.target = target;
+	if (!editing) {
+		_filterButton.title = query ?: @"";
+		_filterButton.imagePosition = query.length ? NSImageLeft : NSImageOnly;
+		_filterButton.toolTip = query.length ? query : NSLocalizedStringFromTable(@"flt-by-nam.title", @"MainMenu", @"");
+		_filterButton.accessibilityLabel = _filterButton.toolTip;
+	}
+	if (_editingReadingFilter != editing) {
+		_editingReadingFilter = editing;
+		if (editing) [self endKeyRepeats];
+		// The nib also contains a static sort label and a button background.
+		for (NSView *tool in matrix.superview.subviews) {
+			if (tool != matrix) tool.hidden = editing;
+		}
+		[self refreshPositionKeys];
+	}
+	[self setThumbnailControlsVisible:_controlsVisible];
+	if (!editing && panel.visible) [self updateBookName];
+}
+
 - (void)updateBookName
 {
 	bookNameNeedsUpdate = NO;
-	if (!nameTextField) return;
+	if (!nameTextField || _editingReadingFilter) return;
 	CGFloat edge = NSMinX(nextButton.frame);
 	NSRect housing = [nameTextField.superview convertRect:panel.cameraHousing fromView:nil];
 	if (NSMinY(housing) < NSMaxY(nameTextField.frame) && NSMinX(housing) > NSMinX(nameTextField.frame))
 		edge = MIN(edge, NSMinX(housing));
-	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
-	NSString *name = imageLoader.isPhotoSequence ?
-		[imageLoader displayNameForItem:[self.gridSequence positionAtIndex:self.readerPage - 1].item]
-		: [controller displayNameForBookAtPath:imageLoader.displayPath];
+	// Only use the title's available space. Paging and sort controls stay fixed.
+	BOOL active = _filterButton.title.length != 0;
+	CGFloat room = MAX(25, edge - NSMinX(nameTextField.frame) - 60);
+	CGFloat width = active ? MIN(MIN(200, room), MAX(25, ceil(_filterButton.intrinsicContentSize.width) + 6)) : 25;
+	CGFloat x = edge - width - (active ? 25 : 0) - 8;
+	CGFloat y = NSMidY(nextButton.frame) - 12.5;
+	_filterButton.frame = NSMakeRect(x, y, width, 25);
+	_clearFilterButton.frame = NSMakeRect(x + width, y, active ? 25 : 0, 25);
+	CGFloat available = MAX(0, x - NSMinX(nameTextField.frame) - 4);
+	COReadingSequence *sequence = self.gridSequence;
+	NSString *name = sequence.loader.isPhotoSequence ?
+		[sequence.loader displayNameForItem:[sequence positionAtIndex:self.readerPage - 1].item]
+		: [controller displayNameForBookAtPath:sequence.loader.displayPath];
 	[nameTextField setParentName:controller.parentBookName currentName:name
 		maxWidth:available target:self action:@selector(showParent:)];
 	[nameTextField setMenu:[controller openSameFolderMenuItem]];
@@ -312,7 +363,7 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 	// A layout change updates the legends and conflicts of the displayed
 	// cells, even during a fill. Never derive them from the decoding cursor.
 	for (NSNumber *code in positionCells)
-		positionCells[code].positionKey = [self positionLabelForCode:code.unsignedShortValue];
+		positionCells[code].positionKey = _editingReadingFilter ? 0 : [self positionLabelForCode:code.unsignedShortValue];
 	[matrix setNeedsDisplay:YES];
 	[controller refreshShortcutGuide];
 }
@@ -396,15 +447,15 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 {
 	matrix.selectedShelfPage = imageLoader.isBookShelf ? self.gridPage : 0;
 	[self assignPositionKeysForCount:count];
-	if (imageLoader.searchResults && imageLoader.showsEmptyPlaceholder) {
-		stateTextField.stringValue = imageLoader.searchResults.emptyMessage;
+	if ((imageLoader.searchResults || imageLoader.readingFilter) && imageLoader.showsEmptyPlaceholder) {
+		stateTextField.stringValue = imageLoader.searchResults.emptyMessage ?: NSLocalizedString(@"No matching items.", @"");
 	} else if (_folderBatch) {
 		stateTextField.stringValue = _folderBatch.status;
 	} else if (fillState == COGridBookmarks) {
 		stateTextField.stringValue = bookmarkGridCount
 			? [NSString stringWithFormat:@"%i/%i", nowBookmarkPage, bookmarkGridCount] : NSLocalizedString(@"No Bookmarks", @"");
 	} else {
-		stateTextField.stringValue = [NSString stringWithFormat:@"%i-%i/%i", gridStart + 1, end, (int)pathArray.count];
+		stateTextField.stringValue = [NSString stringWithFormat:@"%i-%i/%i", gridStart + 1, end, (int)imageLoader.pathArray.count];
 	}
 }
 
@@ -443,7 +494,6 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 		bookNameNeedsUpdate = YES;
 		[thumImageArray removeAllObjects];
 	}
-	pathArray = [loader pathArray];
 	imageLoader = loader;
 	self.folderLayout = nil;
 	self.folderBatch = nil;
@@ -498,9 +548,9 @@ static CGFloat COThumbnailScale(void)
 - (NSImage *)loadImage:(int)index originalSize:(NSSize *)originalSize
 {
 	if (originalSize) *originalSize = NSZeroSize;
-	if (index < 0 || index >= pathArray.count) return nil;
+	if (index < 0 || index >= imageLoader.pathArray.count) return nil;
 	if (imageLoader.showsEmptyPlaceholder) return [imageLoader itemAtIndex:index];
-	COThumbnailPage *page = preparedPages[pathArray[index]];
+	COThumbnailPage *page = preparedPages[imageLoader.pathArray[index]];
 	// Synchronous callers can still request a single bitmap outside a grid fill.
 	if (!preparedPages) {
 		NSSize size = matrix.cellSize;
@@ -1008,7 +1058,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 - (void)browsePage:(int)page
 {
 	int all = MAX(1, (int)(matrix.numberOfColumns * matrix.numberOfRows));
-	int index = MAX(0, MIN(page - 1, (int)pathArray.count - 1));
+	int index = MAX(0, MIN(page - 1, (int)imageLoader.pathArray.count - 1));
 	self.gridPage = index + 1;
 	if (self.usesSlotLayout) {
 		if (incomingBatch) {
@@ -1045,19 +1095,19 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 {
 	if (fillState != COGridPages) return;
 	// The reader's empty-state image is not a search hit or a thumbnail.
-	if (imageLoader.searchResults && imageLoader.showsEmptyPlaceholder) {
+	if ((imageLoader.searchResults || imageLoader.readingFilter) && imageLoader.showsEmptyPlaceholder) {
 		[self finishGridFill];
 		return;
 	}
 	int columns = (int)matrix.numberOfColumns, rows = (int)matrix.numberOfRows;
-	if (columns < 1 || rows < 1 || !pathArray.count) {
+	if (columns < 1 || rows < 1 || !imageLoader.pathArray.count) {
 		[self cancelGridFill];
 		return;
 	}
-	now = MAX(0, MIN(now, (int)pathArray.count - 1));
+	now = MAX(0, MIN(now, (int)imageLoader.pathArray.count - 1));
 	gridStart = now;
 	if (!pendingItems) {
-		int end = MIN((int)pathArray.count, now + rows * columns);
+		int end = MIN((int)imageLoader.pathArray.count, now + rows * columns);
 		[self displayGridDetailsForCells:end - now endingAt:end];
 	}
 	[self prepareCell:@{}];
@@ -1069,7 +1119,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	if (fillState != COGridPages) return;
 	[self addThumbnailBackwards:NO bookmark:nil];
 	now++;
-	if (++cellCount >= matrix.numberOfColumns * matrix.numberOfRows || now >= pathArray.count)
+	if (++cellCount >= matrix.numberOfColumns * matrix.numberOfRows || now >= imageLoader.pathArray.count)
 		[self finishGridFill];
 	else [self prepareCell:info];
 }
@@ -1081,7 +1131,7 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 	int index = now;
 	COThumbnailItem *item = [[[COThumbnailItem alloc] init] autorelease];
 	item.bookmark = bookmark;
-	now = COReadThumbnailCell(item, index, (int)pathArray.count, back, self.usesSpreads,
+	now = COReadThumbnailCell(item, index, (int)imageLoader.pathArray.count, back, self.usesSpreads,
 		^NSImage *(int page, NSSize *size) { return [self loadImage:page originalSize:size]; },
 		^BOOL(NSSize size, int page, BOOL previous) { return [controller canPairThumbnailSize:size page:page withPrevious:previous]; });
 	item.firstIndex = MIN(index, now);
@@ -1113,8 +1163,8 @@ static NSUInteger COInitialBookmarkIndex(NSArray *bookmarks, int page, BOOL endi
 - (NSString *)thumbnailNameAtIndex:(int)index
 {
 	if (imageLoader.searchResults && index >= 0 && index < imageLoader.realItemCount)
-		return [imageLoader displayNameForItem:pathArray[index]];
-	return [imageLoader isCoverAtIndex:index] ? [pathArray[index] lastPathComponent] : [imageLoader sectionAtIndex:index];
+		return [imageLoader displayNameForItem:imageLoader.pathArray[index]];
+	return [imageLoader isCoverAtIndex:index] ? [imageLoader.pathArray[index] lastPathComponent] : [imageLoader sectionAtIndex:index];
 }
 
 static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NSString *lastMark)
@@ -1203,7 +1253,10 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 
 -(void)setThumbnailControlsVisible:(BOOL)visible
 {
-	BOOL hidden = !visible;
+	_controlsVisible = visible;
+	BOOL hidden = !visible || _editingReadingFilter;
+	_filterButton.hidden = hidden;
+	_clearFilterButton.hidden = hidden || !_filterButton.title.length;
 	[sortPopUpButton setHidden:hidden];
 	[sortDescendingButton setHidden:hidden];
 	[stateTextField setHidden:hidden];
@@ -1299,7 +1352,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 			![_folderLayout canPairItem:index withPrevious:YES]) return 0;
 		return [_folderLayout imageIndexForItem:index] + 1;
 	}
-	if (pathArray.count < 2 || (!cell.paired && [cell.position.sequence pairingStartForIndex:index] < 0)) return 0;
+	if (imageLoader.pathArray.count < 2 || (!cell.paired && [cell.position.sequence pairingStartForIndex:index] < 0)) return 0;
 	return index + 1;
 }
 
@@ -1411,7 +1464,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 {
 	if (![panel isVisible]) return;
 	int capacity = (int)(matrix.numberOfColumns * matrix.numberOfRows);
-	int count = (int)pathArray.count;
+	int count = (int)imageLoader.pathArray.count;
 	if (capacity < 1 || !count) return;
 	BOOL forward = command.action == 0;
 	COGridMove intent = forward ? COGridForward : COGridBackward;
@@ -1535,14 +1588,14 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		case 4: case 5: {
 			BOOL last = action == 4;
 			if (self.usesSlotLayout) {
-				int selected = bookmarkMode ? -1 : last ? (int)pathArray.count - 1 : 0;
+				int selected = bookmarkMode ? -1 : last ? (int)imageLoader.pathArray.count - 1 : 0;
 				[self browseFolderAtOrdinal:last ? INT_MAX : 0 selected:selected];
 			} else if (bookmarkMode) {
 				int target = last ? MAX(1, bookmarkGridCount) : 1;
 				nowBookmarkPage = target;
 				[self setBookmarkImageCellsAroundPage:0];
 			} else {
-				int target = last ? (int)pathArray.count : 1;
+				int target = last ? (int)imageLoader.pathArray.count : 1;
 				[self browsePage:target];
 			}
 			break;
@@ -1583,7 +1636,7 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		return;
 	}
 	int capacity = MAX(1, (int)(matrix.numberOfRows * matrix.numberOfColumns));
-	now = MIN(ordinal, MAX(0, (int)pathArray.count - 1) / capacity) * capacity;
+	now = MIN(ordinal, MAX(0, (int)imageLoader.pathArray.count - 1) / capacity) * capacity;
 	self.gridPage = now + 1;
 	[self setImageCells:NO];
 }
@@ -1607,6 +1660,10 @@ static NSString *COThumbnailLabel(COThumbnailItem *item, NSString *firstMark, NS
 		COThumbnailCell *cell = cMod == 0 ? positionCells[@(event.keyCode)] : nil;
 		if (cell.positionKey) {
 			if (!event.isARepeat) [self openCell:cell];
+			return;
+		}
+		if (cMod == COKeyModifierCommand && character == 'f') {
+			if (!event.isARepeat) [controller showReadingFilter:self];
 			return;
 		}
 		if (cMod == COKeyModifierCommand && character == 'w') {

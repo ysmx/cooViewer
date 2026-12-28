@@ -331,6 +331,12 @@
                                     <action selector="performViewerMenuAction:" target="484" id="2269"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Filter by Name…" keyEquivalent="f" id="flt-by-nam">
+                                <connections><action selector="showReadingFilter:" target="484" id="flt-ac-nam"/></connections>
+                            </menuItem>
+                            <menuItem title="Clear Filter" id="flt-by-clr">
+                                <connections><action selector="clearReadingFilter:" target="484" id="flt-ac-clr"/></connections>
+                            </menuItem>
                             <menuItem title="Sort By" id="2235">
                                 <menu key="submenu" title="Sort By" id="2236">
                                     <items>

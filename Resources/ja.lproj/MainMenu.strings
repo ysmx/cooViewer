@@ -1246,3 +1246,6 @@
 
 "zTS-oP-Rs1.title" = "スマートフォルダを開く…";
 "zTS-oP-Rs3.title" = "スマートフォルダを再読み込み";
+
+"flt-by-nam.title" = "絞り込む…";
+"flt-by-clr.title" = "絞り込みを解除";

@@ -36,6 +36,7 @@
 	[infoStringTimer invalidate];
 	[self releaseAppearance];
 	[pageStringAttr release];
+	[readingFilter release];
 	[pageString release];
 	[infoString release];
 	[super dealloc];
@@ -125,6 +126,46 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	}];
 }
 
+- (void)setReadingFilter:(NSString *)query fullscreen:(BOOL)fullscreen
+{
+	if (!query.length) query = nil;
+	if (!query && !readingFilter) return;
+	if ([readingFilter isEqualToString:query] && readingFilterFullscreen == fullscreen) return;
+	NSString *updated = [query copy];
+	[readingFilter release];
+	readingFilter = updated;
+	readingFilterFullscreen = fullscreen;
+	[self setNeedsDisplayInRect:pageStringRect];
+	if (!autoHidedPageString) [self setNeedsDisplayInRect:self.pageStringRect];
+	[self setNeedsDisplayInRect:filterMarkRect];
+	if (!autoHidedPageBar) [self setNeedsDisplayInRect:[self filterMarkForBar:self.pageBarRect]];
+	if (infoString) {
+		[self setNeedsDisplayInRect:infoStringRect];
+		[self setNeedsDisplayInRect:self.infoStringRect];
+	}
+}
+
+- (ReadingFilterLabel *)filterLabelForFrame:(NSRect)frame
+{
+	if (!readingFilter || !pageString) return nil;
+	// Measure against the original bar position, independent of the filter suffix.
+	NSRect bar = [controller indicator] ? [self pageBarLayoutRectForContentFrame:frame avoidPageString:YES] : NSZeroRect;
+	return [ViewerAccessoryGeometry filterLabelForPage:pageString query:readingFilter fullscreen:readingFilterFullscreen
+												 frame:frame margin:pageMargin position:pageStringPosition bar:bar];
+}
+
+- (NSRect)filterMarkForBar:(NSRect)bar
+{
+	if (!readingFilter || pageString) return NSZeroRect;
+	return [ViewerAccessoryGeometry filterMarkForBar:bar bounds:self.bounds position:pageBarPosition];
+}
+
+- (NSRect)paintedBarBounds
+{
+	NSRect bar = self.pageBarRect;
+	return NSUnionRect(NSIsEmptyRect(bar) ? bar : NSInsetRect(bar, -5, -5), [self filterMarkForBar:bar]);
+}
+
 - (void)mouseMoved:(NSEvent *)theEvent
 {
     NSPoint lensOldPoint;
@@ -145,7 +186,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
         }
 		
 		if (shouldDisplayPageBar) {
-			updateRect = [self pageBarRect];
+			updateRect = [self paintedBarBounds];
 		}
 		if (shouldDisplayPageString) {
 			NSRect rect = [self pageStringRect];
@@ -414,7 +455,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 		[self setNeedsDisplayInRect:pageBarStringRect];
 		pageBarStringRect = NSZeroRect;
 	}
-	if (!autoHidedPageBar) [self setNeedsDisplayInRect:[self pageBarRect]];
+	if (!autoHidedPageBar) [self setNeedsDisplayInRect:[self paintedBarBounds]];
 	if (!autoHidedPageString) [self setNeedsDisplayInRect:[self pageStringRect]];
 }
 
@@ -423,6 +464,12 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	// Keep the painted bounds until the next draw so we can erase the old layout.
 	BOOL hasImage = [imageView image] != nil || [controller isBookShelf];
 	pageBarRect = hasImage && !autoHidedPageBar ? [self pageBarRect] : NSZeroRect;
+	filterMarkRect = [self filterMarkForBar:pageBarRect];
+	if (!NSIsEmptyRect(filterMarkRect)) {
+		[pageBarBGColor setFill];
+		[[NSBezierPath bezierPathWithOvalInRect:filterMarkRect] fill];
+		[ViewerAccessoryGeometry drawFilterMarkInRect:filterMarkRect color:pageBarFontColor];
+	}
 	if (!NSIsEmptyRect(pageBarRect)) {
 		NSRect innerRect = NSInsetRect(pageBarRect, 1, 1);
 		NSBezierPath *base = [ViewerAccessoryGeometry pageCapsule:innerRect];
@@ -477,8 +524,14 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 		pageMoverRect = NSZeroRect;
 	}
 	
-	pageStringRect = hasImage && pageString && !autoHidedPageString ? [self pageStringRect] : NSZeroRect;
-	if (!NSIsEmptyRect(pageStringRect)) {
+	BOOL showPage = hasImage && pageString && !autoHidedPageString;
+	ReadingFilterLabel *label = showPage ? [self filterLabelForFrame:self.frame] : nil;
+	pageStringRect = NSZeroRect;
+	if (label) pageStringRect = label.rect;
+	else if (showPage && !readingFilter) pageStringRect = self.pageStringRect;
+	if (label) {
+		[ViewerAccessoryGeometry drawFilterLabel:label color:textFontColor background:textBGColor border:textBorderColor];
+	} else if (!NSIsEmptyRect(pageStringRect)) {
 		[ViewerAccessoryGeometry drawPageString:pageString atPoint:pageStringRect.origin background:textBGColor border:textBorderColor];
 	}
 	infoStringRect = hasImage && infoString ? [self infoStringRect] : NSZeroRect;
@@ -618,6 +671,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 - (void)setPageString:(NSString *)string reveal:(BOOL)reveal
 {
 	if (!string && !pageString) return;
+	BOOL markChanged = readingFilter && ((string == nil) != (pageString == nil));
 	NSAttributedString *updated = string ? [[NSAttributedString alloc] initWithString:string attributes:pageStringAttr] : nil;
 	[pageString release];
 	pageString = updated;
@@ -632,7 +686,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	}
 
 	// Changing the number can move both the bar and a live notice.
-	if (!autoHidedPageBar && [controller indicator] && !NSEqualRects(pageBarRect, [self pageBarRect])) {
+	if (markChanged || (!autoHidedPageBar && [controller indicator] && !NSEqualRects(pageBarRect, [self pageBarRect]))) {
 		[self invalidatePageBar];
 	}
 	if (infoString) {
@@ -653,22 +707,31 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 
 -(NSRect)pageStringLayoutRectForContentFrame:(NSRect)contentFrame
 {
+	if (readingFilter) {
+		ReadingFilterLabel *label = [self filterLabelForFrame:contentFrame];
+		return label ? label.rect : NSZeroRect;
+	}
 	return [ViewerAccessoryGeometry pageStringLayoutRectWithContentFrame:contentFrame string:pageString margin:pageMargin position:pageStringPosition];
 }
 
 #pragma mark pageBar
 - (void)invalidatePageBar
 {
+	[self setNeedsDisplayInRect:filterMarkRect];
 	[self setNeedsDisplayInRect:NSIntegralRect(pageBarRect)];
 	[self setNeedsDisplayInRect:pageBarStringRect];
 	if (!autoHidedPageBar && [controller indicator]) {
-		[self setNeedsDisplayInRect:NSIntegralRect([self pageBarRect])];
+		[self setNeedsDisplayInRect:NSIntegralRect([self paintedBarBounds])];
 		if ([self isMouseInPageBar]) [self setNeedsDisplay:YES];
 	}
 }
 
 - (void)pageBarVisibilityDidChange
 {
+	if (readingFilter && pageString && !autoHidedPageString) {
+		[self setNeedsDisplayInRect:pageStringRect];
+		[self setNeedsDisplayInRect:self.pageStringRect];
+	}
 	if ([controller indicator] && autoHidePageBar) {
 		autoHidedPageBar = NO;
 		[self restartAutoHideTimer];

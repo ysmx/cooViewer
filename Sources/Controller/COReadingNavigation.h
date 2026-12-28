@@ -3,7 +3,7 @@
 #import "COReadingSettings.h"
 
 @class COReadingSequence, COReadingPosition, COThumbnailPage, COFolderViewState;
-@class COFolderThumbnailBatch;
+@class COFolderThumbnailBatch, COSmartQuery, COSiblingOrder;
 
 typedef NS_ENUM(NSInteger, COOpenPurpose) {
 	COOpenNew, COOpenNamedSibling, COOpenSequential, COOpenRestore, COOpenExplore
@@ -116,8 +116,12 @@ typedef BOOL (^COSearchFilter)(NSString *path);
 - (NSString *)selectionAfterReload:(COSearchResults *)results selected:(NSString *)path;
 @end
 
-// An immutable parent snapshot for the preview and sibling discovery workers.
+// Configure before handing the parent snapshot to a preview or sibling worker.
 @interface COFolderOrder : NSObject
+@property (nonatomic, strong) COSmartQuery *smartQuery;
+- (COFolderOrder *)orderWithSmartQuery:(COSmartQuery *)query;
+- (COSiblingOrder *)siblingOrderWithOrderedPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
+	outer:(COSiblingOrder *)outer images:(NSArray<NSString *> *)images operation:(NSOperation *)operation;
 @property (nonatomic, readonly) NSString *path;
 @property (nonatomic, readonly) BOOL readFromLeft;
 - (instancetype)initWithPath:(NSString *)path defaults:(NSUserDefaults *)defaults folderState:(COFolderViewState *)state;

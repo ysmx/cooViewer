@@ -1,4 +1,5 @@
 #import "COParentPreview.h"
+#import "COReadingNavigationInternal.h"
 #import "COCoverDrawing.h"
 #import "Controller.h"
 #import "COSavedSearch.h"
@@ -72,6 +73,16 @@
 		index = [entries indexOfObjectPassingTest:^BOOL(NSString *entry, NSUInteger i, BOOL *stop) {
 			return [entry.precomposedStringWithCanonicalMapping isEqual:normalized];
 		}];
+		if (_order.smartQuery && index != NSNotFound) {
+			entries = [_order visiblePaths:entries index:&index unknown:&_unknownCount operation:operation];
+			if (!entries || operation.cancelled) return NO;
+			if (!entries.count) {
+				_paths = @[];
+				_selectedSlot = NSNotFound;
+				return YES;
+			}
+			index = MIN(index, entries.count - 1);
+		}
 	}
 	if (operation.cancelled || index >= entries.count) return NO;
 	_first = index / 6 * 6;
@@ -109,7 +120,7 @@
 	item.book = !item.folder && ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot));
 	if (_loader.searchResults) item.title = [_loader displayNameForItem:path];
 	else if (item.book || item.folder)
-		item.title = slot == _selectedSlot ? _child.lastPathComponent : path.lastPathComponent;
+		item.title = slot == _selectedSlot && (_archive || !_order.smartQuery) ? _child.lastPathComponent : path.lastPathComponent;
 	return item;
 }
 
@@ -200,8 +211,10 @@ typedef struct {
 
 - (id)accessibilityValue
 {
-	return _listing.paths.count ? [self.accessibilitySelectedChildren.firstObject accessibilityLabel] :
-		NSLocalizedString(@"No matching items.", @"");
+	if (_listing.paths.count) return [self.accessibilitySelectedChildren.firstObject accessibilityLabel];
+	if (_listing.unknownCount) return [NSString stringWithFormat:@"%@ %lu", NSLocalizedString(@"unknown", @""),
+		(unsigned long)_listing.unknownCount];
+	return NSLocalizedString(@"No matching items.", @"");
 }
 
 - (void)drawRect:(NSRect)dirtyRect

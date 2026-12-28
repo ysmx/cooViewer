@@ -7,5 +7,8 @@
 - (instancetype)initWithImagesInListing:(COImageLoader *)listing recursive:(BOOL)recursive;
 - (void)applyInitialSort:(NSInteger)mode descending:(BOOL)descending;
 - (void)sortBy:(int)mode descending:(BOOL)descending;
+- (void)applyReadingFilter:(COReadingFilter *)filter;
+@property (nonatomic, copy) NSArray *unfilteredBookmarks;
+@property (nonatomic, copy) NSArray *unfilteredMarks;
 - (void)replaceOrder:(NSArray<NSString *> *)paths;
 @end

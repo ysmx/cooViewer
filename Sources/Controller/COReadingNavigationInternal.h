@@ -7,6 +7,12 @@
 - (COSearchRoute *)keepingLocationOf:(COSearchRoute *)current;
 @end
 
+@interface COFolderOrder (Projection)
+// On return, index is the number of visible items preceding the original item.
+- (NSArray<NSString *> *)visiblePaths:(NSArray<NSString *> *)paths index:(NSUInteger *)index
+	unknown:(NSUInteger *)unknown operation:(NSOperation *)operation;
+@end
+
 @interface COSiblingOrder (Search)
 - (COSiblingOrder *)updatingSearchRoute:(COSearchRoute *)route;
 @end
@@ -52,6 +58,8 @@ typedef NS_ENUM(NSInteger, COGridSettingsChange) {
 // Browsing a directory or the pages in one of its documents never replaces
 // the reader. A position becomes a reading destination only on confirmation.
 @interface COGridExploration : NSObject <COReadingContext>
+- (void)renewFilteredSequence;
+@property (nonatomic, copy) NSDictionary *smartMatches;
 @property (nonatomic, copy) NSArray<NSDictionary *> *parents;
 @property (nonatomic, strong) COSearchRoute *searchRoute;
 @property (nonatomic, copy) NSArray<NSString *> *pairings;
