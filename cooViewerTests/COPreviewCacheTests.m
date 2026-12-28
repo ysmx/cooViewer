@@ -1,6 +1,7 @@
 #import <XCTest/XCTest.h>
 #import "COPreviewCache.h"
 #import "COImageLoader.h"
+#import "COSmartQuery.h"
 #import "PreferenceController.h"
 
 @interface PreferenceController (PreviewTesting)
@@ -293,6 +294,40 @@
 		for (NSString *page in book.pathArray.reverseObjectEnumerator)
 			XCTAssertNotNil([book thumbnailForItem:page pixels:pixels originalSize:NULL coverPath:NULL]);
 		XCTAssertEqual(book.reads, 0);
+	}
+}
+
+- (void)testFilteredMosaicSelectsBeforeLimitingAndKeepsOrdinaryCover
+{
+	for (int i = 0; i < 8; ++i)
+		[self copyFixture:@"01.png" to:[NSString stringWithFormat:@"shelf/album/%d.png", i]];
+	NSString *hit = [self copyFixture:@"02.png" to:@"shelf/album/hit.png"];
+	NSString *folder = hit.stringByDeletingLastPathComponent;
+	NSString *nested = [self copyFixture:@"03.png" to:@"shelf/album/sub/hit2.png"];
+	[self copyFixture:@"03.png" to:@"shelf/album/skip/hit3.png"];
+	COImageLoader *loader = [self open:folder.stringByDeletingLastPathComponent];
+	NSArray *(^tiles)(NSString *) = ^NSArray *(NSString *condition) {
+		COSmartQuery *query = condition ? [[COSmartQuery alloc] initWithString:condition] : nil;
+		return [loader folderTilesAtPath:folder cover:nil pixelLimit:48 operation:[NSOperation new]
+			resuming:nil query:query progress:nil];
+	};
+	NSArray *ordinary = [tiles(nil) valueForKey:@"coverPath"];
+	XCTAssertEqual(ordinary.count, 6);
+	XCTAssertEqualObjects([tiles(@"hit -skip") valueForKey:@"coverPath"], (@[hit, nested]));
+	XCTAssertEqual(tiles(@"album").count, 0);
+	XCTAssertEqual(tiles(@".png").count, 6);
+	XCTAssertEqualObjects([tiles(nil) valueForKey:@"coverPath"], ordinary);
+}
+
+- (void)testFilteredMosaicChecksPagesInsideBooks
+{
+	NSString *book = [self copyFixture:@"sample.zip" to:@"shelf/album/story.zip"];
+	NSString *folder = book.stringByDeletingLastPathComponent;
+	COImageLoader *loader = [self open:folder.stringByDeletingLastPathComponent];
+	for (NSString *word in @[@"02", @"story"]) {
+		NSArray *tiles = [loader folderTilesAtPath:folder cover:nil pixelLimit:48 operation:[NSOperation new]
+			resuming:nil query:[[COSmartQuery alloc] initWithString:word] progress:nil];
+		XCTAssertEqual(tiles.count, [word isEqual:@"02"] ? 1u : 0u);
 	}
 }
 

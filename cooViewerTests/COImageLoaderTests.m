@@ -263,7 +263,7 @@
 	COImageLoader *parent = [[COImageLoader alloc] initWithPath:root readSubFolder:NO controller:nil];
 	COImageSource *cover = [parent.requests sourceForItem:folder priority:COReadSelected owner:nil];
 	XCTAssertEqualObjects(cover.coverPath, expected.firstObject);
-	NSArray *tiles = [parent folderTilesAtPath:folder cover:cover pixelLimit:48 operation:nil resuming:nil progress:nil];
+	NSArray *tiles = [parent folderTilesAtPath:folder cover:cover pixelLimit:48 operation:nil resuming:nil query:nil progress:nil];
 	XCTAssertEqualObjects([tiles valueForKey:@"coverPath"], [expected subarrayWithRange:NSMakeRange(0, 6)]);
 	XCTAssertEqualObjects([parent folderItemCountForItem:folder], @32);
 }

@@ -1,4 +1,4 @@
-@class COReadingFilter;
+@class COReadingFilter, COSmartQuery;
 #import <Cocoa/Cocoa.h>
 #import "COImageRequests.h"
 #import "COPDFImage.h"
@@ -123,7 +123,7 @@ typedef NS_ENUM(NSInteger, COFolderContent) {
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress;
 // Each tile retains its reduced pixels and the identity of the file they came from.
 - (NSArray<COImageSource *> *)folderTilesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
-									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row
+									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row query:(COSmartQuery *)query
 									 progress:(void (^)(NSArray<COImageSource *> *))progress;
 // Uses the captured item, never the mutable sort order or the reader's PDF cursor.
 - (NSImage *)thumbnailForItem:(NSString *)item pixels:(NSSize)pixels originalSize:(NSSize *)originalSize

@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 
-@class COImageLoader, COImageSource;
+@class COImageLoader, COImageSource, COSmartQuery;
 
 enum { COFolderPreviewMaxSamples = 6 };
 
@@ -27,7 +27,7 @@ typedef struct {
 - (NSArray<COImageSource *> *)shelfTilesForItem:(NSString *)item;
 - (void)restoreShelfTiles:(NSArray<COImageSource *> *)tiles forItem:(NSString *)item complete:(BOOL)complete;
 - (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view
-							 cover:(COImageSource *)cover start:(BOOL)start;
+							 cover:(COImageSource *)cover query:(COSmartQuery *)query start:(BOOL)start;
 - (void)cancelOutsidePaths:(NSSet<NSString *> *)paths inView:(NSView *)view;
 - (void)clear;
 @end

@@ -3599,6 +3599,13 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 				}
 				[target->readingQuery release]; target->readingQuery = [text copy];
 				[target->smartQuery release]; target->smartQuery = [query retain];
+				// A saved search may keep the same folders while their matching pages change.
+				if (route && target.navigationSequence.loader.listedFolders.count &&
+					target.navigationSequence.loader.searchResults) {
+					[target clearShelfCovers];
+					if (target.activeGrid) [target->thumController refreshGridAtPage:target.filterAnchor + 1];
+					else [target->imageView setNeedsDisplay:YES];
+				}
 				[target->parentPreview cancel];
 				[target invalidateSiblingMenu];
 				COImageLoader *next = replacement ?: reader;
@@ -4705,7 +4712,7 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	// its cancelled request just because it is passing through the view.
 	BOOL start = view != imageView || (![thumController isVisible] &&
 		(!imageView.isShelfMoving || abs(index - self.co_firstImagePageIndex) <= self.shelfColumns / 2));
-	return [folderPreviews previewAtIndex:index loader:loader inView:view cover:cover start:start];
+	return [folderPreviews previewAtIndex:index loader:loader inView:view cover:cover query:smartQuery start:start];
 }
 
 - (void)cancelFolderPreviewsInView:(NSView *)view

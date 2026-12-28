@@ -7,6 +7,7 @@ static const NSInteger COShelfTileLimit = 320;
 @interface COFolderPreview ()
 @property (nonatomic) NSNumber *itemCount;
 @property (nonatomic, copy) NSArray<NSImage *> *samples;
+@property (nonatomic) BOOL filtered;
 @property (nonatomic, copy) NSArray<COImageSource *> *tiles;
 // Pending and paused previews accept observers. A complete one is immutable.
 @property (nonatomic) NSHashTable<NSView *> *observers;
@@ -95,6 +96,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 
 - (COFolderPreviewLayout)thumbnailLayoutInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
 {
+	if (_filtered && !_samples.count) image = [NSImage imageNamed:NSImageNameFolder];
 	COFolderPreviewLayout layout = {0};
 	NSInteger count = _samples.count ? MIN(COFolderPreviewMaxSamples, _samples.count) : (image ? 1 : 0);
 	if (!count || NSIsEmptyRect(rect)) return layout;
@@ -136,6 +138,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 
 - (void)drawLayout:(COFolderPreviewLayout)layout fallback:(NSImage *)image flipped:(BOOL)flipped
 {
+	if (_filtered && !_samples.count) image = [NSImage imageNamed:NSImageNameFolder];
 	NSArray *items = _samples.count ? _samples : (image ? @[image] : @[]);
 	for (NSInteger i = 0; i < MIN(COFolderPreviewMaxSamples, items.count); i++) {
 		NSRect tile = layout.tiles[i];
@@ -151,6 +154,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 
 - (void)drawInRect:(NSRect)rect fallback:(NSImage *)image readFromLeft:(BOOL)ltr flipped:(BOOL)flipped
 {
+	if (_filtered && !_samples.count) image = [NSImage imageNamed:NSImageNameFolder];
 	NSInteger count = _samples.count ? MIN(COFolderPreviewMaxSamples, _samples.count) : (image ? 1 : 0);
 	if (!count || NSIsEmptyRect(rect)) return;
 	NSInteger columns = MIN(count, 3), rows = count > 3 ? 2 : 1;
@@ -244,7 +248,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 }
 
 - (COFolderPreview *)previewAtIndex:(int)index loader:(COImageLoader *)loader inView:(NSView *)view
-							 cover:(COImageSource *)cover start:(BOOL)start
+							 cover:(COImageSource *)cover query:(COSmartQuery *)query start:(BOOL)start
 {
 	if (!loader.listedFolders.count || index < 0 || index >= loader.itemCount) return nil;
 	NSString *path = [loader itemNameAtIndex:index];
@@ -258,7 +262,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 		CGFloat side = MAX(cell.width / 3, cell.height / 2) * MAX(1, view.window.backingScaleFactor);
 		limit = MIN(COShelfTileLimit, MAX(48, ceil(side)));
 	}
-	NSArray *key = @[path, @(limit)];
+	NSArray *key = query ? @[path, @(limit), query] : @[path, @(limit)];
 	COFolderPreview *preview = [self previewForKey:key];
 	if (!preview) {
 		preview = [[COFolderPreview alloc] initWithSamples:nil];
@@ -267,6 +271,7 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 	// Grid cells retain their own preview. The shelf draws directly, so its
 	// visible row must survive NSCache eviction and a change of display order.
 	if (view && !grid && start) _visibleShelf[key] = preview;
+	preview.filtered = query != nil;
 	preview.itemCount = [loader folderItemCountForItem:path];
 	// The worker can be released before the main queue accepts its last row.
 	if (start && !_loading[key] && preview.observers) {
@@ -292,11 +297,11 @@ static NSSize COFitFolderSample(NSSize sample, NSSize tile)
 			}];
 		};
 		// Keep the specific first sample across queueing and cache eviction.
-		COImageSource *first = cover ?: [loader.requests recentSourceForItem:path];
+		COImageSource *first = query ? nil : cover ?: [loader.requests recentSourceForItem:path];
 		NSArray *row = preview.tiles;
 		[load addExecutionBlock:^{
 			@autoreleasepool {
-				NSArray *tiles = [loader folderTilesAtPath:path cover:first pixelLimit:limit operation:request resuming:row
+				NSArray *tiles = [loader folderTilesAtPath:path cover:first pixelLimit:limit operation:request resuming:row query:query
 					progress:^(NSArray *ready) { publish(ready, NO); }];
 				if (!request.cancelled) publish(tiles, YES);
 			}

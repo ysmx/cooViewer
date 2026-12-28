@@ -108,11 +108,15 @@
 	if (source == NSNotFound) return nil;
 	int index = (int)source;
 	if ([_loader.listedFolders containsObject:path]) {
-		NSArray *samples = [_loader folderSamplesAtPath:path cover:nil pixelLimit:240 operation:operation progress:nil];
+		NSArray *tiles = [_loader folderTilesAtPath:path cover:nil pixelLimit:240 operation:operation
+			resuming:nil query:_order.smartQuery progress:nil];
+		NSArray *samples = [tiles valueForKey:@"image"];
 		item.itemCount = [_loader folderItemCountForItem:path];
 		item.folder = [[COFolderPreview alloc] initWithSamples:samples];
 	}
-	if (!item.folder.samples.count && !operation.cancelled) {
+	if (item.folder && _order.smartQuery && !item.folder.samples.count) {
+		item.image = [NSImage imageNamed:NSImageNameFolder];
+	} else if (!item.folder.samples.count && !operation.cancelled) {
 		item.image = [_loader.requests previewForItem:path pixels:NSMakeSize(640, 640)
 			priority:COReadPreview owner:operation].image ?: [NSImage imageNamed:@"broken"];
 	}

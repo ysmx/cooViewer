@@ -3,6 +3,7 @@
 #import "Controller.h"
 #import "COImageOrder.h"
 #import "COSavedSearch.h"
+#import "COSmartQuery.h"
 #import "cooViewer-Swift.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -527,7 +528,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 // use it up. In particular, a partial search is never evidence of emptiness.
 - (COFolderSearch)visitBookFiles:(NSString *)directory depth:(NSUInteger)depth remaining:(NSUInteger *)remaining
 						  limit:(NSUInteger)limit operation:(NSOperation *)operation countItems:(BOOL)countItems reliable:(BOOL *)reliable
-						  match:(BOOL (^)(NSString *))match
+						  query:(COSmartQuery *)query match:(BOOL (^)(NSString *))match
 {
 	if (operation.cancelled || [self shouldCancelContentLoad]) return COFolderCancelled;
 	countItems = countItems && ![self folderItemCountForItem:directory];
@@ -580,11 +581,12 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		NSString *path = [directory stringByAppendingPathComponent:entry.lastPathComponent];
 		COFileKind kind = COEntryKind(path, values);
 		if (kind != COFileDirectory && !COIsListableFile(kind)) continue;
+		if (query && kind == COFileDirectory && ![query allowsDescentInto:path]) continue;
 		if (!*remaining) return COFolderIncomplete;
 		--*remaining;
 		if (kind == COFileDirectory) {
 			COFolderSearch child = [self visitBookFiles:path depth:depth - 1 remaining:remaining
-				limit:1 operation:operation countItems:NO reliable:reliable match:match];
+				limit:1 operation:operation countItems:NO reliable:reliable query:query match:match];
 			if (child == COFolderCancelled) return child;
 			if (child == COFolderIncomplete) result = child;
 			if (child != COFolderFound) continue;
@@ -613,7 +615,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	// Reproduce cover selection, including failures inside the same child
 	// directory. Only a successful cover consumes that child's mosaic slot.
 	COFolderSearch result = [self visitBookFiles:path depth:32 remaining:&budget limit:limit
-		operation:operation countItems:countItems reliable:&reliable match:^BOOL(NSString *candidate) {
+		operation:operation countItems:countItems reliable:&reliable query:nil match:^BOOL(NSString *candidate) {
 			if (!reliable) return YES;
 			if (index < versions.count) {
 				if (![versions[index] isEqual:COFileVersion(candidate)]) {
@@ -631,7 +633,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 - (BOOL)containsBookAtPath:(NSString *)directory operation:(NSOperation *)operation
 {
 	NSUInteger budget = COCoverSearchLimit;
-	COFolderSearch state = [self visitBookFiles:directory depth:32 remaining:&budget limit:1 operation:operation countItems:NO reliable:NULL match:nil];
+	COFolderSearch state = [self visitBookFiles:directory depth:32 remaining:&budget limit:1 operation:operation countItems:NO reliable:NULL query:nil match:nil];
 	// The directory is a real navigation target even if a preview cannot yet be found.
 	return state == COFolderFound || state == COFolderIncomplete;
 }
@@ -674,7 +676,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 }
 
 - (NSImage *)coverAtPath:(NSString *)path pixelSize:(NSSize)size thumbnail:(NSImage **)thumbnail
-			   pageCount:(NSNumber **)count retry:(BOOL *)retry
+			   pageCount:(NSNumber **)count retry:(BOOL *)retry query:(COSmartQuery *)query operation:(NSOperation *)operation
 {
 	if ([COImageLoader isBookPath:path]) {
 		// Browsing a folder must not prompt for passwords for unopened books.
@@ -695,7 +697,8 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 			}
 		}
 		for (int i = 0; i < MIN(book.realItemCount, (int)COCoverSearchLimit); ++i) {
-			if ([self shouldCancelContentLoad]) break;
+			if (operation.cancelled || [self shouldCancelContentLoad]) break;
+			if (query && ![query matchesPage:[book itemNameAtIndex:i] inBook:path]) continue;
 			NSImage *image = [book itemAtIndex:i allowPlaceholder:NO thumbnailPixelSize:size thumbnail:thumbnail];
 			if (image) {
 				if (count) *count = @(book.realItemCount);
@@ -725,7 +728,7 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 		// Zero is an observed empty book. A missing count means no book
 		// was read, so a failed image must remain retryable.
 		NSNumber *pages = nil;
-		NSImage *image = [self coverAtPath:path pixelSize:size thumbnail:thumbnail pageCount:&pages retry:NULL];
+		NSImage *image = [self coverAtPath:path pixelSize:size thumbnail:thumbnail pageCount:&pages retry:NULL query:nil operation:nil];
 		if (pages || !image) [self setCoverPageCount:pages.intValue forItem:path];
 		if (emptyBook) *emptyBook = [pages isEqual:@0];
 		return image;
@@ -736,10 +739,10 @@ static NSImage *COPNGThumbnail(NSImage *original, NSString *path, NSData *data, 
 	__block NSImage *cover = nil;
 	NSUInteger budget = COCoverSearchLimit;
 	COFolderSearch result = [self visitBookFiles:path depth:32 remaining:&budget limit:1 operation:nil
-		countItems:NO reliable:&reliable match:^BOOL(NSString *candidate) {
+		countItems:NO reliable:&reliable query:nil match:^BOOL(NSString *candidate) {
 			NSArray *before = COFileVersion(candidate);
 			BOOL retry = NO;
-			cover = [self coverAtPath:candidate pixelSize:size thumbnail:thumbnail pageCount:NULL retry:&retry];
+			cover = [self coverAtPath:candidate pixelSize:size thumbnail:thumbnail pageCount:NULL retry:&retry query:nil operation:nil];
 			if (retry || ![before isEqual:COFileVersion(candidate)]) reliable = NO;
 			if (reliable) [versions addObject:before];
 			if (cover && coverPath) *coverPath = candidate;
@@ -819,32 +822,44 @@ static NSImage *COReducedImage(NSImage *image, NSInteger limit)
 - (NSArray<NSImage *> *)folderSamplesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
 								 operation:(NSOperation *)operation progress:(void (^)(NSArray<NSImage *> *))progress
 {
-	NSArray *tiles = [self folderTilesAtPath:directory cover:cover pixelLimit:limit operation:operation resuming:nil
+	NSArray *tiles = [self folderTilesAtPath:directory cover:cover pixelLimit:limit operation:operation resuming:nil query:nil
 		progress:^(NSArray *row) { if (progress) progress([row valueForKey:@"image"]); }];
 	return [tiles valueForKey:@"image"];
 }
 
 - (NSArray<COImageSource *> *)folderTilesAtPath:(NSString *)directory cover:(COImageSource *)cover pixelLimit:(NSInteger)limit
-									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row
+									operation:(NSOperation *)operation resuming:(NSArray<COImageSource *> *)row query:(COSmartQuery *)query
 									 progress:(void (^)(NSArray<COImageSource *> *))progress
 {
 	if ([_searchResults hasChangedHitAtPath:directory]) return @[];
 	NSMutableArray *tiles = [NSMutableArray arrayWithCapacity:6];
 	NSSize pixels = NSMakeSize(limit, limit);
-	COImageSource *first = cover ?: row.firstObject ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
+	// A normal cover may precede every matching page, even inside a book.
+	COImageSource *first = query ? nil : cover ?: row.firstObject ?: [_requests previewForItem:directory pixels:pixels priority:COReadPreview owner:operation];
 	if (operation.cancelled) return tiles;
 	// Match the accepted cover, not the first filename. Unreadable images
 	// and nested directories must count exactly as they did for the shelf.
 	NSUInteger budget = COCoverSearchLimit;
-	__block BOOL reachedCover = NO;
-	[self visitBookFiles:directory depth:32 remaining:&budget limit:(first.coverPath ? 6 : 0) operation:operation countItems:YES reliable:NULL match:^BOOL(NSString *candidate) {
+	__block BOOL reachedCover = query != nil;
+	[self visitBookFiles:directory depth:32 remaining:&budget limit:((query || first.coverPath) ? 6 : 0)
+		operation:operation countItems:YES reliable:NULL query:query match:^BOOL(NSString *candidate) {
 		@autoreleasepool {
 			// Earlier candidates failed when the cover was chosen.
 			if (!reachedCover && ![candidate isEqual:first.coverPath]) return NO;
 			reachedCover = YES;
 			COImageSource *tile = tiles.count < row.count ? row[tiles.count] : nil;
 			if (![candidate isEqual:tile.coverPath]) {
-				if ([candidate isEqual:first.coverPath]) {
+				if (query && [COImageLoader isBookPath:candidate]) {
+					if (![query allowsDescentInto:candidate]) return NO;
+					tile = [COImageRequests readWithPriority:COReadPreview owner:operation block:^id{
+						NSImage *thumb = nil;
+						NSImage *page = [self coverAtPath:candidate pixelSize:pixels thumbnail:&thumb
+							pageCount:NULL retry:NULL query:query operation:operation];
+						return [COImageSource folderCover:thumb ?: COReducedImage(COImageForRendering(page), limit) path:candidate];
+					}];
+				} else if (query && ![query matchesPage:candidate inBook:nil]) {
+					return NO;
+				} else if ([candidate isEqual:first.coverPath]) {
 					NSImage *image = cover ? COReducedImage(COImageForRendering(first.image), limit) : first.image;
 					tile = [COImageSource folderCover:image path:candidate version:first.coverVersion];
 				} else {
