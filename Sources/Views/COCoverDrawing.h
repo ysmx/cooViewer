@@ -21,7 +21,7 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect));
 // Both a PDF and a folder can have prepared pixels. Only books have a fold.
 typedef struct {
 	CGImageRef bitmap;
-	BOOL folder;
+	BOOL book;
 	__unsafe_unretained NSNumber *itemCount;
 	CGFloat foldRenderEdge; // Use the center resolution while zooming.
 } COShelfArtwork;

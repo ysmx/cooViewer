@@ -75,6 +75,7 @@ static inline BOOL COIsBookNavigation(NSInteger action)
 @property (nonatomic, readonly) id<COReadingContext> displayContext;
 @property (nonatomic, readonly) COPositionKeyboard *positionKeyboard;
 @property (nonatomic, readonly) NSString *parentBookName;
+- (NSString *)displayNameForBookAtPath:(NSString *)path;
 - (id<COGridActions>)actionsForGrid:(ThumbnailController *)grid;
 - (void)thumbnailControllerWillBrowse:(ThumbnailController *)grid;
 - (void)thumbnailControllerDidClose:(ThumbnailController *)grid;

@@ -325,7 +325,7 @@ void CODrawShelfCover(NSImage *image, COShelfArtwork artwork, int pageCount, NSR
 	} else {
 		CODrawArtwork(image, rect, 0);
 	}
-	if (!artwork.folder && title.length) CODrawCoverFold(rect, pageCount, NO);
+	if (artwork.book) CODrawCoverFold(rect, pageCount, NO);
 	CODrawCaption(title, artwork.itemCount, key, COCoverCaptionRect(rect, width, selected), COCoverFontSize(width, selected), ink, selected);
 }
 
@@ -468,7 +468,7 @@ CGImageRef COShelfBitmap(NSSize size, CGFloat scale, void (^draw)(NSRect))
 		self.contents = (id)art;
 	}
 	CGFloat edge = MIN(NSWidth(rect), NSHeight(rect));
-	corner.hidden = artwork.folder || !title.length || edge < COFoldMinimumEdge;
+	corner.hidden = !artwork.book || edge < COFoldMinimumEdge;
 	if (!corner.hidden) {
 		// Scale the fold and digits together between pixel-aligned resting sizes.
 		CGFloat renderEdge = artwork.foldRenderEdge ?: edge;

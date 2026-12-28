@@ -235,7 +235,7 @@
 		edge = MIN(edge, NSMinX(housing));
 	CGFloat available = edge - NSMinX(nameTextField.frame) - 4;
 	NSString *name = imageLoader.isPhotoSequence ? [self.gridSequence positionAtIndex:self.readerPage - 1].item.lastPathComponent
-		: COBookDisplayName(imageLoader.displayPath);
+		: [controller displayNameForBookAtPath:imageLoader.displayPath];
 	[nameTextField setParentName:controller.parentBookName currentName:name
 		maxWidth:available target:self action:@selector(showParent:)];
 	[nameTextField setMenu:[controller openSameFolderMenuItem]];

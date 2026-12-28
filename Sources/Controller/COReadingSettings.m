@@ -18,6 +18,7 @@ COReadingKind COReadingKindForLoader(COImageLoader *loader)
 
 COReadingKind COReadingKindForRecord(NSDictionary *record)
 {
+	if ([record[@"smartFolder"] boolValue]) return [record[@"searchPhoto"] boolValue] ? COReadingImages : COReadingFolder;
 	if ([record[@"imageFolderBook"] boolValue]) return COReadingBook;
 	if ([record[@"lastWasShelf"] boolValue]) return COReadingFolder;
 	if ([record[@"photoSequence"] boolValue] || record[@"pageItem"] ||

@@ -9,6 +9,7 @@
 @property (nonatomic) COFolderPreview *folder;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic) int pageCount;
+@property (nonatomic) BOOL book;
 @property (nonatomic) NSNumber *itemCount;
 @end
 
@@ -99,8 +100,9 @@
 			priority:COReadPreview owner:operation].image ?: [NSImage imageNamed:@"broken"];
 	}
 	item.pageCount = [_loader coverPageCountAtIndex:index];
+	item.book = !item.folder && ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot));
 	if (_loader.searchResults) item.title = [_loader displayNameForItem:path];
-	else if ([_loader isCoverAtIndex:index] || (_archive && slot == _selectedSlot))
+	else if (item.book || item.folder)
 		item.title = slot == _selectedSlot ? _child.lastPathComponent : path.lastPathComponent;
 	return item;
 }
@@ -171,7 +173,7 @@ typedef struct {
 		if (!element) {
 			COParentItem *item = _items[@(i)];
 			NSString *name = item.title ?: _listing.paths[i].lastPathComponent;
-			NSString *label = COCoverAccessibilityLabel(name, item.folder != nil, item.title != nil);
+			NSString *label = COCoverAccessibilityLabel(name, item.folder != nil, item.book);
 			element = [NSAccessibilityElement accessibilityElementWithRole:NSAccessibilityImageRole
 				frame:NSZeroRect label:label parent:self];
 			element.accessibilitySelected = i == _listing.selectedSlot;
@@ -214,7 +216,7 @@ typedef struct {
 		if (item.title.length) {
 			CGImageRef mosaic = [item.folder shelfImageAtSize:art.size scale:MAX(1, self.window.backingScaleFactor)
 				fallback:item.image readFromLeft:_listing.readFromLeft interpolation:NSImageInterpolationDefault];
-			COShelfArtwork artwork = { .bitmap = mosaic, .folder = item.folder != nil, .itemCount = item.itemCount };
+			COShelfArtwork artwork = { .bitmap = mosaic, .book = item.book, .itemCount = item.itemCount };
 			CODrawShelfCover(item.image, artwork, item.pageCount, art, item.title, layout.column * 0.94,
 				0, NSColor.whiteColor, selected);
 		} else {

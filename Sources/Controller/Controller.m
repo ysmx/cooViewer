@@ -912,7 +912,7 @@ static NSMutableArray *COCommonKeys(NSArray *rows, NSUserDefaults *settings)
 			// if it is outside the current sequence, so it can never select a replacement.
 			int index = [self indexForShelfItem:item loader:loader lookup:lookup];
 			int page = [mark[@"page"] intValue];
-			if (index >= 0 || (page > 0 && page <= loader.itemCount && !loader.showsEmptyPlaceholder))
+			if (loader.searchResults || index >= 0 || (page > 0 && page <= loader.itemCount && !loader.showsEmptyPlaceholder))
 				mark[@"page"] = @(index + 1).stringValue;
 		}
 		[result addObject:mark];
@@ -1673,7 +1673,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 		for (NSString *name in books) {
 			if ([self isCurrentBookmarkRecord:books[name]]) { current = name; break; }
 		}
-		current = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:current baseName:currentBookName];
+		current = [ViewerBookSettingsKey resolvedKeyWithExistingKeys:books.allKeys existingKey:current baseName:currentBookPath.lastPathComponent];
 	}
 	[self cancelSwitchback];
 	[self cancelPendingNavigation];
@@ -3276,8 +3276,6 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	COReadingSettings settings = {readMode, self.unshuffledSortMode, sortDescending};
 	BOOL changed = exploration.readMode != readMode || exploration.sortMode != sortMode ||
 		exploration.sortDescending != sortDescending;
-	if (exploration.readingSequence.loader.searchResults && imageLoader.searchResults == exploration.readingSequence.loader.searchResults)
-		[exploration.readingSequence.loader replaceOrder:searchRoute.items];
 	BOOL reordered = [exploration followImages:readingSequence settings:settings shuffled:sortMode == 1
 									keepAnchor:exploration.hasExplicitAnchor];
 	exploration.hasExplicitAnchor = YES;
@@ -3874,19 +3872,26 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 	return path;
 }
 
+- (NSString *)displayNameForBookAtPath:(NSString *)path
+{
+	COSearchRoute *route = self.navigationRoute;
+	if (route.volume && COPathsEqualForHistoryLookup(route.volume, path)) return [route.results nameForPath:route.volume];
+	return COBookDisplayName(path);
+}
+
 - (NSString *)parentBookName
 {
 	if (self.searchParentSelection) return COBookDisplayName(self.navigationRoute.results.path);
 	if (self.navigationSequence.loader.searchResults) return nil;
 	if (exploration) return [[self enclosingArchive][@"path"] lastPathComponent] ?:
-		exploration.root.stringByDeletingLastPathComponent.lastPathComponent;
+		[self displayNameForBookAtPath:exploration.root.stringByDeletingLastPathComponent];
 	NSString *photo = self.selectedPhotoPath;
-	if (photo) return photo.stringByDeletingLastPathComponent.lastPathComponent;
+	if (photo) return [self displayNameForBookAtPath:photo.stringByDeletingLastPathComponent];
 	// A nested archive lives in a temporary directory owned by the enclosing book.
 	NSDictionary *entry = archiveNavigationStack.lastObject;
 	if (entry[@"owner"]) return [entry[@"path"] lastPathComponent];
 	NSString *parent = currentBookPath.stringByDeletingLastPathComponent;
-	return currentBookPath.isAbsolutePath && ![parent isEqualToString:@"/"] ? parent.lastPathComponent : nil;
+	return currentBookPath.isAbsolutePath && ![parent isEqualToString:@"/"] ? [self displayNameForBookAtPath:parent] : nil;
 }
 
 - (NSView *)parentPreviewHostForWindow:(NSWindow *)keyWindow
@@ -4031,7 +4036,7 @@ static NSString *CODirectChild(NSString *root, NSString *item)
 - (NSString *)coverNameAtIndex:(int)index
 {
 	if ([imageLoader isCoverAtIndex:index]) return [imageLoader displayNameForItem:completeMutableArray[index]];
-	if (!imageLoader.searchResults || index < 0 || index >= imageLoader.realItemCount) return nil;
+	if (!imageLoader.isBookShelf || !imageLoader.searchResults || index < 0 || index >= imageLoader.realItemCount) return nil;
 	NSString *path = completeMutableArray[index], *name = [imageLoader displayNameForItem:path];
 	return [name isEqual:path.lastPathComponent] ? nil : name;
 }
@@ -6103,9 +6108,12 @@ static NSNumber *COKeyIdentifier(NSEvent *event)
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [scan start]; });
 }
 
-static NSString *CORecentLocation(NSDictionary *entry)
+static NSString *CORecentLocation(NSDictionary *entry, NSDictionary *names)
 {
-	if ([entry[@"lastWasShelf"] boolValue] || entry[@"smartFolder"]) return [entry[@"shelfItem"][@"temppath"] lastPathComponent];
+	if ([entry[@"lastWasShelf"] boolValue] || entry[@"smartFolder"]) {
+		NSString *path = entry[@"shelfItem"][@"temppath"];
+		return path ? names[path] ?: path.lastPathComponent : nil;
+	}
 	NSNumber *index = [entry[@"imageFolderBook"] boolValue] ? entry[@"imageFolderPage"][@"page"] : entry[@"page"];
 	if (!index) return nil;
 	int page = index.intValue + 1;
@@ -6125,15 +6133,17 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	BOOL marked = NO;
 	NSInteger index = 0;
 	NSArray *history = [defaults arrayForKey:@"RecentItems"];
-	NSMutableArray *searches = [NSMutableArray array];
-	for (NSDictionary *entry in history)
-		if (COIsSavedSearchPath(entry[@"temppath"])) [searches addObject:entry[@"temppath"]];
-	NSDictionary *names = CODistinctNames(searches, nil);
+	NSMutableSet *paths = [NSMutableSet set];
+	for (NSDictionary *entry in history) {
+		if (entry[@"temppath"]) [paths addObject:entry[@"temppath"]];
+		if (entry[@"smartFolder"] && entry[@"shelfItem"][@"temppath"]) [paths addObject:entry[@"shelfItem"][@"temppath"]];
+	}
+	NSDictionary *names = CODistinctNames(paths.allObjects, nil);
 	for (NSDictionary *entry in history) {
 		NSString *path = [self pathForBookEntry:entry];
 		BOOL available = path.length && [NSFileManager.defaultManager fileExistsAtPath:path];
 		NSString *title = available ? names[path] ?: COBookDisplayName(path) : path ?: NSLocalizedString(@"File unavailable", @"");
-		NSString *location = path ? CORecentLocation(entry) : nil;
+		NSString *location = path ? CORecentLocation(entry, names) : nil;
 		if (location.length) title = [NSString stringWithFormat:@"%@  —  %@", title, location];
 		NSMenuItem *item = [menu insertItemWithTitle:title action:@selector(openFromOpenRecent:) keyEquivalent:@"" atIndex:index++];
 		item.target = self;
@@ -6834,7 +6844,7 @@ static NSString *CORecentLocation(NSDictionary *entry)
 	[currentBookReference release];
 	preservedCoverPage = 0;
 	currentBookPath = path;
-	currentBookName = [COBookDisplayName(path) retain];
+	currentBookName = [[self displayNameForBookAtPath:path] retain];
 	currentBookReference = [[self bookReferenceForPath:path] retain];
 }
 

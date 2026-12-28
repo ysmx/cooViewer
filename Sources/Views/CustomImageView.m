@@ -1085,7 +1085,11 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 - (NSRect)shelfRectAtIndex:(int)index image:(NSImage *)image artwork:(COShelfArtwork *)artwork
 {
 	COFolderPreview *folder = image ? [target folderPreviewAtIndex:index inView:self] : nil;
-	if (artwork) *artwork = (COShelfArtwork){ .folder = folder != nil, .itemCount = folder.itemCount };
+	if (artwork) {
+		COImageLoader *loader = target.readingSequence.loader;
+		BOOL book = [loader isCoverAtIndex:index] && ![loader.listedFolders containsObject:loader.pathArray[index]];
+		*artwork = (COShelfArtwork){ .book = book, .itemCount = folder.itemCount };
+	}
 	NSSize size = folder ? folder.size : image.size;
 	if (size.width <= 0 || size.height <= 0) return NSZeroRect;
 	CGFloat label = COCoverLabelSpace(self.shelfLabelWidth, YES) + 4;

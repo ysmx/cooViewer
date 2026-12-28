@@ -1,4 +1,5 @@
 #import "BookmarkController.h"
+#import "COSavedSearch.h"
 #import "cooViewer-Swift.h"
 
 // Each edit replaces the book's record. Row indexes are meaningful only
@@ -39,6 +40,8 @@
 @end
 
 @interface BookmarkController () <NSTableViewDataSource, NSTableViewDelegate>
+@property (nonatomic, copy) NSDictionary *searchNames;
+@property (nonatomic, copy) NSString *displayedSearchKey;
 - (COBookmarkTarget *)targetForTable:(NSTableView *)table row:(NSInteger)row;
 @end
 
@@ -211,6 +214,13 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	NSDictionary *original = [defaults dictionaryForKey:@"BookSettings"] ?: @{};
 	allBookmark = [original mutableCopy];
 	bookNameArray = [COBookmarkBookNames(original) mutableCopy];
+	NSMutableArray *searches = [NSMutableArray array];
+	for (NSString *name in bookNameArray) {
+		NSDictionary *record = original[name];
+		if ([record[@"smartFolder"] boolValue] && record[@"temppath"]) [searches addObject:record[@"temppath"]];
+	}
+	self.searchNames = CODistinctNames(searches, nil);
+	self.displayedSearchKey = controller.readingSequence.loader.searchResults ? key : nil;
 	// Display and edit numbers in the same order. Keep the original record
 	// untouched for conflict detection, including when only the order changed.
 	NSArray *draft = key ? [controller bookmarkDraftForDisplayedRecord:original[key]] : nil;
@@ -241,6 +251,8 @@ static NSArray<NSNumber *> *co_numbersFromIndexSet(NSIndexSet *indexSet)
 	allBookmark = nil;
 	[bookNameArray release];
 	bookNameArray = nil;
+	self.searchNames = nil;
+	self.displayedSearchKey = nil;
 }
 
 - (void)keyDownAll:(NSEvent *)theEvent
@@ -404,7 +416,9 @@ static const int kNewBookmarkPlaceholderPage = 1;
 
 		NSDictionary *book = [self selectedBook];
 		NSTableColumn *column = [allBookmarkTableView tableColumnWithIdentifier:@"page"];
-		column.title = book ? COReadingNumberTitle(COReadingKindForRecord(book)) : NSLocalizedString(@"Position", @"");
+		COReadingKind kind = [self.displayedSearchKey isEqual:[self bookNameAtRow:table.selectedRow]]
+			? COReadingKindForLoader(controller.readingSequence.loader) : COReadingKindForRecord(book);
+		column.title = book ? COReadingNumberTitle(kind) : NSLocalizedString(@"Position", @"");
 		BOOL bookSelected = book != nil;
 		[addAllBookmarkButton setEnabled:bookSelected];
 		[openInSelfButton setEnabled:bookSelected];
@@ -456,10 +470,18 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	NSString *text = nil;
 	if (aTableView == allBookmarkTableView) {
 		NSDictionary *bookmark = [self bookmarkAtRow:rowIndex];
-		if ([aTableColumn.identifier isEqualToString:@"page"]) return bookmark[@"page"];
+		if ([aTableColumn.identifier isEqualToString:@"page"]) {
+			// A volume has no image number while looking through just the photos.
+			if (bookmark[@"shelfItem"] && [bookmark[@"page"] intValue] <= 0) return nil;
+			return bookmark[@"page"];
+		}
 		if ([aTableColumn.identifier isEqualToString:@"name"]) text = bookmark[@"name"];
 	} else if (aTableView == allBookNameTableView && [aTableColumn.identifier isEqualToString:@"folder"]) {
 		text = [self bookNameAtRow:rowIndex];
+		NSDictionary *book = text ? allBookmark[text] : nil;
+		NSString *path = book[@"temppath"];
+		if ([book[@"smartFolder"] boolValue] && path.length)
+			text = self.searchNames[path] ?: path.lastPathComponent.stringByDeletingPathExtension;
 	}
 	return text ? [[[NSAttributedString alloc] initWithString:text attributes:info] autorelease] : nil;
 }

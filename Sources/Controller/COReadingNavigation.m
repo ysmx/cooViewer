@@ -711,6 +711,19 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	return unique;
 }
 
+- (BOOL)adoptListingOrder:(NSArray *)order keepingAnchor:(BOOL)keep
+{
+	COImageLoader *loader = _readingSequence.loader;
+	if (![loader.pathArray isEqualToArray:order]) [loader replaceOrder:order];
+	if ([order isEqualToArray:_readingSequence.items]) return NO;
+	NSString *anchor = keep && _thumbnailAnchorPage > 0 && _thumbnailAnchorPage <= _readingSequence.items.count
+		? _readingSequence.items[_thumbnailAnchorPage - 1] : nil;
+	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
+	NSUInteger index = anchor ? [order indexOfObject:anchor] : NSNotFound;
+	_thumbnailAnchorPage = index == NSNotFound ? 1 : (int)index + 1;
+	return YES;
+}
+
 // Only the images common to both views share a reading order. Covers and
 // child folders retain their places in the directory, including in shuffle.
 - (BOOL)followImages:(COReadingSequence *)images settings:(COReadingSettings)settings
@@ -719,6 +732,17 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	if (!_readingSequence.listing || !images.loader.usesImagePages ||
 		_readingSequence.loader.searchResults != images.loader.searchResults) return NO;
 	COImageLoader *loader = _readingSequence.loader;
+	// Both views of a search already have one authoritative order. A slot
+	// can change from photo to book when that entire order is reversed.
+	if (loader.searchResults) {
+		_followsReader = YES;
+		_canSortByDate = images.loader.canSortByDate;
+		_readMode = settings.readMode;
+		_unshuffledSortMode = settings.sortMode;
+		_sortMode = shuffled ? 1 : settings.sortMode;
+		_sortDescending = settings.descending;
+		return [self adoptListingOrder:_searchRoute.items keepingAnchor:keepAnchor];
+	}
 	COItemLookup *lookup = [[COItemLookup alloc] initWithItems:_readingSequence.items];
 	NSMutableArray *files = [NSMutableArray array];
 	NSMutableSet *remaining = [NSMutableSet set];
@@ -734,8 +758,6 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 	_followsReader = YES;
 	_canSortByDate = images.loader.canSortByDate;
 	_readMode = settings.readMode;
-	NSString *anchor = keepAnchor && _thumbnailAnchorPage > 0 && _thumbnailAnchorPage <= _readingSequence.items.count
-		? _readingSequence.items[_thumbnailAnchorPage - 1] : nil;
 	if (!shuffled && (_sortMode != settings.sortMode || _sortDescending != settings.descending))
 		[loader sortBy:settings.sortMode descending:settings.descending];
 	_unshuffledSortMode = settings.sortMode;
@@ -749,12 +771,7 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		[remaining removeObject:order[i]];
 		order[i] = files[next++];
 	}
-	if (![loader.pathArray isEqualToArray:order]) [loader replaceOrder:order];
-	if ([order isEqualToArray:_readingSequence.items]) return NO;
-	_readingSequence = [[COReadingSequence alloc] initWithLoader:loader outerArchive:[self outerArchive]];
-	NSUInteger index = anchor ? [order indexOfObject:anchor] : NSNotFound;
-	_thumbnailAnchorPage = index == NSNotFound ? 1 : (int)index + 1;
-	return YES;
+	return [self adoptListingOrder:order keepingAnchor:keepAnchor];
 }
 
 - (COGridSettingsChange)applySettings:(COReadingSettings)settings
