@@ -740,7 +740,7 @@
 			b = [self removeBookmarkWithPage:nowPage];
 		}
 	}
-	if (b) [self setInfoString:[NSLocalizedString(@"Remove Bookmark", @"") stringByAppendingString:@"   ⌘Z"]];
+	if (b) [self setInfoString:NSLocalizedString(@"Remove Bookmark", @"")];
 	return b;
 }
 
