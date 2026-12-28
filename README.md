@@ -41,7 +41,9 @@ You can change keyboard and mouse assignments in “Settings → Input”. When 
 
 You can read folders of images in two-page spreads, just like archives and PDFs. Press `R` to change the reading mode and `⇧R` to change which pages appear together.
 
-In “Settings → General → When opening a folder”, choose what you see when you first open a folder. The options are “Start at First Image” (default) and “Show Folder Browser”.
+In “Settings → General → Initial folder view”, choose what you see when you first open a folder. The options are “Start at First Image” (default) and “Show Folder Browser”.
+
+Under “Image range”, choose “Top-level images only” or “Include subfolders”. If there are no images in that range, the Folder Browser opens.
 
 The Folder Browser shows one item per slot in a horizontal row. Use the left and right arrow keys to select an item and press `Return` to open the center item. Opening an image file directly starts you at that image. With “Loop” set to move to the next or previous book or folder, you can keep reading with just the arrow keys.
 

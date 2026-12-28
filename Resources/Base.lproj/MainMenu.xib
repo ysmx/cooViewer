@@ -697,33 +697,48 @@
                                                 </menu>
                                             </popUpButtonCell>
                                         </popUpButton>
-                                        <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="969">
-                                            <rect key="frame" x="18" y="168" width="232" height="18"/>
-                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <buttonCell key="cell" type="check" title="Read nested folders" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4277">
-                                                <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
-                                                <font key="font" metaFont="system"/>
-                                            </buttonCell>
-                                        </button>
                                         <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-label">
-                                            <rect key="frame" x="259" y="168" width="151" height="17"/>
+                                            <rect key="frame" x="265" y="168" width="126" height="17"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                            <textFieldCell key="cell" alignment="right" title="When opening a folder" id="folder-open-label-cell">
+                                            <textFieldCell key="cell" alignment="right" title="Initial folder view" id="folder-open-label-cell">
                                                 <font key="font" metaFont="system"/>
                                                 <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                 <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                                             </textFieldCell>
                                         </textField>
                                         <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="folder-open-popup">
-                                            <rect key="frame" x="414" y="165" width="156" height="22"/>
+                                            <rect key="frame" x="395" y="165" width="175" height="22"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <popUpButtonCell key="cell" type="push" title="Start at First Image" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="folder-open-read" id="folder-open-cell">
                                                 <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
                                                 <font key="font" metaFont="smallSystem"/>
-                                                <menu key="menu" title="When opening a folder" id="folder-open-menu">
+                                                <menu key="menu" title="Initial folder view" id="folder-open-menu">
                                                     <items>
                                                         <menuItem title="Start at First Image" state="on" id="folder-open-read"/>
                                                         <menuItem title="Show Folder Browser" id="folder-open-browse"/>
+                                                    </items>
+                                                </menu>
+                                            </popUpButtonCell>
+                                        </popUpButton>
+                                        <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="image-scope-label">
+                                            <rect key="frame" x="294" y="144" width="97" height="17"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <textFieldCell key="cell" alignment="right" title="Image range" id="image-scope-label-cell">
+                                                <font key="font" metaFont="system"/>
+                                                <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                                                <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                                            </textFieldCell>
+                                        </textField>
+                                        <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="image-scope-popup">
+                                            <rect key="frame" x="395" y="141" width="175" height="22"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                            <popUpButtonCell key="cell" type="push" title="Top-level images only" bezelStyle="rounded" alignment="left" controlSize="small" lineBreakMode="clipping" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="image-scope-direct" id="image-scope-cell">
+                                                <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                                                <font key="font" metaFont="smallSystem"/>
+                                                <menu key="menu" title="Image range" id="image-scope-menu">
+                                                    <items>
+                                                        <menuItem title="Top-level images only" state="on" id="image-scope-direct"/>
+                                                        <menuItem title="Include subfolders" id="image-scope-recursive"/>
                                                     </items>
                                                 </menu>
                                             </popUpButtonCell>
@@ -2289,7 +2304,7 @@ Gw
                 <outlet property="pageNumAutoHideCheck" destination="2798" id="2799"/>
                 <outlet property="preferences" destination="448" id="1796"/>
                 <outlet property="prevPageActionPopUpButton" destination="1868" id="1878"/>
-                <outlet property="readSubFolderCheck" destination="969" id="1709"/>
+                <outlet property="imageScopePopUpButton" destination="image-scope-popup" id="1709"/>
                 <outlet property="folderOpenPopUpButton" destination="folder-open-popup" id="folder-open-outlet"/>
                 <outlet property="rememberBookSettingsCheck" destination="2850" id="2851"/>
                 <outlet property="screenCacheTextField" destination="2059" id="2091"/>

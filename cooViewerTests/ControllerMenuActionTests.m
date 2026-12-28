@@ -165,33 +165,38 @@
 {
 	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
 	NSPopUpButton *opening = [editor valueForKey:@"folderOpenPopUpButton"];
-	NSButton *recursive = [editor valueForKey:@"readSubFolderCheck"];
+	NSPopUpButton *scope = [editor valueForKey:@"imageScopePopUpButton"];
 	XCTAssertNotNil(opening);
+	XCTAssertNotNil(scope);
 	BOOL japanese = [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"ja"];
 	XCTAssertEqualObjects(opening.itemTitles, (japanese ? @[@"先頭の画像から表示", @"フォルダブラウザを表示"] : @[@"Start at First Image", @"Show Folder Browser"]));
+	XCTAssertEqualObjects(scope.itemTitles, (japanese ? @[@"フォルダ直下の画像のみ", @"サブフォルダ内の画像も含む"] : @[@"Top-level images only", @"Include subfolders"]));
 	NSButton *automatic = [editor valueForKey:@"showThumbnailCheck"];
 	XCTAssertNotNil(automatic);
 	XCTAssertEqualObjects(automatic.title, japanese ? @"開くときにサムネイル一覧を表示" : @"Show thumbnails on open");
 	XCTAssertLessThanOrEqual(automatic.intrinsicContentSize.width, NSWidth(automatic.frame));
-	NSInteger selected = opening.indexOfSelectedItem;
-	for (NSInteger i = 0; i < opening.numberOfItems; ++i) {
-		[opening selectItemAtIndex:i];
-		XCTAssertLessThanOrEqual(opening.intrinsicContentSize.width, NSWidth(opening.frame), @"%@", opening.title);
-	}
-	[opening selectItemAtIndex:selected];
-	NSTextField *label = nil;
-	for (NSTextField *field in opening.superview.subviews) {
-		if ([field isKindOfClass:NSTextField.class] &&
-			[field.stringValue isEqual:japanese ? @"フォルダの初期表示" : @"When opening a folder"]) label = field;
-	}
-	XCTAssertNotNil(label);
-	XCTAssertEqual(opening.superview, recursive.superview);
-	XCTAssertFalse(NSIntersectsRect(opening.frame, label.frame));
-	XCTAssertFalse(NSIntersectsRect(label.frame, recursive.frame));
-	if (!label || !opening) return;
-	for (NSView *control in @[opening, label, recursive]) {
-		XCTAssertTrue(NSContainsRect(control.superview.bounds, control.frame));
-		XCTAssertLessThanOrEqual(control.intrinsicContentSize.width, NSWidth(control.frame));
+	if (!scope || !opening) return;
+	XCTAssertEqual(opening.superview, scope.superview);
+	XCTAssertEqual(NSMinX(opening.frame), NSMinX(scope.frame));
+	XCTAssertFalse(NSIntersectsRect(opening.frame, scope.frame));
+	for (NSPopUpButton *popup in @[opening, scope]) {
+		NSInteger selected = popup.indexOfSelectedItem;
+		for (NSInteger i = 0; i < popup.numberOfItems; ++i) {
+			[popup selectItemAtIndex:i];
+			XCTAssertLessThanOrEqual(popup.intrinsicContentSize.width, NSWidth(popup.frame), @"%@", popup.title);
+		}
+		[popup selectItemAtIndex:selected];
+		NSString *title = popup == opening ? (japanese ? @"フォルダの初期表示" : @"Initial folder view")
+			: (japanese ? @"画像の閲覧範囲" : @"Image range");
+		NSTextField *label = nil;
+		for (NSTextField *field in popup.superview.subviews)
+			if ([field isKindOfClass:NSTextField.class] && [field.stringValue isEqual:title]) label = field;
+		XCTAssertNotNil(label);
+		if (!label) return;
+		XCTAssertEqualWithAccuracy(NSMidY(label.frame), NSMidY(popup.frame), 1);
+		XCTAssertFalse(NSIntersectsRect(label.frame, popup.frame));
+		XCTAssertTrue(NSContainsRect(popup.superview.bounds, popup.frame));
+		XCTAssertLessThanOrEqual(label.intrinsicContentSize.width, NSWidth(label.frame));
 	}
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
@@ -203,14 +208,22 @@
 		[editor co_loadGeneralSettings];
 		XCTAssertEqual(opening.indexOfSelectedItem, 0);
 		for (NSNumber *legacy in @[@YES, @NO]) {
-			[settings setBool:legacy.boolValue forKey:@"OpenImageFoldersAsBooks"];
-			[editor co_loadGeneralSettings];
-			XCTAssertEqual(opening.indexOfSelectedItem, legacy.boolValue ? 0 : 1);
-			[opening selectItemAtIndex:legacy.boolValue ? 1 : 0];
-			[editor co_saveGeneralSettings];
-			XCTAssertEqual(COStartsReadingFolders(settings), !legacy.boolValue);
-			XCTAssertTrue([settings boolForKey:@"ReadSubFolder"]);
-			XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
+			for (NSNumber *nested in @[@NO, @YES]) {
+				[settings setBool:legacy.boolValue forKey:@"OpenImageFoldersAsBooks"];
+				[settings setBool:nested.boolValue forKey:@"ReadSubFolder"];
+				[editor co_loadGeneralSettings];
+				XCTAssertEqual(opening.indexOfSelectedItem, legacy.boolValue ? 0 : 1);
+				XCTAssertEqual(scope.indexOfSelectedItem, nested.boolValue ? 1 : 0);
+				[scope selectItemAtIndex:nested.boolValue ? 0 : 1];
+				[editor co_saveGeneralSettings];
+				XCTAssertEqual(COStartsReadingFolders(settings), legacy.boolValue);
+				XCTAssertEqual([settings boolForKey:@"ReadSubFolder"], !nested.boolValue);
+				[opening selectItemAtIndex:legacy.boolValue ? 1 : 0];
+				[editor co_saveGeneralSettings];
+				XCTAssertEqual(COStartsReadingFolders(settings), !legacy.boolValue);
+				XCTAssertEqual([settings boolForKey:@"ReadSubFolder"], !nested.boolValue);
+				XCTAssertEqual([settings integerForKey:@"LoopCheck"], COLoopContinueReading);
+			}
 		}
 	} @finally {
 		[editor setValue:original forKey:@"defaults"];

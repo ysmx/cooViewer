@@ -953,12 +953,13 @@
 /* Class = "NSTextFieldCell"; title = "Loop :"; ObjectID = "4275"; */
 "4275.title" = "Loop :";
 
-/* Class = "NSButtonCell"; title = "Read nested folders"; ObjectID = "4277"; */
-"4277.title" = "Read nested folders";
-
-"folder-open-label-cell.title" = "When opening a folder";
+"folder-open-label-cell.title" = "Initial folder view";
 "folder-open-read.title" = "Start at First Image";
 "folder-open-browse.title" = "Show Folder Browser";
+
+"image-scope-label-cell.title" = "Image range";
+"image-scope-direct.title" = "Top-level images only";
+"image-scope-recursive.title" = "Include subfolders";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
 "4278.title" = "Reopen the last item on launch";

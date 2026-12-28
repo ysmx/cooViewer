@@ -32,6 +32,10 @@
 	NSDictionary *en = [NSDictionary dictionaryWithContentsOfFile:[root stringByAppendingPathComponent:@"Resources/en.lproj/MainMenu.strings"]];
 	XCTAssertNotNil(en);
 	for (NSArray<NSString *> *choice in @[
+		@[@"folder-open-label-cell", @"Initial folder view", @"フォルダの初期表示"],
+		@[@"image-scope-label-cell", @"Image range", @"画像の閲覧範囲"],
+		@[@"image-scope-direct", @"Top-level images only", @"フォルダ直下の画像のみ"],
+		@[@"image-scope-recursive", @"Include subfolders", @"サブフォルダ内の画像も含む"],
 		@[@"folder-open-read", @"Start at First Image", @"先頭の画像から表示"],
 		@[@"folder-open-browse", @"Show Folder Browser", @"フォルダブラウザを表示"],
 		@[@"nav-item-71", @"Show Folder Browser", @"フォルダブラウザを表示"],
