@@ -34,6 +34,7 @@
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
+	PreferencesSession *session API_AVAILABLE(macos(13.0));
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
 	NSButton *storePreviewsCheck, *clearPreviewsButton;
@@ -1148,9 +1149,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 	[goToLastPopUpButton selectItemAtIndex:[defaults integerForKey:@"GoToLastPage"]];
 
-	if ([defaults integerForKey:@"OpenRecentLimit"]) {
-		[numberOfOpenRecentTextField setStringValue:[NSString stringWithFormat:@"%i",(int)[defaults integerForKey:@"OpenRecentLimit"] ]];
-	}
+	numberOfOpenRecentTextField.integerValue = [defaults integerForKey:@"OpenRecentLimit"];
 }
 
 - (void)co_saveHistorySettings
@@ -1224,6 +1223,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (void)dealloc
 {
 	[secondaryDisplayBackgroundSyncCheck release];
+	if (@available(macOS 13, *)) [session release];
 	[inputView release];
 	[inputEditor release];
 	[_cleanup release];
@@ -1495,6 +1495,11 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	return [panel makeFirstResponder:panel.contentView];
 }
 
+- (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)item
+{
+	if (@available(macOS 13, *)) [session selectionChanged];
+}
+
 - (void)preferences
 {
 	[accessorySettingView setPreferences];
@@ -1509,6 +1514,32 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
 	[self co_loadPageNumberSettings];
+
+	if (@available(macOS 13, *)) {
+		if (!session) {
+			session = [[PreferencesSession alloc] init];
+			session.tabs = inputTab.tabView;
+			session.reopen = openLastFolderCheck;
+			session.rememberPosition = alwaysRememberLastCheck;
+			session.rememberChanges = rememberBookSettingsCheck;
+			session.spreads = showBookSpreads;
+			session.resume = goToLastPopUpButton;
+			session.direction = readingDirection;
+			session.sortField = sortField;
+			session.sortOrder = sortOrder;
+			session.enlargement = enlargePopUpButton;
+			session.folderView = folderOpenPopUpButton;
+			session.imageScope = imageScopePopUpButton;
+			session.loop = loopPopUpButton;
+			session.previous = prevPageActionPopUpButton;
+			session.recentCount = numberOfOpenRecentTextField;
+			session.singleWidth = singleSettingTextField;
+			session.interval = slideshowTextField;
+			session.slider = slideshowSlider;
+			[session installIn:preferences];
+		}
+		[session refresh];
+	}
 
 	if (window.visible) preferences.level = NSModalPanelWindowLevel;
 	[preferences makeFirstResponder:preferences.contentView];
@@ -1542,7 +1573,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)sheetOk:(id)sender
 {
 	if (preferences.attachedSheet) return;
-	if (previewLimitField.currentEditor && ![preferences makeFirstResponder:nil]) return;
+	if (![preferences makeFirstResponder:nil]) return;
 	if (storePreviewsCheck.state == NSControlStateValueOn && ![self co_previewByteLimit]) {
 		[advancedTab.tabView selectTabViewItem:advancedTab];
 		NSAlert *alert = [[[NSAlert alloc] init] autorelease];
@@ -1563,6 +1594,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)setValueToSlider:(id)sender
 {
 	slideshowSlider.doubleValue = COSlideshowDelay(slideshowTextField.doubleValue);
+	if (@available(macOS 13, *)) [session refresh];
 }
 
 - (IBAction)sliderMoved:(id)sender

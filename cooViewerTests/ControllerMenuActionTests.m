@@ -16,6 +16,7 @@
 
 @interface PreferenceController (ReadingSettingsTests)
 - (void)co_loadGeneralSettings;
+- (void)co_loadHistorySettings;
 - (void)co_saveGeneralSettings;
 - (void)co_loadReadingSettings;
 - (void)co_saveReadingSettings;
@@ -228,6 +229,26 @@
 	} @finally {
 		[editor setValue:original forKey:@"defaults"];
 		[editor co_loadGeneralSettings];
+		[settings removePersistentDomainForName:suite];
+	}
+}
+
+- (void)testReopeningHistoryDiscardsAnEditWhenRecentItemsAreDisabled
+{
+	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
+	NSUserDefaults *original = [editor valueForKey:@"defaults"];
+	NSString *suite = NSUUID.UUID.UUIDString;
+	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
+	@try {
+		[editor setValue:settings forKey:@"defaults"];
+		[settings setInteger:0 forKey:@"OpenRecentLimit"];
+		NSTextField *count = [editor valueForKey:@"numberOfOpenRecentTextField"];
+		count.integerValue = 33;
+		[editor co_loadHistorySettings];
+		XCTAssertEqualObjects(count.stringValue, @"0");
+	} @finally {
+		[editor setValue:original forKey:@"defaults"];
+		[editor co_loadHistorySettings];
 		[settings removePersistentDomainForName:suite];
 	}
 }

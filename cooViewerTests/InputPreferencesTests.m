@@ -226,8 +226,18 @@
 			NSResponder *start = panel.firstResponder;
 			[panel selectNextKeyView:nil];
 			XCTAssertNotEqual(panel.firstResponder, start, @"%@", item.label);
-			if (!NSApp.isFullKeyboardAccessEnabled)
-				XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
+			if (!NSApp.isFullKeyboardAccessEnabled) {
+				if (@available(macOS 13, *)) {
+					XCTAssertTrue([panel.firstResponder isKindOfClass:NSTableView.class], @"%@", panel.firstResponder);
+					// The folder pane has only menus, no text field.
+					if (![item.identifier isEqual:@"Folders and Navigation"]) {
+						[panel selectNextKeyView:nil];
+						XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@ %@", item.label, panel.firstResponder);
+					}
+				} else {
+					XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
+				}
+			}
 			[tabs selectTabViewItem:input];
 			XCTAssertNil(search.currentEditor);
 			start = panel.firstResponder;
@@ -243,8 +253,40 @@
 		NSResponder *start = tabs.window.firstResponder;
 		[tabs.window selectNextKeyView:nil];
 		XCTAssertNotEqual(tabs.window.firstResponder, start);
-		if (!NSApp.isFullKeyboardAccessEnabled) XCTAssertNotNil(search.currentEditor);
+		if (!NSApp.isFullKeyboardAccessEnabled) {
+			if (@available(macOS 13, *)) {
+				XCTAssertTrue([tabs.window.firstResponder isKindOfClass:NSTableView.class], @"%@", tabs.window.firstResponder);
+				[tabs.window selectNextKeyView:nil];
+			}
+			XCTAssertNotNil(search.currentEditor);
+		}
 	} save:NO];
+}
+
+- (void)testSidebarKeepsRoomForSettingsAndCommitsActiveNumberField
+{
+	if (@available(macOS 13, *)) {
+		NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+		[self.settings setInteger:0 forKey:@"OpenRecentLimit"];
+		[self modal:^{
+			NSWindow *panel = tabs.window;
+			NSSize size = panel.contentView.bounds.size;
+			[panel setContentSize:panel.contentMinSize];
+			[panel.contentView layoutSubtreeIfNeeded];
+			XCTAssertEqual(tabs.tabViewType, NSNoTabsNoBorder);
+			XCTAssertEqual(tabs.numberOfTabViewItems, 6);
+			XCTAssertGreaterThan(NSMinX(tabs.frame), 120);
+			XCTAssertGreaterThanOrEqual(NSWidth(tabs.frame), 587);
+			[panel setContentSize:size];
+			[tabs selectTabViewItemWithIdentifier:@"General"];
+			[panel.contentView layoutSubtreeIfNeeded];
+			NSTextField *field = [self.preferences valueForKey:@"numberOfOpenRecentTextField"];
+			[field selectText:nil];
+			XCTAssertNotNil(field.currentEditor);
+			[field.currentEditor insertText:@"19"];
+		} save:YES];
+		XCTAssertEqual([self.settings integerForKey:@"OpenRecentLimit"], 19);
+	}
 }
 
 - (void)testNumberEntryRequiresFocusAndSurvivesPaneChangesUntilCancel
@@ -253,14 +295,16 @@
 	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
 	NSTextField *number = [self.preferences valueForKey:@"singleSettingTextField"];
 	[self modal:^{
-		[input.tabView selectFirstTabViewItem:nil];
+		if (@available(macOS 13, *)) [input.tabView selectTabViewItemWithIdentifier:@"Viewing"];
+		else [input.tabView selectFirstTabViewItem:nil];
 		NSEvent *digit = [self key:@"5" flags:0 window:number.window];
 		[number.window sendEvent:digit];
 		XCTAssertEqualObjects(number.stringValue, @"740");
 		[number selectText:nil];
 		[number.window sendEvent:digit];
 		[input.tabView selectTabViewItem:input];
-		[input.tabView selectFirstTabViewItem:nil];
+		if (@available(macOS 13, *)) [input.tabView selectTabViewItemWithIdentifier:@"Viewing"];
+		else [input.tabView selectFirstTabViewItem:nil];
 		XCTAssertEqualObjects(number.stringValue, @"5");
 		XCTAssertNil(number.currentEditor);
 		[input.tabView selectTabViewItem:input];

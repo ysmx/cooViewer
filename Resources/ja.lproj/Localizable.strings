@@ -835,3 +835,18 @@
 "The Smart Folder could not be opened." = "スマートフォルダを開けませんでした。";
 
 "Checking…" = "確認中…";
+
+/* Preferences */
+"Viewing" = "閲覧";
+"Folders and Navigation" = "フォルダと移動";
+"History and Resume" = "履歴と再開";
+"Recent items" = "最近開いた項目の数";
+"Interval (seconds)" = "表示間隔（秒）";
+"Maximum enlargement" = "最大拡大率";
+"Single page when wider than (px at 1000 px height)" = "単ページと判定する幅の下限（高さ1,000 px 換算）";
+"Folder contents" = "フォルダの内容";
+"Initial folder view" = "フォルダの初期表示";
+"Image range" = "画像の閲覧範囲";
+"Order" = "順序";
+"At the first or last item" = "先頭・末尾での動作";
+"Scrolling to the previous item" = "スクロールで前の項目に戻るとき";

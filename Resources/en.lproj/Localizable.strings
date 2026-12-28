@@ -820,3 +820,18 @@
 "The Smart Folder could not be opened." = "The Smart Folder could not be opened.";
 
 "Checking…" = "Checking…";
+
+/* Preferences */
+"Viewing" = "Viewing";
+"Folders and Navigation" = "Folders & Pages";
+"History and Resume" = "History and Resume";
+"Recent items" = "Recent items";
+"Interval (seconds)" = "Interval (seconds)";
+"Maximum enlargement" = "Maximum enlargement";
+"Single page when wider than (px at 1000 px height)" = "Single page when wider than (px at 1000 px height)";
+"Folder contents" = "Folder contents";
+"Initial folder view" = "Initial folder view";
+"Image range" = "Image range";
+"Order" = "Order";
+"At the first or last item" = "At the first or last item";
+"Scrolling to the previous item" = "Scrolling to the previous item";
