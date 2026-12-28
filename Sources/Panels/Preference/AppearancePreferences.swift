@@ -46,21 +46,28 @@ import SwiftUI
 @available(macOS 13, *)
 struct AppearancePreferences: View, PreferenceRows {
 	@ObservedObject var session: PreferencesSession
+	let page: PreferencesPage
+	@State private var barHoverX: CGFloat?
 	private var controls: AppearanceControls { session.appearance }
 
 	var body: some View {
 		Form {
-			display
-			layout
-			indicator("Appearance.Numbers", controls.number)
-			indicator("Appearance.Navigation Bar", controls.bar)
-			Section {
-				LabeledContent("Appearance.Position and bar size") {
-					HStack(spacing: 8) {
-						Button("Appearance.Reset") { controls.resetPosition() }
-							.accessibilityLabel(Text("Appearance.Reset position and bar size"))
-						Button("Appearance.Change…") { controls.position() }
-							.accessibilityLabel(Text("Appearance.Position and Bar Size…"))
+			switch page {
+			case .numbers:
+				indicator("Appearance.Numbers", controls.number)
+			case .navigationBar:
+				indicator("Appearance.Navigation Bar", controls.bar)
+			default:
+				display
+				layout
+				Section {
+					LabeledContent("Appearance.Position and bar size") {
+						HStack(spacing: 8) {
+							Button("Appearance.Reset") { controls.resetPosition() }
+								.accessibilityLabel(Text("Appearance.Reset position and bar size"))
+							Button("Appearance.Change…") { controls.position() }
+								.accessibilityLabel(Text("Appearance.Position and Bar Size…"))
+						}
 					}
 				}
 			}
@@ -138,65 +145,104 @@ struct AppearancePreferences: View, PreferenceRows {
 					.accessibilityLabel(Text("Appearance.Reset appearance"))
 			}
 			VStack(spacing: 12) {
-				preview(item)
-				LabeledContent("Appearance.Font") {
-					PreferenceControl(control: item.fontButton).frame(width: 220, height: 26)
-				}
-				// Both indicators share this grid, so equal colors stay in equal places.
-				Grid(horizontalSpacing: 24, verticalSpacing: 8) {
-					GridRow {
-						labeledColor("Appearance.Text color", item.textColor)
-						labeledColor("Appearance.Background", item.background)
+				if isBar {
+					previewBackground { barPreview }
+					Grid(horizontalSpacing: 24, verticalSpacing: 8) {
+						GridRow {
+							labeledColor("Appearance.Read portion", controls.readColor)
+							labeledColor("Appearance.Background", item.background)
+						}
+						GridRow {
+							labeledColor("Appearance.Border color", item.border)
+							labeledColor("Appearance.Text color", item.textColor)
+						}
 					}
-					GridRow {
-						labeledColor("Appearance.Border color", item.border)
-						if isBar { labeledColor("Appearance.Read portion", controls.readColor) }
-						else { Color.clear.frame(height: 1).accessibilityHidden(true) }
+					fontPicker("Appearance.Destination font", item)
+				} else {
+					previewBackground { numberPreview(item) }
+					fontPicker("Appearance.Font", item)
+					Grid(horizontalSpacing: 24, verticalSpacing: 8) {
+						GridRow {
+							labeledColor("Appearance.Text color", item.textColor)
+							labeledColor("Appearance.Background", item.background)
+						}
+						GridRow {
+							labeledColor("Appearance.Border color", item.border)
+							Color.clear.frame(height: 1).accessibilityHidden(true)
+						}
 					}
 				}
 			}
 		}
 	}
 
-	private func preview(_ item: IndicatorControls) -> some View {
+	private func fontPicker(_ title: LocalizedStringKey, _ item: IndicatorControls) -> some View {
+		LabeledContent(title) {
+			PreferenceControl(control: item.fontButton).frame(width: 220, height: 26)
+		}
+	}
+
+	private func numberPreview(_ item: IndicatorControls, destination: Int? = nil) -> some View {
 		let font = item.preview.font ?? .systemFont(ofSize: NSFont.systemFontSize)
-		let text = item.preview.stringValue
+		let text = destination.map { String($0) } ?? item.preview.stringValue
 		let size = (text as NSString).size(withAttributes: [.font: font])
-		let width = max(item === controls.bar ? 80 : 280, ceil(size.width) + 24)
-		return VStack(spacing: 8) {
-			Text(verbatim: text)
-				.font(Font(font))
-				.lineLimit(1)
-				.minimumScaleFactor(0.01)
-				.foregroundStyle(shade(item.textColor))
-				.padding(.horizontal, 10)
-				.frame(maxWidth: width)
-				.frame(height: min(84, max(40, ceil(size.height) + 8)))
-				.background(shade(item.background))
-				.clipShape(RoundedRectangle(cornerRadius: 6))
-				.overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(shade(item.border)))
-			if item === controls.bar {
-				Capsule()
-					.fill(shade(item.background))
-					.overlay {
-						GeometryReader { bar in
-							shade(controls.readColor)
-								.frame(width: bar.size.width * 0.6)
-								.frame(maxWidth: .infinity, alignment: session.direction.indexOfSelectedItem == 1 ? .leading : .trailing)
-						}
-						.clipShape(Capsule())
-					}
-					.overlay(Capsule().strokeBorder(shade(item.border)))
-					.frame(height: 12)
+		let width = max(destination == nil ? 280 : 56, ceil(size.width) + 24)
+		return Text(verbatim: text)
+			.font(Font(font))
+			.lineLimit(1)
+			.minimumScaleFactor(0.01)
+			.foregroundStyle(shade(item.textColor))
+			.padding(.horizontal, 10)
+			.frame(maxWidth: width)
+			.frame(height: min(84, max(destination == nil ? 40 : 28, ceil(size.height) + 8)))
+			.background(shade(item.background))
+			.clipShape(RoundedRectangle(cornerRadius: 6))
+			.overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(shade(item.border)))
+	}
+
+	private var barPreview: some View {
+		let bar = controls.bar
+		let fromLeft = session.direction.indexOfSelectedItem == 1
+		let font = bar.preview.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+		let height = min(84, max(28, ceil(("345" as NSString).size(withAttributes: [.font: font]).height) + 8))
+		return GeometryReader { geometry in
+			let width = geometry.size.width
+			Capsule()
+				.fill(shade(bar.background))
+				.overlay(alignment: fromLeft ? .leading : .trailing) {
+					shade(controls.readColor).frame(width: width * 0.6)
+				}
+				.clipShape(Capsule())
+				.overlay(Capsule().strokeBorder(shade(bar.border)))
+				.frame(height: 12)
+				.frame(maxHeight: .infinity, alignment: .bottom)
+			if let x = barHoverX, width > 0 {
+				let fraction = min(1, max(0, x / width))
+				let page = 1 + min(344, Int((fromLeft ? fraction : 1 - fraction) * 345))
+				let inset = min(width / 2, max(28, ceil(("888" as NSString).size(withAttributes: [.font: font]).width) / 2 + 12))
+				numberPreview(bar, destination: page)
+					.position(x: min(width - inset, max(inset, x)), y: height / 2)
 			}
 		}
-		.padding(12)
-		.frame(maxWidth: .infinity)
-		.background(shade(controls.background))
-		.clipShape(RoundedRectangle(cornerRadius: 8))
-		.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-		.environment(\.layoutDirection, .leftToRight)
-		.accessibilityHidden(true)
+		.frame(height: height + 16)
+		.contentShape(Rectangle())
+		.onContinuousHover { phase in
+			switch phase {
+			case .active(let location): barHoverX = location.x
+			case .ended: barHoverX = nil
+			}
+		}
+	}
+
+	private func previewBackground<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+		content()
+			.padding(12)
+			.frame(maxWidth: .infinity)
+			.background(shade(controls.background))
+			.clipShape(RoundedRectangle(cornerRadius: 8))
+			.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+			.environment(\.layoutDirection, .leftToRight)
+			.accessibilityHidden(true)
 	}
 
 	private func shade(_ button: COColorPopUpButton) -> Color {

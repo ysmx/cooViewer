@@ -41,7 +41,7 @@ import SwiftUI
 			if page == .appearance {
 				originalAppearance = item.view
 				appearance.prepare { [weak self] in self?.refresh() }
-				let host = NSHostingView(rootView: AppearancePreferences(session: self))
+				let host = NSHostingView(rootView: AppearancePreferences(session: self, page: .appearance))
 				host.sizingOptions = []
 				item.view = host
 			} else if page == .advanced, let pane = item.view {
@@ -55,6 +55,14 @@ import SwiftUI
 				host.sizingOptions = []
 				item.view = host
 			}
+		}
+		for page in [PreferencesPage.numbers, .navigationBar] {
+			let item = NSTabViewItem(identifier: page.rawValue)
+			item.label = NSLocalizedString(page.rawValue, comment: "")
+			let host = NSHostingView(rootView: AppearancePreferences(session: self, page: page))
+			host.sizingOptions = []
+			item.view = host
+			tabs.insertTabViewItem(item, at: tabs.indexOfTabViewItem(original[2]))
 		}
 		slider.removeFromSuperview()
 		slider.controlSize = .regular
@@ -110,9 +118,10 @@ import SwiftUI
 }
 
 @available(macOS 13, *)
-private enum PreferencesPage: String, CaseIterable {
+enum PreferencesPage: String, CaseIterable {
 	case general = "General", reading = "Viewing", folders = "Folders and Navigation"
-	case appearance = "Appearance", input = "Input", advanced = "Advanced"
+	case appearance = "Appearance", numbers = "Appearance.Numbers", navigationBar = "Appearance.Navigation Bar"
+	case input = "Input", advanced = "Advanced"
 
 	var icon: String {
 		switch self {
@@ -120,6 +129,8 @@ private enum PreferencesPage: String, CaseIterable {
 		case .reading: return "book"
 		case .folders: return "folder"
 		case .appearance: return "circle.lefthalf.filled"
+		case .numbers: return "number"
+		case .navigationBar: return "slider.horizontal.below.rectangle"
 		case .input: return "keyboard"
 		case .advanced: return "slider.horizontal.3"
 		}

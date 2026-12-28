@@ -845,12 +845,13 @@
 "Appearance.Loupe" = "Loupe";
 "Appearance.Size (px)" = "Size (px)";
 "Appearance.Magnification" = "Magnification";
+"Appearance.Destination font" = "Destination number font";
 "Appearance.Font" = "Font";
 "Appearance.Text color" = "Text color";
 "Appearance.Border color" = "Border color";
 "Appearance.Read portion" = "Read portion";
 "Appearance.Reset appearance" = "Reset appearance";
-"Appearance.Position and bar size" = "Position and bar size";
+"Appearance.Position and bar size" = "Number and bar position, bar width";
 "Appearance.Change…" = "Change…";
 "Appearance.Reset" = "Reset";
 "Appearance.Position and Bar Size…" = "Position and Bar Size…";

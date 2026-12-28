@@ -229,8 +229,8 @@
 			if (!NSApp.isFullKeyboardAccessEnabled) {
 				if (@available(macOS 13, *)) {
 					XCTAssertTrue([panel.firstResponder isKindOfClass:NSTableView.class], @"%@", panel.firstResponder);
-					// The folder pane has only menus, no text field.
-					if (![item.identifier isEqual:@"Folders and Navigation"]) {
+					NSArray *panesWithoutTextFields = @[@"Folders and Navigation", @"Appearance.Numbers", @"Appearance.Navigation Bar"];
+					if (![panesWithoutTextFields containsObject:item.identifier]) {
 						[panel selectNextKeyView:nil];
 						XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@ %@", item.label, panel.firstResponder);
 					}
@@ -278,7 +278,11 @@
 			[panel setContentSize:panel.contentMinSize];
 			[panel.contentView layoutSubtreeIfNeeded];
 			XCTAssertEqual(tabs.tabViewType, NSNoTabsNoBorder);
-			XCTAssertEqual(tabs.numberOfTabViewItems, 6);
+			XCTAssertEqual(tabs.numberOfTabViewItems, 8);
+			for (NSString *identifier in @[@"Appearance", @"Appearance.Numbers", @"Appearance.Navigation Bar"]) {
+				[tabs selectTabViewItemWithIdentifier:identifier];
+				XCTAssertEqualObjects(tabs.selectedTabViewItem.identifier, identifier);
+			}
 			XCTAssertGreaterThan(NSMinX(tabs.frame), 120);
 			XCTAssertGreaterThanOrEqual(NSWidth(tabs.frame), 587);
 			[panel setContentSize:size];

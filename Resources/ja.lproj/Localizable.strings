@@ -860,12 +860,13 @@
 "Appearance.Loupe" = "ルーペ";
 "Appearance.Size (px)" = "サイズ（px）";
 "Appearance.Magnification" = "拡大率";
+"Appearance.Destination font" = "移動先の番号のフォント";
 "Appearance.Font" = "フォント";
 "Appearance.Text color" = "文字色";
 "Appearance.Border color" = "枠線の色";
 "Appearance.Read portion" = "既読部分の色";
 "Appearance.Reset appearance" = "外観をリセット";
-"Appearance.Position and bar size" = "位置とバーのサイズ";
+"Appearance.Position and bar size" = "番号と移動バーの位置・バーの幅";
 "Appearance.Change…" = "変更…";
 "Appearance.Reset" = "リセット";
 "Appearance.Position and Bar Size…" = "位置とバーのサイズ…";
