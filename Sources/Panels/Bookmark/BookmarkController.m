@@ -421,11 +421,12 @@ static const int kNewBookmarkPlaceholderPage = 1;
 		column.title = book ? COReadingNumberTitle(kind) : NSLocalizedString(@"Position", @"");
 		BOOL bookSelected = book != nil;
 		[addAllBookmarkButton setEnabled:bookSelected];
-		[openInSelfButton setEnabled:bookSelected];
 	}
 
 	if (table == allBookmarkTableView || table == allBookNameTableView) {
-		BOOL bookmarkSelected = [self bookmarkAtRow:allBookmarkTableView.selectedRow] != nil;
+		NSDictionary *mark = [self bookmarkAtRow:allBookmarkTableView.selectedRow];
+		BOOL bookmarkSelected = mark != nil;
+		[openInSelfButton setEnabled:[controller canOpenBookmark:mark inRecord:self.selectedBook]];
 		[deleteAllBookmarkButton setEnabled:bookmarkSelected];
 		// -openInSelf: jumps straight to the selected bookmark's page instead
 		// of just opening the book when one is selected -- reflect that
@@ -496,6 +497,8 @@ static const int kNewBookmarkPlaceholderPage = 1;
 	} else if ([column.identifier isEqualToString:@"page"]) {
 		NSArray *updated = [ViewerBookmarkList bookmarksWithPageBookmarks:bookmarks atIndex:(int)row updatedTo:[value description]];
 		[self setBookmarks:updated forBookNamed:name assigningPageAtRow:row];
+		if (row == table.selectedRow)
+			[openInSelfButton setEnabled:[controller canOpenBookmark:[self bookmarkAtRow:row] inRecord:self.selectedBook]];
 	}
 }
 

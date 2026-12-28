@@ -116,35 +116,55 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 	return COPathsAtIndexes(paths, COIndexesInSavedOrder(COFolderItemNames(paths), names, YES));
 }
 
-@implementation COSearchRoute
-- (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
-					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled
-{
-	return [self initWithResults:results items:items settings:settings shuffled:shuffled operation:nil];
+@interface COSearchRoute ()
+@property (nonatomic, readonly, copy) COSearchFilter filter;
+@end
+
+@implementation COSearchRoute {
+	NSSet<NSString *> *_visible;
 }
 
 - (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
-					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled operation:(NSOperation *)operation
+					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled
+						 filter:(COSearchFilter)filter visibleItems:(NSSet *)confirmed operation:(NSOperation *)operation
 {
 	if (!(self = [super init])) return nil;
 	_results = results;
-	_items = [items copy];
+	_orderedItems = [items copy];
+	_filter = [filter copy];
+	NSMutableArray *visible = filter ? [NSMutableArray array] : nil;
+
 	_settings = settings;
 	_shuffled = shuffled;
 	NSMutableArray *volumes = [NSMutableArray array];
-	for (NSString *path in _items) {
+	for (NSString *path in _orderedItems) {
 		if (operation.cancelled) return nil;
+		if (confirmed ? ![confirmed containsObject:path] : (filter && !filter(path))) continue;
+		[visible addObject:path];
 		if ([results isVolume:path]) [volumes addObject:path];
 	}
+	_items = visible ? [visible copy] : _orderedItems;
+	if (visible) _visible = confirmed ?: [NSSet setWithArray:_items];
 	_volumes = [volumes copy];
 	return self;
 }
 
-- (COSearchRoute *)routeForVolume:(NSString *)path
+- (BOOL)isFiltered { return _filter != nil; }
+
+- (BOOL)showsItem:(NSString *)path
+{
+	return path && (_visible ? [_visible containsObject:path] : [_orderedItems containsObject:path]);
+}
+
+// An already open volume can become hidden. Only new destinations need
+// to be in the visible list. The two routes share the same result snapshot.
+- (COSearchRoute *)withVolume:(NSString *)path
 {
 	if (_volume == path || [_volume isEqual:path]) return self;
-	if (path && ![_results isVolume:path]) return nil;
 	COSearchRoute *route = [COSearchRoute new];
+	route->_orderedItems = _orderedItems;
+	route->_visible = _visible;
+	route->_filter = _filter;
 	route->_results = _results;
 	route->_items = _items;
 	route->_volumes = _volumes;
@@ -152,6 +172,59 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 	route->_settings = _settings;
 	route->_shuffled = _shuffled;
 	return route;
+}
+
+- (COSearchRoute *)routeForVolume:(NSString *)path
+{
+	if (path && (![_results isVolume:path] || (_visible && ![_visible containsObject:path]))) return nil;
+	return [self withVolume:path];
+}
+
+- (COSearchRoute *)keepingLocationOf:(COSearchRoute *)current
+{
+	if (current.results != _results && ![_results hasSameItem:current.volume as:current.results]) return nil;
+	return [self withVolume:current.volume];
+}
+
+- (COSearchRoute *)routeByFiltering:(COSearchFilter)filter
+{
+	if (!filter && !_filter) return self;
+	COSearchRoute *route = [[COSearchRoute alloc] initWithResults:_results items:_orderedItems
+		settings:_settings shuffled:_shuffled filter:filter visibleItems:nil operation:nil];
+	route->_volume = _volume;
+	return route;
+}
+
+- (COSearchRoute *)routeWithSettings:(COReadingSettings)settings shuffled:(BOOL)shuffled sort:(BOOL)sort
+{
+	NSArray *order = _orderedItems;
+	if (sort) {
+		COImageLoader *all = [[COImageLoader alloc] initWithSearchResults:_results orderedPaths:order];
+		[all sortBy:shuffled ? 1 : settings.sortMode descending:settings.descending];
+		order = all.pathArray;
+	}
+	COSearchRoute *route = [[COSearchRoute alloc] initWithResults:_results items:order
+		settings:settings shuffled:shuffled filter:_filter visibleItems:_visible operation:nil];
+	route->_volume = _volume;
+	return route;
+}
+
+- (NSString *)selectionForItem:(NSString *)path photos:(BOOL)photos
+{
+	if (!_items.count) return nil;
+	NSUInteger index = path ? [_orderedItems indexOfObject:path] : NSNotFound;
+	if (index == NSNotFound) index = 0;
+	// Measure from the original slot even when both neighbours were hidden
+	// by the last filter. A photo reader must not step into a volume.
+	for (NSUInteger i = index; i < _orderedItems.count; ++i) {
+		NSString *item = _orderedItems[i];
+		if ((!_visible || [_visible containsObject:item]) && (!photos || ![_results isVolume:item])) return item;
+	}
+	for (NSUInteger i = index; i > 0; --i) {
+		NSString *item = _orderedItems[i - 1];
+		if ((!_visible || [_visible containsObject:item]) && (!photos || ![_results isVolume:item])) return item;
+	}
+	return nil;
 }
 
 - (BOOL)isVolumeRoot:(COImageLoader *)loader
@@ -176,19 +249,19 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 
 - (NSString *)selectionAfterReload:(COSearchResults *)results selected:(NSString *)path
 {
-	NSUInteger anchor = path ? [_items indexOfObject:path] : NSNotFound;
+	NSUInteger anchor = path ? [_orderedItems indexOfObject:path] : NSNotFound;
 	if (anchor == NSNotFound) return nil;
-	for (NSUInteger i = anchor; i < _items.count; ++i)
-		if ([results hasSameItem:_items[i] as:_results]) return _items[i];
+	for (NSUInteger i = anchor; i < _orderedItems.count; ++i)
+		if ([results hasSameItem:_orderedItems[i] as:_results]) return _orderedItems[i];
 	for (NSUInteger i = anchor; i > 0; --i)
-		if ([results hasSameItem:_items[i - 1] as:_results]) return _items[i - 1];
+		if ([results hasSameItem:_orderedItems[i - 1] as:_results]) return _orderedItems[i - 1];
 	return nil;
 }
 
 - (NSArray<NSString *> *)shuffleAfterReload:(COSearchResults *)results ordered:(NSArray *)ordered operation:(NSOperation *)operation
 {
 	NSMutableArray *paths = [NSMutableArray arrayWithCapacity:results.paths.count];
-	for (NSString *item in _items) {
+	for (NSString *item in _orderedItems) {
 		if (operation.cancelled) return nil;
 		if ([results hasSameItem:item as:_results]) [paths addObject:item];
 	}
@@ -197,6 +270,21 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 		if (![results hasSameItem:item as:_results]) [paths addObject:item];
 	}
 	return paths;
+}
+@end
+
+@implementation COSearchSelection
+- (instancetype)initWithRoute:(COSearchRoute *)route anchor:(NSString *)anchor photos:(BOOL)photos
+{
+	if ((self = [super init])) {
+		_anchor = [anchor copy];
+		_wantsPhotos = photos;
+		_item = [route selectionForItem:anchor photos:photos];
+		_photos = photos && _item;
+		if (photos && !_item) _item = [route selectionForItem:anchor photos:NO];
+		_temporary = anchor && ![anchor isEqual:_item];
+	}
+	return self;
 }
 @end
 
@@ -253,7 +341,8 @@ static NSArray *COPathsInFolderShuffle(NSArray *paths, NSArray *names)
 		if (!paths || self.cancelled) return;
 		if (shuffled) paths = [_previous shuffleAfterReload:results ordered:paths operation:self];
 		if (!self.cancelled)
-			_route = [[COSearchRoute alloc] initWithResults:results items:paths settings:_settings shuffled:shuffled operation:self];
+			_route = [[COSearchRoute alloc] initWithResults:results items:paths settings:_settings shuffled:shuffled
+				filter:_previous.filter visibleItems:nil operation:self];
 	}
 }
 @end
@@ -371,9 +460,42 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 
 @implementation COSiblingOrder {
 	NSArray *_movement;
-	NSUInteger _position;
+	NSUInteger _position, _hiddenSlot;
 	BOOL _onlyVolume;
 }
+
+- (instancetype)initWithSearchRoute:(COSearchRoute *)route
+{
+	if ((self = [self initWithPaths:route.volume ? route.volumes : @[] currentPath:route.volume])) {
+		if (route.volume && _current == NSNotFound && route.filtered) {
+			// Count visible predecessors. The current book has no menu row,
+			// but the next and previous commands still start on either side of it.
+			NSUInteger slot = 0;
+			for (NSString *path in route.orderedItems) {
+				if ([path isEqual:route.volume]) { _hiddenSlot = slot; break; }
+				if (slot < _paths.count && [path isEqual:_paths[slot]]) ++slot;
+			}
+		}
+	}
+	return self;
+}
+
+// A filter changes only the outermost level. Keep the published chapter
+// order, including a recursive reader's ordering, without listing it again.
+- (COSiblingOrder *)updatingSearchRoute:(COSearchRoute *)route
+{
+	if (!_outer) return [[COSiblingOrder alloc] initWithSearchRoute:route];
+	COSiblingOrder *order = [COSiblingOrder new];
+	order->_outer = [_outer updatingSearchRoute:route];
+	order->_onlyVolume = order->_outer->_onlyVolume;
+	order->_paths = _paths;
+	order->_movement = _movement;
+	order->_position = _position;
+	order->_current = _current;
+	order->_hiddenSlot = NSNotFound;
+	return order;
+}
+
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path
 {
 	return [self initWithPaths:paths currentPath:path outer:nil images:nil];
@@ -384,6 +506,7 @@ static NSArray *COChapterPaths(NSArray *paths, NSArray *images)
 {
 	if ((self = [super init])) {
 		_paths = [paths copy] ?: @[];
+		_hiddenSlot = NSNotFound;
 		_outer = outer;
 		NSString *normalized = path.precomposedStringWithCanonicalMapping;
 		_current = [_paths indexOfObjectPassingTest:^BOOL(NSString *item, NSUInteger i, BOOL *stop) {
@@ -409,6 +532,10 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 
 - (NSUInteger)indexForAction:(COSiblingAction)action
 {
+	if (_hiddenSlot != NSNotFound && _paths.count) {
+		if (action == COViewerNextFolder) return _hiddenSlot % _paths.count;
+		if (action == COViewerPreviousFolder) return (_hiddenSlot ?: _paths.count) - 1;
+	}
 	return COSiblingIndex(_paths.count, _current, action);
 }
 
@@ -434,7 +561,7 @@ static NSUInteger COSiblingIndex(NSUInteger count, NSUInteger position, COSiblin
 	BOOL back = COBackwards(action);
 	NSUInteger count = _movement.count;
 	NSUInteger available = count - (_position != NSNotFound);
-	NSUInteger start = COSiblingIndex(count, _position, action);
+	NSUInteger start = _outer ? COSiblingIndex(count, _position, action) : [self indexForAction:action];
 	NSUInteger length = available;
 	if (start == NSNotFound) length = 0;
 	else if (_position != NSNotFound && _outer) length = back ? _position : count - 1 - _position;
@@ -807,7 +934,11 @@ NSArray<NSString *> *COBookmarkBookNames(NSDictionary *books)
 		_pairings = COReversedPairings(_pairings, ordered.count);
 		ordered = ordered.reverseObjectEnumerator.allObjects;
 	}
-	[loader sortBy:mode descending:descending];
+	if (loader.searchResults) {
+		COReadingSettings settings = {_readMode, mode == 1 ? _unshuffledSortMode : mode, descending};
+		_searchRoute = [_searchRoute routeWithSettings:settings shuffled:mode == 1 sort:YES];
+		[loader replaceOrder:_searchRoute.items];
+	} else [loader sortBy:mode descending:descending];
 	if (mode == 1 && loader.supportsSpreads) {
 		_shuffle = [[COBookShuffle alloc] initWithOrderedPages:ordered descending:descending
 			displayedPages:loader.pathArray pairings:_pairings];

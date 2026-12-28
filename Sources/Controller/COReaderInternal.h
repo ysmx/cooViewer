@@ -84,6 +84,8 @@
 	NSMutableArray *archiveNavigationStack;
 }
 - (COSearchRoute *)navigationRoute;
+// Only a filter confirmed against the active route may update the reader. nil clears it.
+- (BOOL)applySearchFilter:(COSearchFilter)filter toRoute:(COSearchRoute *)route;
 - (void)moveToBookmarkForward:(BOOL)forward;
 - (void)remapShelfPositions;
 - (NSArray *)currentPagePairings;

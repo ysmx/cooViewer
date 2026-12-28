@@ -1455,6 +1455,38 @@ static int COSetLastUsedDate(NSString *path)
 	[self.viewer setValue:nil forKey:@"thumController"];
 }
 
+- (void)testSmartFolderOpeningPhotoAfterTwoStepsFromABookmarkedVolume
+{
+	MovingShelfCanvas *view = [self installMovingShelfCanvas];
+	[self.preferences setBool:YES forKey:COOpenImageFoldersAsBooksKey];
+	NSString *a = [self addImage:@"A/02.png" width:620], *b = [self addImage:@"B/02.png" width:621];
+	NSString *photo = [self addImage:@"C/03.png" width:622];
+	NSString *first = [self imageVolume:@"A/Vol1"], *second = [self imageVolume:@"B/Vol1"];
+	NSString *path = [self smartFolder:@"Mixed" matching:@[a, b, photo, first, second,
+		[self copyBook:@"Vol2.cbz"], [self copyBook:@"Vol3.cbz"], [self copyBook:@"Vol4.cbz"]]];
+	[self open:path expectedPages:8];
+	[self.viewer.displayActions selectSort:5];
+	[self.viewer goTo:3 array:nil];
+	[self waitForShelf];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:second count:3];
+	[self navigate:'q' flags:0 path:path count:8];
+	[self.viewer addBookmark];
+	for (NSNumber *finish in @[@YES, @NO]) {
+		[self.viewer goTo:3 array:nil];
+		[self waitForShelf];
+		for (NSString *target in @[first, photo]) {
+			[self.viewer keyAction:[self navigationKey:NSLeftArrowFunctionKey flags:0]];
+			if (finish.boolValue) [view finishShelfMotion];
+			XCTAssertEqualObjects([self.viewer positionAtIndex:self.viewer.co_firstImagePageIndex].item, target);
+		}
+		[self navigate:NSCarriageReturnCharacter flags:0 path:path count:3];
+		XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[photo, b, a]));
+		XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, photo);
+		[self navigate:'q' flags:0 path:path count:8];
+		[self assertCenteredShelfIndex:5];
+	}
+}
+
 - (void)testSmartFolderBookmarkEditorUsesTheCurrentUnitAndOmitsUnavailableNumbers
 {
 	[self enableSiblingKeys];
@@ -1536,6 +1568,483 @@ static int COSetLastUsedDate(NSString *path)
 	XCTAssertTrue([parent prepareForOperation:nil]);
 	XCTAssertFalse([[[parent itemAtSlot:0 operation:nil] valueForKey:@"book"] boolValue]);
 	XCTAssertTrue([[[parent itemAtSlot:2 operation:nil] valueForKey:@"book"] boolValue]);
+}
+
+- (void)filterSearch:(COSearchFilter)filter
+{
+	XCTAssertTrue([self.viewer applySearchFilter:filter toRoute:self.viewer.navigationRoute]);
+	[self.viewer waitForInFlightLoad];
+	if (self.viewer.isBookShelf) [self waitForShelf];
+}
+
+- (void)testSmartFolderFilteredVolumeOrderIsSharedByMenuArrowsPreviewAndReturn
+{
+	[self enableSiblingKeys];
+	NSString *first = [self copyBook:@"01.cbz"], *second = [self copyBook:@"02.cbz"], *last = [self copyBook:@"03.cbz"];
+	NSString *photo = [self addImage:@"Elsewhere/01.png" width:610];
+	NSString *path = [self smartFolder:@"Unread" matching:@[last, photo, first, second]];
+	[self open:path expectedPages:4];
+	COSearchRoute *original = self.viewer.navigationRoute;
+	XCTAssertEqualObjects(original.items, (@[first, photo, second, last]));
+	self.viewer.beforeSearch = ^(NSOperation *operation) { XCTFail(@"Filtering repeated the Spotlight query"); };
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:second]; }];
+	NSArray *visible = @[first, photo, last];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, visible);
+	XCTAssertNil([self.viewer.navigationRoute routeForVolume:second]);
+	XCTAssertFalse([self.viewer applySearchFilter:nil toRoute:original]);
+	[self navigate:NSCarriageReturnCharacter flags:0 path:first count:3];
+	XCTAssertEqualObjects([self.siblings.submenu.itemArray valueForKey:@"representedObject"], (@[first, last]));
+	[self navigate:NSDownArrowFunctionKey flags:0 path:last count:3];
+	COParentListing *parent = self.viewer.parentListing;
+	XCTAssertTrue([parent prepareForOperation:nil]);
+	XCTAssertEqualObjects(parent.paths, visible);
+	XCTAssertEqual(parent.selectedSlot, 2U);
+	[self navigate:'q' flags:0 path:path count:3];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, visible);
+	[self assertCenteredShelfIndex:2];
+	[self filterSearch:nil];
+	XCTAssertEqual(self.viewer.navigationRoute.results, original.results);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, original.items);
+	[self assertCenteredShelfIndex:3];
+}
+
+- (void)testSmartFolderHiddenMiddleVolumePreservesItsPageAndBothDirections
+{
+	[self enableSiblingKeys];
+	NSString *last = [self copyBook:@"C.cbz"], *photo = [self addImage:@"Elsewhere/A1.png" width:620];
+	NSString *middle = self.other;
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, photo, middle, last]];
+	[self open:path expectedPages:4];
+	for (NSNumber *down in @[@YES, @NO]) {
+		[self.viewer goTo:2 array:nil];
+		[self waitForShelf];
+		[self navigate:NSCarriageReturnCharacter flags:0 path:middle count:3];
+		[self.viewer goToLast];
+		[self.viewer waitForInFlightLoad];
+		COReadingSequence *reader = self.viewer.readingSequence;
+		[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+		XCTAssertEqual(self.viewer.readingSequence, reader);
+		XCTAssertEqual(self.viewer.nowPage, 3);
+		XCTAssertEqualObjects(self.viewer.navigationRoute.volume, middle);
+		XCTAssertEqualObjects([self.siblings.submenu.itemArray valueForKey:@"representedObject"], (@[self.book, last]));
+		COParentListing *parent = self.viewer.parentListing;
+		XCTAssertTrue([parent prepareForOperation:nil]);
+		XCTAssertEqualObjects(parent.paths[parent.selectedSlot], last);
+		[self navigate:down.boolValue ? NSDownArrowFunctionKey : NSUpArrowFunctionKey flags:0
+			path:down.boolValue ? last : self.book count:3];
+		[self navigate:'q' flags:0 path:path count:3];
+		[self filterSearch:nil];
+		[self assertCenteredShelfIndex:down.boolValue ? 3 : 0];
+	}
+}
+
+- (void)testSmartFolderHiddenChildCanReturnToAnEmptyParentAndRecover
+{
+	[self enableSiblingKeys];
+	NSString *last = [self copyBook:@"C.cbz"], *middle = self.other;
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, middle, last]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:middle count:3];
+	[self filterSearch:^BOOL(NSString *item) { return NO; }];
+	COParentListing *parent = self.viewer.parentListing;
+	XCTAssertTrue([parent prepareForOperation:nil]);
+	XCTAssertEqualObjects(parent.paths, @[]);
+	XCTAssertEqual(parent.selectedSlot, NSNotFound);
+	XCTAssertEqual(self.siblings.submenu.numberOfItems, 0);
+	[self navigate:'q' flags:0 path:path count:1];
+	XCTAssertNil([self.viewer positionAtIndex:0]);
+	XCTAssertEqualObjects(self.canvas.accessibilityLabel, NSLocalizedString(@"No matching items.", @""));
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, last);
+	XCTAssertEqualObjects([self.preferences arrayForKey:@"RecentItems"].firstObject[@"shelfItem"][@"temppath"], middle);
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, middle);
+}
+
+- (void)testSmartFolderChangesAndClearsUseTheOriginalSelectionUntilUserMoves
+{
+	[self enableSiblingKeys];
+	NSString *third = [self copyBook:@"C.cbz"], *fourth = [self copyBook:@"D.cbz"];
+	NSString *first = self.book, *middle = self.other;
+	NSString *path = [self smartFolder:@"Unread" matching:@[first, middle, third, fourth]];
+	[self open:path expectedPages:4];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self.viewer addBookmark];
+	NSArray *recent = [self.preferences arrayForKey:@"RecentItems"];
+	COSearchFilter hide = ^BOOL(NSString *item) { return ![item isEqual:middle]; };
+	[self filterSearch:hide];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, third);
+	XCTAssertEqual(self.viewer.availableBookmarks.count, 0U);
+	[self filterSearch:^BOOL(NSString *item) { return [item isEqual:first]; }];
+	[self assertCenteredShelfIndex:0];
+	[self filterSearch:hide];
+	[self assertCenteredShelfIndex:1];
+	[self.viewer addBookmark];
+	NSArray *marks = [self.viewer searchFromBookSettings:path key:NULL][@"bookmarks"];
+	XCTAssertEqualObjects([marks valueForKey:@"page"], (@[@"2", @"3"]));
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertTrue([self.viewer isBookmarkedPage:2]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:3]);
+	[self filterSearch:hide];
+	[self.viewer goTo:2 array:nil];
+	[self waitForShelf];
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:3];
+	XCTAssertEqualObjects([self.preferences arrayForKey:@"RecentItems"], recent);
+}
+
+- (void)testSmartFolderFilteredShuffleNeverDrawsAnotherOrder
+{
+	[self enableSiblingKeys];
+	NSString *third = [self copyBook:@"C.cbz"], *fourth = [self copyBook:@"D.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, self.other, third, fourth]];
+	[self open:path expectedPages:4];
+	[self.viewer arrangeReader:1 page:0];
+	[self waitForShelf];
+	NSArray *order = self.viewer.readingSequence.items;
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self.viewer addBookmark];
+	[self filterSearch:^BOOL(NSString *item) { return [item isEqual:order[2]] || [item isEqual:order[0]]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[order[0], order[2]]));
+	[self assertCenteredShelfIndex:1];
+	XCTAssertTrue(self.viewer.navigationRoute.shuffled);
+	XCTAssertEqualObjects(self.viewer.navigationRoute.orderedItems, order);
+	NSString *newBook = [self copyBook:@"E.cbz"];
+	self.viewer.searchMatches = [order arrayByAddingObject:newBook];
+	[self loadBook:^{ [self.viewer reloadSmartFolder:nil]; } expectedPages:2];
+	XCTAssertEqualObjects(self.viewer.navigationRoute.orderedItems, [order arrayByAddingObject:newBook]);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[order[0], order[2]]));
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, [order arrayByAddingObject:newBook]);
+	XCTAssertTrue([self.viewer isBookmarkedPage:2]);
+}
+
+- (void)testSmartFolderFiltersAndSortsWhileReloadingUseTheLatestSelectionAndOneQuery
+{
+	[self enableSiblingKeys];
+	NSString *a = self.book, *middle = self.other, *c = [self copyBook:@"C.cbz"], *d = [self copyBook:@"D.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[a, middle, c]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	self.viewer.searchMatches = @[a, middle, c, d];
+	XCTestExpectation *started = [self expectationWithDescription:@"Query started"];
+	dispatch_semaphore_t gate = dispatch_semaphore_create(0);
+	self.viewer.beforeSearch = ^(NSOperation *operation) {
+		[started fulfill];
+		dispatch_semaphore_wait(gate, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+	};
+	[self.viewer reloadSmartFolder:nil];
+	[self waitForExpectationsWithTimeout:3 handler:nil];
+	self.viewer.beforeSearch = ^(NSOperation *operation) { XCTFail(@"A second query was started"); };
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	[self assertCenteredShelfIndex:1];
+	COSearchRoute *ascending = self.viewer.navigationRoute;
+	[self.viewer arrangeReaderDescending:YES page:0];
+	[self waitForShelf];
+	XCTAssertFalse([self.viewer applySearchFilter:nil toRoute:ascending]);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[c, a]));
+	[self assertCenteredShelfIndex:1];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle] && ![item isEqual:a]; }];
+	[self assertCenteredShelfIndex:0];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	[self.viewer goTo:0 array:nil];
+	[self waitForShelf];
+	[self loadBook:^{ dispatch_semaphore_signal(gate); } expectedPages:3];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[d, c, a]));
+	[self assertCenteredShelfIndex:1];
+	[self filterSearch:nil];
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[d, c, middle, a]));
+	[self assertCenteredShelfIndex:1];
+}
+
+- (void)testSmartFolderFilterCannotRestoreAnAnchorOrMarkToAReplacedFile
+{
+	[self enableSiblingKeys];
+	NSString *middle = self.other, *last = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, middle, last]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self.viewer addBookmark];
+	COReadingPosition *previous = [self.viewer positionAtIndex:1];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	XCTAssertTrue([[NSData dataWithContentsOfFile:self.book] writeToFile:middle atomically:YES]);
+	XCTAssertTrue(previous.displayedFileHasChanged);
+	XCTAssertFalse([self.viewer openPosition:previous restorePage:1]);
+	[self loadBook:^{ [self.viewer reloadSmartFolder:nil]; } expectedPages:2];
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:2];
+	XCTAssertEqual(self.viewer.availableBookmarks.count, 0U);
+	XCTAssertFalse([self.viewer isBookmarkedPage:2]);
+}
+
+- (void)testSmartFolderPhotoSelectionReturnsAfterTheLastPhotoIsHidden
+{
+	[self enableSiblingKeys];
+	NSString *a = [self addImage:@"A/01.png" width:620], *b = [self addImage:@"B/02.png" width:621];
+	NSString *c = [self addImage:@"C/03.png" width:622], *book = self.book;
+	NSString *path = [self smartFolder:@"Images" matching:@[a, b, c, book]];
+	[self open:path expectedPages:4];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:path count:3];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:b]; }];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, c);
+	[self filterSearch:^BOOL(NSString *item) { return [item isEqual:book]; }];
+	XCTAssertTrue(self.viewer.isBookShelf);
+	[self assertCenteredShelfIndex:0];
+	[self filterSearch:^BOOL(NSString *item) { return NO; }];
+	XCTAssertNil([self.viewer positionAtIndex:0]);
+	[self filterSearch:nil];
+	XCTAssertTrue(self.viewer.readingSequence.loader.isPhotoSequence);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, b);
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:b]; }];
+	[self.viewer goToFirst];
+	[self.viewer waitForInFlightLoad];
+	[self filterSearch:nil];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, a);
+}
+
+- (void)testSmartFolderFilteredGridAndReaderKeepSeparateAnchors
+{
+	[self enableSiblingKeys];
+	NSString *a = [self addImage:@"A/01.png" width:620], *b = [self addImage:@"B/02.png" width:621];
+	NSString *c = [self addImage:@"C/03.png" width:622], *book = self.book;
+	NSString *path = [self smartFolder:@"Images" matching:@[a, b, c, book]];
+	[self open:path expectedPages:4];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:path count:3];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:2 columns:3];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	[self fillBookmarks:grid action:^{ [grid displayExplorationAtPage:3 prepared:nil]; }];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, c);
+	[self fillBookmarks:grid action:^{
+		XCTAssertTrue([self.viewer applySearchFilter:^BOOL(NSString *item) {
+			return [item isEqual:b] || [item isEqual:book];
+		} toRoute:self.viewer.navigationRoute]);
+	}];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.items, (@[b, book]));
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, book);
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, b);
+	[self fillBookmarks:grid action:^{ XCTAssertTrue([self.viewer applySearchFilter:nil toRoute:self.viewer.navigationRoute]); }];
+	[self.viewer waitForInFlightLoad];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, c);
+	[grid action:[self navigationKey:0x1B flags:0]];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:0].item, a);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testSmartFolderClosingWithNoVisibleItemsResumesOnlyTheConfirmedPosition
+{
+	[self enableSiblingKeys];
+	NSString *last = [self copyBook:@"C.cbz"], *middle = self.other;
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, middle, last]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	[self assertCenteredShelfIndex:1];
+	[self filterSearch:^BOOL(NSString *item) { return NO; }];
+	[self closeBook];
+	NSArray *history = [self.preferences arrayForKey:@"RecentItems"];
+	XCTAssertEqual(history.count, 1U);
+	NSDictionary *entry = history.firstObject;
+	XCTAssertEqualObjects(entry[@"temppath"], path);
+	XCTAssertEqualObjects(entry[@"shelfItem"][@"temppath"], middle);
+	XCTAssertNil(entry[@"page"]);
+	XCTAssertNil(entry[@"shelfItem"][@"page"]);
+	XCTAssertNil(entry[@"filter"]);
+	[self loadBook:^{ [self.viewer openTheLastPage:nil]; }];
+	XCTAssertFalse(self.viewer.navigationRoute.filtered);
+	[self assertCenteredShelfIndex:1];
+}
+
+- (void)testSmartFolderHiddenCheckpointDoesNotOpenAnotherVolumeAndSurvivesClearing
+{
+	[self enableSiblingKeys];
+	NSString *first = self.book, *middle = self.other, *last = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[first, middle, last]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:middle count:3];
+	[self.viewer goToLast];
+	[self.viewer waitForInFlightLoad];
+	[self rememberHere];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	[self navigate:'q' flags:0 path:path count:2];
+	[self assertCenteredShelfIndex:1];
+	[self switchback];
+	XCTAssertFalse(self.viewer.isOpeningBook);
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, path);
+	[self filterSearch:nil];
+	[self loadBook:^{ [self switchback]; }];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, middle);
+	XCTAssertEqual(self.viewer.nowPage, 3);
+}
+
+- (void)testSmartFolderEditingMarksWhileFilteredKeepsTheHiddenOriginal
+{
+	[self enableSiblingKeys];
+	NSString *middle = self.other, *last = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, middle, last]];
+	[self open:path];
+	[self.viewer addBookmarkWithPage:2];
+	[self.viewer addBookmarkWithPage:3];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	NSButton *move = [NSButton new];
+	[self.editor setValue:move forKey:@"openInSelfButton"];
+	self.editor.interaction = ^BOOL(BookmarkController *editor, NSTableView *books, NSTableView *marks) {
+		[marks selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+		XCTAssertFalse(move.enabled);
+		[marks selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
+		XCTAssertTrue(move.enabled);
+		[marks.dataSource tableView:marks setObjectValue:@"Last" forTableColumn:marks.tableColumns.firstObject row:1];
+		return YES;
+	};
+	[self.viewer editBookmark:nil];
+	NSDictionary *settings = [self.viewer searchFromBookSettings:path key:NULL];
+	NSArray *saved = settings[@"bookmarks"];
+	XCTAssertEqualObjects(saved[0][@"shelfItem"][@"temppath"], middle);
+	XCTAssertEqualObjects(saved[1][@"name"], @"Last");
+	XCTAssertEqualObjects([saved valueForKey:@"page"], (@[@"2", @"3"]));
+	self.viewer.opened = nil;
+	self.viewer.beforeSearch = ^(NSOperation *operation) { XCTFail(@"A hidden bookmark re-ran the search"); };
+	[self.viewer openBookAtPath:path bookmark:saved[0] settings:settings];
+	XCTAssertNil([self.viewer valueForKey:@"searchOperation"]);
+	[self.viewer openBookAtPath:path bookmark:saved[1] settings:settings];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, last);
+	XCTAssertEqual(self.viewer.availableBookmarks.count, 1U);
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:2];
+	XCTAssertEqual(self.viewer.availableBookmarks.count, 2U);
+}
+
+- (void)testSmartFolderReloadKeepsTheGridSelectionIndependentOfTheReader
+{
+	[self enableSiblingKeys];
+	NSString *a = self.book, *b = self.other, *c = [self copyBook:@"C.cbz"], *extra = [self copyBook:@"00.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[a, b, c]];
+	[self open:path];
+	self.viewer.searchMatches = @[extra, a, b, c];
+	dispatch_semaphore_t gate = dispatch_semaphore_create(0);
+	self.viewer.beforeSearch = ^(NSOperation *operation) {
+		dispatch_semaphore_wait(gate, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+	};
+	[self.viewer reloadSmartFolder:nil];
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:2 columns:3];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	[self fillBookmarks:grid action:^{ [grid displayExplorationAtPage:2 prepared:nil]; }];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, b);
+	[self fillBookmarks:grid action:^{
+		XCTAssertTrue([self.viewer applySearchFilter:^BOOL(NSString *item) { return ![item isEqual:b]; }
+			toRoute:self.viewer.navigationRoute]);
+	}];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, c);
+	grid.filled = nil;
+	[self loadBook:^{ dispatch_semaphore_signal(gate); }];
+	XCTAssertTrue(grid.isVisible);
+	XCTAssertEqualObjects(self.viewer.readingSequence.items, (@[extra, a, c]));
+	XCTAssertEqual(grid.gridPage, 3);
+	[self fillBookmarks:grid action:^{ XCTAssertTrue([self.viewer applySearchFilter:nil toRoute:self.viewer.navigationRoute]); }];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, b);
+	[grid action:[self navigationKey:0x1B flags:0]];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, a);
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testSmartFolderGridSortReprojectsTheHiddenChildAndKeepsTheVolumeOpen
+{
+	[self enableSiblingKeys];
+	NSString *a = self.book, *b = self.other, *c = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[a, b, c]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:b count:3];
+	COReadingSequence *reader = self.viewer.readingSequence;
+	ReadingThumbnails *grid = [self installClosedGrid];
+	[grid.grid renewRows:2 columns:3];
+	[self fillBookmarks:grid action:^{ [self.viewer showThumbnail]; }];
+	__block NSUInteger checks = 0;
+	[self filterSearch:^BOOL(NSString *item) { ++checks; return ![item isEqual:b]; }];
+	[self explore:grid action:^{ [grid action:[self navigationKey:'q' flags:0]]; } count:2];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, c);
+	[self explore:grid action:^{ [self.viewer.displayActions selectSort:5]; } count:2];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, a);
+	XCTAssertEqual(checks, 3U);
+	[self explore:grid action:^{
+		XCTAssertTrue([self.viewer applySearchFilter:^BOOL(NSString *item) { return NO; } toRoute:self.viewer.navigationRoute]);
+	} count:0];
+	XCTAssertNil(grid.selectedOpenPosition);
+	[self explore:grid action:^{ XCTAssertTrue([self.viewer applySearchFilter:nil toRoute:self.viewer.navigationRoute]); } count:3];
+	XCTAssertEqualObjects(grid.selectedOpenPosition.item, b);
+	XCTAssertEqualObjects(self.viewer.displayContext.readingSequence.items, (@[c, b, a]));
+	[grid action:[self navigationKey:0x1B flags:0]];
+	XCTAssertEqual(self.viewer.readingSequence, reader);
+	XCTAssertEqualObjects(self.viewer.navigationRoute.volume, b);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:a count:3];
+	[self.viewer setValue:nil forKey:@"thumController"];
+}
+
+- (void)testSmartFolderFilteringCancelsLateVolumeNavigationAndPreservesTheNextChoice
+{
+	[self enableSiblingKeys];
+	NSString *first = self.book, *middle = self.other, *last = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[first, middle, last]];
+	[self open:path];
+	[self navigate:NSCarriageReturnCharacter flags:0 path:first count:3];
+	NSDictionary *pending = [self holdCompletionForKey:NSDownArrowFunctionKey];
+	XCTAssertEqualObjects(pending[@"path"], middle);
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	XCTAssertFalse(self.viewer.isOpeningBook);
+	[self.viewer openPageLoadDidFinish:pending];
+	XCTAssertEqualObjects(self.viewer.readingSequence.root, first);
+	[self navigate:NSDownArrowFunctionKey flags:0 path:last count:3];
+	[self navigate:'q' flags:0 path:path count:2];
+	[self assertCenteredShelfIndex:1];
+	[self.viewer.displayActions selectSort:0];
+	[self assertCenteredShelfIndex:1];
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:2];
+}
+
+- (void)testSmartFolderFailedReloadPreservesTheFilterAndTheHiddenAnchor
+{
+	[self enableSiblingKeys];
+	NSString *middle = self.other, *last = [self copyBook:@"C.cbz"];
+	NSString *path = [self smartFolder:@"Unread" matching:@[self.book, middle, last]];
+	[self open:path];
+	[self.viewer goTo:1 array:nil];
+	[self waitForShelf];
+	[self filterSearch:^BOOL(NSString *item) { return ![item isEqual:middle]; }];
+	COSearchRoute *previous = self.viewer.navigationRoute;
+	NSArray *recent = [self.preferences arrayForKey:@"RecentItems"];
+	self.viewer.searchMatches = nil;
+	[self expectationForPredicate:[NSPredicate predicateWithFormat:@"openingFailure != nil"] evaluatedWithObject:self.viewer handler:nil];
+	[self.viewer reloadSmartFolder:nil];
+	[self waitForExpectationsWithTimeout:5 handler:nil];
+	XCTAssertNotNil(self.viewer.openingFailure);
+	XCTAssertEqual(self.viewer.navigationRoute, previous);
+	XCTAssertEqualObjects([self.preferences arrayForKey:@"RecentItems"], recent);
+	[self assertCenteredShelfIndex:1];
+	[self filterSearch:nil];
+	[self assertCenteredShelfIndex:1];
+	XCTAssertEqualObjects([self.viewer displayedPositionAtIndex:COShelfCenter].item, middle);
 }
 
 - (void)testHierarchySiblingEndpointsAndDirectParentReturn

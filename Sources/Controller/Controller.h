@@ -72,6 +72,7 @@ unsigned short COShelfKeyCode(COShelfSlot slot);
 - (NSDictionary *)shelfItemAtIndex:(int)index;
 - (NSArray *)bookmarkDraftForDisplayedRecord:(NSDictionary *)record;
 - (NSDictionary *)bookmarkItemForKey:(NSString *)key page:(int)page;
+- (BOOL)canOpenBookmark:(NSDictionary *)bookmark inRecord:(NSDictionary *)record;
 // The canvas continues to draw the reader underneath the panel.
 @property (nonatomic, readonly) COReadingSequence *readingSequence;
 - (BOOL)readFromLeft;

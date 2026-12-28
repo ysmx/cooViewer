@@ -43,6 +43,8 @@ void checkViewerAPI(Controller *viewer, id<COThumbnailHost> host, ThumbnailContr
     [viewer setSortMode:0 page:0]; // expected-error {{not found}}
     [viewer setSortMode:0 descending:YES page:0]; // expected-error {{not found}}
     [viewer applyReaderSort:0 descending:YES page:0]; // expected-error {{not found}}
+    [viewer applySearchFilter:nil toRoute:nil]; // expected-error {{not found}}
+    [viewer navigationRoute]; // expected-error {{not found}}
     [viewer changeReaderMode:1]; // expected-error {{not found}}
     [viewer changeDisplayedSort:1]; // expected-error {{not found}}
     [viewer changeDisplayedSort:1 toggleShuffle:YES]; // expected-error {{not found}}

@@ -22,6 +22,7 @@ FOUNDATION_EXPORT NSDictionary<NSString *, NSString *> *CODistinctNames(NSArray<
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
 @property (nonatomic, readonly) NSSet<NSString *> *folders;
 @property (nonatomic, readonly) BOOL hadMatches;
+@property (nonatomic, readonly) NSString *emptyMessage;
 @property (nonatomic, readonly) NSString *inaccessiblePath;
 - (instancetype)initWithPath:(NSString *)path matches:(NSArray<NSString *> *)matches operation:(NSOperation *)operation;
 - (instancetype)initWithPath:(NSString *)path matches:(NSArray<NSString *> *)matches sort:(NSInteger)sort

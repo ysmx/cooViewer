@@ -1,5 +1,23 @@
 #import "COReadingNavigation.h"
 
+@interface COSearchRoute (Presentation)
+// A committed predicate is independent of UI state and can run on the search worker on reload.
+- (COSearchRoute *)routeByFiltering:(COSearchFilter)filter;
+- (COSearchRoute *)routeWithSettings:(COReadingSettings)settings shuffled:(BOOL)shuffled sort:(BOOL)sort;
+- (COSearchRoute *)keepingLocationOf:(COSearchRoute *)current;
+@end
+
+@interface COSiblingOrder (Search)
+- (COSiblingOrder *)updatingSearchRoute:(COSearchRoute *)route;
+@end
+
+// Only retained while the confirmed item is temporarily absent from the view.
+@interface COSearchSelection : NSObject
+@property (nonatomic, readonly) NSString *anchor, *item;
+@property (nonatomic, readonly) BOOL wantsPhotos, photos, temporary;
+- (instancetype)initWithRoute:(COSearchRoute *)route anchor:(NSString *)anchor photos:(BOOL)photos;
+@end
+
 // This runs on its own worker. No reader request or disk queue is held
 // while Spotlight gathers paths, matches folders and orders the results.
 typedef NSArray<NSString *> *(^COSearchMatches)(NSOperation *operation, NSError **error);

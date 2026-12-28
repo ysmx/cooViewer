@@ -351,6 +351,12 @@ static BOOL COContainedImage(NSString *path, NSSet *folders, NSMutableDictionary
 	return operation.cancelled ? nil : self;
 }
 
+- (NSString *)emptyMessage
+{
+	return _hadMatches && !_paths.count ? NSLocalizedString(@"No items to display.", @"") :
+		NSLocalizedString(@"No matching items.", @"");
+}
+
 - (NSString *)nameForPath:(NSString *)path
 {
 	return path ? _names[path] ?: path.lastPathComponent : nil;

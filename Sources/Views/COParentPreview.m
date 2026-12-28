@@ -38,7 +38,7 @@
 - (instancetype)initWithChild:(NSString *)child searchRoute:(COSearchRoute *)route
 {
 	if ((self = [super init])) {
-		_child = [child copy];
+		_child = [route selectionForItem:child photos:NO];
 		_parentPath = route.results.path;
 		_loader = route.listing;
 		_readFromLeft = route.settings.readMode & 1;
@@ -52,7 +52,13 @@
 	_loader = _loader ?: _archive[@"owner"] ?: [COImageRequests readWithPriority:COReadPreview owner:operation block:^id{
 		return [[COImageLoader alloc] initForParentPreview:self->_parentPath operation:operation];
 	}];
-	if (operation.cancelled || _loader.mode < 0 || _loader.showsEmptyPlaceholder) return NO;
+	if (operation.cancelled || _loader.mode < 0) return NO;
+	if (_loader.showsEmptyPlaceholder) {
+		if (!_loader.searchResults) return NO;
+		_paths = @[];
+		_selectedSlot = NSNotFound;
+		return YES;
+	}
 
 	if (_order) _readFromLeft = _order.readFromLeft;
 	NSArray *entries = _loader.pathArray;
@@ -192,7 +198,11 @@ typedef struct {
 	return @[];
 }
 
-- (id)accessibilityValue { return [self.accessibilitySelectedChildren.firstObject accessibilityLabel]; }
+- (id)accessibilityValue
+{
+	return _listing.paths.count ? [self.accessibilitySelectedChildren.firstObject accessibilityLabel] :
+		NSLocalizedString(@"No matching items.", @"");
+}
 
 - (void)drawRect:(NSRect)dirtyRect
 {
@@ -203,6 +213,10 @@ typedef struct {
 	CODrawCaption(COBookDisplayName(_listing.parentPath), nil, 0,
 		NSMakeRect(width * 0.05, height - layout.header, width * 0.9, layout.header), layout.font,
 		[NSColor colorWithWhite:0.78 alpha:1], NO);
+	if (!_listing.paths.count) {
+		CODrawCaption(self.accessibilityValue, nil, 0, self.bounds, layout.font, NSColor.whiteColor, NO);
+		return;
+	}
 
 	for (NSUInteger i = 0; i < _listing.paths.count; i++) {
 		COParentItem *item = _items[@(i)];
@@ -317,6 +331,12 @@ typedef struct {
 		@autoreleasepool {
 			NSOperation *request = weakRequest;
 			if (![listing prepareForOperation:request]) return;
+			if (!listing.paths.count) {
+				[NSOperationQueue.mainQueue addOperationWithBlock:^{
+					[weakSelf present:nil slot:NSNotFound listing:listing request:request];
+				}];
+				return;
+			}
 			// Present the current child first. Neighbours can follow at their own pace.
 			NSMutableIndexSet *remaining = [NSMutableIndexSet indexSetWithIndexesInRange:NSMakeRange(0, listing.paths.count)];
 			for (NSUInteger slot = listing.selectedSlot; remaining.count && !request.cancelled; slot = remaining.firstIndex) {
@@ -346,7 +366,7 @@ typedef struct {
 		_view.items = [NSMutableDictionary dictionary];
 		[host addSubview:_view];
 	}
-	_view.items[@(slot)] = item;
+	if (item) _view.items[@(slot)] = item;
 	_view.needsDisplay = YES;
 	NSAccessibilityPostNotification(slot == listing.selectedSlot ? host : _view, NSAccessibilityLayoutChangedNotification);
 }

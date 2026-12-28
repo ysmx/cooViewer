@@ -96,15 +96,19 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 
 // The parent of a search hit is a specific result set, independent of the
 // original's enclosing directory and of any archive that owns extracted data.
+typedef BOOL (^COSearchFilter)(NSString *path);
+
 @interface COSearchRoute : NSObject
 @property (nonatomic, readonly) COSearchResults *results;
-@property (nonatomic, readonly) NSArray<NSString *> *items, *volumes;
+// orderedItems includes hidden hits. items and volumes are the visible subsequences.
+@property (nonatomic, readonly) NSArray<NSString *> *orderedItems, *items, *volumes;
+@property (nonatomic, readonly, getter=isFiltered) BOOL filtered;
 @property (nonatomic, readonly) NSString *volume;
 @property (nonatomic, readonly) COReadingSettings settings;
 @property (nonatomic, readonly) BOOL shuffled;
-- (instancetype)initWithResults:(COSearchResults *)results items:(NSArray<NSString *> *)items
-					   settings:(COReadingSettings)settings shuffled:(BOOL)shuffled;
 - (COSearchRoute *)routeForVolume:(NSString *)path;
+- (NSString *)selectionForItem:(NSString *)path photos:(BOOL)photos;
+- (BOOL)showsItem:(NSString *)path;
 - (BOOL)isVolumeRoot:(COImageLoader *)loader;
 - (BOOL)volumeHasChanged;
 - (BOOL)returnsToSearch:(COImageLoader *)loader;
@@ -124,6 +128,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *COFolderItemNames(NSArray<NSString *> *pa
 // The menu and the sibling commands stay on this level. Only reading past an
 // edge can continue outside a chapter.
 @interface COSiblingOrder : NSObject
+- (instancetype)initWithSearchRoute:(COSearchRoute *)route;
 @property (nonatomic, readonly) NSArray<NSString *> *paths;
 @property (nonatomic, readonly) NSUInteger current;
 - (instancetype)initWithPaths:(NSArray<NSString *> *)paths currentPath:(NSString *)path;

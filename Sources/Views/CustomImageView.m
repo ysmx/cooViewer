@@ -1159,8 +1159,7 @@ static NSRect COShelfRestingRect(NSPoint anchor, NSSize size, CGFloat bottom)
 {
 	COImageLoader *loader = target.readingSequence.loader;
 	if (!loader.showsEmptyPlaceholder || !loader.searchResults) return nil;
-	return loader.searchResults.hadMatches ? NSLocalizedString(@"No items to display.", @"") :
-		NSLocalizedString(@"No matching items.", @"");
+	return loader.searchResults.emptyMessage;
 }
 
 #pragma mark Accessibility
