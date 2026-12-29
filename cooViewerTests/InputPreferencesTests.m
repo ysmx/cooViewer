@@ -1478,7 +1478,7 @@
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
 		NSView *pane = tabs.selectedTabViewItem.view;
-		NSView *menu = [self.preferences valueForKey:@"pageBarReadedColor"];
+		NSView *menu = [self.preferences valueForKey:@"pageBarFontButton"];
 		CGFloat right = NSWidth(pane.bounds) - NSMaxX([menu convertRect:menu.bounds toView:pane]);
 		CGFloat left = NSWidth(pane.bounds);
 		for (NSView *group in pane.subviews) {
@@ -1495,27 +1495,51 @@
 	} save:NO];
 }
 
+- (void)testPageNumberPreviewReflectsBorderWithoutChangingBar
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		NSTextField *number = [self.preferences valueForKey:@"fontTextField"];
+		NSTextField *bar = [self.preferences valueForKey:@"pageBarFontTextField"];
+		COColorPopUpButton *border = [self.preferences valueForKey:@"pageBorderColor"];
+		[self.preferences resetPageNumberAppearance:nil];
+		NSData *original = [[number.cell valueForKey:@"sample"] TIFFRepresentation];
+		NSData *other = [[bar.cell valueForKey:@"sample"] TIFFRepresentation];
+		border.currentColor = NSColor.redColor;
+		XCTAssertTrue([border sendAction:border.action to:border.target]);
+		XCTAssertNotEqualObjects(original, [[number.cell valueForKey:@"sample"] TIFFRepresentation]);
+		XCTAssertEqualObjects(other, [[bar.cell valueForKey:@"sample"] TIFFRepresentation]);
+	} save:NO];
+}
+
 - (void)testPageBarPreview
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
 		[self.preferences resetPageBarPositionAndSize:nil];
-		NSImageView *preview = [self.preferences valueForKey:@"pageBarPreview"];
+		NSTextField *preview = [self.preferences valueForKey:@"pageBarFontTextField"];
 		XCTAssertEqual(preview.window, tabs.window);
+		NSImage *(^sample)(void) = ^{ return (NSImage *)[preview.cell valueForKey:@"sample"]; };
 		for (NSString *key in @[@"pageBarBGColor", @"pageBarBorderColor", @"pageBarReadedColor", @"viewBackGroundColor"]) {
-			NSImage *before = preview.image;
+			NSImage *before = sample();
 			COColorPopUpButton *menu = [self.preferences valueForKey:key];
 			menu.currentColor = [key isEqual:@"pageBarReadedColor"] ? NSColor.redColor : NSColor.blackColor;
 			XCTAssertTrue([menu sendAction:menu.action to:menu.target]);
-			XCTAssertNotEqual(before, preview.image);
+			XCTAssertNotEqual(before, sample());
 		}
+		NSButton *thumbnail = [self.preferences valueForKey:@"pageBarShowThumbCheck"];
+		NSData *original = sample().TIFFRepresentation;
+		[thumbnail performClick:nil];
+		XCTAssertNotEqualObjects(original, sample().TIFFRepresentation);
+		thumbnail.state = NSControlStateValueOff;
 		for (NSInteger direction = 0; direction < 2; direction++) {
 			[tabs selectTabViewItemWithIdentifier:@"reading"];
 			[[self.preferences valueForKey:@"readingDirection"] selectItemAtIndex:direction];
 			[tabs selectTabViewItemWithIdentifier:@"appearance"];
-			NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:preview.image.TIFFRepresentation];
-			NSInteger y = pixels.pixelsHigh / 2;
+			NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:sample().TIFFRepresentation];
+			NSInteger y = pixels.pixelsHigh * 2 / 3;
 			NSInteger dx = pixels.pixelsWide / 5;
 			for (NSInteger side = 0; side < 2; side++) {
 				NSInteger x = pixels.pixelsWide / 2 + (side ? dx : -dx);
@@ -1523,9 +1547,9 @@
 				XCTAssertEqualWithAccuracy(color.redComponent, side != direction ? 1 : 0, 0.05);
 			}
 		}
-		NSImage *edited = preview.image;
+		NSImage *edited = sample();
 		[self.preferences resetPageBarAppearance:nil];
-		XCTAssertNotEqual(edited, preview.image);
+		XCTAssertNotEqual(edited, sample());
 	} save:NO];
 }
 

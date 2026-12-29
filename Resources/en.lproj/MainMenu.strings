@@ -167,7 +167,7 @@
 "920.title" = "Loop";
 
 /* Class = "NSMenuItem"; title = "None"; ObjectID = "921"; */
-"921.title" = "None";
+"921.title" = "Stop";
 
 /* Class = "NSMenuItem"; title = "Start of Next/Previous Folder or Archive"; ObjectID = "922"; */
 "922.title" = "Start of Next/Previous Folder or Archive";
@@ -936,7 +936,7 @@
 
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
-"4275.title" = "Loop:";
+"4275.title" = "At either end:";
 
 "folder-open-label-cell.title" = "Initial folder view:";
 "folder-open-read.title" = "Start at First Image";
@@ -950,7 +950,7 @@
 "4278.title" = "Reopen the last item";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
-"4279.title" = "Recent items:";
+"4279.title" = "Recent history:";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -992,7 +992,7 @@
 "4306.title" = "100";
 
 /* Class = "NSTextFieldCell"; title = "Cache :"; ObjectID = "4307"; */
-"4307.title" = "Cache:";
+"4307.title" = "Screen cache:";
 
 /* Class = "NSTextFieldCell"; title = "Open link in pdf in default browser:"; ObjectID = "4310"; */
 "4310.title" = "Open PDF links in the default browser:";
@@ -1106,7 +1106,7 @@
 "4400.title" = "Show";
 
 /* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
-"4401.title" = "Position and Bar Size…";
+"4401.title" = "Adjust Position and Bar Size…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1223,11 +1223,11 @@
 
 "window-tab.label" = "Window";
 
-"numbers-cell.title" = "Numbers:";
+"numbers-cell.title" = "Page number:";
 
 "bar-cell.title" = "Navigation bar:";
 
-"placement-cell.title" = "Position:";
+"placement-cell.title" = "Placement:";
 
 "numbers-font-cell.title" = "Font:";
 

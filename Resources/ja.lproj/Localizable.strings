@@ -461,6 +461,9 @@
 
 "Save previews to disk" = "プレビューをディスクに保存";
 "Preview storage details" = "表紙とサムネイルを保存し、次回起動時も再利用します。";
+"Recent item unit" = "件";
+"Cached image unit" = "枚";
+"Loupe magnification unit" = "倍";
 "Seconds unit" = "秒";
 "Settings.LabelFormat" = "%@：";
 "Preview limit" = "プレビューの保存上限";

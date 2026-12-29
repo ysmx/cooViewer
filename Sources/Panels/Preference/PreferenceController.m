@@ -17,15 +17,20 @@
 @end
 
 @interface COFontPreviewCell : NSTextFieldCell
+@property(nonatomic, retain) NSImage *sample;
 @end
 
 @implementation COFontPreviewCell
+- (void)dealloc
+{
+	[_sample release];
+	[super dealloc];
+}
+
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
-	[[self backgroundColor] setFill];
-	NSRectFillUsingOperation(frame, NSCompositingOperationSourceOver);
-
-	[[self attributedStringValue] co_drawCenteredInRect:frame];
+	[_sample drawInRect:frame fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+			   fraction:1 respectFlipped:YES hints:nil];
 }
 @end
 
@@ -33,8 +38,8 @@
 {
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
+	NSImageView *shelfSample, *thumbnailSample;
 	BOOL didInstallAppearanceLayout;
-	NSImageView *pageBarPreview;
 	CGFloat fullPaneHeight;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
@@ -556,12 +561,23 @@ static NSArray *COScrollKeys(BOOL horizontal)
 {		
 	defaults = [NSUserDefaults standardUserDefaults];
 	[self co_installReadingControls];
-	NSTextField *seconds = [NSTextField labelWithString:NSLocalizedString(@"Seconds unit", @"Slideshow interval unit")];
-	[seconds sizeToFit];
-	[self co_placeView:seconds afterView:slideshowTextField spacing:5];
-	[self co_centerView:seconds onReferenceView:slideshowTextField];
-	[slideshowTextField.superview addSubview:seconds];
+	[self co_addUnit:NSLocalizedString(@"Recent item unit", @"") after:numberOfOpenRecentTextField];
+	[self co_addUnit:NSLocalizedString(@"Seconds unit", @"") after:slideshowTextField];
+	[self co_addUnit:@"pt" after:loupeSizeTextField];
+	[self co_addUnit:NSLocalizedString(@"Loupe magnification unit", @"") after:loupeRateTextField];
+	for (NSTextField *field in @[screenCacheTextField, imageCacheTextField, thumbnailCacheTextField])
+		[self co_addUnit:NSLocalizedString(@"Cached image unit", @"") after:field];
 	[self co_installSettingsToolbar];
+}
+
+- (NSTextField *)co_addUnit:(NSString *)title after:(NSTextField *)field
+{
+	NSTextField *unit = [NSTextField labelWithString:title];
+	[unit sizeToFit];
+	[self co_placeView:unit afterView:field spacing:5];
+	[self co_centerView:unit onReferenceView:field];
+	[field.superview addSubview:unit];
+	return unit;
 }
 
 - (void)co_installSettingsToolbar
@@ -623,7 +639,7 @@ static NSArray *COScrollKeys(BOOL horizontal)
 - (void)tabView:(NSTabView *)tabs didSelectTabViewItem:(NSTabViewItem *)item
 {
 	if (!preferences.toolbar || !item) return;
-	if ([item.identifier isEqual:@"appearance"]) [self co_updateBarPreview:nil];
+	if ([item.identifier isEqual:@"appearance"]) [self co_updateAppearancePreviews:nil];
 	preferences.title = item.label;
 	preferences.toolbar.selectedItemIdentifier = item.identifier;
 
@@ -701,6 +717,28 @@ static NSTextField *COSettingLabel(NSString *title)
 	return [NSTextField labelWithString:[NSString stringWithFormat:format, title]];
 }
 
+static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
+{
+	return [NSImage imageWithSize:NSMakeSize(54, 24) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+		CGFloat width = floor((NSWidth(bounds) - (columns - 1) * 2) / columns);
+		CGFloat height = floor((NSHeight(bounds) - (rows - 1) * 2) / rows);
+		[NSColor.secondaryLabelColor setFill];
+		for (NSInteger row = 0; row < rows; row++) {
+			for (NSInteger column = 0; column < columns; column++) {
+				NSRect tile = NSMakeRect(column * (width + 2), row * (height + 2), width, height);
+				[[NSBezierPath bezierPathWithRoundedRect:tile xRadius:1.5 yRadius:1.5] fill];
+			}
+		}
+		return YES;
+	}];
+}
+
+- (void)co_updateLayoutSamples:(id)sender
+{
+	shelfSample.image = COLayoutSample(shelfColumnsButton.selectedTag, 1);
+	thumbnailSample.image = COLayoutSample(thumbnailColumnsButton.selectedTag, thumbnailRowsButton.selectedTag);
+}
+
 - (void)co_installLayoutMenus
 {
 	NSView *pane = layoutBox.contentView;
@@ -708,11 +746,17 @@ static NSTextField *COSettingLabel(NSString *title)
 	shelfColumnsButton = COCountMenu(NSLocalizedString(@"Folder Browser slots", @""), 2, COMaxShelfColumns);
 	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1, COMaxThumbnailColumns);
 	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1, COMaxThumbnailRows);
+	for (NSPopUpButton *menu in @[shelfColumnsButton, thumbnailColumnsButton, thumbnailRowsButton]) {
+		menu.target = self;
+		menu.action = @selector(co_updateLayoutSamples:);
+	}
+	shelfSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1)];
+	thumbnailSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1)];
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
 		@[COSettingLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
-		  [NSTextField labelWithString:NSLocalizedString(@"slots", @"")], NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+		  [NSTextField labelWithString:NSLocalizedString(@"slots", @"")], NSGridCell.emptyContentView, NSGridCell.emptyContentView, shelfSample],
 		@[COSettingLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
-		  [NSTextField labelWithString:NSLocalizedString(@"cols ×", @"")], thumbnailRowsButton, [NSTextField labelWithString:NSLocalizedString(@"rows", @"")]]
+		  [NSTextField labelWithString:NSLocalizedString(@"cols ×", @"")], thumbnailRowsButton, [NSTextField labelWithString:NSLocalizedString(@"rows", @"")], thumbnailSample]
 	]];
 	grid.columnSpacing = 12;
 	grid.rowSpacing = 9;
@@ -732,6 +776,7 @@ static NSTextField *COSettingLabel(NSString *title)
 	[shelfColumnsButton selectItemWithTag:layout.shelfColumns];
 	[thumbnailColumnsButton selectItemWithTag:layout.thumbnailColumns];
 	[thumbnailRowsButton selectItemWithTag:layout.thumbnailRows];
+	[self co_updateLayoutSamples:nil];
 }
 
 - (void)co_saveLayoutSettings
@@ -772,36 +817,99 @@ static NSTextField *COSettingLabel(NSString *title)
 	[self co_centerAppearanceColumns];
 	[self co_installLayoutMenus];
 	[self co_installPreviewCacheControls];
-	NSRect preview = NSMakeRect(NSMinX(pageBarBorderColor.frame), 1,
-								NSMaxX(pageBarReadedColor.frame) - NSMinX(pageBarBorderColor.frame), 34);
-	pageBarPreview = [[[NSImageView alloc] initWithFrame:preview] autorelease];
-	[pageBarBorderColor.superview addSubview:pageBarPreview];
-	for (COColorPopUpButton *menu in @[viewBackGroundColor, pageBarBorderColor, pageBarReadedColor]) {
-		menu.target = self;
-		menu.action = @selector(co_updateBarPreview:);
+	for (NSControl *control in @[viewBackGroundColor, pageBorderColor, pageBarBorderColor, pageBarReadedColor,
+									pageBarShowThumbCheck]) {
+		control.target = self;
+		control.action = @selector(co_updateAppearancePreviews:);
 	}
 	didInstallAppearanceLayout = YES;
 }
 
-- (void)co_updateBarPreview:(id)sender
+static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *background, NSColor *border, CGFloat thumbnailHeight)
 {
-	if (!pageBarPreview) return;
-	NSColor *canvas = viewBackGroundColor.currentColor;
-	NSColor *background = pageBarBGColor.currentColor;
-	NSColor *border = pageBarBorderColor.currentColor;
-	NSColor *readColor = pageBarReadedColor.currentColor;
+	NSSize size = text.size;
+	CGFloat width = MAX(ceil(size.width) + 10, thumbnailHeight);
+	NSRect box = NSMakeRect(round(tip.x - width / 2), tip.y + 6, width, ceil(size.height) + 2 + thumbnailHeight);
+	NSBezierPath *path = [NSBezierPath bezierPath];
+	[path moveToPoint:tip];
+	[path lineToPoint:NSMakePoint(tip.x + 4, NSMinY(box))];
+	[path lineToPoint:NSMakePoint(NSMaxX(box), NSMinY(box))];
+	[path lineToPoint:NSMakePoint(NSMaxX(box), NSMaxY(box))];
+	[path lineToPoint:NSMakePoint(NSMinX(box), NSMaxY(box))];
+	[path lineToPoint:box.origin];
+	[path lineToPoint:NSMakePoint(tip.x - 4, NSMinY(box))];
+	[path closePath];
+	[background setFill];
+	[path fill];
+	[border setStroke];
+	[path stroke];
+	if (thumbnailHeight > 0) {
+		// A sample page avoids loading a book or touching the reader's thumbnail cache.
+		CGFloat h = thumbnailHeight - 4;
+		NSRect page = NSMakeRect(floor(NSMidX(box) - h / 3), NSMinY(box) + 4, floor(h * 2 / 3), h);
+		[NSColor.whiteColor setFill];
+		NSRectFill(page);
+		[[NSColor colorWithWhite:0.45 alpha:1] setFill];
+		NSRectFill(NSInsetRect(NSMakeRect(NSMinX(page), NSMidY(page), NSWidth(page), h / 2), 2, 2));
+		[[NSColor colorWithWhite:0.75 alpha:1] setFill];
+		NSRectFill(NSInsetRect(NSMakeRect(NSMinX(page), NSMinY(page), NSWidth(page), h / 2), 2, 2));
+		box.origin.y += thumbnailHeight;
+		box.size.height -= thumbnailHeight;
+	}
+	[text co_drawCenteredInRect:box];
+}
+
+- (void)co_updateAppearancePreviews:(id)sender
+{
+	if (!didInstallAppearanceLayout) return;
 	BOOL fromLeft = readingDirection.indexOfSelectedItem == 1;
 	NSDictionary *size = accessorySettingView.pageBarSize;
-	pageBarPreview.image = [NSImage imageWithSize:pageBarPreview.bounds.size flipped:NO drawingHandler:^BOOL(NSRect bounds) {
-		[canvas setFill];
-		[[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5 yRadius:5] fill];
-		CGFloat width = MIN([size[@"width"] doubleValue] + 1, NSWidth(bounds) - 16);
-		CGFloat height = MIN([size[@"height"] doubleValue] + 1, NSHeight(bounds) - 4);
-		NSRect bar = NSMakeRect(floor((NSWidth(bounds) - width) / 2), floor((NSHeight(bounds) - height) / 2), width, height);
-		[ViewerAccessoryGeometry drawPageBarInRect:bar background:background border:border
-										readColor:readColor progress:0.3 fromLeft:fromLeft];
-		return YES;
-	}];
+	BOOL showThumbnail = pageBarShowThumbCheck.state == NSControlStateValueOn;
+	NSColor *readColor = pageBarReadedColor.currentColor;
+	NSColor *canvas = viewBackGroundColor.currentColor;
+	for (NSTextField *field in @[fontTextField, pageBarFontTextField]) {
+		BOOL isBar = field == pageBarFontTextField;
+		NSColor *border = (isBar ? pageBarBorderColor : pageBorderColor).currentColor;
+		NSColor *background = field.backgroundColor;
+		NSAttributedString *text = [[[NSAttributedString alloc] initWithString:field.stringValue
+			attributes:@{NSFontAttributeName:field.font, NSForegroundColorAttributeName:field.textColor}] autorelease];
+		COFontPreviewCell *cell = field.cell;
+		cell.sample = [NSImage imageWithSize:field.bounds.size flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+			NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5 yRadius:5];
+			[clip addClip];
+			[canvas setFill];
+			[clip fill];
+			// A neutral spread makes transparent fills and borders visible against the viewer backdrop.
+			NSRect paper = NSInsetRect(bounds, 24, 0);
+			[[NSColor colorWithWhite:0.88 alpha:1] setFill];
+			NSRectFill(paper);
+			[[NSColor colorWithWhite:0.74 alpha:1] setFill];
+			NSRectFill(NSMakeRect(NSMidX(paper) - 1, 0, 2, NSHeight(paper)));
+			if (isBar) {
+				CGFloat width = MIN([size[@"width"] doubleValue] + 1, NSWidth(bounds) - 16);
+				CGFloat height = MIN([size[@"height"] doubleValue] + 1, NSHeight(bounds) - 8);
+				CGFloat space = NSHeight(bounds) - height - text.size.height - 12;
+				CGFloat thumbnail = showThumbnail && space >= 32 ? MIN(40, space - 12) : 0;
+				CGFloat y = MAX(4, floor((space - thumbnail) / 2));
+				NSRect bar = NSMakeRect(floor((NSWidth(bounds) - width) / 2), y, width, height);
+				[ViewerAccessoryGeometry drawPageBarInRect:bar background:background border:border
+												readColor:readColor progress:0.3 fromLeft:fromLeft];
+				CODrawBarLabel(text, NSMakePoint(round(NSMidX(bar)), NSMaxY(bar) + 3), background, border, thumbnail);
+			} else {
+				NSAttributedString *caption = text;
+				NSRect pill = [ViewerAccessoryGeometry pageStringOuterRect:caption at:NSZeroPoint border:border];
+				NSInteger split = [text.string rangeOfString:@" "].location;
+				if (NSWidth(pill) > NSWidth(bounds) - 8 && split != NSNotFound) {
+					caption = [text attributedSubstringFromRange:NSMakeRange(0, split)];
+					pill = [ViewerAccessoryGeometry pageStringOuterRect:caption at:NSZeroPoint border:border];
+				}
+				NSPoint origin = NSMakePoint(round(NSMidX(bounds) - NSMidX(pill)), round(NSMidY(bounds) - NSMidY(pill)));
+				[ViewerAccessoryGeometry drawPageString:caption atPoint:origin background:background border:border];
+			}
+			return YES;
+		}];
+		field.needsDisplay = YES;
+	}
 }
 
 /*
@@ -857,11 +965,7 @@ static NSTextField *COSettingLabel(NSString *title)
 	[self co_centerView:limit onReferenceView:previewLimitField];
 	[pane addSubview:limit];
 
-	NSTextField *unit = [NSTextField labelWithString:NSLocalizedString(@"MB", @"Preview storage unit")];
-	[unit sizeToFit];
-	[self co_placeView:unit afterView:previewLimitField spacing:5];
-	[self co_centerView:unit onReferenceView:previewLimitField];
-	[pane addSubview:unit];
+	NSTextField *unit = [self co_addUnit:NSLocalizedString(@"MB", @"Preview storage unit") after:previewLimitField];
 
 	clearPreviewsButton = [NSButton buttonWithTitle:NSLocalizedString(@"Clear previews", @"")
 		target:self action:@selector(co_clearPreviews:)];
@@ -1406,7 +1510,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
 	[self co_loadPageNumberSettings];
-	[self co_updateBarPreview:nil];
+	[self co_updateAppearancePreviews:nil];
 
 	if (window.visible) preferences.level = NSModalPanelWindowLevel;
 	[preferences makeFirstResponder:preferences.contentView];
@@ -1552,8 +1656,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSButton *button = textField == fontTextField ? pageNumberFontButton : pageBarFontButton;
 	NSString *name = [font displayName] ?: [font fontName];
 	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
-	[button setTitle:name];
-	[button setToolTip:[NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize]];
+	button.title = [NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize];
+	button.toolTip = button.title;
 }
 
 - (void)co_showFontPanelForTextField:(NSTextField *)textField changeAction:(SEL)changeAction
@@ -1571,6 +1675,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
 	[self co_setPreviewFont:newFont forTextField:textField];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (IBAction)showFontPanel:(id)sender
@@ -1584,10 +1689,12 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)changeFontColor:(id)sender
 {
 	fontTextField.textColor = [sender currentColor];
+	[self co_updateAppearancePreviews:nil];
 }
 - (IBAction)changeFontBGColor:(id)sender
 {
 	fontTextField.backgroundColor = [sender currentColor];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (IBAction)showPageBarFontPanel:(id)sender
@@ -1601,11 +1708,12 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)changePageBarFontColor:(id)sender
 {
 	pageBarFontTextField.textColor = [sender currentColor];
+	[self co_updateAppearancePreviews:nil];
 }
 - (IBAction)changePageBarBGColor:(id)sender
 {
 	pageBarFontTextField.backgroundColor = [sender currentColor];
-	[self co_updateBarPreview:nil];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (void)co_resetTextField:(NSTextField *)textField
@@ -1637,6 +1745,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	   backgroundColorSwatch:pageBGColor
 				 borderColor:[[NSColor blackColor] colorWithAlphaComponent:0.8]
 		   borderColorSwatch:pageBorderColor];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (IBAction)resetPageBarAppearance:(id)sender
@@ -1653,7 +1762,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 				 borderColor:[NSColor whiteColor]
 		   borderColorSwatch:pageBarBorderColor];
 	[pageBarReadedColor setCurrentColor:[[NSColor whiteColor] colorWithAlphaComponent:0.5]];
-	[self co_updateBarPreview:nil];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (NSFontPanelModeMask)validModesForFontPanel:(NSFontPanel *)fontPanel
@@ -1692,13 +1801,13 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)resetPageBarPositionAndSize:(id)sender
 {
 	[accessorySettingView resetPageBarPositionAndSizeToDefaults];
-	[self co_updateBarPreview:nil];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (void)windowDidResignKey:(NSNotification *)aNotification
 {
 	//showFontPanelとsetPositionで使ってる
-	if (aNotification.object == accessorySettingPanel) [self co_updateBarPreview:nil];
+	if (aNotification.object == accessorySettingPanel) [self co_updateAppearancePreviews:nil];
 	[[aNotification object] orderOut:self];
 }
 

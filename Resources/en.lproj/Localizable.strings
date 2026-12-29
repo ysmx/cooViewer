@@ -438,6 +438,9 @@
 
 "Save previews to disk" = "Save previews to disk";
 "Preview storage details" = "Reuse covers and thumbnails after reopening cooViewer.";
+"Recent item unit" = "items";
+"Cached image unit" = "images";
+"Loupe magnification unit" = "×";
 "Seconds unit" = "sec";
 "Settings.LabelFormat" = "%@:";
 "Preview limit" = "Preview storage limit";

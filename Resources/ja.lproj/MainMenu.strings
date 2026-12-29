@@ -175,7 +175,7 @@
 "920.title" = "ループ";
 
 /* Class = "NSMenuItem"; title = "None"; ObjectID = "921"; */
-"921.title" = "しない";
+"921.title" = "移動しない";
 
 /* Class = "NSMenuItem"; title = "Start of Next/Previous Folder or Archive"; ObjectID = "922"; */
 "922.title" = "次／前のフォルダ・アーカイブの先頭へ";
@@ -945,7 +945,7 @@
 
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
-"4275.title" = "ループ：";
+"4275.title" = "先頭・末尾を越えたら：";
 
 "folder-open-label-cell.title" = "フォルダの初期表示：";
 "folder-open-read.title" = "先頭の画像から表示";
@@ -959,7 +959,7 @@
 "4278.title" = "前回の項目を開く";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
-"4279.title" = "最近開いた項目の数：";
+"4279.title" = "最近開いた項目：";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -1007,7 +1007,7 @@
 "4306.title" = "100";
 
 /* Class = "NSTextFieldCell"; title = "Cache :"; ObjectID = "4307"; */
-"4307.title" = "キャッシュ：";
+"4307.title" = "画面キャッシュ：";
 
 /* Class = "NSTextFieldCell"; title = "Open link in pdf in default browser:"; ObjectID = "4310"; */
 "4310.title" = "PDF内リンクを
@@ -1126,7 +1126,7 @@
 "4400.title" = "表示";
 
 /* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
-"4401.title" = "位置とバーのサイズ…";
+"4401.title" = "表示位置とバーのサイズを調整…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1246,11 +1246,11 @@
 
 "window-tab.label" = "ウインドウ";
 
-"numbers-cell.title" = "番号表示：";
+"numbers-cell.title" = "ページ番号：";
 
 "bar-cell.title" = "移動バー：";
 
-"placement-cell.title" = "位置表示：";
+"placement-cell.title" = "配置：";
 
 "numbers-font-cell.title" = "フォント：";
 

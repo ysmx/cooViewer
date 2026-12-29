@@ -126,7 +126,7 @@ import AppKit
 		}
 		modes.isHidden = device == .remote
 		footer.forEach { $0.isHidden = device != .mouse }
-		heading.stringValue = inputString(device == .keyboard ? "Shortcuts" : device == .mouse ? "Mouse" : "RemoteButtons")
+		heading.stringValue = inputString(device == .remote ? "RemoteButtons" : "Shortcuts")
 		search.placeholderString = inputString(device == .keyboard ? "Search" : "SearchInput")
 		search.setAccessibilityLabel(search.placeholderString)
 		legend.isHidden = device == .remote
