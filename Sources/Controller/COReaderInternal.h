@@ -9,7 +9,6 @@
 @protected
 	RemoteControl *remoteControl;
 	NSMutableDictionary *currentBookSetting; // Per-book overrides changed since the last save.
-	int cacheSize;
 	ImageBufferCache *cacheArray;
 	int screenCache;
 	ImageBufferCache *screenCacheArray;

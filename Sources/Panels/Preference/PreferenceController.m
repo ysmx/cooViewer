@@ -569,8 +569,7 @@ static NSArray *COScrollKeys(BOOL horizontal)
 		[self co_stepperFor:loupeSizeTextField title:NSLocalizedString(@"Loupe size", @"") unit:@"pt" increment:1],
 		[self co_stepperFor:loupeRateTextField title:NSLocalizedString(@"Loupe magnification", @"") unit:NSLocalizedString(@"Loupe magnification unit", @"") increment:0.1]
 	] retain];
-	for (NSTextField *field in @[screenCacheTextField, imageCacheTextField, thumbnailCacheTextField])
-		[self co_addUnit:NSLocalizedString(@"Cached image unit", @"") after:field];
+	[self co_addUnit:NSLocalizedString(@"Cached image unit", @"") after:screenCacheTextField];
 	[self co_installSettingsToolbar];
 }
 
@@ -1010,11 +1009,10 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 
 - (void)co_installPreviewCacheControls
 {
-	NSView *pane = thumbnailCacheTextField.superview;
+	NSView *pane = bufferingModePopUpButton.superview;
 	if (!pane || storePreviewsCheck) return;
-	NSRect field = thumbnailCacheTextField.frame;
-	CGFloat rowSpacing = 32;
-	CGFloat mid = NSMidY(field) - rowSpacing;
+	NSRect field = NSMakeRect(NSMinX(bufferingModePopUpButton.frame) + 1, 5, 74, 23);
+	CGFloat mid = NSMidY(field) + 32;
 	storePreviewsCheck = [NSButton checkboxWithTitle:NSLocalizedString(@"Save previews to disk", @"")
 		target:self action:@selector(co_updatePreviewLimitEnabled:)];
 	storePreviewsCheck.toolTip = NSLocalizedString(@"Preview storage details", @"");
@@ -1025,7 +1023,7 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 	previewLimitField = [NSTextField textFieldWithString:@""];
 	previewLimitField.alignment = NSTextAlignmentCenter;
 	previewLimitField.usesSingleLineMode = YES;
-	previewLimitField.frame = NSOffsetRect(field, 0, -2 * rowSpacing);
+	previewLimitField.frame = field;
 	[previewLimitField setAccessibilityLabel:NSLocalizedString(@"Preview storage limit in MB", @"")];
 	[pane addSubview:previewLimitField];
 
@@ -1116,12 +1114,8 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 		[self co_updatePreviewLimitEnabled:nil];
 		[self co_updatePreviewUsage];
 	}
-	int imageCache = (int)[defaults integerForKey:@"ImageCache"];
-	[imageCacheTextField setStringValue:[NSString stringWithFormat:@"%i", imageCache]];
 	int screenCache = (int)[defaults integerForKey:@"ScreenCache"];
 	[screenCacheTextField setStringValue:[NSString stringWithFormat:@"%i", screenCache]];
-	int thumbnailCache = (int)[defaults integerForKey:@"ThumbnailCache"];
-	[thumbnailCacheTextField setStringValue:[NSString stringWithFormat:@"%i", thumbnailCache]];
 }
 
 - (void)co_saveCacheSettings
@@ -1131,12 +1125,8 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 		if (enabled) self.co_previewCache.byteLimit = [self co_previewByteLimit];
 		self.co_previewCache.enabled = enabled;
 	}
-	int imageCache = [[imageCacheTextField stringValue] intValue];
-	[defaults setInteger:imageCache forKey:@"ImageCache"];
 	int screenCache = [[screenCacheTextField stringValue] intValue];
 	[defaults setInteger:screenCache forKey:@"ScreenCache"];
-	int thumbnailCache = [[thumbnailCacheTextField stringValue] intValue];
-	[defaults setInteger:thumbnailCache forKey:@"ThumbnailCache"];
 }
 
 - (void)co_loadViewSettings

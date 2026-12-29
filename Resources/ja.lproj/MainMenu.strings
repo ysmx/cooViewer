@@ -991,18 +991,6 @@
 /* Class = "NSTextFieldCell"; title = "Image Interpolation:"; ObjectID = "4300"; */
 "4300.title" = "画像拡大縮小時の補間設定：";
 
-/* Class = "NSTextFieldCell"; title = "Image cache:"; ObjectID = "4302"; */
-"4302.title" = "画像キャッシュ：";
-
-/* Class = "NSTextFieldCell"; title = "100"; ObjectID = "4303"; */
-"4303.title" = "100";
-
-/* Class = "NSTextFieldCell"; title = "Thumbnail cache:"; ObjectID = "4304"; */
-"4304.title" = "サムネイルキャッシュ：";
-
-/* Class = "NSTextFieldCell"; title = "100"; ObjectID = "4305"; */
-"4305.title" = "100";
-
 /* Class = "NSTextFieldCell"; title = "100"; ObjectID = "4306"; */
 "4306.title" = "100";
 

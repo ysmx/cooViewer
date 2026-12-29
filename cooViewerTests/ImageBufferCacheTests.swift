@@ -99,3 +99,53 @@ final class ImageBufferCacheTests: XCTestCase {
 		}
 	}
 }
+
+extension ImageBufferCacheTests {
+	func testBudgetScalesWithRAMButHasAnUpperBound() {
+		let mib = 1024 * 1024
+		for (ram, expected) in [(8, 128), (16, 256), (64, 384)] {
+			let bytes = UInt64(ram * 1024 * mib)
+			XCTAssertEqual(ImageMemoryBudget.originals.limit(physicalMemory: bytes), expected * mib)
+			XCTAssertEqual(ImageMemoryBudget.thumbnails.limit(physicalMemory: bytes), expected * mib / 4)
+		}
+	}
+
+	func testPressureTrimsThenSuspendsAndRecovers() {
+		let cache = ImageLRU<String, Int>(budget: 16, countLimit: 4)
+		cache.insert(1, key: "a", cost: 4)
+		cache.insert(2, key: "b", cost: 8)
+		XCTAssertEqual(cache.value(for: "a"), 1)
+		cache.adjust(to: .warning)
+		XCTAssertNil(cache.value(for: "b"))
+		XCTAssertEqual(cache.value(for: "a"), 1)
+		cache.adjust(to: .critical)
+		XCTAssertNil(cache.value(for: "a"))
+		cache.insert(3, key: "c", cost: 1)
+		XCTAssertNil(cache.value(for: "c"))
+		cache.adjust(to: .normal)
+		cache.insert(4, key: "d", cost: 16)
+		XCTAssertEqual(cache.value(for: "d"), 4)
+	}
+
+	func testByteBudgetAccountsForReplacementAndOversizedItems() {
+		let cache = ImageLRU<String, Int>(budget: 16, countLimit: 8)
+		cache.insert(1, key: "a", cost: 8)
+		cache.insert(2, key: "b", cost: 7)
+		cache.insert(3, key: "a", cost: 9)
+		XCTAssertEqual(cache.value(for: "b"), 2)
+		cache.insert(4, key: "c", cost: 2)
+		XCTAssertNil(cache.value(for: "a"))
+		cache.insert(5, key: "b", cost: 17)
+		XCTAssertNil(cache.value(for: "b"))
+		XCTAssertEqual(cache.value(for: "c"), 4)
+	}
+
+	func testBitmapCostIncludesRowPaddingRegardlessOfDisplaySize() throws {
+		let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 20, pixelsHigh: 16,
+			bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+			colorSpaceName: .deviceRGB, bytesPerRow: 96, bitsPerPixel: 32))
+		let image = NSImage(size: NSSize(width: 10, height: 8))
+		image.addRepresentation(bitmap)
+		XCTAssertEqual(ImageMemoryBudget.cost(of: image), 96 * 16)
+	}
+}

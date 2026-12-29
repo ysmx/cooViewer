@@ -6,7 +6,7 @@
 #import "ThumbnailMatrix.h"
 #import "COPopUpTextField.h"
 
-@class ThumbnailPanel;
+@class ThumbnailPanel, ThumbnailBufferCache;
 @class ShortcutContext;
 @class COThumbnailItem, COThumbnailPage;
 
@@ -51,7 +51,7 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	
 	NSArray *keyArray;
 	
-	NSMutableArray<COThumbnailPage *> *thumImageArray;
+	ThumbnailBufferCache *thumbnailCache;
 	NSOperationQueue *thumbnailQueue, *barQueue;
 	NSOperation *gridRead;
 	COReadingPosition *barPosition;
@@ -59,12 +59,10 @@ typedef NS_ENUM(NSInteger, COGridMove) { COGridStay, COGridForward, COGridBackwa
 	NSUInteger gridGeneration;
 	NSDictionary<NSString *, COThumbnailPage *> *preparedPages;
 	NSDictionary<NSString *, COThumbnailPage *> *incomingPages;
-	int maxCacheCount;
 	
 	float wheelSensitivity;
 	NSTimer *wheelTimer;
 }
--(void)setmaxCacheCount:(int)size;
 -(void)setImageLoader:(COImageLoader*)loader;
 
 -(id)loadImage:(int)index;

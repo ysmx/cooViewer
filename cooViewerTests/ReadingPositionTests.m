@@ -382,9 +382,7 @@ static int COSetLastUsedDate(NSString *path)
 		self.spreadButton.cell = [button.cell copy];
 		self.spreadButton.target = self;
 		comicModeButton = self.spreadButton;
-		thumImageArray = [NSMutableArray array];
 		[self setImageLoader:[viewer valueForKey:@"imageLoader"]];
-		[self setmaxCacheCount:6];
 	}
 	return self;
 }
@@ -5224,7 +5222,6 @@ static int COSetLastUsedDate(NSString *path)
 - (void)testCachedPagesOfAReplacedBookCannotCommitANewPair
 {
 	[self.viewer setValue:[NSClassFromString(@"cooViewer.ImageBufferCache") new] forKey:@"cacheArray"];
-	[self.viewer setValue:@5 forKey:@"cacheSize"];
 	[self open:self.book];
 	[self.viewer goTo:2 array:nil];
 	[self.viewer waitForInFlightLoad];
@@ -5298,8 +5295,6 @@ static int COSetLastUsedDate(NSString *path)
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	for (NSNumber *scale in @[@1, @2]) {
 		thumb.grid.cellSize = NSMakeSize(210 * scale.intValue, 160 * scale.intValue);
-		[thumb setmaxCacheCount:0];
-		[thumb setmaxCacheCount:6];
 		for (int pass = 0; pass < 2; ++pass) {
 			for (int page = 1; page <= 6; ++page) {
 				// An uncached jump keeps the previous spread visible until its originals arrive.
@@ -5480,7 +5475,6 @@ static int COSetLastUsedDate(NSString *path)
 	Class cache = NSClassFromString(@"cooViewer.ImageBufferCache");
 	XCTAssertNotNil(cache);
 	[self.viewer setValue:[cache new] forKey:@"cacheArray"];
-	[self.viewer setValue:@6 forKey:@"cacheSize"];
 	[self open:[self imageBookWithWidths:@[@601, @602, @603, @604, @605, @606]] expectedPages:6];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	// Page 6 is not on screen or in the two-page lookahead.
@@ -6704,7 +6698,6 @@ static int COSetLastUsedDate(NSString *path)
 	XCTAssertNotNil(cache);
 	[self.viewer setValue:[cache new] forKey:@"cacheArray"];
 	[self.viewer setValue:[cache new] forKey:@"screenCacheArray"];
-	[self.viewer setValue:@8 forKey:@"cacheSize"];
 	[self.viewer setValue:@4 forKey:@"screenCache"];
 	[self.viewer setValue:@0 forKey:@"bufferingMode"];
 	NSString *folder = [self imageBookWithWidths:@[@600, @600, @600, @600, @600, @600, @600]];
@@ -11575,7 +11568,6 @@ static int COSetLastUsedDate(NSString *path)
 	Class cache = NSClassFromString(@"cooViewer.ImageBufferCache");
 	[self.viewer setValue:[cache new] forKey:@"cacheArray"];
 	[self.viewer setValue:[cache new] forKey:@"screenCacheArray"];
-	[self.viewer setValue:@4 forKey:@"cacheSize"];
 	[self.viewer setValue:@4 forKey:@"screenCache"];
 	NSString *root = [self imageFolderWithWidths:@[@601, @602, @603, @604]];
 	[self open:root expectedPages:4];
@@ -12282,7 +12274,6 @@ static int COSetLastUsedDate(NSString *path)
 	[self.preferences setInteger:5 forKey:@"ShelfColumns"];
 	MovingShelfCanvas *view = [self installMovingShelfCanvas];
 	[self.viewer setValue:[NSClassFromString(@"cooViewer.ImageBufferCache") new] forKey:@"cacheArray"];
-	[self.viewer setValue:@20 forKey:@"cacheSize"];
 	NSMutableArray *widths = [NSMutableArray array];
 	for (int i = 0; i < 18; ++i) [widths addObject:@680];
 	[self open:[self imageFolderWithWidths:widths] expectedPages:18];
@@ -14587,7 +14578,6 @@ static int COSetLastUsedDate(NSString *path)
 	[self openPhoto:[root stringByAppendingPathComponent:@"1.png"] expectedPages:8];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
 	[self.viewer setValue:thumb forKey:@"thumController"];
-	[thumb setmaxCacheCount:0];
 	XCTestExpectation *started = [self expectationWithDescription:@"page bar request started"];
 	dispatch_semaphore_t resume = dispatch_semaphore_create(0);
 	NSMutableArray *reads = [NSMutableArray array];
@@ -15518,7 +15508,6 @@ static int COSetLastUsedDate(NSString *path)
 	}
 	[self open:self.directory expectedPages:8];
 	ReadingThumbnails *thumb = [[ReadingThumbnails alloc] initWithViewer:self.viewer];
-	[thumb setmaxCacheCount:8];
 	NSArray *counts = @[@3, @3, @3, @0, @0, @0, @1, @7];
 	NSMutableArray *images = [NSMutableArray array];
 	for (int i = 0; i < 8; i++) {
@@ -17494,14 +17483,13 @@ static int COSetLastUsedDate(NSString *path)
 {
 	[self open:self.book];
 	[self.viewer setValue:[NSClassFromString(@"cooViewer.ImageBufferCache") new] forKey:@"cacheArray"];
-	[self.viewer setValue:@5 forKey:@"cacheSize"];
 	NSImage *failed = [NSImage imageNamed:@"broken"];
 	XCTAssertNotNil(failed);
 	[self.viewer co_insertImageCacheEntryForIndex:1 image:failed];
 	XCTAssertNil([self.viewer co_cachedImageForIndex:1]);
 }
 
-- (void)testDisablingPageCachesReleasesBothKindsOfReusableImage
+- (void)testLegacyImageCountDoesNotDisableAutomaticCacheWhenScreenCacheIsOff
 {
 	[self.preferences setInteger:0 forKey:@"ScreenCache"];
 	[self.preferences setInteger:0 forKey:@"ImageCache"];
@@ -17511,7 +17499,6 @@ static int COSetLastUsedDate(NSString *path)
 	[self.viewer setValue:[cache new] forKey:@"screenCacheArray"];
 	[self.viewer setValue:[cache new] forKey:@"cacheArray"];
 	[self.viewer setValue:@5 forKey:@"screenCache"];
-	[self.viewer setValue:@5 forKey:@"cacheSize"];
 	__weak NSImage *spread;
 	__weak NSImage *original;
 	@autoreleasepool {
@@ -17527,10 +17514,9 @@ static int COSetLastUsedDate(NSString *path)
 		XCTAssertNotNil(original);
 	}
 	@autoreleasepool { [self.viewer setPreferences]; }
-	XCTAssertEqualObjects([self.viewer valueForKey:@"cacheSize"], @0);
 	XCTAssertEqualObjects([self.viewer valueForKey:@"screenCache"], @0);
 	XCTAssertNil(spread);
-	XCTAssertNil(original);
+	XCTAssertNotNil(original);
 	XCTAssertNotNil(self.canvas.image);
 }
 

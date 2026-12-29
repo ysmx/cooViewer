@@ -530,12 +530,8 @@ static NSMutableArray *COCommonKeys(NSArray *rows, NSUserDefaults *settings)
     [defaults setBool:useCalayer forKey:@"UseCALayer"];
 	
 	
-	cacheSize = MAX(0, (int)[defaults integerForKey:@"ImageCache"]);
-	[defaults setInteger:cacheSize forKey:@"ImageCache"];
 	screenCache = MAX(0, (int)[defaults integerForKey:@"ScreenCache"]);
 	[defaults setInteger:screenCache forKey:@"ScreenCache"];
-	int thumbnailCache = (int)[defaults integerForKey:@"ThumbnailCache"];
-	[defaults setInteger:thumbnailCache forKey:@"ThumbnailCache"];
 	
 	/*history*/
 	alwaysRememberLastPage = [defaults boolForKey:@"AlwaysRememberLastPage"];
@@ -620,7 +616,7 @@ static NSMutableArray *COCommonKeys(NSArray *rows, NSUserDefaults *settings)
 
 	
 	
-	screenCacheArray = [[ImageBufferCache alloc] init];
+	screenCacheArray = [[ImageBufferCache alloc] initWithCountOnly:YES];
 	cacheArray = [[ImageBufferCache alloc] init];
 	imageMutableArray = [[NSMutableArray allocWithZone:NULL] init];
 	bookmarkArray = [[NSMutableArray allocWithZone:NULL] init];
@@ -3114,7 +3110,6 @@ static COImageLoader *COAlternativeShelf(COImageLoader *reader)
 	[self setBookmarkMenu];
 	
 	[thumController setImageLoader:imageLoader];
-	[thumController setmaxCacheCount:(int)[defaults integerForKey:@"ThumbnailCache"]];
 	
 	
 	[progressIndicator stopAnimation:self];
@@ -4820,19 +4815,18 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 /*
  Searches cacheArray for an entry matching completeMutableArray[index] and,
  if found, touches it to the end of the array (LRU) before returning its
- cached image. Returns nil on no match or when caching is disabled.
+ cached image. Returns nil on a miss.
  */
 - (NSImage *)co_cachedImageForIndex:(int)index
 {
-	if (cacheSize == 0) return nil;
 	NSString *name = [completeMutableArray objectAtIndex:index];
 	return [cacheArray imageForKey:name];
 }
 
 - (void)co_insertImageCacheEntryForIndex:(int)index image:(NSImage *)image
 {
-	if (!image || !cacheSize || image == [NSImage imageNamed:@"broken"] || [image isKindOfClass:COStoredCover.class]) return;
-	[cacheArray insert:image forKey:completeMutableArray[index] capacity:cacheSize];
+	if (!image || image == [NSImage imageNamed:@"broken"] || [image isKindOfClass:COStoredCover.class]) return;
+	[cacheArray insert:image forKey:completeMutableArray[index] capacity:NSIntegerMax];
 }
 
 // A spread belongs to the sequence's pair ending at page and the exact
@@ -4885,7 +4879,7 @@ static COReadingFilter *COProjection(COImageLoader *loader, NSString *text, NSDi
 	[self cancelInFlightLoad];
 	if (nowPage < 0 || nowPage >= readingSequence.items.count) return;
 	NSMutableArray *initial = imageMutableArray;
-	if (imageLoader.usesImagePages && cacheSize > 0) {
+	if (imageLoader.usesImagePages && cacheArray) {
 		// Keep unverified hits out of the live buffer while a prefetch runs.
 		initial = [NSMutableArray arrayWithArray:imageMutableArray];
 		while (initial.count < count && nowPage + initial.count < readingSequence.items.count) {
@@ -6034,11 +6028,8 @@ static NSString *COShortBookTitle(NSString *name)
 	}
 
 	/*cache*/
-	cacheSize = MAX(0, (int)[defaults integerForKey:@"ImageCache"]);
-	[cacheArray trimToCapacity:cacheSize];
 	screenCache = MAX(0, (int)[defaults integerForKey:@"ScreenCache"]);
 	[screenCacheArray trimToCapacity:screenCache];
-	[thumController setmaxCacheCount:(int)[defaults integerForKey:@"ThumbnailCache"]];
 	
 	[fullImagePanel setFitMode:[defaults boolForKey:@"FitOriginal"]];
 	

@@ -61,9 +61,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 	IBOutlet NSButton *hideMenubarCheck;
 	IBOutlet NSButton *showThumbnailCheck;
 
-	IBOutlet NSTextField *imageCacheTextField;
 	IBOutlet NSTextField *screenCacheTextField;
-	IBOutlet NSTextField *thumbnailCacheTextField;
 
     IBOutlet NSPopUpButton *bufferingModePopUpButton;
     IBOutlet NSPopUpButton *canScrollActionPopUpButton;

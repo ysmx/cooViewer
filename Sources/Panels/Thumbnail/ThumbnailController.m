@@ -103,11 +103,17 @@
 @implementation ThumbnailController
 @synthesize gridGeneration;
 
+- (instancetype)init
+{
+	if ((self = [super init])) thumbnailCache = [[ThumbnailBufferCache alloc] init];
+	return self;
+}
+
 - (void)dealloc
 {
 	[wheelTimer invalidate];
 	[keyArray release];
-	[thumImageArray release];
+	[thumbnailCache release];
 	[gridRead cancel];
 	[gridRead release];
 	[thumbnailQueue cancelAllOperations];
@@ -191,8 +197,6 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 	keyArray = nil;
 	cellCount = 0;
 	now = 0;
-	maxCacheCount = 0;
-	thumImageArray = [[NSMutableArray allocWithZone:NULL] init];
 	
 	[panel setTarget:self];
 	onlyBookmarkButton.accessibilityLabel = NSLocalizedString(@"AX.BookmarksOnly", @"");
@@ -496,7 +500,7 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 		[self cancelBarPreview];
 		[self cancelGridFill];
 		bookNameNeedsUpdate = YES;
-		[thumImageArray removeAllObjects];
+		[thumbnailCache removeAll];
 	}
 	imageLoader = loader;
 	self.folderLayout = nil;
@@ -508,13 +512,6 @@ static void COFitThumbnailTool(NSView *control, NSSize minimum)
 	now = 0;
 }
 
--(void)setmaxCacheCount:(int)size
-{
-	if (maxCacheCount != size && size>=0) {
-		maxCacheCount = size;
-		while ([thumImageArray count] > maxCacheCount) [thumImageArray removeObjectAtIndex:0];
-	}
-}
 #pragma mark -
 
 
@@ -534,19 +531,13 @@ static CGFloat COThumbnailScale(void)
 
 - (COThumbnailPage *)cachedPage:(NSString *)item cellSize:(NSSize)size scale:(CGFloat)scale
 {
-	for (COThumbnailPage *page in thumImageArray.reverseObjectEnumerator) {
-		if ([page.item isEqual:item] && NSEqualSizes(page.cellSize, size) && page.scale == scale) return page;
-	}
-	return nil;
+	return (COThumbnailPage *)[thumbnailCache pageFor:item cellSize:size scale:scale];
 }
 
 - (void)cachePage:(COThumbnailPage *)page
 {
-	if (!maxCacheCount || !page.bitmap || !page.version) return;
-	COThumbnailPage *old = [self cachedPage:page.item cellSize:page.cellSize scale:page.scale];
-	if (old) [thumImageArray removeObjectIdenticalTo:old];
-	[thumImageArray addObject:page];
-	if (thumImageArray.count > maxCacheCount) [thumImageArray removeObjectAtIndex:0];
+	if (!page.bitmap || !page.version) return;
+	[thumbnailCache insert:page bitmap:page.bitmap item:page.item cellSize:page.cellSize scale:page.scale];
 }
 
 - (NSImage *)loadImage:(int)index originalSize:(NSSize *)originalSize

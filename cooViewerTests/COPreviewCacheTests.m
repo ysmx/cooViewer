@@ -513,7 +513,7 @@
 	}
 }
 
-- (void)testAdvancedPreferencesPlaceDiskPreviewsBetweenThumbnailsAndPDFLinks
+- (void)testAdvancedPreferencesPlaceDiskPreviewsBetweenBufferingAndPDFLinks
 {
 	PreferenceController *preferences = [(id)NSApp.delegate valueForKey:@"prefController"];
 	[preferences co_installAppearanceLayoutIfNeeded];
@@ -522,7 +522,7 @@
 	NSButton *button = [preferences valueForKey:@"clearPreviewsButton"];
 	NSTextField *usage = [preferences valueForKey:@"previewUsage"];
 	NSTextField *limit = [preferences valueForKey:@"previewLimitField"];
-	NSTextField *field = [preferences valueForKey:@"thumbnailCacheTextField"];
+	NSPopUpButton *field = [preferences valueForKey:@"bufferingModePopUpButton"];
 	NSPopUpButton *links = [preferences valueForKey:@"openLinkPopUpButton"];
 	XCTAssertNotNil(check);
 	XCTAssertNotNil(button);
@@ -540,7 +540,7 @@
 	XCTAssertTrue(limit.isEditable);
 	XCTAssertGreaterThan(limit.accessibilityLabel.length, 0U);
 	XCTAssertLessThan(NSMaxY(limit.frame), NSMinY(check.frame));
-	XCTAssertEqual(NSMinX(field.frame), NSMinX(limit.frame));
+	XCTAssertEqualWithAccuracy(NSMinX(field.frame), NSMinX(limit.frame), 1);
 	XCTAssertLessThan(NSMaxX(check.frame), NSMinX(usage.frame));
 	XCTAssertEqualWithAccuracy(NSMidY(check.frame), NSMidY(usage.frame), 1);
 	XCTAssertEqualWithAccuracy(NSMidY(check.frame), NSMidY(button.frame), 1);
@@ -561,9 +561,9 @@
 	preferences.cache = self.cache;
 	[preferences setValue:self.settings forKey:@"defaults"];
 	preferences.pane = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 587, 488)];
-	NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(158, 307, 33, 19)];
+	NSPopUpButton *field = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(158, 307, 110, 26) pullsDown:NO];
 	[preferences.pane addSubview:field];
-	[preferences setValue:field forKey:@"thumbnailCacheTextField"];
+	[preferences setValue:field forKey:@"bufferingModePopUpButton"];
 	[preferences co_installPreviewCacheControls];
 	[preferences co_loadCacheSettings];
 	return preferences;
