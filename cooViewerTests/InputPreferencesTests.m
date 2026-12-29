@@ -225,18 +225,13 @@
 			XCTAssertFalse([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
 			NSResponder *start = panel.firstResponder;
 			[panel selectNextKeyView:nil];
-			XCTAssertNotEqual(panel.firstResponder, start, @"%@", item.label);
-			if (!NSApp.isFullKeyboardAccessEnabled) {
-				if (@available(macOS 13, *)) {
-					XCTAssertTrue([panel.firstResponder isKindOfClass:NSTableView.class], @"%@", panel.firstResponder);
-					NSArray *panesWithoutTextFields = @[@"Folders and Navigation", @"Appearance.Numbers", @"Appearance.Navigation Bar"];
-					if (![panesWithoutTextFields containsObject:item.identifier]) {
-						[panel selectNextKeyView:nil];
-						XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@ %@", item.label, panel.firstResponder);
-					}
-				} else {
+			if ([item.identifier isEqual:@"indicators"] && !NSApp.isFullKeyboardAccessEnabled) {
+				// The two font samples are previews, not editable fields.
+				XCTAssertFalse([panel.firstResponder isKindOfClass:NSText.class]);
+			} else {
+				XCTAssertNotEqual(panel.firstResponder, start, @"%@", item.label);
+				if (!NSApp.isFullKeyboardAccessEnabled)
 					XCTAssertTrue([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
-				}
 			}
 			[tabs selectTabViewItem:input];
 			XCTAssertNil(search.currentEditor);
@@ -253,48 +248,8 @@
 		NSResponder *start = tabs.window.firstResponder;
 		[tabs.window selectNextKeyView:nil];
 		XCTAssertNotEqual(tabs.window.firstResponder, start);
-		if (!NSApp.isFullKeyboardAccessEnabled) {
-			if (@available(macOS 13, *)) {
-				XCTAssertTrue([tabs.window.firstResponder isKindOfClass:NSTableView.class], @"%@", tabs.window.firstResponder);
-				[tabs.window selectNextKeyView:nil];
-			}
-			XCTAssertNotNil(search.currentEditor);
-		}
+		if (!NSApp.isFullKeyboardAccessEnabled) XCTAssertNotNil(search.currentEditor);
 	} save:NO];
-}
-
-- (void)testSidebarKeepsRoomForSettingsAndCommitsActiveNumberField
-{
-	if (@available(macOS 13, *)) {
-		NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
-		[self.settings setInteger:0 forKey:@"OpenRecentLimit"];
-		[self modal:^{
-			NSWindow *panel = tabs.window;
-			NSSize size = panel.contentView.bounds.size;
-			XCTAssertLessThanOrEqual(NSWidth(panel.frame), 740);
-			XCTAssertLessThanOrEqual(panel.contentMaxSize.width, 740);
-			XCTAssertLessThan(panel.contentMinSize.height, size.height);
-			XCTAssertGreaterThan(panel.contentMaxSize.height, size.height);
-			[panel setContentSize:panel.contentMinSize];
-			[panel.contentView layoutSubtreeIfNeeded];
-			XCTAssertEqual(tabs.tabViewType, NSNoTabsNoBorder);
-			XCTAssertEqual(tabs.numberOfTabViewItems, 8);
-			for (NSString *identifier in @[@"Appearance", @"Appearance.Numbers", @"Appearance.Navigation Bar"]) {
-				[tabs selectTabViewItemWithIdentifier:identifier];
-				XCTAssertEqualObjects(tabs.selectedTabViewItem.identifier, identifier);
-			}
-			XCTAssertGreaterThan(NSMinX(tabs.frame), 120);
-			XCTAssertGreaterThanOrEqual(NSWidth(tabs.frame), 587);
-			[panel setContentSize:size];
-			[tabs selectTabViewItemWithIdentifier:@"General"];
-			[panel.contentView layoutSubtreeIfNeeded];
-			NSTextField *field = [self.preferences valueForKey:@"numberOfOpenRecentTextField"];
-			[field selectText:nil];
-			XCTAssertNotNil(field.currentEditor);
-			[field.currentEditor insertText:@"19"];
-		} save:YES];
-		XCTAssertEqual([self.settings integerForKey:@"OpenRecentLimit"], 19);
-	}
 }
 
 - (void)testNumberEntryRequiresFocusAndSurvivesPaneChangesUntilCancel
@@ -303,16 +258,14 @@
 	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
 	NSTextField *number = [self.preferences valueForKey:@"singleSettingTextField"];
 	[self modal:^{
-		if (@available(macOS 13, *)) [input.tabView selectTabViewItemWithIdentifier:@"Viewing"];
-		else [input.tabView selectFirstTabViewItem:nil];
+		[input.tabView selectFirstTabViewItem:nil];
 		NSEvent *digit = [self key:@"5" flags:0 window:number.window];
 		[number.window sendEvent:digit];
 		XCTAssertEqualObjects(number.stringValue, @"740");
 		[number selectText:nil];
 		[number.window sendEvent:digit];
 		[input.tabView selectTabViewItem:input];
-		if (@available(macOS 13, *)) [input.tabView selectTabViewItemWithIdentifier:@"Viewing"];
-		else [input.tabView selectFirstTabViewItem:nil];
+		[input.tabView selectFirstTabViewItem:nil];
 		XCTAssertEqualObjects(number.stringValue, @"5");
 		XCTAssertNil(number.currentEditor);
 		[input.tabView selectTabViewItem:input];
@@ -354,6 +307,22 @@
 	} save:NO];
 }
 
+- (void)testHorizontalTabsGroupRelatedControls
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	XCTAssertEqual(tabs.tabViewType, NSTopTabsBezelBorder);
+	XCTAssertEqual(tabs.numberOfTabViewItems, 6);
+	NSArray *groups = @[
+		@[@"readingBox", @"singleSettingTextField", @"slideshowSlider"],
+		@[@"folderOpenPopUpButton", @"imageScopePopUpButton", @"prevPageActionPopUpButton", @"numberOfOpenRecentTextField"],
+		@[@"layoutBox", @"loupeSizeTextField", @"viewBackGroundColor"],
+		@[@"pageNumberFontButton", @"pageBarFontButton", @"pageBarReadedColor"]
+	];
+	for (NSUInteger i = 0; i < groups.count; ++i)
+		for (NSString *key in groups[i])
+			XCTAssertTrue([[self.preferences valueForKey:key] isDescendantOf:[tabs tabViewItemAtIndex:i].view], @"%@", key);
+}
+
 - (void)testUneditedRoundTripAndGeneralScrollSettings
 {
 	NSArray *keys = [PreferenceController defaultKeyArray];
@@ -362,8 +331,6 @@
 	[self modal:^{
 		NSSlider *slider = [self.preferences valueForKey:@"wheelSlider"];
 		NSPopUpButton *previous = [self.preferences valueForKey:@"prevPageActionPopUpButton"];
-		NSBox *reading = [self.preferences valueForKey:@"readingBox"];
-		XCTAssertTrue([previous isDescendantOf:reading.superview]);
 		XCTAssertTrue(slider.hidden);
 		[self select:@"devices" segment:1];
 		XCTAssertFalse(slider.hidden);
@@ -1491,32 +1458,30 @@
 
 - (void)testAppearanceLoupeAndSlideshowKeepEditsUntilOK
 {
-	if (@available(macOS 13, *)) {
-		NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
-		[self.settings setDouble:3 forKey:@"SlideshowDelay"];
-		[self.settings setInteger:400 forKey:@"LoupeSize"];
-		for (NSNumber *save in @[@NO, @YES]) {
-			[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
-			[self modal:^{
-				[tabs selectTabViewItemWithIdentifier:@"General"];
-				[tabs.window.contentView layoutSubtreeIfNeeded];
-				NSSlider *slider = [self.preferences valueForKey:@"slideshowSlider"];
-				NSTextField *delay = [self.preferences valueForKey:@"slideshowTextField"];
-				XCTAssertEqual(slider.window, tabs.window);
-				XCTAssertEqualWithAccuracy(slider.doubleValue, 3, 0.01);
-				slider.doubleValue = 12.3;
-				[slider sendAction:slider.action to:slider.target];
-				XCTAssertEqualWithAccuracy(delay.doubleValue, 12.3, 0.01);
-				[tabs selectTabViewItemWithIdentifier:@"Appearance"];
-				[tabs.window.contentView layoutSubtreeIfNeeded];
-				NSTextField *size = [self.preferences valueForKey:@"loupeSizeTextField"];
-				XCTAssertEqual(size.window, tabs.window);
-				XCTAssertEqual(size.integerValue, 400);
-				size.integerValue = 320;
-			} save:save.boolValue];
-			XCTAssertEqualWithAccuracy([self.settings doubleForKey:@"SlideshowDelay"], save.boolValue ? 12.3 : 3, 0.01);
-			XCTAssertEqual([self.settings integerForKey:@"LoupeSize"], save.boolValue ? 320 : 400);
-		}
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self.settings setDouble:3 forKey:@"SlideshowDelay"];
+	[self.settings setInteger:400 forKey:@"LoupeSize"];
+	for (NSNumber *save in @[@NO, @YES]) {
+		[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
+		[self modal:^{
+			[tabs selectFirstTabViewItem:nil];
+			[tabs.window.contentView layoutSubtreeIfNeeded];
+			NSSlider *slider = [self.preferences valueForKey:@"slideshowSlider"];
+			NSTextField *delay = [self.preferences valueForKey:@"slideshowTextField"];
+			XCTAssertEqual(slider.window, tabs.window);
+			XCTAssertEqualWithAccuracy(slider.doubleValue, 3, 0.01);
+			slider.doubleValue = 12.3;
+			[slider sendAction:slider.action to:slider.target];
+			XCTAssertEqualWithAccuracy(delay.doubleValue, 12.3, 0.01);
+			[tabs selectTabViewItemAtIndex:2];
+			[tabs.window.contentView layoutSubtreeIfNeeded];
+			NSTextField *size = [self.preferences valueForKey:@"loupeSizeTextField"];
+			XCTAssertEqual(size.window, tabs.window);
+			XCTAssertEqual(size.integerValue, 400);
+			size.integerValue = 320;
+		} save:save.boolValue];
+		XCTAssertEqualWithAccuracy([self.settings doubleForKey:@"SlideshowDelay"], save.boolValue ? 12.3 : 3, 0.01);
+		XCTAssertEqual([self.settings integerForKey:@"LoupeSize"], save.boolValue ? 320 : 400);
 	}
 }
 

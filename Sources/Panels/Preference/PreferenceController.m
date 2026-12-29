@@ -34,7 +34,6 @@
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
-	PreferencesSession *session API_AVAILABLE(macos(13.0));
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
 	NSButton *storePreviewsCheck, *clearPreviewsButton;
@@ -681,8 +680,6 @@ static NSArray *COScrollKeys(BOOL horizontal)
 static NSPopUpButton *COCountMenu(NSString *label, int step, int maximum)
 {
 	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
-	menu.controlSize = NSControlSizeSmall;
-	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	menu.accessibilityLabel = label;
 	for (int n = 1; n <= maximum; n += step) {
 		[menu addItemWithTitle:@(n).stringValue];
@@ -694,9 +691,7 @@ static NSPopUpButton *COCountMenu(NSString *label, int step, int maximum)
 
 static NSTextField *COLayoutLabel(NSString *string)
 {
-	NSTextField *label = [NSTextField labelWithString:string];
-	label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-	return label;
+	return [NSTextField labelWithString:string];
 }
 
 - (void)co_installLayoutMenus
@@ -712,8 +707,8 @@ static NSTextField *COLayoutLabel(NSString *string)
 		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
 		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]
 	]];
-	grid.columnSpacing = 6;
-	grid.rowSpacing = 6;
+	grid.columnSpacing = 12;
+	grid.rowSpacing = 14;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
 	[grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
@@ -1084,8 +1079,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *titles, CGFloat width)
 {
 	NSPopUpButton *menu = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
-	menu.controlSize = NSControlSizeSmall;
-	menu.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	menu.accessibilityLabel = label;
 	[menu addItemsWithTitles:titles];
 	[menu.widthAnchor constraintEqualToConstant:width].active = YES;
@@ -1098,27 +1091,25 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	if (!pane || readingDirection) return;
 	NSString *direction = NSLocalizedString(@"Reading Direction", @"");
 	NSString *order = NSLocalizedString(@"Sort Order", @"");
-	readingDirection = COReadingPopup(direction, COReadingDirections(), 152);
+	readingDirection = COReadingPopup(direction, COReadingDirections(), 180);
 	showBookSpreads = [NSButton checkboxWithTitle:NSLocalizedString(@"Show books as spreads", @"") target:nil action:NULL];
-	showBookSpreads.controlSize = NSControlSizeSmall;
-	showBookSpreads.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	sortField = COReadingPopup(NSLocalizedString(@"Sort By", @""), @[NSLocalizedString(@"Name", @""),
-		NSLocalizedString(@"Creation Date", @""), NSLocalizedString(@"Modification Date", @"")], 152);
+		NSLocalizedString(@"Creation Date", @""), NSLocalizedString(@"Modification Date", @"")], 180);
 	[sortField itemAtIndex:1].tag = 2;
 	[sortField itemAtIndex:2].tag = 3;
-	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 113);
+	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 132);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
 		@[COLayoutLabel(direction), readingDirection, showBookSpreads],
 		@[COLayoutLabel(order), sortField, sortOrder]
 	]];
 	grid.columnSpacing = 12;
-	grid.rowSpacing = 9;
+	grid.rowSpacing = 14;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
 	grid.translatesAutoresizingMaskIntoConstraints = NO;
 	[pane addSubview:grid];
 	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor constant:14].active = YES;
-	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:11].active = YES;
+	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:16].active = YES;
 }
 
 - (void)co_loadReadingSettings
@@ -1223,7 +1214,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (void)dealloc
 {
 	[secondaryDisplayBackgroundSyncCheck release];
-	if (@available(macOS 13, *)) [session release];
 	[inputView release];
 	[inputEditor release];
 	[_cleanup release];
@@ -1495,11 +1485,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	return [panel makeFirstResponder:panel.contentView];
 }
 
-- (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)item
-{
-	if (@available(macOS 13, *)) [session selectionChanged];
-}
-
 - (void)preferences
 {
 	[accessorySettingView setPreferences];
@@ -1514,65 +1499,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
 	[self co_loadPageNumberSettings];
-
-	if (@available(macOS 13, *)) {
-		if (!session) {
-			session = [[PreferencesSession alloc] init];
-			session.tabs = inputTab.tabView;
-			session.reopen = openLastFolderCheck;
-			session.rememberPosition = alwaysRememberLastCheck;
-			session.rememberChanges = rememberBookSettingsCheck;
-			session.spreads = showBookSpreads;
-			session.resume = goToLastPopUpButton;
-			session.direction = readingDirection;
-			session.sortField = sortField;
-			session.sortOrder = sortOrder;
-			session.enlargement = enlargePopUpButton;
-			session.folderView = folderOpenPopUpButton;
-			session.imageScope = imageScopePopUpButton;
-			session.loop = loopPopUpButton;
-			session.previous = prevPageActionPopUpButton;
-			session.recentCount = numberOfOpenRecentTextField;
-			session.singleWidth = singleSettingTextField;
-			session.interval = slideshowTextField;
-			session.slider = slideshowSlider;
-			AppearanceControls *appearance = session.appearance;
-			appearance.background = viewBackGroundColor;
-			appearance.syncBackground = secondaryDisplayBackgroundSyncCheck;
-			appearance.fitOriginal = fitOriginalCheck;
-			appearance.hideMenu = hideMenubarCheck;
-			appearance.showThumbnails = showThumbnailCheck;
-			appearance.shelfColumns = shelfColumnsButton;
-			appearance.thumbnailColumns = thumbnailColumnsButton;
-			appearance.thumbnailRows = thumbnailRowsButton;
-			appearance.loupeSize = loupeSizeTextField;
-			appearance.loupeRate = loupeRateTextField;
-			appearance.number.show = showPageNumCheck;
-			appearance.number.autoHide = pageNumAutoHideCheck;
-			appearance.number.preview = fontTextField;
-			appearance.number.fontButton = pageNumberFontButton;
-			appearance.number.textColor = pageColor;
-			appearance.number.background = pageBGColor;
-			appearance.number.border = pageBorderColor;
-			appearance.bar.show = showPageBarCheck;
-			appearance.bar.autoHide = pageBarAutoHideCheck;
-			appearance.bar.preview = pageBarFontTextField;
-			appearance.bar.fontButton = pageBarFontButton;
-			appearance.bar.textColor = pageBarFontColor;
-			appearance.bar.background = pageBarBGColor;
-			appearance.bar.border = pageBarBorderColor;
-			appearance.barThumbnails = pageBarShowThumbCheck;
-			appearance.readColor = pageBarReadedColor;
-			__block PreferenceController *owner = self; // Non-retaining under MRC.
-			NSString *resetTitle = NSLocalizedString(@"Appearance.Reset", @"");
-			appearance.number.resetButton = [NSButton buttonWithTitle:resetTitle target:self action:@selector(resetPageNumberAppearance:)];
-			appearance.bar.resetButton = [NSButton buttonWithTitle:resetTitle target:self action:@selector(resetPageBarAppearance:)];
-			appearance.position = ^{ [owner setPosition:nil]; };
-			appearance.resetPosition = ^{ [owner resetPageBarPositionAndSize:nil]; };
-			[session installIn:preferences];
-		}
-		[session refresh];
-	}
 
 	if (window.visible) preferences.level = NSModalPanelWindowLevel;
 	[preferences makeFirstResponder:preferences.contentView];
@@ -1737,7 +1663,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	NSFont *oldFont = [textField font];
 	NSFont *newFont = [fontManager convertFont:oldFont];
 	[self co_setPreviewFont:newFont forTextField:textField];
-	if (@available(macOS 13, *)) [session refresh];
 }
 
 - (IBAction)showFontPanel:(id)sender

@@ -171,6 +171,8 @@
 
 /* Class = "NSTabViewItem"; label = "General"; ObjectID = "850"; */
 "850.label" = "一般";
+"folders-tab.label" = "フォルダと履歴";
+"indicators-tab.label" = "番号と移動バー";
 
 /* Class = "NSTabViewItem"; label = "Input"; ObjectID = "851"; */
 "851.label" = "入力";

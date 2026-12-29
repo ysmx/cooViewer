@@ -163,6 +163,8 @@
 
 /* Class = "NSTabViewItem"; label = "General"; ObjectID = "850"; */
 "850.label" = "General";
+"folders-tab.label" = "Folders & History";
+"indicators-tab.label" = "Indicators";
 
 /* Class = "NSTabViewItem"; label = "Input"; ObjectID = "851"; */
 "851.label" = "Input";
