@@ -1076,10 +1076,10 @@
 "4379.title" = "px (at 1000 px height)";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4388"; */
-"4388.title" = "Background:";
+"4388.title" = "Fill:";
 
 /* Class = "NSTextFieldCell"; title = "Read:"; ObjectID = "4389"; */
-"4389.title" = "Read portion:";
+"4389.title" = "Read:";
 
 /* Class = "NSTextFieldCell"; title = "Border:"; ObjectID = "4390"; */
 "4390.title" = "Border:";
@@ -1109,7 +1109,7 @@
 "4404.title" = "Select...";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4406"; */
-"4406.title" = "Background:";
+"4406.title" = "Fill:";
 
 /* Class = "NSButtonCell"; title = "Auto hide"; ObjectID = "4408"; */
 "4408.title" = "Auto hide";

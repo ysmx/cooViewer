@@ -1099,7 +1099,7 @@
 "4388.title" = "背景：";
 
 /* Class = "NSTextFieldCell"; title = "Read:"; ObjectID = "4389"; */
-"4389.title" = "既読部分：";
+"4389.title" = "既読：";
 
 /* Class = "NSTextFieldCell"; title = "Border:"; ObjectID = "4390"; */
 "4390.title" = "枠：";

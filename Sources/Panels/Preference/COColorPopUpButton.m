@@ -35,8 +35,16 @@ static NSImage *COColorSwatch(NSColor *color)
 			[NSBezierPath strokeLineFromPoint:NSMakePoint(0, 0) toPoint:NSMakePoint(12, 12)];
 			[NSBezierPath strokeLineFromPoint:NSMakePoint(12, 0) toPoint:NSMakePoint(0, 12)];
 		} else {
+			NSRect fill = NSInsetRect(bounds, 1, 1);
+			if (color.alphaComponent < 1) {
+				[NSColor.whiteColor setFill];
+				NSRectFill(fill);
+				[NSColor.darkGrayColor setFill];
+				NSRectFill(NSMakeRect(1, 1, 5, 5));
+				NSRectFill(NSMakeRect(6, 6, 5, 5));
+			}
 			[color setFill];
-			NSRectFill(NSInsetRect(bounds, 1, 1));
+			NSRectFillUsingOperation(fill, NSCompositingOperationSourceOver);
 		}
 		return YES;
 	}];
@@ -102,11 +110,13 @@ static NSImage *COColorSwatch(NSColor *color)
 		if ([self co_color:color matchesPresetColor:item.representedObject]) {
 			self.lastItem.image = nil;
 			[self selectItem:item];
+			if (self.imagePosition == NSImageOnly) self.toolTip = item.title;
 			return;
 		}
 	}
 	self.lastItem.image = color ? COColorSwatch(color) : nil;
 	[self selectItem:self.lastItem];
+	if (self.imagePosition == NSImageOnly) self.toolTip = [NSString localizedStringWithFormat:@"%.0f%%", color.alphaComponent * 100];
 }
 
 - (void)co_chooseColor:(NSMenuItem *)item

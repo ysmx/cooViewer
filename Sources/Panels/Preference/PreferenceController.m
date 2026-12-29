@@ -724,11 +724,12 @@ static NSArray *COScrollKeys(BOOL horizontal)
 {
 	if (secondaryDisplayBackgroundSyncCheck || !viewBackGroundColor.superview) return;
 	NSRect checkFrame = viewBackGroundColor.frame;
-	checkFrame.origin.y -= 26;
+	checkFrame.origin.x = NSMaxX(checkFrame) + 16;
 	secondaryDisplayBackgroundSyncCheck = [[NSButton alloc] initWithFrame:checkFrame];
 	[secondaryDisplayBackgroundSyncCheck setButtonType:NSButtonTypeSwitch];
 	[secondaryDisplayBackgroundSyncCheck setTitle:NSLocalizedString(@"Sync background with external display", @"Preference checkbox")];
 	[secondaryDisplayBackgroundSyncCheck sizeToFit];
+	[self co_centerView:secondaryDisplayBackgroundSyncCheck onReferenceView:viewBackGroundColor];
 
 	[viewBackGroundColor.superview addSubview:secondaryDisplayBackgroundSyncCheck];
 }
@@ -822,7 +823,7 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 
 - (void)co_installPlacementMenu
 {
-	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(110, 5, 174, 26) pullsDown:NO] autorelease];
+	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(110, 5, 138, 26) pullsDown:NO] autorelease];
 	placementMenu.accessibilityLabel = NSLocalizedString(@"Shared position", @"");
 	[placementMenu addItemsWithTitles:@[NSLocalizedString(@"Top left", @""), NSLocalizedString(@"Top center", @""),
 		NSLocalizedString(@"Top right", @""), NSLocalizedString(@"Bottom left", @""),
@@ -872,6 +873,8 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
 	[self co_installPlacementMenu];
+	for (NSPopUpButton *color in @[pageColor, pageBGColor, pageBorderColor, pageBarFontColor, pageBarBGColor, pageBarBorderColor, pageBarReadedColor])
+		color.imagePosition = NSImageOnly;
 	[self co_centerAppearanceColumns];
 	[self co_installLayoutMenus];
 	[self co_installPreviewCacheControls];
@@ -932,8 +935,14 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 		BOOL isBar = field == pageBarFontTextField;
 		NSColor *border = (isBar ? pageBarBorderColor : pageBorderColor).currentColor;
 		NSColor *background = field.backgroundColor;
+		// Fit large fonts in the sample without modifying the chosen font or point size.
+		NSFont *font = field.font;
+		CGFloat available = NSHeight(field.bounds) - (isBar ? [size[@"height"] doubleValue] + 19 : 8);
+		CGFloat lineHeight = font.ascender - font.descender;
+		if (lineHeight > available)
+			font = [NSFontManager.sharedFontManager convertFont:font toSize:MAX(8, floor(font.pointSize * available / lineHeight))];
 		NSAttributedString *text = [[[NSAttributedString alloc] initWithString:field.stringValue
-			attributes:@{NSFontAttributeName:field.font, NSForegroundColorAttributeName:field.textColor}] autorelease];
+			attributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:field.textColor}] autorelease];
 		COFontPreviewCell *cell = field.cell;
 		cell.sample = [NSImage imageWithSize:field.bounds.size flipped:NO drawingHandler:^BOOL(NSRect bounds) {
 			NSBezierPath *clip = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5 yRadius:5];
@@ -941,16 +950,16 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 			[canvas setFill];
 			[clip fill];
 			// A neutral spread makes transparent fills and borders visible against the viewer backdrop.
-			NSRect paper = NSInsetRect(bounds, 24, 0);
+			NSRect paper = NSInsetRect(bounds, 10, 0);
 			[[NSColor colorWithWhite:0.88 alpha:1] setFill];
 			NSRectFill(paper);
 			[[NSColor colorWithWhite:0.74 alpha:1] setFill];
-			NSRectFill(NSMakeRect(NSMidX(paper) - 1, 0, 2, NSHeight(paper)));
+			NSRectFill(NSMakeRect(NSMidX(paper), 0, 1, NSHeight(paper)));
 			if (isBar) {
 				CGFloat width = MIN([size[@"width"] doubleValue] + 1, NSWidth(bounds) - 16);
 				CGFloat height = MIN([size[@"height"] doubleValue] + 1, NSHeight(bounds) - 8);
 				CGFloat space = NSHeight(bounds) - height - text.size.height - 12;
-				CGFloat thumbnail = showThumbnail && space >= 32 ? MIN(40, space - 12) : 0;
+				CGFloat thumbnail = showThumbnail && space >= 24 ? MIN(26, space - 8) : 0;
 				CGFloat y = MAX(4, floor((space - thumbnail) / 2));
 				NSRect bar = NSMakeRect(floor((NSWidth(bounds) - width) / 2), y, width, height);
 				[ViewerAccessoryGeometry drawPageBarInRect:bar background:background border:border
