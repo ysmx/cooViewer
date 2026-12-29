@@ -225,7 +225,7 @@
 			XCTAssertFalse([panel.firstResponder isKindOfClass:NSText.class], @"%@", item.label);
 			NSResponder *start = panel.firstResponder;
 			[panel selectNextKeyView:nil];
-			if ([item.identifier isEqual:@"indicators"] && !NSApp.isFullKeyboardAccessEnabled) {
+			if ([item.identifier isEqual:@"appearance"] && !NSApp.isFullKeyboardAccessEnabled) {
 				// The two font samples are previews, not editable fields.
 				XCTAssertFalse([panel.firstResponder isKindOfClass:NSText.class]);
 			} else {
@@ -258,14 +258,14 @@
 	NSTabViewItem *input = [self.preferences valueForKey:@"inputTab"];
 	NSTextField *number = [self.preferences valueForKey:@"singleSettingTextField"];
 	[self modal:^{
-		[input.tabView selectFirstTabViewItem:nil];
+		[input.tabView selectTabViewItemWithIdentifier:@"reading"];
 		NSEvent *digit = [self key:@"5" flags:0 window:number.window];
 		[number.window sendEvent:digit];
 		XCTAssertEqualObjects(number.stringValue, @"740");
 		[number selectText:nil];
 		[number.window sendEvent:digit];
 		[input.tabView selectTabViewItem:input];
-		[input.tabView selectFirstTabViewItem:nil];
+		[input.tabView selectTabViewItemWithIdentifier:@"reading"];
 		XCTAssertEqualObjects(number.stringValue, @"5");
 		XCTAssertNil(number.currentEditor);
 		[input.tabView selectTabViewItem:input];
@@ -310,13 +310,28 @@
 - (void)testHorizontalTabsGroupRelatedControls
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
-	XCTAssertEqual(tabs.tabViewType, NSTopTabsBezelBorder);
+	XCTAssertEqual(tabs.window.toolbarStyle, NSWindowToolbarStylePreference);
+	XCTAssertEqual(tabs.tabViewType, NSNoTabsNoBorder);
 	XCTAssertEqual(tabs.numberOfTabViewItems, 6);
+	NSToolbar *toolbar = tabs.window.toolbar;
+	XCTAssertEqualObjects([toolbar.items valueForKey:@"itemIdentifier"], [tabs.tabViewItems valueForKey:@"identifier"]);
+	NSRect initial = tabs.window.frame;
+	NSTabViewItem *previous = tabs.selectedTabViewItem;
+	for (NSToolbarItem *item in toolbar.items) {
+		XCTAssertNotNil(item.image);
+		XCTAssertTrue([NSApp sendAction:item.action to:item.target from:item]);
+		XCTAssertEqualObjects(tabs.selectedTabViewItem.identifier, item.itemIdentifier);
+		XCTAssertEqualObjects(toolbar.selectedItemIdentifier, item.itemIdentifier);
+		XCTAssertEqualObjects(tabs.window.title, item.label);
+		XCTAssertEqualWithAccuracy(NSMaxY(tabs.window.frame), NSMaxY(initial), 1);
+		XCTAssertEqual(NSWidth(tabs.window.frame), NSWidth(initial));
+	}
+	[tabs selectTabViewItem:previous];
 	NSArray *groups = @[
-		@[@"readingBox", @"singleSettingTextField", @"slideshowSlider"],
-		@[@"folderOpenPopUpButton", @"imageScopePopUpButton", @"prevPageActionPopUpButton", @"numberOfOpenRecentTextField"],
-		@[@"layoutBox", @"loupeSizeTextField", @"viewBackGroundColor"],
-		@[@"pageNumberFontButton", @"pageBarFontButton", @"pageBarReadedColor"]
+		@[@"folderOpenPopUpButton", @"imageScopePopUpButton", @"showThumbnailCheck", @"numberOfOpenRecentTextField"],
+		@[@"readingBox", @"singleSettingTextField", @"slideshowSlider", @"prevPageActionPopUpButton"],
+		@[@"layoutBox", @"loupeSizeTextField", @"fitOriginalCheck", @"hideMenubarCheck"],
+		@[@"viewBackGroundColor", @"pageNumberFontButton", @"pageBarFontButton", @"pageBarReadedColor"]
 	];
 	for (NSUInteger i = 0; i < groups.count; ++i)
 		for (NSString *key in groups[i])
@@ -1464,7 +1479,7 @@
 	for (NSNumber *save in @[@NO, @YES]) {
 		[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
 		[self modal:^{
-			[tabs selectFirstTabViewItem:nil];
+			[tabs selectTabViewItemWithIdentifier:@"reading"];
 			[tabs.window.contentView layoutSubtreeIfNeeded];
 			NSSlider *slider = [self.preferences valueForKey:@"slideshowSlider"];
 			NSTextField *delay = [self.preferences valueForKey:@"slideshowTextField"];
@@ -1473,7 +1488,7 @@
 			slider.doubleValue = 12.3;
 			[slider sendAction:slider.action to:slider.target];
 			XCTAssertEqualWithAccuracy(delay.doubleValue, 12.3, 0.01);
-			[tabs selectTabViewItemAtIndex:2];
+			[tabs selectTabViewItemWithIdentifier:@"window"];
 			[tabs.window.contentView layoutSubtreeIfNeeded];
 			NSTextField *size = [self.preferences valueForKey:@"loupeSizeTextField"];
 			XCTAssertEqual(size.window, tabs.window);

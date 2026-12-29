@@ -41,7 +41,7 @@ You can change keyboard and mouse assignments in “Settings → Input”. When 
 
 You can read folders of images in two-page spreads, just like archives and PDFs. Press `R` to change the reading mode and `⇧R` to change which pages appear together.
 
-In “Settings → Folders & History → Initial folder view”, choose what you see when you first open a folder. The options are “Start at First Image” (default) and “Show Folder Browser”.
+In “Settings → General → Initial folder view”, choose what you see when you first open a folder. The options are “Start at First Image” (default) and “Show Folder Browser”.
 
 Under “Image range”, choose “Top-level images only” or “Include subfolders”. If there are no images in that range, the Folder Browser opens.
 
@@ -57,9 +57,9 @@ Images and their thumbnails share the same reading direction and sort order, inc
 
 Use the grid to find bookmarked items or filter by bookmark. Add and remove bookmarks while viewing images or using the Folder Browser. After returning to the same view, press `⌘Z` to undo the last addition or removal. [Using bookmarks (Japanese)](docs/usage.md#ブックマークを付けて読み返す)
 
-Turn on “Settings → Appearance → Show thumbnails on open” to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
+Turn on “Settings → General → Show thumbnails on open” to start a new book or folder in the same grid you get with `T`. Opening a specific image still takes you straight to that image.
 
-Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Appearance → Layout”.
+Set Folder Browser slots (default 3) and thumbnail columns and rows (default 3 × 2) independently in “Settings → Window”.
 
 ### Finder Smart Folders
 
@@ -78,7 +78,7 @@ Move back and forth between two places, such as a character list or map and the 
 
 ### Reading and saved previews
 
-- Set the default reading direction and sort order in “Settings → General → Viewing Defaults”. Use the “Browse” menu to change and save them for individual items.
+- Set the default reading direction and sort order in “Settings → Viewing”. Use the “Browse” menu to change and save them for individual items.
 - Choose “Browse → Sort By → Shuffle” or “Sort Order → Shuffle” in the thumbnail toolbar. Each folder keeps its shuffled order until you close the window.
 - “Settings → Advanced → Save previews to disk” is on by default, so cooViewer can reuse covers and thumbnails across launches.
 - Menu shortcuts reflect your key assignments, reading direction, and view mode.

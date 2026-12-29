@@ -64,11 +64,7 @@
 /* Class = "NSWindow"; title = "Settings"; ObjectID = "448"; */
 "448.title" = "設定";
 
-/* Class = "NSBox"; title = "Viewing Defaults"; ObjectID = "471"; */
-"471.title" = "閲覧の標準";
 
-/* Class = "NSBox"; title = "Slideshow Interval"; ObjectID = "478"; */
-"478.title" = "スライドショーの間隔";
 
 /* Class = "NSMenu"; title = "Edit"; ObjectID = "564"; */
 "564.title" = "編集";
@@ -171,8 +167,6 @@
 
 /* Class = "NSTabViewItem"; label = "General"; ObjectID = "850"; */
 "850.label" = "一般";
-"folders-tab.label" = "フォルダと履歴";
-"indicators-tab.label" = "番号と移動バー";
 
 /* Class = "NSTabViewItem"; label = "Input"; ObjectID = "851"; */
 "851.label" = "入力";
@@ -261,8 +255,6 @@
 /* Class = "NSMenuItem"; title = "Restore Defaults…"; ObjectID = "1540"; */
 "1540.title" = "標準に戻す…";
 
-/* Class = "NSBox"; title = "Display"; ObjectID = "1601"; */
-"1601.title" = "表示";
 
 /* Class = "NSTabViewItem"; label = "Advanced"; ObjectID = "1607"; */
 "1607.label" = "高度な設定";
@@ -343,22 +335,12 @@
 "1893.title" = "左に回転";
 
 /* Class = "NSTabViewItem"; label = "Appearance"; ObjectID = "1964"; */
-"1964.label" = "アピアランス";
+"1964.label" = "外観";
 
-/* Class = "NSBox"; title = "Navigation Bar"; ObjectID = "1970"; */
-"1970.title" = "移動バー";
 
-/* Class = "NSBox"; title = "Numbers"; ObjectID = "1984"; */
-"1984.title" = "番号表示";
 
-/* Class = "NSBox"; title = "Position Indicator"; ObjectID = "pgi-box-001"; */
-"pgi-box-001.title" = "位置表示";
 
-/* Class = "NSBox"; title = "Layout"; ObjectID = "1987"; */
-"1987.title" = "レイアウト";
 
-/* Class = "NSBox"; title = "Loupe"; ObjectID = "1989"; */
-"1989.title" = "ルーペ";
 
 /* Class = "NSMenuItem"; title = "Open Recent"; ObjectID = "2024"; */
 "2024.title" = "最近開いた項目";
@@ -369,8 +351,6 @@
 /* Class = "NSMenuItem"; title = "Clear History"; ObjectID = "2026"; */
 "2026.title" = "履歴を消去";
 
-/* Class = "NSBox"; title = "View"; ObjectID = "2037"; */
-"2037.title" = "ビュー";
 
 /* Class = "NSMenuItem"; title = "Start Slideshow"; ObjectID = "2099"; */
 "2099.title" = "スライドショーを開始";
@@ -963,8 +943,6 @@
 /* Class = "NSMenuItem"; title = "Never"; ObjectID = "4261"; */
 "4261.title" = "しない";
 
-"folder-nav.title" = "フォルダと移動";
-"reading-history.title" = "履歴と再開";
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
 "4275.title" = "ループ";
@@ -978,7 +956,7 @@
 "image-scope-recursive.title" = "サブフォルダ内の画像も含む";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
-"4278.title" = "起動時に前回の項目を開く";
+"4278.title" = "前回の項目を開く";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
 "4279.title" = "最近開いた項目の数";
@@ -996,7 +974,7 @@
 "4284.title" = "「前回の位置に戻る」と「最近開いた項目」は常に前回の位置から再開します。";
 
 /* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
-"4285.title" = "スクロールで前の項目に戻るとき";
+"4285.title" = "スクロールで前に戻るとき";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "リセット";
@@ -1255,3 +1233,19 @@
 
 "flt-by-nam.title" = "フィルター…";
 "flt-by-clr.title" = "フィルターを解除";
+
+"startup-cell.title" = "起動時：";
+
+"delay-cell.title" = "スライドショーの間隔：";
+
+"reading-tab.label" = "閲覧";
+
+"loupe-cell.title" = "ルーペ：";
+
+"window-tab.label" = "ウインドウ";
+
+"numbers-cell.title" = "番号表示：";
+
+"bar-cell.title" = "移動バー：";
+
+"placement-cell.title" = "位置表示：";

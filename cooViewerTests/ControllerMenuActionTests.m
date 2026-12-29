@@ -256,15 +256,17 @@
 - (void)testGeneralSettingsGroupNavigationAndHistoryWithoutOverlaps
 {
 	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
-	NSView *navigation = [[editor valueForKey:@"folderOpenPopUpButton"] superview];
-	NSView *history = [[editor valueForKey:@"goToLastPopUpButton"] superview];
-	XCTAssertNotEqual(navigation, history);
-	for (NSString *key in @[@"imageScopePopUpButton", @"loopPopUpButton", @"prevPageActionPopUpButton"])
-		XCTAssertEqual([[editor valueForKey:key] superview], navigation);
-	for (NSString *key in @[@"openLastFolderCheck", @"alwaysRememberLastCheck", @"numberOfOpenRecentTextField"])
-		XCTAssertEqual([[editor valueForKey:key] superview], history);
-	if (!navigation || !history) return;
-	for (NSView *group in @[navigation, history]) {
+	NSView *opening = [[editor valueForKey:@"folderOpenPopUpButton"] superview];
+	NSView *movement = [[editor valueForKey:@"loopPopUpButton"] superview];
+	NSView *history = [[editor valueForKey:@"numberOfOpenRecentTextField"] superview];
+	NSView *resume = [[editor valueForKey:@"goToLastPopUpButton"] superview];
+	XCTAssertNotEqual(opening, movement);
+	XCTAssertEqual([[editor valueForKey:@"imageScopePopUpButton"] superview], opening);
+	XCTAssertEqual([[editor valueForKey:@"prevPageActionPopUpButton"] superview], movement);
+	XCTAssertEqual([[editor valueForKey:@"openLastFolderCheck"] superview], history);
+	XCTAssertEqual([[editor valueForKey:@"alwaysRememberLastCheck"] superview], resume);
+	if (!opening || !history || !movement || !resume) return;
+	for (NSView *group in @[opening, movement, history, resume]) {
 		NSArray<NSView *> *views = group.subviews;
 		for (NSUInteger i = 0; i < views.count; ++i) {
 			NSView *control = views[i];
@@ -284,7 +286,7 @@
 {
 	PreferenceController *editor = [(id)NSApp.delegate valueForKey:@"prefController"];
 	NSBox *box = [editor valueForKey:@"readingBox"];
-	[box.window.contentView layoutSubtreeIfNeeded];
+	[box layoutSubtreeIfNeeded];
 	NSView *pane = box.contentView;
 	NSGridView *grid = nil;
 	for (NSView *view in pane.subviews) if ([view isKindOfClass:NSGridView.class]) grid = (NSGridView *)view;

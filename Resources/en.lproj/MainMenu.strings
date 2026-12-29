@@ -65,11 +65,7 @@
 /* Class = "NSWindow"; title = "Settings"; ObjectID = "448"; */
 "448.title" = "Settings";
 
-/* Class = "NSBox"; title = "Viewing Defaults"; ObjectID = "471"; */
-"471.title" = "Viewing Defaults";
 
-/* Class = "NSBox"; title = "Slideshow Interval"; ObjectID = "478"; */
-"478.title" = "Slideshow Interval";
 
 /* Class = "NSMenu"; title = "Edit"; ObjectID = "564"; */
 "564.title" = "Edit";
@@ -163,8 +159,6 @@
 
 /* Class = "NSTabViewItem"; label = "General"; ObjectID = "850"; */
 "850.label" = "General";
-"folders-tab.label" = "Folders & History";
-"indicators-tab.label" = "Indicators";
 
 /* Class = "NSTabViewItem"; label = "Input"; ObjectID = "851"; */
 "851.label" = "Input";
@@ -253,8 +247,6 @@
 /* Class = "NSMenuItem"; title = "Restore Defaults…"; ObjectID = "1540"; */
 "1540.title" = "Restore Defaults…";
 
-/* Class = "NSBox"; title = "Display"; ObjectID = "1601"; */
-"1601.title" = "Display";
 
 /* Class = "NSTabViewItem"; label = "Advanced"; ObjectID = "1607"; */
 "1607.label" = "Advanced";
@@ -337,17 +329,9 @@
 /* Class = "NSTabViewItem"; label = "Appearance"; ObjectID = "1964"; */
 "1964.label" = "Appearance";
 
-/* Class = "NSBox"; title = "Navigation Bar"; ObjectID = "1970"; */
-"1970.title" = "Navigation Bar";
 
-/* Class = "NSBox"; title = "Numbers"; ObjectID = "1984"; */
-"1984.title" = "Numbers";
 
-/* Class = "NSBox"; title = "Layout"; ObjectID = "1987"; */
-"1987.title" = "Layout";
 
-/* Class = "NSBox"; title = "Loupe"; ObjectID = "1989"; */
-"1989.title" = "Loupe";
 
 /* Class = "NSMenuItem"; title = "Open Recent"; ObjectID = "2024"; */
 "2024.title" = "Open Recent";
@@ -358,8 +342,6 @@
 /* Class = "NSMenuItem"; title = "Clear History"; ObjectID = "2026"; */
 "2026.title" = "Clear History";
 
-/* Class = "NSBox"; title = "View"; ObjectID = "2037"; */
-"2037.title" = "View";
 
 /* Class = "NSMenuItem"; title = "Start Slideshow"; ObjectID = "2099"; */
 "2099.title" = "Start Slideshow";
@@ -952,8 +934,6 @@
 /* Class = "NSMenuItem"; title = "Never"; ObjectID = "4261"; */
 "4261.title" = "Never";
 
-"folder-nav.title" = "Folders and Navigation";
-"reading-history.title" = "History and Resume";
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
 "4275.title" = "Loop";
@@ -967,7 +947,7 @@
 "image-scope-recursive.title" = "Include subfolders";
 
 /* Class = "NSButtonCell"; title = "Reopen the last item on launch"; ObjectID = "4278"; */
-"4278.title" = "Reopen the last item on launch";
+"4278.title" = "Reopen the last item";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
 "4279.title" = "Recent items";
@@ -1215,7 +1195,6 @@
 "descending-sort.title" = "Descending";
 "interval-top.title" = "Slide Interval";
 "interval-submenu.title" = "Slide Interval";
-"pgi-box-001.title" = "Position Indicator";
 
 "EcN-5h-84Q.title" = "Image Adjustments";
 "Uaz-oE-D3D.title" = "“Old” does not work correctly on Retina displays.";
@@ -1233,3 +1212,19 @@
 
 "flt-by-nam.title" = "Filter…";
 "flt-by-clr.title" = "Clear Filter";
+
+"startup-cell.title" = "On launch:";
+
+"delay-cell.title" = "Slideshow interval:";
+
+"reading-tab.label" = "Viewing";
+
+"loupe-cell.title" = "Loupe:";
+
+"window-tab.label" = "Window";
+
+"numbers-cell.title" = "Numbers:";
+
+"bar-cell.title" = "Navigation bar:";
+
+"placement-cell.title" = "Position:";

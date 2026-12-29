@@ -29,11 +29,12 @@
 }
 @end
 
-@interface PreferenceController () <NSTabViewDelegate, NSFontChanging, NSWindowDelegate>
+@interface PreferenceController () <NSTabViewDelegate, NSToolbarDelegate, NSFontChanging, NSWindowDelegate>
 {
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
+	CGFloat fullPaneHeight;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
 	NSButton *storePreviewsCheck, *clearPreviewsButton;
@@ -558,6 +559,84 @@ static NSArray *COScrollKeys(BOOL horizontal)
 {		
 	defaults = [NSUserDefaults standardUserDefaults];
 	[self co_installReadingControls];
+	[self co_installSettingsToolbar];
+}
+
+- (void)co_installSettingsToolbar
+{
+	NSTabView *tabs = inputTab.tabView;
+	if (!tabs || preferences.toolbar) return;
+	NSRect content = [tabs convertRect:tabs.contentRect toView:tabs.superview];
+	tabs.tabViewType = NSNoTabsNoBorder;
+	tabs.drawsBackground = NO;
+	fullPaneHeight = NSHeight(content);
+	[preferences setContentSize:NSMakeSize(NSWidth(preferences.contentView.bounds), fullPaneHeight + 52)];
+	tabs.frame = NSMakeRect(NSMinX(content), 52, NSWidth(content), fullPaneHeight);
+
+	NSToolbar *toolbar = [[[NSToolbar alloc] initWithIdentifier:@"ViewerSettings"] autorelease];
+	toolbar.delegate = self;
+	toolbar.displayMode = NSToolbarDisplayModeIconAndLabel;
+	preferences.toolbarStyle = NSWindowToolbarStylePreference;
+	preferences.toolbar = toolbar;
+	[self tabView:tabs didSelectTabViewItem:tabs.selectedTabViewItem];
+}
+
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
+{
+	return [inputTab.tabView.tabViewItems valueForKey:@"identifier"];
+}
+
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
+{
+	return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+
+- (NSArray *)toolbarSelectableItemIdentifiers:(NSToolbar *)toolbar
+{
+	return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)key willBeInsertedIntoToolbar:(BOOL)insert
+{
+	NSDictionary *symbols = @{@"general": @"gearshape", @"reading": @"book", @"window": @"macwindow",
+		@"appearance": @"paintpalette", @"input": @"keyboard", @"advanced": @"slider.horizontal.3"};
+	NSTabView *tabs = inputTab.tabView;
+	NSInteger index = [tabs indexOfTabViewItemWithIdentifier:key];
+	if (index == NSNotFound) return nil;
+	NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier:key] autorelease];
+	item.label = [tabs tabViewItemAtIndex:index].label;
+	item.bordered = NO;
+	item.image = [NSImage imageWithSystemSymbolName:symbols[key] accessibilityDescription:item.label];
+	item.target = self;
+	item.action = @selector(co_selectPane:);
+	return item;
+}
+
+- (void)co_selectPane:(NSToolbarItem *)sender
+{
+	[inputTab.tabView selectTabViewItemWithIdentifier:sender.itemIdentifier];
+	preferences.toolbar.selectedItemIdentifier = inputTab.tabView.selectedTabViewItem.identifier;
+}
+
+- (void)tabView:(NSTabView *)tabs didSelectTabViewItem:(NSTabViewItem *)item
+{
+	if (!preferences.toolbar || !item) return;
+	preferences.title = item.label;
+	preferences.toolbar.selectedItemIdentifier = item.identifier;
+
+	// Keep the toolbar still. The top-anchored groups determine the required depth.
+	CGFloat height = fullPaneHeight;
+	if (item != inputTab) {
+		height = 0;
+		for (NSView *group in item.view.subviews)
+			height = MAX(height, NSHeight(item.view.bounds) - NSMinY(group.frame) + 16);
+	}
+	CGFloat delta = height - NSHeight(tabs.frame);
+	if (fabs(delta) < 1) return;
+	NSRect frame = preferences.frame;
+	frame.origin.y -= delta;
+	frame.size.height += delta;
+	[preferences setFrame:frame display:YES animate:preferences.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion];
 }
 
 - (BOOL)co_isStaticLabel:(NSView *)view
@@ -708,13 +787,14 @@ static NSTextField *COLayoutLabel(NSString *string)
 		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]
 	]];
 	grid.columnSpacing = 12;
-	grid.rowSpacing = 14;
+	grid.rowSpacing = 9;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
 	[grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
 	grid.translatesAutoresizingMaskIntoConstraints = NO;
 	[pane addSubview:grid];
-	[grid.centerXAnchor constraintEqualToAnchor:pane.centerXAnchor].active = YES;
+	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor].active = YES;
+	[grid columnAtIndex:0].width = 178;
 	[grid.centerYAnchor constraintEqualToAnchor:pane.centerYAnchor].active = YES;
 }
 
@@ -735,7 +815,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_installAppearanceLayoutIfNeeded
 {
-	NSTextField *viewBackgroundLabel;
 	NSTextField *pageNumberBorderLabel;
 	NSTextField *pageNumberBackgroundLabel;
 	NSTextField *pageBarBorderLabel;
@@ -763,7 +842,6 @@ static NSTextField *COLayoutLabel(NSString *string)
 	fitFrame.size.width = MAX(fitFrame.size.width, ceil([fitOriginalCheck intrinsicContentSize].width));
 	[fitOriginalCheck setFrame:fitFrame];
 
-	viewBackgroundLabel = [self co_labelForControl:viewBackGroundColor maximumGap:120.0];
 	pageNumberBorderLabel = [self co_labelForControl:pageBorderColor maximumGap:120.0];
 	pageNumberBackgroundLabel = [self co_labelForControl:pageBGColor maximumGap:120.0];
 	pageBarBorderLabel = [self co_labelForControl:pageBarBorderColor maximumGap:120.0];
@@ -794,15 +872,10 @@ static NSTextField *COLayoutLabel(NSString *string)
 		[colorPopUpButton setFrame:frame];
 	}
 
-		if (viewBackgroundLabel) {
-			[self co_sizeLabelToFit:viewBackgroundLabel];
-			[self co_centerView:viewBackgroundLabel onReferenceView:viewBackGroundColor];
-			[self co_placeView:viewBackGroundColor afterView:viewBackgroundLabel spacing:6.0];
-			if (secondaryDisplayBackgroundSyncCheck) {
-				[self co_centerView:secondaryDisplayBackgroundSyncCheck onReferenceView:viewBackGroundColor];
-				[self co_placeView:secondaryDisplayBackgroundSyncCheck afterView:viewBackGroundColor spacing:12.0];
-			}
-		}
+	if (secondaryDisplayBackgroundSyncCheck) {
+		[self co_centerView:secondaryDisplayBackgroundSyncCheck onReferenceView:viewBackGroundColor];
+		[self co_placeView:secondaryDisplayBackgroundSyncCheck afterView:viewBackGroundColor spacing:12.0];
+	}
 
 	if (pageNumberBorderLabel && pageNumberBackgroundLabel) {
 		[self co_sizeLabelToFit:pageNumberBorderLabel];
@@ -1103,13 +1176,15 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		@[COLayoutLabel(order), sortField, sortOrder]
 	]];
 	grid.columnSpacing = 12;
-	grid.rowSpacing = 14;
+	grid.rowSpacing = 9;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
 	grid.translatesAutoresizingMaskIntoConstraints = NO;
 	[pane addSubview:grid];
-	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor constant:14].active = YES;
-	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:16].active = YES;
+	[grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+	[grid columnAtIndex:0].width = 178;
+	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor].active = YES;
+	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:2].active = YES;
 }
 
 - (void)co_loadReadingSettings
