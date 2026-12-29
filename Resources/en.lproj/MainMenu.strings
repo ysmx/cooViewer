@@ -936,13 +936,13 @@
 
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
-"4275.title" = "Loop";
+"4275.title" = "Loop:";
 
-"folder-open-label-cell.title" = "Initial folder view";
+"folder-open-label-cell.title" = "Initial folder view:";
 "folder-open-read.title" = "Start at First Image";
 "folder-open-browse.title" = "Show Folder Browser";
 
-"image-scope-label-cell.title" = "Image range";
+"image-scope-label-cell.title" = "Image range:";
 "image-scope-direct.title" = "Top-level images only";
 "image-scope-recursive.title" = "Include subfolders";
 
@@ -950,7 +950,7 @@
 "4278.title" = "Reopen the last item";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
-"4279.title" = "Recent items";
+"4279.title" = "Recent items:";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -959,13 +959,13 @@
 "4281.title" = "Remember the last position";
 
 /* Class = "NSTextFieldCell"; title = "Resume reading"; ObjectID = "4282"; */
-"4282.title" = "Resume reading";
+"4282.title" = "Resume reading:";
 
 /* Class = "NSTextFieldCell"; title = "Open Recent and Return to Last Position always resume reading."; ObjectID = "4284"; */
 "4284.title" = "Open Recent and Return to Last Position always resume reading.";
 
 /* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
-"4285.title" = "Scrolling to the previous item";
+"4285.title" = "Scroll to previous item:";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "Reset";
@@ -974,7 +974,7 @@
 "4299.title" = "Buffering mode:";
 
 /* Class = "NSTextFieldCell"; title = "Image Interpolation:"; ObjectID = "4300"; */
-"4300.title" = "Image Interpolation:";
+"4300.title" = "Image interpolation:";
 
 /* Class = "NSTextFieldCell"; title = "Image cache:"; ObjectID = "4302"; */
 "4302.title" = "Image cache:";
@@ -992,16 +992,16 @@
 "4306.title" = "100";
 
 /* Class = "NSTextFieldCell"; title = "Cache :"; ObjectID = "4307"; */
-"4307.title" = "Cache :";
+"4307.title" = "Cache:";
 
 /* Class = "NSTextFieldCell"; title = "Open link in pdf in default browser:"; ObjectID = "4310"; */
-"4310.title" = "Open link in pdf in default browser:";
+"4310.title" = "Open PDF links in the default browser:";
 
 /* Class = "NSButtonCell"; title = "Clean Up Settings…"; ObjectID = "4312"; */
 "4312.title" = "Clean Up Settings…";
 
 /* Class = "NSTextFieldCell"; title = "Change the current folder when the open book moves"; ObjectID = "4313"; */
-"4313.title" = "Change the current folder when the open book moves";
+"4313.title" = "Change the current folder when a book moves:";
 
 /* Class = "NSButtonCell"; title = "Fit original size window to image size"; ObjectID = "4315"; */
 "4315.title" = "Fit original size window to image size";
@@ -1085,7 +1085,7 @@
 "4388.title" = "Background:";
 
 /* Class = "NSTextFieldCell"; title = "Read:"; ObjectID = "4389"; */
-"4389.title" = "Read:";
+"4389.title" = "Read portion:";
 
 /* Class = "NSTextFieldCell"; title = "Border:"; ObjectID = "4390"; */
 "4390.title" = "Border:";
@@ -1205,7 +1205,7 @@
 "dBk-nm-mnu.title" = "Menu";
 "pba-reset-cell-001.title" = "Reset";
 "pna-reset-cell-001.title" = "Reset";
-"tyl-Re-5pI.title" = "Use CALayer:";
+"tyl-Re-5pI.title" = "Rendering:";
 
 "zTS-oP-Rs1.title" = "Open Smart Folder…";
 "zTS-oP-Rs3.title" = "Reload Smart Folder";
@@ -1228,3 +1228,13 @@
 "bar-cell.title" = "Navigation bar:";
 
 "placement-cell.title" = "Position:";
+
+"numbers-font-cell.title" = "Font:";
+
+"numbers-text-cell.title" = "Text color:";
+
+"bar-font-cell.title" = "Font:";
+
+"bar-text-cell.title" = "Text color:";
+
+"ym1-NJ-Ohp.title" = "Use CALayer";

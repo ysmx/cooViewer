@@ -187,8 +187,8 @@
 			XCTAssertLessThanOrEqual(popup.intrinsicContentSize.width, NSWidth(popup.frame), @"%@", popup.title);
 		}
 		[popup selectItemAtIndex:selected];
-		NSString *title = popup == opening ? (japanese ? @"フォルダの初期表示" : @"Initial folder view")
-			: (japanese ? @"画像の閲覧範囲" : @"Image range");
+		NSString *title = popup == opening ? (japanese ? @"フォルダの初期表示：" : @"Initial folder view:")
+			: (japanese ? @"画像の閲覧範囲：" : @"Image range:");
 		NSTextField *label = nil;
 		for (NSTextField *field in popup.superview.subviews)
 			if ([field isKindOfClass:NSTextField.class] && [field.stringValue isEqual:title]) label = field;

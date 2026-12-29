@@ -52,7 +52,7 @@
 	XCTAssertEqualObjects(columns.accessibilityLabel, japanese ? @"サムネイル一覧の列数" : @"Thumbnail columns");
 	XCTAssertEqualObjects(rows.accessibilityLabel, japanese ? @"サムネイル一覧の段数" : @"Thumbnail rows");
 	NSView *grid = shelf.superview;
-	NSString *browser = japanese ? @"フォルダブラウザ" : @"Folder Browser";
+	NSString *browser = japanese ? @"フォルダブラウザ：" : @"Folder Browser:";
 	BOOL found = NO;
 	for (NSTextField *field in grid.subviews) {
 		if (![field isKindOfClass:NSTextField.class]) continue;

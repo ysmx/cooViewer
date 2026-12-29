@@ -945,13 +945,13 @@
 
 
 /* Class = "NSTextFieldCell"; title = "Loop"; ObjectID = "4275"; */
-"4275.title" = "ループ";
+"4275.title" = "ループ：";
 
-"folder-open-label-cell.title" = "フォルダの初期表示";
+"folder-open-label-cell.title" = "フォルダの初期表示：";
 "folder-open-read.title" = "先頭の画像から表示";
 "folder-open-browse.title" = "フォルダブラウザを表示";
 
-"image-scope-label-cell.title" = "画像の閲覧範囲";
+"image-scope-label-cell.title" = "画像の閲覧範囲：";
 "image-scope-direct.title" = "フォルダ直下の画像のみ";
 "image-scope-recursive.title" = "サブフォルダ内の画像も含む";
 
@@ -959,7 +959,7 @@
 "4278.title" = "前回の項目を開く";
 
 /* Class = "NSTextFieldCell"; title = "Recent items"; ObjectID = "4279"; */
-"4279.title" = "最近開いた項目の数";
+"4279.title" = "最近開いた項目の数：";
 
 /* Class = "NSTextFieldCell"; title = "0"; ObjectID = "4280"; */
 "4280.title" = "0";
@@ -968,13 +968,13 @@
 "4281.title" = "前回の位置を記憶する";
 
 /* Class = "NSTextFieldCell"; title = "Resume reading"; ObjectID = "4282"; */
-"4282.title" = "前回の位置から再開";
+"4282.title" = "前回の位置から再開：";
 
 /* Class = "NSTextFieldCell"; title = "Open Recent and Return to Last Position always resume reading."; ObjectID = "4284"; */
 "4284.title" = "「前回の位置に戻る」と「最近開いた項目」は常に前回の位置から再開します。";
 
 /* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
-"4285.title" = "スクロールで前に戻るとき";
+"4285.title" = "スクロールで前に戻るとき：";
 
 /* Class = "NSButtonCell"; title = "Reset"; ObjectID = "9005"; */
 "9005.title" = "リセット";
@@ -1010,13 +1010,15 @@
 "4307.title" = "キャッシュ：";
 
 /* Class = "NSTextFieldCell"; title = "Open link in pdf in default browser:"; ObjectID = "4310"; */
-"4310.title" = "PDF内リンクをデフォルトブラウザで開く：";
+"4310.title" = "PDF内リンクを
+デフォルトブラウザで開く：";
 
 /* Class = "NSButtonCell"; title = "Clean Up Settings…"; ObjectID = "4312"; */
 "4312.title" = "設定の整理…";
 
 /* Class = "NSTextFieldCell"; title = "Change the current folder when the open book moves"; ObjectID = "4313"; */
-"4313.title" = "開いている本が移動したときに現在のフォルダを変更";
+"4313.title" = "開いている本が移動したとき
+現在のフォルダを変更：";
 
 /* Class = "NSButtonCell"; title = "Fit original size window to image size"; ObjectID = "4315"; */
 "4315.title" = "実寸表示ウィンドウのサイズを内容に合わせる";
@@ -1103,7 +1105,7 @@
 "4388.title" = "背景：";
 
 /* Class = "NSTextFieldCell"; title = "Read:"; ObjectID = "4389"; */
-"4389.title" = "既読：";
+"4389.title" = "既読部分：";
 
 /* Class = "NSTextFieldCell"; title = "Border:"; ObjectID = "4390"; */
 "4390.title" = "枠：";
@@ -1166,7 +1168,7 @@
 "EcN-5h-84Q.title" = "画像調整";
 
 /* Class = "NSTextFieldCell"; title = "Use CALayer:"; ObjectID = "tyl-Re-5pI"; */
-"tyl-Re-5pI.title" = "CALayerを使用：";
+"tyl-Re-5pI.title" = "描画：";
 
 /* Class = "NSTextFieldCell"; title = "“Old” does not work correctly on Retina displays."; ObjectID = "Uaz-oE-D3D"; */
 "Uaz-oE-D3D.title" = "「旧方式」はRetinaディスプレイで正常に動作しません。";
@@ -1249,3 +1251,13 @@
 "bar-cell.title" = "移動バー：";
 
 "placement-cell.title" = "位置表示：";
+
+"numbers-font-cell.title" = "フォント：";
+
+"numbers-text-cell.title" = "文字色：";
+
+"bar-font-cell.title" = "フォント：";
+
+"bar-text-cell.title" = "文字色：";
+
+"ym1-NJ-Ohp.title" = "CALayerを使用";

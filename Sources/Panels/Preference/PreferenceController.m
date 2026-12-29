@@ -47,10 +47,6 @@
 - (void)co_installAppearanceLayoutIfNeeded;
 - (void)co_installPreviewCacheControls;
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField;
-- (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap;
-- (NSTextField *)co_labelForControl:(NSView *)control maximumGap:(CGFloat)maximumGap;
-- (BOOL)co_isStaticLabel:(NSView *)view;
-- (void)co_sizeLabelToFit:(NSTextField *)label;
 - (void)co_centerView:(NSView *)view onReferenceView:(NSView *)referenceView;
 - (void)co_placeView:(NSView *)view afterView:(NSView *)previousView spacing:(CGFloat)spacing;
 - (void)co_installSecondaryDisplayControlsIfNeeded;
@@ -639,69 +635,6 @@ static NSArray *COScrollKeys(BOOL horizontal)
 	[preferences setFrame:frame display:YES animate:preferences.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion];
 }
 
-- (BOOL)co_isStaticLabel:(NSView *)view
-{
-	if (![view isKindOfClass:[NSTextField class]]) {
-		return NO;
-	}
-
-	NSTextField *textField = (NSTextField*)view;
-	return ![textField isEditable] && ![textField isBezeled] && ![textField drawsBackground];
-}
-
-- (NSTextField *)co_labelForControl:(NSView *)control maximumGap:(CGFloat)maximumGap
-{
-	return [self co_labelForControl:control minimumGap:0.0 maximumGap:maximumGap];
-}
-
-- (NSTextField *)co_labelForControl:(NSView *)control minimumGap:(CGFloat)minimumGap maximumGap:(CGFloat)maximumGap
-{
-	NSView *container = [control superview];
-	NSRect controlFrame = [control frame];
-	CGFloat controlMidY = NSMidY(controlFrame);
-	NSTextField *bestLabel = nil;
-	CGFloat bestScore = CGFLOAT_MAX;
-
-	for (NSView *candidate in [container subviews]) {
-		if (![self co_isStaticLabel:candidate]) {
-			continue;
-		}
-
-		NSRect frame = [candidate frame];
-		CGFloat gap = NSMinX(controlFrame) - NSMaxX(frame);
-		CGFloat midDelta = fabs(NSMidY(frame) - controlMidY);
-		CGFloat score;
-
-		if (gap < minimumGap || gap > maximumGap || midDelta > 10.0) {
-			continue;
-		}
-
-		score = midDelta * 100.0 + gap;
-		if (score < bestScore) {
-			bestScore = score;
-			bestLabel = (NSTextField*)candidate;
-		}
-	}
-
-	return bestLabel;
-}
-
-- (void)co_sizeLabelToFit:(NSTextField *)label
-{
-	NSRect frame;
-	NSSize cellSize;
-
-	if (!label) {
-		return;
-	}
-
-	frame = [label frame];
-	cellSize = [[label cell] cellSize];
-	frame.size.width = ceil(cellSize.width);
-	frame.size.height = MAX(frame.size.height, ceil(cellSize.height));
-	[label setFrame:frame];
-}
-
 - (void)co_centerView:(NSView *)view onReferenceView:(NSView *)referenceView
 {
 	NSRect frame;
@@ -768,9 +701,10 @@ static NSPopUpButton *COCountMenu(NSString *label, int step, int maximum)
 	return menu;
 }
 
-static NSTextField *COLayoutLabel(NSString *string)
+static NSTextField *COSettingLabel(NSString *title)
 {
-	return [NSTextField labelWithString:string];
+	NSString *format = NSLocalizedString(@"Settings.LabelFormat", @"Setting label followed by a colon");
+	return [NSTextField labelWithString:[NSString stringWithFormat:format, title]];
 }
 
 - (void)co_installLayoutMenus
@@ -781,10 +715,10 @@ static NSTextField *COLayoutLabel(NSString *string)
 	thumbnailColumnsButton = COCountMenu(NSLocalizedString(@"Thumbnail columns", @""), 1, COMaxThumbnailColumns);
 	thumbnailRowsButton = COCountMenu(NSLocalizedString(@"Thumbnail rows", @""), 1, COMaxThumbnailRows);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
-		@[COLayoutLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
-		  COLayoutLabel(NSLocalizedString(@"slots", @"")), NSGridCell.emptyContentView, NSGridCell.emptyContentView],
-		@[COLayoutLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
-		  COLayoutLabel(NSLocalizedString(@"cols ×", @"")), thumbnailRowsButton, COLayoutLabel(NSLocalizedString(@"rows", @""))]
+		@[COSettingLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
+		  [NSTextField labelWithString:NSLocalizedString(@"slots", @"")], NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+		@[COSettingLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
+		  [NSTextField labelWithString:NSLocalizedString(@"cols ×", @"")], thumbnailRowsButton, [NSTextField labelWithString:NSLocalizedString(@"rows", @"")]]
 	]];
 	grid.columnSpacing = 12;
 	grid.rowSpacing = 9;
@@ -815,155 +749,14 @@ static NSTextField *COLayoutLabel(NSString *string)
 
 - (void)co_installAppearanceLayoutIfNeeded
 {
-	NSTextField *pageNumberBorderLabel;
-	NSTextField *pageNumberBackgroundLabel;
-	NSTextField *pageBarBorderLabel;
-	NSTextField *pageBarBackgroundLabel;
-	NSTextField *pageBarReadLabel;
-	NSTextField *loupeSizeLabel;
-	NSTextField *loupePowerLabel;
-	NSTextField *advancedBufferingLabel;
-	NSTextField *advancedBufferingCacheLabel;
-	NSTextField *advancedUseCalayerLabel;
-	NSTextField *advancedInterpolationLabel;
-	NSTextField *advancedImageCacheLabel;
-	NSTextField *advancedThumbnailCacheLabel;
-	NSTextField *advancedOpenLinkLabel;
-	NSArray *appearanceColorPopUpButtons;
-
-	if (didInstallAppearanceLayout) {
-		return;
-	}
-
+	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
 	[self co_installLayoutMenus];
-
-	NSRect fitFrame = [fitOriginalCheck frame];
-	fitFrame.size.width = MAX(fitFrame.size.width, ceil([fitOriginalCheck intrinsicContentSize].width));
-	[fitOriginalCheck setFrame:fitFrame];
-
-	pageNumberBorderLabel = [self co_labelForControl:pageBorderColor maximumGap:120.0];
-	pageNumberBackgroundLabel = [self co_labelForControl:pageBGColor maximumGap:120.0];
-	pageBarBorderLabel = [self co_labelForControl:pageBarBorderColor maximumGap:120.0];
-	pageBarBackgroundLabel = [self co_labelForControl:pageBarBGColor maximumGap:120.0];
-	pageBarReadLabel = [self co_labelForControl:pageBarReadedColor maximumGap:120.0];
-	loupeSizeLabel = [self co_labelForControl:loupeSizeTextField maximumGap:80.0];
-	loupePowerLabel = [self co_labelForControl:loupeRateTextField maximumGap:80.0];
-	advancedBufferingLabel = [self co_labelForControl:bufferingModePopUpButton maximumGap:140.0];
-	advancedBufferingCacheLabel = [self co_labelForControl:screenCacheTextField maximumGap:120.0];
-	advancedUseCalayerLabel = [self co_labelForControl:useCalayerCheck minimumGap:-12.0 maximumGap:140.0];
-	advancedInterpolationLabel = [self co_labelForControl:interpolationPopUpButton maximumGap:260.0];
-	advancedImageCacheLabel = [self co_labelForControl:imageCacheTextField minimumGap:-10.0 maximumGap:140.0];
-	advancedThumbnailCacheLabel = [self co_labelForControl:thumbnailCacheTextField minimumGap:-30.0 maximumGap:200.0];
-	advancedOpenLinkLabel = [self co_labelForControl:openLinkPopUpButton maximumGap:320.0];
-	appearanceColorPopUpButtons = [NSArray arrayWithObjects:
-								   viewBackGroundColor,
-								   pageColor,
-								   pageBGColor,
-								   pageBorderColor,
-								   pageBarFontColor,
-								   pageBarBGColor,
-								   pageBarBorderColor,
-								   pageBarReadedColor,
-								   nil];
-	for (NSView *colorPopUpButton in appearanceColorPopUpButtons) {
-		NSRect frame = [colorPopUpButton frame];
-		frame.size.width = MAX(frame.size.width, 106.0);
-		[colorPopUpButton setFrame:frame];
-	}
-
+	[self co_installPreviewCacheControls];
 	if (secondaryDisplayBackgroundSyncCheck) {
 		[self co_centerView:secondaryDisplayBackgroundSyncCheck onReferenceView:viewBackGroundColor];
 		[self co_placeView:secondaryDisplayBackgroundSyncCheck afterView:viewBackGroundColor spacing:12.0];
 	}
-
-	if (pageNumberBorderLabel && pageNumberBackgroundLabel) {
-		[self co_sizeLabelToFit:pageNumberBorderLabel];
-		[self co_centerView:pageNumberBorderLabel onReferenceView:pageBorderColor];
-		[self co_placeView:pageBorderColor afterView:pageNumberBorderLabel spacing:6.0];
-		[self co_sizeLabelToFit:pageNumberBackgroundLabel];
-		[self co_centerView:pageNumberBackgroundLabel onReferenceView:pageBorderColor];
-		[self co_placeView:pageNumberBackgroundLabel afterView:pageBorderColor spacing:10.0];
-		[self co_placeView:pageBGColor afterView:pageNumberBackgroundLabel spacing:6.0];
-		[self co_centerView:pageBGColor onReferenceView:pageBorderColor];
-	}
-
-	if (pageBarBorderLabel && pageBarBackgroundLabel && pageBarReadLabel) {
-		[self co_sizeLabelToFit:pageBarBorderLabel];
-		[self co_centerView:pageBarBorderLabel onReferenceView:pageBarBorderColor];
-		[self co_placeView:pageBarBorderColor afterView:pageBarBorderLabel spacing:6.0];
-		[self co_sizeLabelToFit:pageBarBackgroundLabel];
-		[self co_centerView:pageBarBackgroundLabel onReferenceView:pageBarBorderColor];
-		[self co_placeView:pageBarBackgroundLabel afterView:pageBarBorderColor spacing:10.0];
-		[self co_placeView:pageBarBGColor afterView:pageBarBackgroundLabel spacing:6.0];
-		[self co_centerView:pageBarBGColor onReferenceView:pageBarBorderColor];
-		[self co_sizeLabelToFit:pageBarReadLabel];
-		[self co_centerView:pageBarReadLabel onReferenceView:pageBarBorderColor];
-		[self co_placeView:pageBarReadLabel afterView:pageBarBGColor spacing:10.0];
-		[self co_placeView:pageBarReadedColor afterView:pageBarReadLabel spacing:6.0];
-		[self co_centerView:pageBarReadedColor onReferenceView:pageBarBorderColor];
-	}
-
-	if (loupeSizeLabel && loupePowerLabel) {
-		[self co_sizeLabelToFit:loupeSizeLabel];
-		[self co_centerView:loupeSizeLabel onReferenceView:loupeSizeTextField];
-		[self co_placeView:loupeSizeTextField afterView:loupeSizeLabel spacing:6.0];
-		[self co_sizeLabelToFit:loupePowerLabel];
-		[self co_centerView:loupePowerLabel onReferenceView:loupeSizeTextField];
-		[self co_placeView:loupePowerLabel afterView:loupeSizeTextField spacing:12.0];
-		[self co_placeView:loupeRateTextField afterView:loupePowerLabel spacing:6.0];
-		[self co_centerView:loupeRateTextField onReferenceView:loupeSizeTextField];
-	}
-
-	if (advancedBufferingLabel && advancedBufferingCacheLabel) {
-		[self co_sizeLabelToFit:advancedBufferingLabel];
-		[self co_centerView:advancedBufferingLabel onReferenceView:bufferingModePopUpButton];
-		[self co_placeView:bufferingModePopUpButton afterView:advancedBufferingLabel spacing:6.0];
-		[self co_sizeLabelToFit:advancedBufferingCacheLabel];
-		[self co_centerView:advancedBufferingCacheLabel onReferenceView:bufferingModePopUpButton];
-		[self co_placeView:advancedBufferingCacheLabel afterView:bufferingModePopUpButton spacing:10.0];
-		[self co_placeView:screenCacheTextField afterView:advancedBufferingCacheLabel spacing:6.0];
-		[self co_centerView:screenCacheTextField onReferenceView:bufferingModePopUpButton];
-	}
-
-	if (advancedUseCalayerLabel) {
-		[self co_sizeLabelToFit:advancedUseCalayerLabel];
-		[self co_centerView:advancedUseCalayerLabel onReferenceView:useCalayerCheck];
-		[self co_placeView:useCalayerCheck afterView:advancedUseCalayerLabel spacing:6.0];
-	}
-
-	if (advancedInterpolationLabel) {
-		[self co_sizeLabelToFit:advancedInterpolationLabel];
-		[self co_centerView:advancedInterpolationLabel onReferenceView:interpolationPopUpButton];
-		[self co_placeView:interpolationPopUpButton afterView:advancedInterpolationLabel spacing:6.0];
-	}
-
-	if (advancedImageCacheLabel) {
-		[self co_sizeLabelToFit:advancedImageCacheLabel];
-		[self co_centerView:advancedImageCacheLabel onReferenceView:imageCacheTextField];
-		[self co_placeView:imageCacheTextField afterView:advancedImageCacheLabel spacing:6.0];
-		[self co_centerView:imageCacheTextField onReferenceView:imageCacheTextField];
-	}
-
-	if (advancedThumbnailCacheLabel) {
-		[self co_sizeLabelToFit:advancedThumbnailCacheLabel];
-		[self co_centerView:advancedThumbnailCacheLabel onReferenceView:thumbnailCacheTextField];
-		[self co_placeView:thumbnailCacheTextField afterView:advancedThumbnailCacheLabel spacing:6.0];
-		[self co_centerView:thumbnailCacheTextField onReferenceView:thumbnailCacheTextField];
-	}
-
-	[self co_installPreviewCacheControls];
-	if (storePreviewsCheck && openLinkPopUpButton) {
-		NSRect frame = openLinkPopUpButton.frame;
-		frame.origin.y -= 26;
-		openLinkPopUpButton.frame = frame;
-	}
-	if (advancedOpenLinkLabel) {
-		[self co_sizeLabelToFit:advancedOpenLinkLabel];
-		[self co_centerView:advancedOpenLinkLabel onReferenceView:openLinkPopUpButton];
-		[self co_placeView:openLinkPopUpButton afterView:advancedOpenLinkLabel spacing:6.0];
-	}
-
 	didInstallAppearanceLayout = YES;
 }
 
@@ -997,56 +790,51 @@ static NSTextField *COLayoutLabel(NSString *string)
 {
 	NSView *pane = thumbnailCacheTextField.superview;
 	if (!pane || storePreviewsCheck) return;
-	CGFloat mid = NSMidY(thumbnailCacheTextField.frame) - 29;
+	NSRect field = thumbnailCacheTextField.frame;
+	CGFloat rowSpacing = 32;
+	CGFloat mid = NSMidY(field) - rowSpacing;
 	storePreviewsCheck = [NSButton checkboxWithTitle:NSLocalizedString(@"Save previews to disk", @"")
 		target:self action:@selector(co_updatePreviewLimitEnabled:)];
 	storePreviewsCheck.toolTip = NSLocalizedString(@"Preview storage details", @"");
 	[storePreviewsCheck sizeToFit];
-	[storePreviewsCheck setFrameOrigin:NSMakePoint(17, round(mid - NSHeight(storePreviewsCheck.frame) / 2))];
+	storePreviewsCheck.frame = NSMakeRect(NSMinX(field) - 1, round(mid - 10), NSWidth(storePreviewsCheck.frame), 20);
 	[pane addSubview:storePreviewsCheck];
 
-	NSTextField *limit = [NSTextField labelWithString:NSLocalizedString(@"Preview limit", @"")];
-	[limit sizeToFit];
-	[self co_placeView:limit afterView:storePreviewsCheck spacing:16];
-	[self co_centerView:limit onReferenceView:storePreviewsCheck];
-	[pane addSubview:limit];
-
 	previewLimitField = [NSTextField textFieldWithString:@""];
-	previewLimitField.controlSize = NSControlSizeSmall;
-	previewLimitField.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-	previewLimitField.alignment = NSTextAlignmentRight;
+	previewLimitField.alignment = NSTextAlignmentCenter;
 	previewLimitField.usesSingleLineMode = YES;
-	previewLimitField.frame = NSMakeRect(0, 0, 84, NSHeight(thumbnailCacheTextField.frame));
+	previewLimitField.frame = NSOffsetRect(field, 0, -2 * rowSpacing);
 	[previewLimitField setAccessibilityLabel:NSLocalizedString(@"Preview storage limit in MB", @"")];
-	[self co_placeView:previewLimitField afterView:limit spacing:5];
-	[self co_centerView:previewLimitField onReferenceView:storePreviewsCheck];
 	[pane addSubview:previewLimitField];
+
+	NSTextField *limit = COSettingLabel(NSLocalizedString(@"Preview limit", @""));
+	limit.alignment = NSTextAlignmentRight;
+	limit.frame = NSMakeRect(0, 0, NSMinX(field) - 9, 18);
+	[self co_centerView:limit onReferenceView:previewLimitField];
+	[pane addSubview:limit];
 
 	NSTextField *unit = [NSTextField labelWithString:NSLocalizedString(@"MB", @"Preview storage unit")];
 	[unit sizeToFit];
-	[self co_placeView:unit afterView:previewLimitField spacing:4];
-	[self co_centerView:unit onReferenceView:storePreviewsCheck];
+	[self co_placeView:unit afterView:previewLimitField spacing:5];
+	[self co_centerView:unit onReferenceView:previewLimitField];
 	[pane addSubview:unit];
-
-	previewUsage = [NSTextField labelWithString:@""];
-	previewUsage.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-	previewUsage.textColor = NSColor.secondaryLabelColor;
-	previewUsage.alignment = NSTextAlignmentRight;
-	previewUsage.frame = NSMakeRect(NSMaxX(unit.frame) + 12, 0, 92, ceil(previewUsage.intrinsicContentSize.height));
-	previewUsage.toolTip = NSLocalizedString(@"Preview storage used", @"");
-	[previewUsage setAccessibilityLabel:previewUsage.toolTip];
-	[self co_centerView:previewUsage onReferenceView:storePreviewsCheck];
-	[pane addSubview:previewUsage];
 
 	clearPreviewsButton = [NSButton buttonWithTitle:NSLocalizedString(@"Clear previews", @"")
 		target:self action:@selector(co_clearPreviews:)];
-	clearPreviewsButton.controlSize = NSControlSizeSmall;
-	clearPreviewsButton.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
 	clearPreviewsButton.toolTip = NSLocalizedString(@"Clear saved previews now", @"");
 	[clearPreviewsButton setAccessibilityLabel:clearPreviewsButton.toolTip];
-	[clearPreviewsButton sizeToFit];
-	[self co_placeView:clearPreviewsButton afterView:previewUsage spacing:8];
-	[self co_centerView:clearPreviewsButton onReferenceView:storePreviewsCheck];
+	clearPreviewsButton.frame = NSMakeRect(NSWidth(pane.bounds) - 81, 0, 80, 28);
+	[self co_centerView:clearPreviewsButton onReferenceView:previewLimitField];
+
+	previewUsage = [NSTextField labelWithString:@""];
+	previewUsage.textColor = NSColor.secondaryLabelColor;
+	previewUsage.alignment = NSTextAlignmentRight;
+	CGFloat start = NSMaxX(unit.frame) + 12;
+	previewUsage.frame = NSMakeRect(start, 0, NSMinX(clearPreviewsButton.frame) - start - 8, 18);
+	previewUsage.toolTip = NSLocalizedString(@"Preview storage used", @"");
+	[previewUsage setAccessibilityLabel:previewUsage.toolTip];
+	[self co_centerView:previewUsage onReferenceView:previewLimitField];
+	[pane addSubview:previewUsage];
 	[pane addSubview:clearPreviewsButton];
 }
 
@@ -1172,8 +960,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[sortField itemAtIndex:2].tag = 3;
 	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 132);
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
-		@[COLayoutLabel(direction), readingDirection, showBookSpreads],
-		@[COLayoutLabel(order), sortField, sortOrder]
+		@[COSettingLabel(direction), readingDirection, showBookSpreads],
+		@[COSettingLabel(order), sortField, sortOrder]
 	]];
 	grid.columnSpacing = 12;
 	grid.rowSpacing = 9;

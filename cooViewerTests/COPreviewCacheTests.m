@@ -530,7 +530,8 @@
 	XCTAssertNotNil(limit);
 	if (!check || !button || !usage || !limit) return;
 	NSTabViewItem *advanced = [preferences valueForKey:@"advancedTab"];
-	XCTAssertEqual(advanced.view, field.superview);
+	XCTAssertTrue([field isDescendantOf:advanced.view]);
+	XCTAssertTrue([links isDescendantOf:advanced.view]);
 	NSButton *ok = nil;
 	for (NSView *view in advanced.tabView.window.contentView.subviews)
 		if ([view isKindOfClass:NSButton.class] && [(NSButton *)view action] == @selector(sheetOk:)) ok = (NSButton *)view;
@@ -538,13 +539,15 @@
 	XCTAssertEqual(check.superview, field.superview);
 	XCTAssertTrue(limit.isEditable);
 	XCTAssertGreaterThan(limit.accessibilityLabel.length, 0U);
-	XCTAssertLessThan(NSMaxX(check.frame), NSMinX(limit.frame));
+	XCTAssertLessThan(NSMaxY(limit.frame), NSMinY(check.frame));
+	XCTAssertEqual(NSMinX(field.frame), NSMinX(limit.frame));
 	XCTAssertLessThan(NSMaxX(limit.frame), NSMinX(usage.frame));
 	XCTAssertLessThan(NSMaxX(usage.frame), NSMinX(button.frame));
 	for (NSView *view in @[check, limit, usage, button]) {
 		XCTAssertTrue(NSContainsRect(field.superview.bounds, view.frame));
 		XCTAssertLessThan(NSMaxY(view.frame), NSMinY(field.frame));
-		XCTAssertGreaterThan(NSMinY(view.frame), NSMaxY(links.frame));
+		XCTAssertGreaterThan(NSMinY([view convertRect:view.bounds toView:advanced.view]),
+			NSMaxY([links convertRect:links.bounds toView:advanced.view]));
 		for (NSView *other in field.superview.subviews)
 			if (other != view && !other.hidden) XCTAssertFalse(NSIntersectsRect(view.frame, other.frame), @"%@", other);
 	}

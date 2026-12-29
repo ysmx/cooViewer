@@ -461,7 +461,8 @@
 
 "Save previews to disk" = "プレビューをディスクに保存";
 "Preview storage details" = "表紙とサムネイルを保存し、次回起動時も再利用します。";
-"Preview limit" = "上限";
+"Settings.LabelFormat" = "%@：";
+"Preview limit" = "プレビューの保存上限";
 "Preview storage limit in MB" = "プレビューの保存上限（MB）";
 "Preview storage used" = "保存済みプレビューの使用量";
 "Enter a whole number of at least 1 MB for the preview limit." = "プレビューの保存上限には1以上の整数をMB単位で入力してください。";
