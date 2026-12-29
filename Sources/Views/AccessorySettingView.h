@@ -16,6 +16,7 @@
 -(void)setPositionSettingMode:(BOOL)b;
 -(BOOL)positionSettingMode;
 
+-(void)setAccessoryPlacement:(int)placement;
 -(int)pageBarPosition;
 -(int)pageNumPosition;
 -(NSDictionary*)pageBarSize;

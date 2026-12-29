@@ -291,11 +291,15 @@
 	NSGridView *grid = nil;
 	for (NSView *view in pane.subviews) if ([view isKindOfClass:NSGridView.class]) grid = (NSGridView *)view;
 	XCTAssertNotNil(grid);
-	XCTAssertEqual(grid.numberOfRows, 2);
+	XCTAssertEqual(grid.numberOfRows, 3);
 	XCTAssertEqual(grid.numberOfColumns, 3);
 	NSButton *keep = [editor valueForKey:@"rememberBookSettingsCheck"];
 	XCTAssertTrue(NSContainsRect(pane.bounds, grid.frame));
 	XCTAssertFalse(NSIntersectsRect(grid.frame, keep.frame));
+	NSTextField *threshold = [editor valueForKey:@"singleSettingTextField"];
+	XCTAssertTrue([threshold isDescendantOf:[grid cellAtColumnIndex:1 rowIndex:1].contentView]);
+	NSPoint point = NSMakePoint(NSMidX(threshold.bounds), NSMidY(threshold.bounds));
+	XCTAssertEqual([pane hitTest:[threshold convertPoint:point toView:pane.superview]], threshold);
 
 	NSString *suite = NSUUID.UUID.UUIDString;
 	NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:suite];
@@ -307,8 +311,8 @@
 		[editor co_loadReadingSettings];
 		NSPopUpButton *direction = (id)[grid cellAtColumnIndex:1 rowIndex:0].contentView;
 		NSButton *spreads = (id)[grid cellAtColumnIndex:2 rowIndex:0].contentView;
-		NSPopUpButton *sort = (id)[grid cellAtColumnIndex:1 rowIndex:1].contentView;
-		NSPopUpButton *order = (id)[grid cellAtColumnIndex:2 rowIndex:1].contentView;
+		NSPopUpButton *sort = (id)[grid cellAtColumnIndex:1 rowIndex:2].contentView;
+		NSPopUpButton *order = (id)[grid cellAtColumnIndex:2 rowIndex:2].contentView;
 		XCTAssertEqual(direction.numberOfItems, 2);
 		XCTAssertEqual(direction.indexOfSelectedItem, 1);
 		XCTAssertEqual(spreads.state, NSControlStateValueOff);

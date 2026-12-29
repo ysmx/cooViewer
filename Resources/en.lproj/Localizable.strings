@@ -825,3 +825,16 @@
 "The Smart Folder could not be opened." = "The Smart Folder could not be opened.";
 
 "Checking…" = "Checking…";
+"Top left" = "Top left";
+"Top center" = "Top center";
+"Top right" = "Top right";
+"Bottom left" = "Bottom left";
+"Bottom center" = "Bottom center";
+"Bottom right" = "Bottom right";
+"Shared position" = "Shared position";
+"Bar %d × %d…" = "Bar %d × %d…";
+"Slideshow interval" = "Slideshow interval";
+"Loupe size" = "Loupe size";
+"Loupe magnification" = "Loupe magnification";
+"Recent history" = "Recent history";
+"System font" = "System font";

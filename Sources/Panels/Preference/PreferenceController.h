@@ -90,7 +90,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet NSPopUpButton *folderOpenPopUpButton;
     IBOutlet NSButton *rememberBookSettingsCheck;
     IBOutlet NSTextField *singleSettingTextField;
-    IBOutlet NSSlider *slideshowSlider;
+    IBOutlet NSButton *barSizeButton;
     IBOutlet NSTextField *slideshowTextField;
 	IBOutlet NSBox *layoutBox;
 	NSPopUpButton *shelfColumnsButton, *thumbnailColumnsButton, *thumbnailRowsButton;
@@ -154,10 +154,8 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
 - (IBAction)changeFontColor:(id)sender;
 - (IBAction)changeFontBGColor:(id)sender;
-- (IBAction)setValueToSlider:(id)sender;
 - (IBAction)sheetCancel:(id)sender;
 - (IBAction)sheetOk:(id)sender;
-- (IBAction)sliderMoved:(id)sender;
 - (IBAction)changeBufferingMode:(id)sender;
 
 

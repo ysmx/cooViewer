@@ -1060,12 +1060,6 @@
 /* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
 "4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0.1 sec"; ObjectID = "4372"; */
-"4372.title" = "0.1 sec";
-
-/* Class = "NSTextFieldCell"; title = "300 sec"; ObjectID = "4373"; */
-"4373.title" = "300 sec";
-
 /* Class = "NSTextFieldCell"; title = "Max enlargement:"; ObjectID = "4374"; */
 "4374.title" = "Max enlargement:";
 
@@ -1091,7 +1085,7 @@
 "4390.title" = "Border:";
 
 /* Class = "NSButtonCell"; title = "Show thumbnail"; ObjectID = "4394"; */
-"4394.title" = "Show thumbnail";
+"4394.title" = "Thumbnail";
 
 /* Class = "NSButtonCell"; title = "Auto hide"; ObjectID = "4395"; */
 "4395.title" = "Auto hide";
@@ -1106,7 +1100,7 @@
 "4400.title" = "Show";
 
 /* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
-"4401.title" = "Adjust Position and Bar Size…";
+"4401.title" = "Bar size…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1130,13 +1124,13 @@
 "4417.title" = "150";
 
 /* Class = "NSTextFieldCell"; title = "Size:"; ObjectID = "4418"; */
-"4418.title" = "Size:";
+"4418.title" = "Loupe size:";
 
 /* Class = "NSTextFieldCell"; title = "1.50"; ObjectID = "4419"; */
 "4419.title" = "1.50";
 
 /* Class = "NSTextFieldCell"; title = "Power:"; ObjectID = "4420"; */
-"4420.title" = "Power:";
+"4420.title" = "Loupe magnification:";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4421"; */
 "4421.title" = "Background:";
@@ -1218,8 +1212,6 @@
 "delay-cell.title" = "Slideshow interval:";
 
 "reading-tab.label" = "Viewing";
-
-"loupe-cell.title" = "Loupe:";
 
 "window-tab.label" = "Window";
 

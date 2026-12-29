@@ -14,7 +14,6 @@
 
 @interface AccessorySettingView ()
 -(int)placementForPoint:(NSPoint)point;
--(void)setAccessoryPlacement:(int)placement;
 @end
 
 @implementation AccessorySettingView

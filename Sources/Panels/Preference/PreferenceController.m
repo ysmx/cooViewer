@@ -36,8 +36,10 @@
 
 @interface PreferenceController () <NSTabViewDelegate, NSToolbarDelegate, NSFontChanging, NSWindowDelegate>
 {
-	NSPopUpButton *readingDirection, *sortField, *sortOrder;
+	NSPopUpButton *readingDirection, *sortField, *sortOrder, *placementMenu;
+	NSArray<NSStepper *> *numberSteppers;
 	NSButton *showBookSpreads;
+	IBOutlet NSTextField *singlePageLabel, *singlePagePrefix, *singlePageSuffix;
 	NSImageView *shelfSample, *thumbnailSample;
 	BOOL didInstallAppearanceLayout;
 	CGFloat fullPaneHeight;
@@ -561,16 +563,48 @@ static NSArray *COScrollKeys(BOOL horizontal)
 {		
 	defaults = [NSUserDefaults standardUserDefaults];
 	[self co_installReadingControls];
-	[self co_addUnit:NSLocalizedString(@"Recent item unit", @"") after:numberOfOpenRecentTextField];
-	[self co_addUnit:NSLocalizedString(@"Seconds unit", @"") after:slideshowTextField];
-	[self co_addUnit:@"pt" after:loupeSizeTextField];
-	[self co_addUnit:NSLocalizedString(@"Loupe magnification unit", @"") after:loupeRateTextField];
+	numberSteppers = [@[
+		[self co_stepperFor:numberOfOpenRecentTextField title:NSLocalizedString(@"Recent history", @"") unit:NSLocalizedString(@"Recent item unit", @"") increment:1],
+		[self co_stepperFor:slideshowTextField title:NSLocalizedString(@"Slideshow interval", @"") unit:NSLocalizedString(@"Seconds unit", @"") increment:0.1],
+		[self co_stepperFor:loupeSizeTextField title:NSLocalizedString(@"Loupe size", @"") unit:@"pt" increment:1],
+		[self co_stepperFor:loupeRateTextField title:NSLocalizedString(@"Loupe magnification", @"") unit:NSLocalizedString(@"Loupe magnification unit", @"") increment:0.1]
+	] retain];
 	for (NSTextField *field in @[screenCacheTextField, imageCacheTextField, thumbnailCacheTextField])
 		[self co_addUnit:NSLocalizedString(@"Cached image unit", @"") after:field];
 	[self co_installSettingsToolbar];
 }
 
-- (NSTextField *)co_addUnit:(NSString *)title after:(NSTextField *)field
+- (NSStepper *)co_stepperFor:(NSTextField *)field title:(NSString *)title unit:(NSString *)unit increment:(double)increment
+{
+	NSStepper *stepper = [[[NSStepper alloc] initWithFrame:NSZeroRect] autorelease];
+	NSNumberFormatter *formatter = (NSNumberFormatter *)field.formatter;
+	stepper.minValue = formatter.minimum.doubleValue;
+	double maximum = formatter.maximum.doubleValue;
+	stepper.maxValue = isfinite(maximum) && maximum > stepper.minValue ? maximum : INT_MAX;
+	stepper.increment = increment;
+	stepper.valueWraps = NO;
+	stepper.accessibilityLabel = title;
+	stepper.target = field;
+	stepper.action = @selector(takeDoubleValueFrom:);
+	[stepper sizeToFit];
+	[self co_placeView:stepper afterView:field spacing:4];
+	[self co_centerView:stepper onReferenceView:field];
+	[field.superview addSubview:stepper];
+	[self co_addUnit:unit after:stepper];
+	[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(co_numberEdited:)
+		name:NSControlTextDidChangeNotification object:field];
+	return stepper;
+}
+
+- (void)co_numberEdited:(NSNotification *)notification
+{
+	for (NSStepper *stepper in numberSteppers) {
+		if (stepper.target == notification.object)
+			stepper.doubleValue = [[notification.object stringValue] doubleValue];
+	}
+}
+
+- (NSTextField *)co_addUnit:(NSString *)title after:(NSControl *)field
 {
 	NSTextField *unit = [NSTextField labelWithString:title];
 	[unit sizeToFit];
@@ -717,14 +751,14 @@ static NSTextField *COSettingLabel(NSString *title)
 	return [NSTextField labelWithString:[NSString stringWithFormat:format, title]];
 }
 
-static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
+static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 {
 	return [NSImage imageWithSize:NSMakeSize(54, 24) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
 		CGFloat width = floor((NSWidth(bounds) - (columns - 1) * 2) / columns);
 		CGFloat height = floor((NSHeight(bounds) - (rows - 1) * 2) / rows);
-		[NSColor.secondaryLabelColor setFill];
 		for (NSInteger row = 0; row < rows; row++) {
 			for (NSInteger column = 0; column < columns; column++) {
+				[(shelf && column == columns / 2 ? NSColor.controlAccentColor : NSColor.secondaryLabelColor) setFill];
 				NSRect tile = NSMakeRect(column * (width + 2), row * (height + 2), width, height);
 				[[NSBezierPath bezierPathWithRoundedRect:tile xRadius:1.5 yRadius:1.5] fill];
 			}
@@ -735,8 +769,8 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
 
 - (void)co_updateLayoutSamples:(id)sender
 {
-	shelfSample.image = COLayoutSample(shelfColumnsButton.selectedTag, 1);
-	thumbnailSample.image = COLayoutSample(thumbnailColumnsButton.selectedTag, thumbnailRowsButton.selectedTag);
+	shelfSample.image = COLayoutSample(shelfColumnsButton.selectedTag, 1, YES);
+	thumbnailSample.image = COLayoutSample(thumbnailColumnsButton.selectedTag, thumbnailRowsButton.selectedTag, NO);
 }
 
 - (void)co_installLayoutMenus
@@ -750,15 +784,15 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
 		menu.target = self;
 		menu.action = @selector(co_updateLayoutSamples:);
 	}
-	shelfSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1)];
-	thumbnailSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1)];
+	shelfSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1, NO)];
+	thumbnailSample = [NSImageView imageViewWithImage:COLayoutSample(1, 1, NO)];
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
 		@[COSettingLabel(NSLocalizedString(@"Folder Browser", @"")), shelfColumnsButton,
-		  [NSTextField labelWithString:NSLocalizedString(@"slots", @"")], NSGridCell.emptyContentView, NSGridCell.emptyContentView, shelfSample],
+		  [NSTextField labelWithString:NSLocalizedString(@"slots", @"")], shelfSample, NSGridCell.emptyContentView, NSGridCell.emptyContentView],
 		@[COSettingLabel(NSLocalizedString(@"Thumbnails", @"")), thumbnailColumnsButton,
 		  [NSTextField labelWithString:NSLocalizedString(@"cols ×", @"")], thumbnailRowsButton, [NSTextField labelWithString:NSLocalizedString(@"rows", @"")], thumbnailSample]
 	]];
-	grid.columnSpacing = 12;
+	grid.columnSpacing = 8;
 	grid.rowSpacing = 9;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
@@ -766,7 +800,7 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
 	grid.translatesAutoresizingMaskIntoConstraints = NO;
 	[pane addSubview:grid];
 	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor].active = YES;
-	[grid columnAtIndex:0].width = 178;
+	[grid columnAtIndex:0].width = 182;
 	[grid.centerYAnchor constraintEqualToAnchor:pane.centerYAnchor].active = YES;
 }
 
@@ -784,6 +818,29 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
 	[defaults setInteger:shelfColumnsButton.selectedTag forKey:@"ShelfColumns"];
 	[defaults setObject:@{@"column": @(thumbnailColumnsButton.selectedTag),
 						  @"row": @(thumbnailRowsButton.selectedTag)} forKey:@"Thumbnail"];
+}
+
+- (void)co_installPlacementMenu
+{
+	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(110, 5, 174, 26) pullsDown:NO] autorelease];
+	placementMenu.accessibilityLabel = NSLocalizedString(@"Shared position", @"");
+	[placementMenu addItemsWithTitles:@[NSLocalizedString(@"Top left", @""), NSLocalizedString(@"Top center", @""),
+		NSLocalizedString(@"Top right", @""), NSLocalizedString(@"Bottom left", @""),
+		NSLocalizedString(@"Bottom center", @""), NSLocalizedString(@"Bottom right", @"")]];
+	const int positions[] = {ViewerAccessoryGeometry.placementTopLeft, ViewerAccessoryGeometry.placementTopCenter,
+		ViewerAccessoryGeometry.placementTopRight, ViewerAccessoryGeometry.placementBottomLeft,
+		ViewerAccessoryGeometry.placementBottomCenter, ViewerAccessoryGeometry.placementBottomRight};
+	for (NSInteger i = 0; i < placementMenu.numberOfItems; i++) [placementMenu itemAtIndex:i].tag = positions[i];
+	placementMenu.target = self;
+	placementMenu.action = @selector(co_changePlacement:);
+	[barSizeButton.superview addSubview:placementMenu];
+}
+
+- (void)co_changePlacement:(NSPopUpButton *)sender
+{
+	[accessorySettingView setAccessoryPlacement:(int)sender.selectedTag];
+	[accessorySettingView setNeedsDisplay:YES];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (void)co_centerAppearanceColumns
@@ -814,6 +871,7 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows)
 {
 	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
+	[self co_installPlacementMenu];
 	[self co_centerAppearanceColumns];
 	[self co_installLayoutMenus];
 	[self co_installPreviewCacheControls];
@@ -864,6 +922,9 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 	if (!didInstallAppearanceLayout) return;
 	BOOL fromLeft = readingDirection.indexOfSelectedItem == 1;
 	NSDictionary *size = accessorySettingView.pageBarSize;
+	[placementMenu selectItemWithTag:accessorySettingView.pageNumPosition];
+	barSizeButton.title = [NSString localizedStringWithFormat:NSLocalizedString(@"Bar %d × %d…", @""),
+		[size[@"width"] intValue], [size[@"height"] intValue]];
 	BOOL showThumbnail = pageBarShowThumbCheck.state == NSControlStateValueOn;
 	NSColor *readColor = pageBarReadedColor.currentColor;
 	NSColor *canvas = viewBackGroundColor.currentColor;
@@ -965,23 +1026,23 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 	[self co_centerView:limit onReferenceView:previewLimitField];
 	[pane addSubview:limit];
 
-	NSTextField *unit = [self co_addUnit:NSLocalizedString(@"MB", @"Preview storage unit") after:previewLimitField];
+	[self co_addUnit:NSLocalizedString(@"MB", @"Preview storage unit") after:previewLimitField];
 
 	clearPreviewsButton = [NSButton buttonWithTitle:NSLocalizedString(@"Clear previews", @"")
 		target:self action:@selector(co_clearPreviews:)];
 	clearPreviewsButton.toolTip = NSLocalizedString(@"Clear saved previews now", @"");
 	[clearPreviewsButton setAccessibilityLabel:clearPreviewsButton.toolTip];
 	clearPreviewsButton.frame = NSMakeRect(NSWidth(pane.bounds) - 81, 0, 80, 28);
-	[self co_centerView:clearPreviewsButton onReferenceView:previewLimitField];
+	[self co_centerView:clearPreviewsButton onReferenceView:storePreviewsCheck];
 
 	previewUsage = [NSTextField labelWithString:@""];
 	previewUsage.textColor = NSColor.secondaryLabelColor;
 	previewUsage.alignment = NSTextAlignmentRight;
-	CGFloat start = NSMaxX(unit.frame) + 12;
+	CGFloat start = NSMaxX(storePreviewsCheck.frame) + 6;
 	previewUsage.frame = NSMakeRect(start, 0, NSMinX(clearPreviewsButton.frame) - start - 8, 18);
 	previewUsage.toolTip = NSLocalizedString(@"Preview storage used", @"");
 	[previewUsage setAccessibilityLabel:previewUsage.toolTip];
-	[self co_centerView:previewUsage onReferenceView:previewLimitField];
+	[self co_centerView:previewUsage onReferenceView:storePreviewsCheck];
 	[pane addSubview:previewUsage];
 	[pane addSubview:clearPreviewsButton];
 }
@@ -1107,18 +1168,24 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[sortField itemAtIndex:1].tag = 2;
 	[sortField itemAtIndex:2].tag = 3;
 	sortOrder = COReadingPopup(order, @[NSLocalizedString(@"Ascending", @""), NSLocalizedString(@"Descending", @"")], 132);
+	NSStackView *threshold = [NSStackView stackViewWithViews:@[singlePagePrefix, singleSettingTextField, singlePageSuffix]];
+	threshold.spacing = 5;
+	threshold.alignment = NSLayoutAttributeCenterY;
+	[singleSettingTextField.widthAnchor constraintEqualToConstant:54].active = YES;
 	NSGridView *grid = [NSGridView gridViewWithViews:@[
 		@[COSettingLabel(direction), readingDirection, showBookSpreads],
+		@[singlePageLabel, threshold, NSGridCell.emptyContentView],
 		@[COSettingLabel(order), sortField, sortOrder]
 	]];
-	grid.columnSpacing = 12;
+	grid.columnSpacing = 8;
+	[[grid rowAtIndex:1] mergeCellsInRange:NSMakeRange(1, 2)];
 	grid.rowSpacing = 9;
 	grid.xPlacement = NSGridCellPlacementLeading;
 	grid.yPlacement = NSGridCellPlacementCenter;
 	grid.translatesAutoresizingMaskIntoConstraints = NO;
 	[pane addSubview:grid];
 	[grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
-	[grid columnAtIndex:0].width = 178;
+	[grid columnAtIndex:0].width = 182;
 	[grid.leadingAnchor constraintEqualToAnchor:pane.leadingAnchor].active = YES;
 	[grid.topAnchor constraintEqualToAnchor:pane.topAnchor constant:2].active = YES;
 }
@@ -1224,6 +1291,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (void)dealloc
 {
+	[NSNotificationCenter.defaultCenter removeObserver:self];
+	[numberSteppers release];
 	[secondaryDisplayBackgroundSyncCheck release];
 	[inputView release];
 	[inputEditor release];
@@ -1271,7 +1340,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 {
 	BOOL fitOriginal = [defaults boolForKey:@"FitOriginal"];
 	BOOL rememberBookSettings = [defaults boolForKey:@"RememberBookSettings"];
-	double sliderValue = COSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"]);
+	double delaySeconds = COSlideshowDelay([defaults doubleForKey:@"SlideshowDelay"]);
 	int loopCheck = (int)[defaults integerForKey:@"LoopCheck"];
 
 	int maxEnlargement = (int)[defaults integerForKey:@"MaxEnlargement"];
@@ -1374,8 +1443,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 		[enlargePopUpButton selectItemAtIndex:4];
 	}
 
-	[slideshowSlider setDoubleValue:sliderValue];
-	[slideshowTextField setStringValue:[NSString stringWithFormat:@"%.1f", sliderValue]];
+	[slideshowTextField setStringValue:[NSString stringWithFormat:@"%.1f", delaySeconds]];
 }
 
 - (void)co_saveGeneralSettings
@@ -1510,6 +1578,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
 	[self co_loadPageNumberSettings];
+	for (NSStepper *stepper in numberSteppers) stepper.doubleValue = [stepper.target doubleValue];
 	[self co_updateAppearancePreviews:nil];
 
 	if (window.visible) preferences.level = NSModalPanelWindowLevel;
@@ -1560,16 +1629,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 {
 	if (preferences.attachedSheet) return;
 	[NSApp stopModalWithCode:NSModalResponseCancel];
-}
-
-- (IBAction)setValueToSlider:(id)sender
-{
-	slideshowSlider.doubleValue = COSlideshowDelay(slideshowTextField.doubleValue);
-}
-
-- (IBAction)sliderMoved:(id)sender
-{
-    [slideshowTextField setStringValue:[NSString stringWithFormat:@"%.1f", [slideshowSlider floatValue]]];
 }
 
 - (IBAction)changeBufferingMode:(id)sender
@@ -1654,7 +1713,8 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 {
 	[textField setFont:font];
 	NSButton *button = textField == fontTextField ? pageNumberFontButton : pageBarFontButton;
-	NSString *name = [font displayName] ?: [font fontName];
+	NSString *name = [font isEqual:[NSFont systemFontOfSize:font.pointSize]]
+		? NSLocalizedString(@"System font", @"") : (font.displayName ?: font.fontName);
 	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
 	button.title = [NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize];
 	button.toolTip = button.title;
@@ -1796,6 +1856,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)resetPageNumberPosition:(id)sender
 {
 	[accessorySettingView resetPageNumberPositionToDefaults];
+	[self co_updateAppearancePreviews:nil];
 }
 
 - (IBAction)resetPageBarPositionAndSize:(id)sender

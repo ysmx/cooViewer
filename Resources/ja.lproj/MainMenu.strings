@@ -1080,12 +1080,6 @@
 /* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
 "4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0.1 sec"; ObjectID = "4372"; */
-"4372.title" = "0.1秒";
-
-/* Class = "NSTextFieldCell"; title = "300 sec"; ObjectID = "4373"; */
-"4373.title" = "300秒";
-
 /* Class = "NSTextFieldCell"; title = "Max enlargement:"; ObjectID = "4374"; */
 "4374.title" = "最大拡大率：";
 
@@ -1111,7 +1105,7 @@
 "4390.title" = "枠：";
 
 /* Class = "NSButtonCell"; title = "Show thumbnail"; ObjectID = "4394"; */
-"4394.title" = "サムネイルを表示";
+"4394.title" = "サムネイル";
 
 /* Class = "NSButtonCell"; title = "Auto hide"; ObjectID = "4395"; */
 "4395.title" = "自動的に隠す";
@@ -1126,7 +1120,7 @@
 "4400.title" = "表示";
 
 /* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
-"4401.title" = "表示位置とバーのサイズを調整…";
+"4401.title" = "バーのサイズ…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1150,13 +1144,13 @@
 "4417.title" = "150";
 
 /* Class = "NSTextFieldCell"; title = "Size:"; ObjectID = "4418"; */
-"4418.title" = "サイズ：";
+"4418.title" = "ルーペのサイズ：";
 
 /* Class = "NSTextFieldCell"; title = "1.50"; ObjectID = "4419"; */
 "4419.title" = "1.50";
 
 /* Class = "NSTextFieldCell"; title = "Power:"; ObjectID = "4420"; */
-"4420.title" = "拡大率：";
+"4420.title" = "ルーペの拡大率：";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4421"; */
 "4421.title" = "背景：";
@@ -1241,8 +1235,6 @@
 "delay-cell.title" = "スライドショーの間隔：";
 
 "reading-tab.label" = "閲覧";
-
-"loupe-cell.title" = "ルーペ：";
 
 "window-tab.label" = "ウインドウ";
 

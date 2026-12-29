@@ -840,3 +840,16 @@
 "The Smart Folder could not be opened." = "スマートフォルダを開けませんでした。";
 
 "Checking…" = "確認中…";
+"Top left" = "左上";
+"Top center" = "中央上";
+"Top right" = "右上";
+"Bottom left" = "左下";
+"Bottom center" = "中央下";
+"Bottom right" = "右下";
+"Shared position" = "共通の表示位置";
+"Bar %d × %d…" = "バー %d × %d…";
+"Slideshow interval" = "スライドショーの間隔";
+"Loupe size" = "ルーペのサイズ";
+"Loupe magnification" = "ルーペの拡大率";
+"Recent history" = "最近開いた項目";
+"System font" = "システムフォント";

@@ -541,7 +541,9 @@
 	XCTAssertGreaterThan(limit.accessibilityLabel.length, 0U);
 	XCTAssertLessThan(NSMaxY(limit.frame), NSMinY(check.frame));
 	XCTAssertEqual(NSMinX(field.frame), NSMinX(limit.frame));
-	XCTAssertLessThan(NSMaxX(limit.frame), NSMinX(usage.frame));
+	XCTAssertLessThan(NSMaxX(check.frame), NSMinX(usage.frame));
+	XCTAssertEqualWithAccuracy(NSMidY(check.frame), NSMidY(usage.frame), 1);
+	XCTAssertEqualWithAccuracy(NSMidY(check.frame), NSMidY(button.frame), 1);
 	XCTAssertLessThan(NSMaxX(usage.frame), NSMinX(button.frame));
 	for (NSView *view in @[check, limit, usage, button]) {
 		XCTAssertTrue(NSContainsRect(field.superview.bounds, view.frame));

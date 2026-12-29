@@ -27,7 +27,8 @@
 
 static NSImage *COColorSwatch(NSColor *color)
 {
-	return [NSImage imageWithSize:NSMakeSize(12, 12) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+	return [NSImage imageWithSize:NSMakeSize(15, 12) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+		bounds.size.width = 12;
 		[NSColor.grayColor set];
 		NSFrameRect(bounds);
 		if ([color isEqual:NSColor.clearColor]) {

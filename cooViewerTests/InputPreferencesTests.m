@@ -330,7 +330,7 @@
 	[tabs selectTabViewItem:previous];
 	NSArray *groups = @[
 		@[@"folderOpenPopUpButton", @"imageScopePopUpButton", @"showThumbnailCheck", @"numberOfOpenRecentTextField"],
-		@[@"readingBox", @"singleSettingTextField", @"slideshowSlider", @"prevPageActionPopUpButton"],
+		@[@"readingBox", @"singleSettingTextField", @"slideshowTextField", @"prevPageActionPopUpButton"],
 		@[@"layoutBox", @"loupeSizeTextField", @"fitOriginalCheck", @"hideMenubarCheck"],
 		@[@"viewBackGroundColor", @"pageNumberFontButton", @"pageBarFontButton", @"pageBarReadedColor"]
 	];
@@ -1478,7 +1478,7 @@
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
 		NSView *pane = tabs.selectedTabViewItem.view;
-		NSView *menu = [self.preferences valueForKey:@"pageBarFontButton"];
+		NSView *menu = [self.preferences valueForKey:@"pageBarFontTextField"];
 		CGFloat right = NSWidth(pane.bounds) - NSMaxX([menu convertRect:menu.bounds toView:pane]);
 		CGFloat left = NSWidth(pane.bounds);
 		for (NSView *group in pane.subviews) {
@@ -1513,6 +1513,33 @@
 	} save:NO];
 }
 
+- (void)testSharedPlacementChangesBothAccessoriesOnlyOnSave
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self.settings setInteger:0 forKey:@"PageNumPosition"];
+	[self.settings setInteger:0 forKey:@"PageBarPosition"];
+	for (NSNumber *save in @[@NO, @YES]) {
+		[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
+		[self modal:^{
+			[tabs selectTabViewItemWithIdentifier:@"appearance"];
+			NSPopUpButton *menu = [self.preferences valueForKey:@"placementMenu"];
+			AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
+			NSDictionary *size = view.pageBarSize;
+			XCTAssertEqual(menu.numberOfItems, 6);
+			for (NSInteger tag = 0; tag < 6; tag++) {
+				XCTAssertTrue([menu selectItemWithTag:tag]);
+				XCTAssertTrue([menu sendAction:menu.action to:menu.target]);
+				XCTAssertEqual(view.pageNumPosition, tag);
+				XCTAssertEqual(view.pageBarPosition, tag);
+				XCTAssertEqualObjects(view.pageBarSize, size);
+			}
+			XCTAssertEqual([self.settings integerForKey:@"PageNumPosition"], 0);
+		} save:save.boolValue];
+		XCTAssertEqual([self.settings integerForKey:@"PageNumPosition"], save.boolValue ? 5 : 0);
+		XCTAssertEqual([self.settings integerForKey:@"PageBarPosition"], save.boolValue ? 5 : 0);
+	}
+}
+
 - (void)testPageBarPreview
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
@@ -1525,7 +1552,8 @@
 		for (NSString *key in @[@"pageBarBGColor", @"pageBarBorderColor", @"pageBarReadedColor", @"viewBackGroundColor"]) {
 			NSImage *before = sample();
 			COColorPopUpButton *menu = [self.preferences valueForKey:key];
-			menu.currentColor = [key isEqual:@"pageBarReadedColor"] ? NSColor.redColor : NSColor.blackColor;
+			menu.currentColor = [key isEqual:@"pageBarReadedColor"]
+				? [NSColor colorWithSRGBRed:1 green:0 blue:0 alpha:1] : NSColor.blackColor;
 			XCTAssertTrue([menu sendAction:menu.action to:menu.target]);
 			XCTAssertNotEqual(before, sample());
 		}
@@ -1539,13 +1567,17 @@
 			[[self.preferences valueForKey:@"readingDirection"] selectItemAtIndex:direction];
 			[tabs selectTabViewItemWithIdentifier:@"appearance"];
 			NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:sample().TIFFRepresentation];
-			NSInteger y = pixels.pixelsHigh * 2 / 3;
+			// Locate the red read segment independently of the thumbnail and preview height.
 			NSInteger dx = pixels.pixelsWide / 5;
-			for (NSInteger side = 0; side < 2; side++) {
-				NSInteger x = pixels.pixelsWide / 2 + (side ? dx : -dx);
-				NSColor *color = [[pixels colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-				XCTAssertEqualWithAccuracy(color.redComponent, side != direction ? 1 : 0, 0.05);
+			NSInteger redX = pixels.pixelsWide / 2 + (direction ? -dx : dx);
+			NSInteger darkX = pixels.pixelsWide - redX;
+			NSInteger matches = 0;
+			for (NSInteger y = 0; y < pixels.pixelsHigh; y++) {
+				NSColor *read = [[pixels colorAtX:redX y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+				NSColor *unread = [[pixels colorAtX:darkX y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+				if (read.redComponent > 0.95 && read.blueComponent < 0.05 && unread.redComponent < 0.05) matches++;
 			}
+			XCTAssertGreaterThan(matches, 5);
 		}
 		NSImage *edited = sample();
 		[self.preferences resetPageBarAppearance:nil];
@@ -1563,12 +1595,18 @@
 		[self modal:^{
 			[tabs selectTabViewItemWithIdentifier:@"reading"];
 			[tabs.window.contentView layoutSubtreeIfNeeded];
-			NSSlider *slider = [self.preferences valueForKey:@"slideshowSlider"];
 			NSTextField *delay = [self.preferences valueForKey:@"slideshowTextField"];
-			XCTAssertEqual(slider.window, tabs.window);
-			XCTAssertEqualWithAccuracy(slider.doubleValue, 3, 0.01);
-			slider.doubleValue = 12.3;
-			[slider sendAction:slider.action to:slider.target];
+			NSStepper *stepper = nil;
+			for (NSStepper *control in [self.preferences valueForKey:@"numberSteppers"])
+				if (control.target == delay) stepper = control;
+			XCTAssertEqual(stepper.window, tabs.window);
+			XCTAssertEqualWithAccuracy(stepper.doubleValue, 3, 0.01);
+			XCTAssertEqualWithAccuracy(stepper.increment, 0.1, 0.001);
+			XCTAssertEqualWithAccuracy(stepper.maxValue, 300, 0.001);
+			delay.stringValue = @"12.2";
+			[NSNotificationCenter.defaultCenter postNotificationName:NSControlTextDidChangeNotification object:delay];
+			stepper.doubleValue += stepper.increment;
+			[stepper sendAction:stepper.action to:stepper.target];
 			XCTAssertEqualWithAccuracy(delay.doubleValue, 12.3, 0.01);
 			[tabs selectTabViewItemWithIdentifier:@"window"];
 			[tabs.window.contentView layoutSubtreeIfNeeded];
