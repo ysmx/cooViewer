@@ -847,7 +847,8 @@
 "Bottom center" = "中央下";
 "Bottom right" = "右下";
 "Shared position" = "共通の表示位置";
-"Bar %d × %d…" = "バー %d × %d…";
+"Drag the right edge to adjust bar width (%d pt)" = "バーの右端をドラッグして幅を調整（%d pt）";
+"Drag the left edge to adjust bar width (%d pt)" = "バーの左端をドラッグして幅を調整（%d pt）";
 "Slideshow interval" = "スライドショーの間隔";
 "Loupe size" = "ルーペのサイズ";
 "Loupe magnification" = "ルーペの拡大率";

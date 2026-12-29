@@ -832,7 +832,8 @@
 "Bottom center" = "Bottom center";
 "Bottom right" = "Bottom right";
 "Shared position" = "Shared position";
-"Bar %d × %d…" = "Bar %d × %d…";
+"Drag the right edge to adjust bar width (%d pt)" = "Drag the right edge to adjust bar width (%d pt)";
+"Drag the left edge to adjust bar width (%d pt)" = "Drag the left edge to adjust bar width (%d pt)";
 "Slideshow interval" = "Slideshow interval";
 "Loupe size" = "Loupe size";
 "Loupe magnification" = "Loupe magnification";

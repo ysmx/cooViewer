@@ -1549,6 +1549,57 @@
 	}
 }
 
+- (void)testAppearancePreviewCanvas
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		COColorPopUpButton *canvas = [self.preferences valueForKey:@"viewBackGroundColor"];
+		canvas.currentColor = NSColor.blackColor;
+		XCTAssertTrue([canvas sendAction:canvas.action to:canvas.target]);
+		for (NSString *key in @[@"fontTextField", @"pageBarFontTextField"]) {
+			NSTextField *field = [self.preferences valueForKey:key];
+			NSImage *image = [field.cell valueForKey:@"sample"];
+			NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+			XCTAssertNotNil(rep);
+			for (NSInteger x = rep.pixelsWide / 4; x <= rep.pixelsWide / 2 && x > 0; x++) {
+				NSColor *pixel = [[rep colorAtX:x y:1] colorUsingColorSpace:NSColorSpace.genericGrayColorSpace];
+				XCTAssertEqualWithAccuracy(pixel.whiteComponent, 0, 0.01, @"%@", key);
+			}
+		}
+	} save:NO];
+}
+
+- (void)testBarWidthHandle
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		[self.preferences resetPageBarPositionAndSize:nil];
+		AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
+		[self.preferences setPosition:nil];
+		for (int tag = 0; tag < 6; tag++) {
+			[view setAccessoryPlacement:tag];
+			BOOL right = tag == 1 || tag == 3;
+			NSRect bar = view.pageBarRect;
+			NSPoint start = NSMakePoint(right ? NSMinX(bar) + 5 : NSMaxX(bar) - 5, NSMaxY(bar) - 3);
+			NSEvent *(^event)(NSEventType, CGFloat) = ^(NSEventType type, CGFloat dx) {
+				NSPoint point = [view convertPoint:NSMakePoint(start.x + dx, start.y) toView:nil];
+				return [NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:0
+					windowNumber:view.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+			};
+			int width = [view.pageBarSize[@"width"] intValue] + (tag >= 4 ? 20 : 10);
+			[view mouseDown:event(NSEventTypeLeftMouseDown, 0)];
+			[view mouseDragged:event(NSEventTypeLeftMouseDragged, right ? -10 : 10)];
+			[view mouseUp:event(NSEventTypeLeftMouseUp, right ? -10 : 10)];
+			XCTAssertEqual(view.pageBarPosition, tag);
+			XCTAssertEqualObjects(view.pageBarSize, (@{@"width":@(width), @"height":@15}));
+			XCTAssertTrue([view.window.title containsString:@(width).stringValue]);
+		}
+		[view.window orderOut:nil];
+	} save:NO];
+}
+
 - (void)testPageBarPreview
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];

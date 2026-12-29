@@ -925,8 +925,6 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 	BOOL fromLeft = readingDirection.indexOfSelectedItem == 1;
 	NSDictionary *size = accessorySettingView.pageBarSize;
 	[placementMenu selectItemWithTag:accessorySettingView.pageNumPosition];
-	barSizeButton.title = [NSString localizedStringWithFormat:NSLocalizedString(@"Bar %d × %d…", @""),
-		[size[@"width"] intValue], [size[@"height"] intValue]];
 	BOOL showThumbnail = pageBarShowThumbCheck.state == NSControlStateValueOn;
 	NSColor *readColor = pageBarReadedColor.currentColor;
 	NSColor *canvas = viewBackGroundColor.currentColor;
@@ -948,12 +946,6 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 			[clip addClip];
 			[canvas setFill];
 			[clip fill];
-			// A neutral spread makes transparent fills and borders visible against the viewer backdrop.
-			NSRect paper = NSInsetRect(bounds, 10, 0);
-			[[NSColor colorWithWhite:0.88 alpha:1] setFill];
-			NSRectFill(paper);
-			[[NSColor colorWithWhite:0.74 alpha:1] setFill];
-			NSRectFill(NSMakeRect(NSMidX(paper), 0, 1, NSHeight(paper)));
 			if (isBar) {
 				CGFloat width = MIN([size[@"width"] doubleValue] + 1, NSWidth(bounds) - 16);
 				CGFloat height = MIN([size[@"height"] doubleValue] + 1, NSHeight(bounds) - 8);

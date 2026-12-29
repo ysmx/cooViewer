@@ -1107,8 +1107,8 @@
 /* Class = "NSButtonCell"; title = "Show"; ObjectID = "4400"; */
 "4400.title" = "表示";
 
-/* Class = "NSButtonCell"; title = "Position and Bar Size…"; ObjectID = "4401"; */
-"4401.title" = "バーのサイズ…";
+/* Class = "NSButtonCell"; title = "Adjust Bar Width…"; ObjectID = "4401"; */
+"4401.title" = "バーの幅を調整…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";

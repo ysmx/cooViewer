@@ -70,6 +70,28 @@
 }
 
 
+- (NSRect)widthHandleRect
+{
+	NSRect bar = self.pageBarRect;
+	CGFloat x = [ViewerAccessoryGeometry placementIsRight:pageBarPosition] ? NSMinX(bar) : NSMaxX(bar) - 12;
+	return NSMakeRect(x, NSMidY(bar) - 8, 12, 16);
+}
+
+- (void)resetCursorRects
+{
+	[super resetCursorRects];
+	[self addCursorRect:self.widthHandleRect cursor:NSCursor.resizeLeftRightCursor];
+}
+
+- (void)updateWidthGuide
+{
+	NSString *format = [ViewerAccessoryGeometry placementIsRight:pageBarPosition]
+		? NSLocalizedString(@"Drag the left edge to adjust bar width (%d pt)", @"")
+		: NSLocalizedString(@"Drag the right edge to adjust bar width (%d pt)", @"");
+	self.window.title = [NSString localizedStringWithFormat:format, (int)pageBarWidth];
+	[self.window invalidateCursorRectsForView:self];
+}
+
 -(void)drawRect:(NSRect)frameRect
 {	
 	if (positionSettingMode>=0) {
@@ -81,14 +103,15 @@
 		pageBarRect = [self pageBarRect];
 		[ViewerAccessoryGeometry drawPageBarInRect:pageBarRect background:pageBarBGColor border:pageBarBorderColor
 										readColor:pageBarReadedColor progress:0.3 fromLeft:[controller readFromLeft]];
-		NSImage *resizeIndicator = [NSImage imageNamed:@"NSGrayResizeCorner"];
-		
-		NSRect tempRect = pageBarRect;
-		tempRect.origin.x += tempRect.size.width-10;
-		tempRect.size.width = 10;
-		tempRect.size.height = 10;
-		[resizeIndicator drawInRect:tempRect fromRect:NSMakeRect(0,0,15,15) operation:NSCompositingOperationSourceOver fraction:1.0];
-		
+		NSRect handle = [self widthHandleRect];
+		NSRect grip = NSMakeRect(round(NSMidX(handle)) - 1, NSMidY(handle) - 5, 2, 10);
+		NSBezierPath *mark = [NSBezierPath bezierPathWithRoundedRect:grip xRadius:1 yRadius:1];
+		[[NSColor.blackColor colorWithAlphaComponent:0.65] setStroke];
+		mark.lineWidth = 2;
+		[mark stroke];
+		[NSColor.whiteColor setFill];
+		[mark fill];
+
 		NSBezierPath *path = [NSBezierPath bezierPath];
 			switch (pageBarPosition) {
 				case 0:
@@ -218,6 +241,7 @@
 			pageStringPosition = [ViewerAccessoryGeometry placementTopLeft];
 		}
 		[self setAccessoryPlacement:pageStringPosition];
+		[self updateWidthGuide];
 	} else {
 		positionSettingMode = 0;
 	}
@@ -262,18 +286,13 @@
 
 -(void)mouseDown:(NSEvent*)event
 {
-	pageBarRect = [self pageBarRect];
-	NSRect tempRect = pageBarRect;
-	tempRect.origin.x += tempRect.size.width-10;
-	tempRect.size.width = 10;
-	tempRect.size.height = 10;
-	
 	mouseOldPoint = [self convertPoint:[event locationInWindow] fromView:nil];
-	if (NSPointInRect(mouseOldPoint,tempRect)) {
+	if (NSPointInRect(mouseOldPoint, self.widthHandleRect)) {
 		positionSettingMode = 3;
 	} else {
 		positionSettingMode = 2;
 		[self setAccessoryPlacement:[self placementForPoint:mouseOldPoint]];
+		[self updateWidthGuide];
 		[self display];
 	}
 	
@@ -286,13 +305,9 @@
 	float xMoved = newMousePoint.x-mouseOldPoint.x;
 	switch (positionSettingMode) {
 		case 3:
-			pageBarWidth += xMoved;
-			if (pageBarWidth <= 0) {
-				pageBarWidth -= xMoved;
-			}
-			if (pageBarWidth < pageBarHeight) {
-				pageBarWidth = pageBarHeight;
-			} 
+			if ([ViewerAccessoryGeometry placementIsRight:pageBarPosition]) xMoved = -xMoved;
+			if ([ViewerAccessoryGeometry placementIsCenter:pageBarPosition]) xMoved *= 2;
+			pageBarWidth = MAX(pageBarHeight, pageBarWidth + xMoved);
 			break;
 		default:
 			[self setAccessoryPlacement:[self placementForPoint:newMousePoint]];
@@ -300,6 +315,7 @@
 	}
 	pageStringRect = [self pageStringRect];
 	pageBarRect = [self pageBarRect];
+	[self updateWidthGuide];
 	[self display];
 	
 	mouseOldPoint = newMousePoint;

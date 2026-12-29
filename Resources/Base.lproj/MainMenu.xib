@@ -1097,7 +1097,7 @@
                                                 <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2870">
                                                     <rect key="frame" x="265" y="4" width="167" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
-                                                    <buttonCell key="cell" type="push" title="Bar size…" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4401">
+                                                    <buttonCell key="cell" type="push" title="Adjust Bar Width…" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4401">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
