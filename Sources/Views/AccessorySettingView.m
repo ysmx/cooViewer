@@ -224,9 +224,8 @@
 	[self display];
 }
 
--(void)resetPageBarPositionAndSizeToDefaults
+-(void)resetPageBarSizeToDefaults
 {
-	[self setAccessoryPlacement:[ViewerAccessoryGeometry placementTopLeft]];
 	pageBarWidth = 200;
 	pageBarHeight = 15;
 	pageBarRect = [self pageBarRect];

@@ -88,6 +88,7 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet NSPopUpButton *folderOpenPopUpButton;
     IBOutlet NSButton *rememberBookSettingsCheck;
     IBOutlet NSTextField *singleSettingTextField;
+    IBOutlet NSView *placementGroup;
     IBOutlet NSButton *barSizeButton;
     IBOutlet NSTextField *slideshowTextField;
 	IBOutlet NSBox *layoutBox;
@@ -98,8 +99,8 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
     IBOutlet NSButton *alwaysRememberLastCheck;
     IBOutlet NSTextField *numberOfOpenRecentTextField;
 
-    IBOutlet NSButton *pageNumberFontButton;
-    IBOutlet NSButton *pageBarFontButton;
+    IBOutlet NSPopUpButton *pageNumberFontButton;
+    IBOutlet NSPopUpButton *pageBarFontButton;
     IBOutlet NSTextField *fontTextField;
     IBOutlet NSTextField *pageBarFontTextField;
     IBOutlet COColorPopUpButton *pageBarFontColor;
@@ -166,7 +167,6 @@ static inline COLayoutSettings COReadLayoutSettings(NSUserDefaults *settings)
 
 	- (IBAction)setPosition:(id)sender;
 	- (IBAction)resetPageNumberPosition:(id)sender;
-	- (IBAction)resetPageBarPositionAndSize:(id)sender;
 	- (IBAction)resetPageNumberAppearance:(id)sender;
 	- (IBAction)resetPageBarAppearance:(id)sender;
 @end

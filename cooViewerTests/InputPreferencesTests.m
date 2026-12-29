@@ -1549,6 +1549,50 @@
 	}
 }
 
+- (void)testFontMenus
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self.settings removeObjectForKey:@"PageBarTextFont"];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		NSTextField *bar = [self.preferences valueForKey:@"pageBarFontTextField"];
+		XCTAssertEqualObjects(bar.font, [NSFont systemFontOfSize:14]);
+		NSButton *width = [self.preferences valueForKey:@"barSizeButton"];
+		NSPopUpButton *placement = [self.preferences valueForKey:@"placementMenu"];
+		XCTAssertEqual(width.superview, bar.superview);
+		XCTAssertNotEqual(placement.superview, width.superview);
+		XCTAssertNotEqual(placement.superview, [[self.preferences valueForKey:@"viewBackGroundColor"] superview]);
+		AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
+		[view setAccessoryPlacement:3];
+		[self.preferences resetPageBarAppearance:nil];
+		XCTAssertEqual(view.pageBarPosition, 3);
+		XCTAssertEqualObjects(view.pageBarSize[@"width"], @200);
+		[self.preferences resetPageNumberAppearance:nil];
+		for (NSString *key in @[@"pageNumberFontButton", @"pageBarFontButton"]) {
+			BOOL number = [key isEqual:@"pageNumberFontButton"];
+			NSPopUpButton *button = [self.preferences valueForKey:key];
+			NSTextField *field = number ? [self.preferences valueForKey:@"fontTextField"] : bar;
+			XCTAssertTrue(button.pullsDown);
+			XCTAssertEqual(button.numberOfItems, 3);
+			XCTAssertEqual([button itemAtIndex:1].state, NSControlStateValueOn);
+			XCTAssertEqual([button itemAtIndex:2].action, number ? @selector(showFontPanel:) : @selector(showPageBarFontPanel:));
+			field.font = [NSFont fontWithName:@"Helvetica" size:17];
+			field.textColor = NSColor.orangeColor;
+			[button.menu performActionForItemAtIndex:1];
+			XCTAssertEqualObjects(field.font, [NSFont systemFontOfSize:17]);
+			XCTAssertEqualObjects(field.textColor, NSColor.orangeColor);
+			XCTAssertTrue([button.title containsString:@"17"]);
+		}
+	} save:YES];
+	[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
+	[self modal:^{
+		NSTextField *bar = [self.preferences valueForKey:@"pageBarFontTextField"];
+		XCTAssertEqualObjects(bar.font, [NSFont systemFontOfSize:17]);
+		[self.preferences resetPageBarAppearance:nil];
+		XCTAssertEqualObjects(bar.font, [NSFont systemFontOfSize:14]);
+	} save:NO];
+}
+
 - (void)testAppearancePreviewCanvas
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
@@ -1575,7 +1619,8 @@
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
-		[self.preferences resetPageBarPositionAndSize:nil];
+		[self.preferences resetPageNumberPosition:nil];
+		[self.preferences resetPageBarAppearance:nil];
 		AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
 		[self.preferences setPosition:nil];
 		for (int tag = 0; tag < 6; tag++) {
@@ -1597,6 +1642,12 @@
 			XCTAssertTrue([view.window.title containsString:@(width).stringValue]);
 		}
 		[view.window orderOut:nil];
+		NSDictionary *size = view.pageBarSize;
+		[self.preferences resetPageNumberPosition:nil];
+		XCTAssertEqualObjects(view.pageBarSize, size);
+		XCTAssertEqual(view.pageBarPosition, 0);
+		[self.preferences resetPageBarAppearance:nil];
+		XCTAssertEqualObjects(view.pageBarSize[@"width"], @200);
 	} save:NO];
 }
 
@@ -1605,7 +1656,8 @@
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
-		[self.preferences resetPageBarPositionAndSize:nil];
+		[self.preferences resetPageNumberPosition:nil];
+		[self.preferences resetPageBarAppearance:nil];
 		NSTextField *preview = [self.preferences valueForKey:@"pageBarFontTextField"];
 		XCTAssertEqual(preview.window, tabs.window);
 		NSImage *(^sample)(void) = ^{ return (NSImage *)[preview.cell valueForKey:@"sample"]; };
@@ -1732,6 +1784,9 @@
 		for (NSString *key in fonts) {
 			NSTextField *field = [self.preferences valueForKey:fonts[key]];
 			XCTAssertEqualObjects(field.font, expected[key], @"%@", key);
+			NSPopUpButton *menu = [self.preferences valueForKey:[key isEqual:@"TextFont"] ? @"pageNumberFontButton" : @"pageBarFontButton"];
+			XCTAssertEqual([menu itemAtIndex:1].state, NSControlStateValueOff);
+			XCTAssertTrue([menu.title containsString:field.font.displayName]);
 		}
 	} save:NO];
 }

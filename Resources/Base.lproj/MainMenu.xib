@@ -1055,11 +1055,11 @@
                                     <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                     <subviews>
                                         <customView fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2037">
-                                            <rect key="frame" x="31" y="439" width="525" height="31"/>
+                                            <rect key="frame" x="27" y="439" width="533" height="31"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <subviews>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2036">
-                                                    <rect key="frame" x="0" y="7" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="7" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Background:" id="4421">
                                                         <font key="font" metaFont="system"/>
@@ -1068,7 +1068,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2143" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="110" y="3" width="138" height="26"/>
+                                                    <rect key="frame" x="118" y="3" width="138" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2145" id="4422">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -1082,52 +1082,45 @@
                                                 </popUpButton>
                                             </subviews>
                                         </customView>
+                                        <box boxType="separator" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="line-background">
+                                            <rect key="frame" x="0" y="425" width="587" height="5"/>
+                                            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                                        </box>
                                         <customView fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="pgi-box-001">
-                                            <rect key="frame" x="31" y="401" width="525" height="34"/>
+                                            <rect key="frame" x="27" y="380" width="533" height="34"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <subviews>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="placement-title">
-                                                    <rect key="frame" x="0" y="9" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="9" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                                                    <textFieldCell key="cell" alignment="right" title="Placement:" id="placement-cell">
+                                                    <textFieldCell key="cell" alignment="right" title="Shared position:" id="placement-cell">
                                                         <font key="font" metaFont="system"/>
                                                         <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                     </textFieldCell>
                                                 </textField>
-                                                <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2870">
-                                                    <rect key="frame" x="265" y="4" width="167" height="28"/>
-                                                    <autoresizingMask key="autoresizingMask"/>
-                                                    <buttonCell key="cell" type="push" title="Adjust Bar Width…" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4401">
-                                                        <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                                                        <font key="font" metaFont="system"/>
-                                                    </buttonCell>
-                                                    <connections>
-                                                        <action selector="setPosition:" target="1673" id="2871"/>
-                                                    </connections>
-                                                </button>
                                                 <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="9004">
-                                                    <rect key="frame" x="444" y="4" width="80" height="28"/>
+                                                    <rect key="frame" x="452" y="4" width="80" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="push" title="Reset" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="9005">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
                                                     <connections>
-                                                        <action selector="resetPageBarPositionAndSize:" target="1673" id="9006"/>
+                                                        <action selector="resetPageNumberPosition:" target="1673" id="9006"/>
                                                     </connections>
                                                 </button>
                                             </subviews>
                                         </customView>
                                         <box boxType="separator" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="line-pgi-box-001">
-                                            <rect key="frame" x="0" y="384" width="587" height="5"/>
+                                            <rect key="frame" x="0" y="363" width="587" height="5"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                         </box>
                                         <customView fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1984">
-                                            <rect key="frame" x="31" y="258" width="525" height="114"/>
+                                            <rect key="frame" x="27" y="237" width="533" height="114"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <subviews>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="numbers-title">
-                                                    <rect key="frame" x="0" y="90" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="90" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Page number:" id="numbers-cell">
                                                         <font key="font" metaFont="system"/>
@@ -1135,7 +1128,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2839">
-                                                    <rect key="frame" x="110" y="89" width="62" height="20"/>
+                                                    <rect key="frame" x="118" y="89" width="62" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="check" title="Show" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4411">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
@@ -1143,7 +1136,7 @@
                                                     </buttonCell>
                                                 </button>
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2798">
-                                                    <rect key="frame" x="183" y="89" width="112" height="20"/>
+                                                    <rect key="frame" x="191" y="89" width="112" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="check" title="Auto hide" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4408">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
@@ -1151,7 +1144,7 @@
                                                     </buttonCell>
                                                 </button>
                                                 <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="pna-reset-button-001">
-                                                    <rect key="frame" x="444" y="85" width="80" height="28"/>
+                                                    <rect key="frame" x="452" y="85" width="80" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="push" title="Reset" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="pna-reset-cell-001">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -1162,26 +1155,23 @@
                                                     </connections>
                                                 </button>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="numbers-font-title">
-                                                    <rect key="frame" x="0" y="51" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="51" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Font:" id="numbers-font-cell">
                                                         <font key="font" metaFont="system"/>
                                                         <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                     </textFieldCell>
                                                 </textField>
-                                                <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2765">
-                                                    <rect key="frame" x="110" y="46" width="190" height="28"/>
+                                                <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2765">
+                                                    <rect key="frame" x="118" y="46" width="190" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
-                                                    <buttonCell key="cell" type="push" title="Select..." bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4404">
+                                                    <popUpButtonCell key="cell" type="push" bezelStyle="rounded" alignment="left" borderStyle="borderAndBezel" inset="2" id="4404">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                         <font key="font" metaFont="system"/>
-                                                    </buttonCell>
-                                                    <connections>
-                                                        <action selector="showFontPanel:" target="1673" id="2766"/>
-                                                    </connections>
-                                                </button>
+                                                    </popUpButtonCell>
+                                                </popUpButton>
                                                 <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2769">
-                                                    <rect key="frame" x="312" y="37" width="212" height="46"/>
+                                                    <rect key="frame" x="320" y="37" width="212" height="46"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" state="on" alignment="center" title="#1-2/345 (67.jpg | 89.jpg)" drawsBackground="NO" id="4403" customClass="COFontPreviewCell">
                                                         <font key="font" metaFont="system"/>
@@ -1190,7 +1180,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="numbers-text-title">
-                                                    <rect key="frame" x="0" y="6" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="6" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Text color:" id="numbers-text-cell">
                                                         <font key="font" metaFont="system"/>
@@ -1198,7 +1188,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2138" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="110" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="118" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2142" id="4402">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -1214,7 +1204,7 @@
                                                     </connections>
                                                 </popUpButton>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2785">
-                                                    <rect key="frame" x="165" y="6" width="61" height="18"/>
+                                                    <rect key="frame" x="173" y="6" width="61" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Fill:" id="4406">
                                                         <font key="font" metaFont="system"/>
@@ -1223,7 +1213,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2786" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="230" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="238" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2788" id="4407">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -1239,7 +1229,7 @@
                                                     </connections>
                                                 </popUpButton>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2816">
-                                                    <rect key="frame" x="288" y="6" width="55" height="18"/>
+                                                    <rect key="frame" x="296" y="6" width="55" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Border:" id="4409">
                                                         <font key="font" metaFont="system"/>
@@ -1248,7 +1238,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2817" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="347" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="355" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2819" id="4410">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -1263,15 +1253,15 @@
                                             </subviews>
                                         </customView>
                                         <box boxType="separator" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="line-1970">
-                                            <rect key="frame" x="0" y="242" width="587" height="5"/>
+                                            <rect key="frame" x="0" y="221" width="587" height="5"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                         </box>
                                         <customView fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1970">
-                                            <rect key="frame" x="31" y="74" width="525" height="156"/>
+                                            <rect key="frame" x="27" y="53" width="533" height="156"/>
                                             <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                             <subviews>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="bar-title">
-                                                    <rect key="frame" x="0" y="132" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="132" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Navigation bar:" id="bar-cell">
                                                         <font key="font" metaFont="system"/>
@@ -1279,7 +1269,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2838">
-                                                    <rect key="frame" x="110" y="131" width="62" height="20"/>
+                                                    <rect key="frame" x="118" y="131" width="62" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="check" title="Show" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4400">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
@@ -1287,7 +1277,7 @@
                                                     </buttonCell>
                                                 </button>
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2796">
-                                                    <rect key="frame" x="183" y="131" width="112" height="20"/>
+                                                    <rect key="frame" x="191" y="131" width="112" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="check" title="Auto hide" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4395">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
@@ -1295,7 +1285,7 @@
                                                     </buttonCell>
                                                 </button>
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2270">
-                                                    <rect key="frame" x="302" y="131" width="134" height="20"/>
+                                                    <rect key="frame" x="310" y="131" width="134" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="check" title="Thumbnail" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="4394">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
@@ -1303,7 +1293,7 @@
                                                     </buttonCell>
                                                 </button>
                                                 <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="pba-reset-button-001">
-                                                    <rect key="frame" x="444" y="127" width="80" height="28"/>
+                                                    <rect key="frame" x="452" y="127" width="80" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <buttonCell key="cell" type="push" title="Reset" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="pba-reset-cell-001">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -1314,26 +1304,34 @@
                                                     </connections>
                                                 </button>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="bar-font-title">
-                                                    <rect key="frame" x="0" y="65" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="87" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Font:" id="bar-font-cell">
                                                         <font key="font" metaFont="system"/>
                                                         <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                                                     </textFieldCell>
                                                 </textField>
-                                                <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2829">
-                                                    <rect key="frame" x="110" y="60" width="190" height="28"/>
+                                                <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2829">
+                                                    <rect key="frame" x="118" y="82" width="190" height="28"/>
                                                     <autoresizingMask key="autoresizingMask"/>
-                                                    <buttonCell key="cell" type="push" title="Select..." bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4399">
+                                                    <popUpButtonCell key="cell" type="push" bezelStyle="rounded" alignment="left" borderStyle="borderAndBezel" inset="2" id="4399">
+                                                        <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                                                        <font key="font" metaFont="system"/>
+                                                    </popUpButtonCell>
+                                                </popUpButton>
+                                                <button verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2870">
+                                                    <rect key="frame" x="118" y="43" width="190" height="28"/>
+                                                    <autoresizingMask key="autoresizingMask"/>
+                                                    <buttonCell key="cell" type="push" title="Adjust Bar Width…" bezelStyle="rounded" alignment="center" borderStyle="border" inset="2" id="4401">
                                                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
                                                     <connections>
-                                                        <action selector="showPageBarFontPanel:" target="1673" id="2832"/>
+                                                        <action selector="setPosition:" target="1673" id="2871"/>
                                                     </connections>
                                                 </button>
                                                 <textField verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2828">
-                                                    <rect key="frame" x="312" y="37" width="212" height="78"/>
+                                                    <rect key="frame" x="320" y="37" width="212" height="78"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" sendsActionOnEndEditing="YES" state="on" alignment="center" title="270" drawsBackground="NO" id="4398" customClass="COFontPreviewCell">
                                                         <font key="font" metaFont="system"/>
@@ -1342,7 +1340,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <textField fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="bar-text-title">
-                                                    <rect key="frame" x="0" y="6" width="102" height="18"/>
+                                                    <rect key="frame" x="0" y="6" width="110" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell key="cell" alignment="right" title="Text color:" id="bar-text-cell">
                                                         <font key="font" metaFont="system"/>
@@ -1350,7 +1348,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2824" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="110" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="118" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2826" id="4396">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -1366,7 +1364,7 @@
                                                     </connections>
                                                 </popUpButton>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1972">
-                                                    <rect key="frame" x="165" y="6" width="61" height="18"/>
+                                                    <rect key="frame" x="173" y="6" width="61" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Fill:" id="4388">
                                                         <font key="font" metaFont="system"/>
@@ -1375,7 +1373,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2152" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="230" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="238" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2154" id="4392">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -1391,7 +1389,7 @@
                                                     </connections>
                                                 </popUpButton>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1976">
-                                                    <rect key="frame" x="288" y="6" width="55" height="18"/>
+                                                    <rect key="frame" x="296" y="6" width="55" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Border:" id="4390">
                                                         <font key="font" metaFont="system"/>
@@ -1400,7 +1398,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2148" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="347" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="355" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2150" id="4391">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -1413,7 +1411,7 @@
                                                     </popUpButtonCell>
                                                 </popUpButton>
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="1974">
-                                                    <rect key="frame" x="409" y="6" width="61" height="18"/>
+                                                    <rect key="frame" x="417" y="6" width="61" height="18"/>
                                                     <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
                                                     <textFieldCell alignment="right" key="cell" sendsActionOnEndEditing="YES" title="Read:" id="4389">
                                                         <font key="font" metaFont="system"/>
@@ -1422,7 +1420,7 @@
                                                     </textFieldCell>
                                                 </textField>
                                                 <popUpButton verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="2156" customClass="COColorPopUpButton">
-                                                    <rect key="frame" x="474" y="2" width="50" height="26"/>
+                                                    <rect key="frame" x="482" y="2" width="50" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
                                                     <popUpButtonCell key="cell" type="push" title="Other" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" state="on" borderStyle="borderAndBezel" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" selectedItem="2158" id="4393">
                                                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
@@ -2334,6 +2332,7 @@ Gw
         <customObject id="1673" userLabel="PreferenceController" customClass="PreferenceController">
             <connections>
                 <outlet property="accessorySettingPanel" destination="2863" id="2865"/>
+                <outlet property="placementGroup" destination="pgi-box-001" id="coo-placement-group"/>
                 <outlet property="barSizeButton" destination="2870" id="coo-bar-size"/>
                 <outlet property="accessorySettingView" destination="2866" id="2867"/>
                 <outlet property="advancedTab" destination="1607" id="preview-limit-advanced-tab"/>

@@ -822,7 +822,7 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 
 - (void)co_installPlacementMenu
 {
-	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(110, 5, 138, 26) pullsDown:NO] autorelease];
+	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(NSMinX(viewBackGroundColor.frame), 5, NSWidth(viewBackGroundColor.frame), 26) pullsDown:NO] autorelease];
 	placementMenu.accessibilityLabel = NSLocalizedString(@"Shared position", @"");
 	[placementMenu addItemsWithTitles:@[NSLocalizedString(@"Top left", @""), NSLocalizedString(@"Top center", @""),
 		NSLocalizedString(@"Top right", @""), NSLocalizedString(@"Bottom left", @""),
@@ -833,7 +833,7 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 	for (NSInteger i = 0; i < placementMenu.numberOfItems; i++) [placementMenu itemAtIndex:i].tag = positions[i];
 	placementMenu.target = self;
 	placementMenu.action = @selector(co_changePlacement:);
-	[barSizeButton.superview addSubview:placementMenu];
+	[placementGroup addSubview:placementMenu];
 }
 
 - (void)co_changePlacement:(NSPopUpButton *)sender
@@ -872,6 +872,8 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
 	[self co_installPlacementMenu];
+	[self co_installFontMenu:pageNumberFontButton action:@selector(showFontPanel:)];
+	[self co_installFontMenu:pageBarFontButton action:@selector(showPageBarFontPanel:)];
 	for (NSPopUpButton *color in @[pageColor, pageBGColor, pageBorderColor, pageBarFontColor, pageBarBGColor, pageBarBorderColor, pageBarReadedColor])
 		color.imagePosition = NSImageOnly;
 	[self co_centerAppearanceColumns];
@@ -1255,7 +1257,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	showPageBarCheck.state = [defaults boolForKey:@"ShowPageBar"] ? NSControlStateValueOn : NSControlStateValueOff;
 	pageBarAutoHideCheck.state = [defaults boolForKey:@"PageBarAutoHide"] ? NSControlStateValueOn : NSControlStateValueOff;
 	pageBarShowThumbCheck.state = [defaults boolForKey:@"PageBarShowThumbnail"] ? NSControlStateValueOn : NSControlStateValueOff;
-	[self co_setPreviewFont:COStoredFont(defaults, @"PageBarTextFont", [NSFont userFontOfSize:14])
+	[self co_setPreviewFont:COStoredFont(defaults, @"PageBarTextFont", [ViewerAccessoryGeometry defaultPageBarFont])
 			   forTextField:pageBarFontTextField];
 	pageBarBGColor.currentColor = COStoredColor(defaults, @"PageBarBGColor", [NSColor.blackColor colorWithAlphaComponent:0.8]);
 	pageBarBorderColor.currentColor = COStoredColor(defaults, @"PageBarBorderColor", NSColor.whiteColor);
@@ -1700,11 +1702,33 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 }
 
 #pragma mark fontConfig
+- (void)co_installFontMenu:(NSPopUpButton *)button action:(SEL)chooseFont
+{
+	button.menu = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+	button.pullsDown = YES;
+	[button addItemWithTitle:@""];
+	NSMenuItem *system = [button.menu addItemWithTitle:NSLocalizedString(@"System font", @"")
+		action:@selector(co_useSystemFont:) keyEquivalent:@""];
+	system.target = self;
+	NSMenuItem *choose = [button.menu addItemWithTitle:NSLocalizedString(@"Choose Font…", @"")
+		action:chooseFont keyEquivalent:@""];
+	choose.target = self;
+}
+
+- (void)co_useSystemFont:(NSMenuItem *)sender
+{
+	NSTextField *field = sender.menu == pageNumberFontButton.menu ? fontTextField : pageBarFontTextField;
+	[self co_setPreviewFont:[NSFont systemFontOfSize:field.font.pointSize] forTextField:field];
+	[self co_updateAppearancePreviews:nil];
+}
+
 - (void)co_setPreviewFont:(NSFont *)font forTextField:(NSTextField *)textField
 {
 	[textField setFont:font];
-	NSButton *button = textField == fontTextField ? pageNumberFontButton : pageBarFontButton;
-	NSString *name = [font isEqual:[NSFont systemFontOfSize:font.pointSize]]
+	NSPopUpButton *button = textField == fontTextField ? pageNumberFontButton : pageBarFontButton;
+	BOOL isSystem = [font isEqual:[NSFont systemFontOfSize:font.pointSize]];
+	[button itemAtIndex:1].state = isSystem ? NSControlStateValueOn : NSControlStateValueOff;
+	NSString *name = isSystem
 		? NSLocalizedString(@"System font", @"") : (font.displayName ?: font.fontName);
 	[[button cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
 	button.title = [NSString localizedStringWithFormat:NSLocalizedString(@"%@ · %g pt", @"Font name and size"), name, font.pointSize];
@@ -1801,11 +1825,12 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (IBAction)resetPageBarAppearance:(id)sender
 {
+	[accessorySettingView resetPageBarSizeToDefaults];
 	[showPageBarCheck setState:NSControlStateValueOn];
 	[pageBarAutoHideCheck setState:NSControlStateValueOn];
 	[pageBarShowThumbCheck setState:NSControlStateValueOn];
 	[self co_resetTextField:pageBarFontTextField
-						font:[NSFont userFontOfSize:14]
+						font:[ViewerAccessoryGeometry defaultPageBarFont]
 				   fontColor:[NSColor whiteColor]
 			 fontColorSwatch:pageBarFontColor
 			 backgroundColor:[[NSColor blackColor] colorWithAlphaComponent:0.8]
@@ -1847,12 +1872,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)resetPageNumberPosition:(id)sender
 {
 	[accessorySettingView resetPageNumberPositionToDefaults];
-	[self co_updateAppearancePreviews:nil];
-}
-
-- (IBAction)resetPageBarPositionAndSize:(id)sender
-{
-	[accessorySettingView resetPageBarPositionAndSizeToDefaults];
 	[self co_updateAppearancePreviews:nil];
 }
 

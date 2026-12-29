@@ -112,6 +112,7 @@ import AppKit
 		return intRect(rect)
 	}
 
+	@objc static var defaultPageBarFont: NSFont { .systemFont(ofSize: 14) }
 	@objc static var defaultPageNumberFont: NSFont { .controlContentFont(ofSize: 11) }
 
 	// Preserve the destination first. Truncate on character boundaries, including emoji.

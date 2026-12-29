@@ -24,7 +24,7 @@
 -(NSDictionary*)pageBarMargin;
 
 -(void)resetPageNumberPositionToDefaults;
--(void)resetPageBarPositionAndSizeToDefaults;
+-(void)resetPageBarSizeToDefaults;
 
 -(void)setPageBarBGColor:(NSColor*)color;
 -(void)setPageBarBorderColor:(NSColor*)color;

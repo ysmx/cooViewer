@@ -83,7 +83,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	[self releaseAppearance];
 	NSColor *backdrop = [NSColor.blackColor colorWithAlphaComponent:0.8];
 	pageBarFontColor = [COStoredColor(defaults, @"PageBarFontColor", NSColor.whiteColor) retain];
-	pageBarFont = [COStoredFont(defaults, @"PageBarTextFont", [NSFont userFontOfSize:14]) retain];
+	pageBarFont = [COStoredFont(defaults, @"PageBarTextFont", [ViewerAccessoryGeometry defaultPageBarFont]) retain];
 	pageBarBGColor = [COStoredColor(defaults, @"PageBarBGColor", backdrop) retain];
 	pageBarBorderColor = [COStoredColor(defaults, @"PageBarBorderColor", NSColor.whiteColor) retain];
 	pageBarReadedColor = [COStoredColor(defaults, @"PageBarReadedColor", [NSColor.whiteColor colorWithAlphaComponent:0.5]) retain];
@@ -507,7 +507,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 		if (tempPageNum != 0) {
 			NSMutableDictionary* attr = [NSMutableDictionary dictionary];
 			[attr setObject:pageBarFontColor forKey:NSForegroundColorAttributeName];
-			[attr setObject:[NSFont fontWithName:[pageBarFont fontName] size:[pageBarFont pointSize]+10] forKey:NSFontAttributeName];
+			[attr setObject:[pageBarFont fontWithSize:pageBarFont.pointSize + 10] forKey:NSFontAttributeName];
 			
 			NSAttributedString *string = [[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%i",tempPageNum] attributes:attr] autorelease];
 			
@@ -770,7 +770,7 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 	if (pageMover == YES) {
 		NSRect contentFrame = [self frame];
         NSDictionary* attr = [NSDictionary dictionaryWithObjectsAndKeys:pageBarFontColor,NSForegroundColorAttributeName,
-			[NSFont fontWithName:[pageBarFont fontName] size:[pageBarFont pointSize]+10],NSFontAttributeName,nil];
+			[pageBarFont fontWithSize:pageBarFont.pointSize + 10],NSFontAttributeName,nil];
 		NSAttributedString *string = [[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%i",tempPageNum] attributes:attr] autorelease];
 		
 		
