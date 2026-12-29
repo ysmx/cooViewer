@@ -859,8 +859,8 @@
 /* Class = "NSMenuItem"; title = "Shuffle"; ObjectID = "2843"; */
 "2843.title" = "Shuffle";
 
-/* Class = "NSWindow"; title = "Position and Size"; ObjectID = "2863"; */
-"2863.title" = "Position and Size";
+/* Class = "NSWindow"; title = "Position and Bar Width"; ObjectID = "2863"; */
+"2863.title" = "Position and Bar Width";
 
 /* Class = "NSMenu"; title = "OtherViews"; ObjectID = "2909"; */
 "2909.title" = "OtherViews";
@@ -1084,8 +1084,8 @@
 /* Class = "NSButtonCell"; title = "Show"; ObjectID = "4400"; */
 "4400.title" = "Show";
 
-/* Class = "NSButtonCell"; title = "Adjust Bar Width…"; ObjectID = "4401"; */
-"4401.title" = "Adjust Bar Width…";
+/* Class = "NSButtonCell"; title = "Adjust Position and Width…"; ObjectID = "4401"; */
+"4401.title" = "Adjust Position and Width…";
 
 /* Class = "NSTextFieldCell"; title = "#1-2/345 (67.jpg | 89.jpg)"; ObjectID = "4403"; */
 "4403.title" = "#1-2/345 (67.jpg | 89.jpg)";
@@ -1201,7 +1201,7 @@
 
 "bar-cell.title" = "Navigation bar:";
 
-"placement-cell.title" = "Shared position:";
+"placement-cell.title" = "Shared:";
 
 "numbers-font-cell.title" = "Font:";
 

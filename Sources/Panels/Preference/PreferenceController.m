@@ -36,7 +36,7 @@
 
 @interface PreferenceController () <NSTabViewDelegate, NSToolbarDelegate, NSFontChanging, NSWindowDelegate>
 {
-	NSPopUpButton *readingDirection, *sortField, *sortOrder, *placementMenu;
+	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSArray<NSStepper *> *numberSteppers;
 	NSButton *showBookSpreads;
 	IBOutlet NSTextField *singlePageLabel, *singlePagePrefix, *singlePageSuffix;
@@ -820,29 +820,6 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 						  @"row": @(thumbnailRowsButton.selectedTag)} forKey:@"Thumbnail"];
 }
 
-- (void)co_installPlacementMenu
-{
-	placementMenu = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(NSMinX(viewBackGroundColor.frame), 5, NSWidth(viewBackGroundColor.frame), 26) pullsDown:NO] autorelease];
-	placementMenu.accessibilityLabel = NSLocalizedString(@"Shared position", @"");
-	[placementMenu addItemsWithTitles:@[NSLocalizedString(@"Top left", @""), NSLocalizedString(@"Top center", @""),
-		NSLocalizedString(@"Top right", @""), NSLocalizedString(@"Bottom left", @""),
-		NSLocalizedString(@"Bottom center", @""), NSLocalizedString(@"Bottom right", @"")]];
-	const int positions[] = {ViewerAccessoryGeometry.placementTopLeft, ViewerAccessoryGeometry.placementTopCenter,
-		ViewerAccessoryGeometry.placementTopRight, ViewerAccessoryGeometry.placementBottomLeft,
-		ViewerAccessoryGeometry.placementBottomCenter, ViewerAccessoryGeometry.placementBottomRight};
-	for (NSInteger i = 0; i < placementMenu.numberOfItems; i++) [placementMenu itemAtIndex:i].tag = positions[i];
-	placementMenu.target = self;
-	placementMenu.action = @selector(co_changePlacement:);
-	[placementGroup addSubview:placementMenu];
-}
-
-- (void)co_changePlacement:(NSPopUpButton *)sender
-{
-	[accessorySettingView setAccessoryPlacement:(int)sender.selectedTag];
-	[accessorySettingView setNeedsDisplay:YES];
-	[self co_updateAppearancePreviews:nil];
-}
-
 - (void)co_centerAppearanceColumns
 {
 	// The XIB reserves room for the longest translation. Center only the occupied columns.
@@ -871,7 +848,6 @@ static NSImage *COLayoutSample(NSInteger columns, NSInteger rows, BOOL shelf)
 {
 	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
-	[self co_installPlacementMenu];
 	[self co_installFontMenu:pageNumberFontButton action:@selector(showFontPanel:)];
 	[self co_installFontMenu:pageBarFontButton action:@selector(showPageBarFontPanel:)];
 	for (NSPopUpButton *color in @[pageColor, pageBGColor, pageBorderColor, pageBarFontColor, pageBarBGColor, pageBarBorderColor, pageBarReadedColor])
@@ -926,7 +902,6 @@ static void CODrawBarLabel(NSAttributedString *text, NSPoint tip, NSColor *backg
 	if (!didInstallAppearanceLayout) return;
 	BOOL fromLeft = readingDirection.indexOfSelectedItem == 1;
 	NSDictionary *size = accessorySettingView.pageBarSize;
-	[placementMenu selectItemWithTag:accessorySettingView.pageNumPosition];
 	BOOL showThumbnail = pageBarShowThumbCheck.state == NSControlStateValueOn;
 	NSColor *readColor = pageBarReadedColor.currentColor;
 	NSColor *canvas = viewBackGroundColor.currentColor;
@@ -1825,7 +1800,6 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 
 - (IBAction)resetPageBarAppearance:(id)sender
 {
-	[accessorySettingView resetPageBarSizeToDefaults];
 	[showPageBarCheck setState:NSControlStateValueOn];
 	[pageBarAutoHideCheck setState:NSControlStateValueOn];
 	[pageBarShowThumbCheck setState:NSControlStateValueOn];
@@ -1869,9 +1843,9 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[accessorySettingPanel makeKeyAndOrderFront:self];
 }
 
-- (IBAction)resetPageNumberPosition:(id)sender
+- (IBAction)resetPlacement:(id)sender
 {
-	[accessorySettingView resetPageNumberPositionToDefaults];
+	[accessorySettingView resetPlacementToDefaults];
 	[self co_updateAppearancePreviews:nil];
 }
 

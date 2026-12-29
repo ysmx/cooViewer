@@ -825,15 +825,8 @@
 "The Smart Folder could not be opened." = "The Smart Folder could not be opened.";
 
 "Checking…" = "Checking…";
-"Top left" = "Top left";
-"Top center" = "Top center";
-"Top right" = "Top right";
-"Bottom left" = "Bottom left";
-"Bottom center" = "Bottom center";
-"Bottom right" = "Bottom right";
-"Shared position" = "Shared position";
-"Drag the right edge to adjust bar width (%d pt)" = "Drag the right edge to adjust bar width (%d pt)";
-"Drag the left edge to adjust bar width (%d pt)" = "Drag the left edge to adjust bar width (%d pt)";
+"Click to place, drag the right edge to resize the bar (%d pt)" = "Click to place, drag the right edge to resize the bar (%d pt)";
+"Click to place, drag the left edge to resize the bar (%d pt)" = "Click to place, drag the left edge to resize the bar (%d pt)";
 "Slideshow interval" = "Slideshow interval";
 "Loupe size" = "Loupe size";
 "Loupe magnification" = "Loupe magnification";

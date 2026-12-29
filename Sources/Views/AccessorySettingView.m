@@ -83,11 +83,11 @@
 	[self addCursorRect:self.widthHandleRect cursor:NSCursor.resizeLeftRightCursor];
 }
 
-- (void)updateWidthGuide
+- (void)updatePlacementGuide
 {
 	NSString *format = [ViewerAccessoryGeometry placementIsRight:pageBarPosition]
-		? NSLocalizedString(@"Drag the left edge to adjust bar width (%d pt)", @"")
-		: NSLocalizedString(@"Drag the right edge to adjust bar width (%d pt)", @"");
+		? NSLocalizedString(@"Click to place, drag the left edge to resize the bar (%d pt)", @"")
+		: NSLocalizedString(@"Click to place, drag the right edge to resize the bar (%d pt)", @"");
 	self.window.title = [NSString localizedStringWithFormat:format, (int)pageBarWidth];
 	[self.window invalidateCursorRectsForView:self];
 }
@@ -99,6 +99,20 @@
 		if (!backgroundColor) backgroundColor = [NSColor blackColor];
 		[backgroundColor set];
 		NSRectFill([self bounds]);
+
+		// Show the six click targets behind the full-size preview.
+		NSRect area = self.visibleRect;
+		NSBezierPath *grid = [NSBezierPath bezierPath];
+		for (int column = 1; column < 3; column++) {
+			CGFloat x = NSMinX(area) + NSWidth(area) * column / 3;
+			[grid moveToPoint:NSMakePoint(x, NSMinY(area))];
+			[grid lineToPoint:NSMakePoint(x, NSMaxY(area))];
+		}
+		[grid moveToPoint:NSMakePoint(NSMinX(area), NSMidY(area))];
+		[grid lineToPoint:NSMakePoint(NSMaxX(area), NSMidY(area))];
+		[[NSColor.grayColor colorWithAlphaComponent:0.55] setStroke];
+		[grid setLineDash:(CGFloat[]){4, 4} count:2 phase:0];
+		[grid stroke];
 		
 		pageBarRect = [self pageBarRect];
 		[ViewerAccessoryGeometry drawPageBarInRect:pageBarRect background:pageBarBGColor border:pageBarBorderColor
@@ -218,17 +232,11 @@
 	return [self pageStringLayoutRectForContentFrame:contentFrame];
 }
 
--(void)resetPageNumberPositionToDefaults
-{
-	[self setAccessoryPlacement:[ViewerAccessoryGeometry placementTopLeft]];
-	[self display];
-}
-
--(void)resetPageBarSizeToDefaults
+-(void)resetPlacementToDefaults
 {
 	pageBarWidth = 200;
 	pageBarHeight = 15;
-	pageBarRect = [self pageBarRect];
+	[self setAccessoryPlacement:[ViewerAccessoryGeometry placementTopLeft]];
 	[self display];
 }
 
@@ -240,7 +248,7 @@
 			pageStringPosition = [ViewerAccessoryGeometry placementTopLeft];
 		}
 		[self setAccessoryPlacement:pageStringPosition];
-		[self updateWidthGuide];
+		[self updatePlacementGuide];
 	} else {
 		positionSettingMode = 0;
 	}
@@ -291,7 +299,7 @@
 	} else {
 		positionSettingMode = 2;
 		[self setAccessoryPlacement:[self placementForPoint:mouseOldPoint]];
-		[self updateWidthGuide];
+		[self updatePlacementGuide];
 		[self display];
 	}
 	
@@ -314,7 +322,7 @@
 	}
 	pageStringRect = [self pageStringRect];
 	pageBarRect = [self pageBarRect];
-	[self updateWidthGuide];
+	[self updatePlacementGuide];
 	[self display];
 	
 	mouseOldPoint = newMousePoint;

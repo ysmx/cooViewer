@@ -840,15 +840,8 @@
 "The Smart Folder could not be opened." = "スマートフォルダを開けませんでした。";
 
 "Checking…" = "確認中…";
-"Top left" = "左上";
-"Top center" = "中央上";
-"Top right" = "右上";
-"Bottom left" = "左下";
-"Bottom center" = "中央下";
-"Bottom right" = "右下";
-"Shared position" = "共通の表示位置";
-"Drag the right edge to adjust bar width (%d pt)" = "バーの右端をドラッグして幅を調整（%d pt）";
-"Drag the left edge to adjust bar width (%d pt)" = "バーの左端をドラッグして幅を調整（%d pt）";
+"Click to place, drag the right edge to resize the bar (%d pt)" = "クリックで配置、バーの右端をドラッグして幅を調整（%d pt）";
+"Click to place, drag the left edge to resize the bar (%d pt)" = "クリックで配置、バーの左端をドラッグして幅を調整（%d pt）";
 "Slideshow interval" = "スライドショーの間隔";
 "Loupe size" = "ルーペのサイズ";
 "Loupe magnification" = "ルーペの拡大率";

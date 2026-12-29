@@ -1531,17 +1531,29 @@
 		[tabs selectTabViewItem:[self.preferences valueForKey:@"inputTab"]];
 		[self modal:^{
 			[tabs selectTabViewItemWithIdentifier:@"appearance"];
-			NSPopUpButton *menu = [self.preferences valueForKey:@"placementMenu"];
+			NSButton *button = [self.preferences valueForKey:@"placementButton"];
+			XCTAssertNotEqual(button.superview, [[self.preferences valueForKey:@"pageBarFontTextField"] superview]);
+			XCTAssertNotEqual(button.superview, [[self.preferences valueForKey:@"viewBackGroundColor"] superview]);
+			[button performClick:nil];
 			AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
+			XCTAssertTrue(view.window.visible);
 			NSDictionary *size = view.pageBarSize;
-			XCTAssertEqual(menu.numberOfItems, 6);
 			for (NSInteger tag = 0; tag < 6; tag++) {
-				XCTAssertTrue([menu selectItemWithTag:tag]);
-				XCTAssertTrue([menu sendAction:menu.action to:menu.target]);
+				BOOL top = tag == 0 || tag == 1 || tag == 4;
+				CGFloat column = tag >= 4 ? 1 : tag % 2 ? 2 : 0;
+				NSPoint point = NSMakePoint(NSWidth(view.bounds) * (column + 0.5) / 3,
+					NSHeight(view.bounds) * (top ? 0.75 : 0.25));
+				NSPoint location = [view convertPoint:point toView:nil];
+				XCTAssertEqual([view.window.contentView hitTest:location], view);
+				[view mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:location
+					modifierFlags:0 timestamp:0 windowNumber:view.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+				[view mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:location
+					modifierFlags:0 timestamp:0 windowNumber:view.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0]];
 				XCTAssertEqual(view.pageNumPosition, tag);
 				XCTAssertEqual(view.pageBarPosition, tag);
 				XCTAssertEqualObjects(view.pageBarSize, size);
 			}
+			[view.window orderOut:nil];
 			XCTAssertEqual([self.settings integerForKey:@"PageNumPosition"], 0);
 		} save:save.boolValue];
 		XCTAssertEqual([self.settings integerForKey:@"PageNumPosition"], save.boolValue ? 5 : 0);
@@ -1557,16 +1569,6 @@
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
 		NSTextField *bar = [self.preferences valueForKey:@"pageBarFontTextField"];
 		XCTAssertEqualObjects(bar.font, [NSFont systemFontOfSize:14]);
-		NSButton *width = [self.preferences valueForKey:@"barSizeButton"];
-		NSPopUpButton *placement = [self.preferences valueForKey:@"placementMenu"];
-		XCTAssertEqual(width.superview, bar.superview);
-		XCTAssertNotEqual(placement.superview, width.superview);
-		XCTAssertNotEqual(placement.superview, [[self.preferences valueForKey:@"viewBackGroundColor"] superview]);
-		AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
-		[view setAccessoryPlacement:3];
-		[self.preferences resetPageBarAppearance:nil];
-		XCTAssertEqual(view.pageBarPosition, 3);
-		XCTAssertEqualObjects(view.pageBarSize[@"width"], @200);
 		[self.preferences resetPageNumberAppearance:nil];
 		for (NSString *key in @[@"pageNumberFontButton", @"pageBarFontButton"]) {
 			BOOL number = [key isEqual:@"pageNumberFontButton"];
@@ -1619,7 +1621,7 @@
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
-		[self.preferences resetPageNumberPosition:nil];
+		[self.preferences resetPlacement:nil];
 		[self.preferences resetPageBarAppearance:nil];
 		AccessorySettingView *view = [self.preferences valueForKey:@"accessorySettingView"];
 		[self.preferences setPosition:nil];
@@ -1643,10 +1645,12 @@
 		}
 		[view.window orderOut:nil];
 		NSDictionary *size = view.pageBarSize;
-		[self.preferences resetPageNumberPosition:nil];
-		XCTAssertEqualObjects(view.pageBarSize, size);
-		XCTAssertEqual(view.pageBarPosition, 0);
 		[self.preferences resetPageBarAppearance:nil];
+		XCTAssertEqualObjects(view.pageBarSize, size);
+		XCTAssertEqual(view.pageBarPosition, 5);
+		[self.preferences resetPlacement:nil];
+		XCTAssertEqual(view.pageNumPosition, 0);
+		XCTAssertEqual(view.pageBarPosition, 0);
 		XCTAssertEqualObjects(view.pageBarSize[@"width"], @200);
 	} save:NO];
 }
@@ -1656,7 +1660,7 @@
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
 	[self modal:^{
 		[tabs selectTabViewItemWithIdentifier:@"appearance"];
-		[self.preferences resetPageNumberPosition:nil];
+		[self.preferences resetPlacement:nil];
 		[self.preferences resetPageBarAppearance:nil];
 		NSTextField *preview = [self.preferences valueForKey:@"pageBarFontTextField"];
 		XCTAssertEqual(preview.window, tabs.window);
