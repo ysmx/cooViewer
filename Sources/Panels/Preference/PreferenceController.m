@@ -556,6 +556,11 @@ static NSArray *COScrollKeys(BOOL horizontal)
 {		
 	defaults = [NSUserDefaults standardUserDefaults];
 	[self co_installReadingControls];
+	NSTextField *seconds = [NSTextField labelWithString:NSLocalizedString(@"Seconds unit", @"Slideshow interval unit")];
+	[seconds sizeToFit];
+	[self co_placeView:seconds afterView:slideshowTextField spacing:5];
+	[self co_centerView:seconds onReferenceView:slideshowTextField];
+	[slideshowTextField.superview addSubview:seconds];
 	[self co_installSettingsToolbar];
 }
 
@@ -567,8 +572,8 @@ static NSArray *COScrollKeys(BOOL horizontal)
 	tabs.tabViewType = NSNoTabsNoBorder;
 	tabs.drawsBackground = NO;
 	fullPaneHeight = NSHeight(content);
-	[preferences setContentSize:NSMakeSize(NSWidth(preferences.contentView.bounds), fullPaneHeight + 52)];
-	tabs.frame = NSMakeRect(NSMinX(content), 52, NSWidth(content), fullPaneHeight);
+	[preferences setContentSize:NSMakeSize(NSWidth(preferences.contentView.bounds), fullPaneHeight + 56)];
+	tabs.frame = NSMakeRect(NSMinX(content), 56, NSWidth(content), fullPaneHeight);
 
 	NSToolbar *toolbar = [[[NSToolbar alloc] initWithIdentifier:@"ViewerSettings"] autorelease];
 	toolbar.delegate = self;

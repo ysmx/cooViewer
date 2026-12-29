@@ -37,19 +37,19 @@ import AppKit
 		for control in [devices, modes] {
 			control.target = self
 			control.action = #selector(selectPane(_:))
-			control.controlSize = .small
+			control.controlSize = .regular
 			control.selectedSegment = 0
 			control.segmentDistribution = .fill
-			control.font = .systemFont(ofSize: 12)
+			control.font = .systemFont(ofSize: NSFont.systemFontSize)
 			addSubview(control)
 		}
-		heading.font = .systemFont(ofSize: 12, weight: .semibold)
+		heading.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
 		legend.font = .systemFont(ofSize: 11)
 		legend.textColor = .secondaryLabelColor
 		search.identifier = .init("search")
 		search.delegate = self
-		search.controlSize = .small
-		search.font = .systemFont(ofSize: 12)
+		search.controlSize = .regular
+		search.font = .systemFont(ofSize: NSFont.systemFontSize)
 		reset.identifier = .init("reset")
 		reset.bezelStyle = .rounded
 		reset.controlSize = .small
@@ -66,8 +66,15 @@ import AppKit
 		scroll.contentView.postsBoundsChangedNotifications = true
 		scroll.contentView.postsFrameChangedNotifications = true
 		for view in [heading, search, legend, reset, restore, scroll] as [NSView] { addSubview(view) }
-		footer = [NSTextField(labelWithString: inputString("Scroll")), popup,
-				  NSTextField(labelWithString: inputString("Sensitivity")), wheel]
+		func footerLabel(_ key: String) -> NSTextField {
+			let format = NSLocalizedString("Settings.LabelFormat", comment: "Setting label followed by a colon")
+			let label = NSTextField(labelWithString: String(format: format, inputString(key)))
+			label.alignment = .right
+			return label
+		}
+		popup.controlSize = .regular
+		popup.font = .systemFont(ofSize: NSFont.systemFontSize)
+		footer = [footerLabel("Scroll"), popup, footerLabel("Sensitivity"), wheel]
 		for view in footer { view.translatesAutoresizingMaskIntoConstraints = true; addSubview(view) }
 		NotificationCenter.default.addObserver(self, selector: #selector(clipResized),
 			name: NSView.frameDidChangeNotification, object: scroll.contentView)
@@ -145,34 +152,39 @@ import AppKit
 
 	override func layout() {
 		super.layout()
-		let width = max(1, bounds.width - 32)
-		var top = bounds.height - 33
-		devices.frame = NSRect(x: 16, y: top, width: width, height: 25)
-		top -= 31
+		let inset: CGFloat = 6
+		let width = max(1, bounds.width - 2 * inset)
+		var top = bounds.height - 40
+		devices.frame = NSRect(x: inset, y: top, width: width, height: 25)
+		top -= 33
 		let fieldWidth = min(245, floor(width * 0.45))
-		heading.frame = NSRect(x: 18, y: top + 3, width: width - fieldWidth - 8, height: 18)
-		search.frame = NSRect(x: 16 + width - fieldWidth, y: top, width: fieldWidth, height: 24)
+		heading.frame = NSRect(x: inset, y: top + 3, width: width - fieldWidth - 8, height: 18)
+		search.frame = NSRect(x: inset + width - fieldWidth, y: top, width: fieldWidth, height: 24)
 		if !modes.isHidden {
-			top -= 31
-			modes.frame = NSRect(x: 16, y: top, width: width, height: 25)
+			top -= 33
+			modes.frame = NSRect(x: inset, y: top, width: width, height: 25)
 		}
-		let bottom: CGFloat = device == .mouse ? 70 : 7
+		let bottom: CGFloat = device == .mouse ? 81 : 10
 		let resetWidth = reset.intrinsicContentSize.width + 4
-		reset.frame = NSRect(x: width + 16 - resetWidth, y: bottom, width: resetWidth, height: 25)
+		reset.frame = NSRect(x: width + inset - resetWidth, y: bottom, width: resetWidth, height: 25)
 		let restoreWidth = restore.isHidden ? 0 : restore.intrinsicContentSize.width + 8
 		restore.frame = NSRect(x: reset.frame.minX - restoreWidth, y: bottom, width: max(0, restoreWidth - 4), height: 25)
 		let legendWidth = width - resetWidth - restoreWidth - 10
 		let extraLine = !restore.isHidden && legend.intrinsicContentSize.width > legendWidth
-		legend.frame = NSRect(x: 18, y: bottom + (extraLine ? 28 : 4), width: max(0, extraLine ? width : legendWidth), height: 17)
+		legend.frame = NSRect(x: inset, y: bottom + (extraLine ? 28 : 4), width: max(0, extraLine ? width : legendWidth), height: 17)
 		legend.toolTip = legend.stringValue
 		let listBottom = bottom + (extraLine ? 49 : 31)
-		scroll.frame = NSRect(x: 16, y: listBottom, width: width, height: max(0, top - listBottom - 7))
+		scroll.frame = NSRect(x: inset, y: listBottom, width: width, height: max(0, top - listBottom - 7))
+		clipResized()
+		guard device == .mouse else { return }
+		let labelWidth = ceil(max(footer[0].intrinsicContentSize.width, footer[2].intrinsicContentSize.width)) + 4
+		let controlWidth = max(1, min(300, width - labelWidth - 8))
+		let left = floor((bounds.width - labelWidth - 8 - controlWidth) / 2)
 		for (i, view) in footer.enumerated() {
 			let label = i % 2 == 0
-			view.frame = NSRect(x: label ? 18 : 235, y: (i < 2 ? 40 : 12) - (label ? 0 : 2),
-								width: label ? 215 : max(1, width - 220), height: label ? 18 : 22)
+			view.frame = NSRect(x: label ? left : left + labelWidth + 8, y: (i < 2 ? 46 : 14) - (label ? 0 : 4),
+								width: label ? labelWidth : controlWidth, height: label ? 18 : 26)
 		}
-		clipResized()
 	}
 
 	@objc private func clipResized() { list.reflow(size: scroll.contentSize) }
@@ -324,7 +336,7 @@ import AppKit
 
 	private func fixedLabel(_ key: String, action: String) -> NSTextField {
 		let label = NSTextField(labelWithString: key)
-		label.font = .systemFont(ofSize: 12)
+		label.font = .systemFont(ofSize: NSFont.systemFontSize)
 		label.alignment = .center
 		label.identifier = .init("fixed." + key)
 		label.toolTip = action + " · " + inputString("Fixed")

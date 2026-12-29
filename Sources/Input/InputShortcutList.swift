@@ -158,7 +158,7 @@ final class InputShortcutList: NSView {
 
 	func append(_ name: String, columns: [[NSView]], add: InputButton? = nil, code: Int32? = nil) {
 		let label = NSTextField(wrappingLabelWithString: name)
-		label.font = .systemFont(ofSize: 12)
+		label.font = .systemFont(ofSize: NSFont.systemFontSize)
 		if let code { label.identifier = .init("label.\(code)") }
 		if columns.allSatisfy(\.isEmpty) { label.textColor = .secondaryLabelColor }
 		addSubview(label)
@@ -229,7 +229,7 @@ final class InputShortcutList: NSView {
 		guard width > 0 else { return }
 		let keyboard = columnNames.count == 3
 		let columnEnd = width - 36
-		let start = min(width * (keyboard ? 0.43 : 0.4), keyboard ? 218 : 210)
+		let start = min(width * (keyboard ? 0.43 : 0.4), 218)
 		let available = max(1, columnEnd - start)
 		let offsets: [CGFloat] = keyboard ? [0, 0.45, 0.70, 1] : [0, 1]
 		func column(_ index: Int) -> NSRect {

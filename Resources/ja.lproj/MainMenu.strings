@@ -1021,7 +1021,7 @@
 現在のフォルダを変更：";
 
 /* Class = "NSButtonCell"; title = "Fit original size window to image size"; ObjectID = "4315"; */
-"4315.title" = "実寸表示ウィンドウのサイズを内容に合わせる";
+"4315.title" = "実寸表示でウインドウを画像に合わせる";
 
 /* Class = "NSButtonCell"; title = "Hide menu bar in fullscreen"; ObjectID = "4316"; */
 "4316.title" = "フルスクリーン時にメニューバーを隠す";
@@ -1080,10 +1080,10 @@
 /* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
 "4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0.1sec\n"; ObjectID = "4372"; */
+/* Class = "NSTextFieldCell"; title = "0.1 sec"; ObjectID = "4372"; */
 "4372.title" = "0.1秒";
 
-/* Class = "NSTextFieldCell"; title = "300sec\n"; ObjectID = "4373"; */
+/* Class = "NSTextFieldCell"; title = "300 sec"; ObjectID = "4373"; */
 "4373.title" = "300秒";
 
 /* Class = "NSTextFieldCell"; title = "Max enlargement:"; ObjectID = "4374"; */

@@ -438,6 +438,7 @@
 
 "Save previews to disk" = "Save previews to disk";
 "Preview storage details" = "Reuse covers and thumbnails after reopening cooViewer.";
+"Seconds unit" = "sec";
 "Settings.LabelFormat" = "%@:";
 "Preview limit" = "Preview storage limit";
 "Preview storage limit in MB" = "Preview storage limit in MB";

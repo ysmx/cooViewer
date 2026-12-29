@@ -1060,11 +1060,11 @@
 /* Class = "NSTextFieldCell"; title = "3.0"; ObjectID = "4371"; */
 "4371.title" = "3.0";
 
-/* Class = "NSTextFieldCell"; title = "0.1sec\n"; ObjectID = "4372"; */
-"4372.title" = "0.1sec\n";
+/* Class = "NSTextFieldCell"; title = "0.1 sec"; ObjectID = "4372"; */
+"4372.title" = "0.1 sec";
 
-/* Class = "NSTextFieldCell"; title = "300sec\n"; ObjectID = "4373"; */
-"4373.title" = "300sec\n";
+/* Class = "NSTextFieldCell"; title = "300 sec"; ObjectID = "4373"; */
+"4373.title" = "300 sec";
 
 /* Class = "NSTextFieldCell"; title = "Max enlargement:"; ObjectID = "4374"; */
 "4374.title" = "Max enlargement:";
