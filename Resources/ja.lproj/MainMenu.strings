@@ -971,7 +971,7 @@
 "4282.title" = "前回の位置から再開：";
 
 /* Class = "NSTextFieldCell"; title = "Open Recent and Return to Last Position always resume reading."; ObjectID = "4284"; */
-"4284.title" = "「前回の位置に戻る」と「最近開いた項目」は常に前回の位置から再開します。";
+"4284.title" = "「前回の位置に戻る」と「最近開いた項目」では、\n常に前回の位置から再開します。";
 
 /* Class = "NSTextFieldCell"; title = "Scrolling to the previous item"; ObjectID = "4285"; */
 "4285.title" = "スクロールで前に戻るとき：";
@@ -1096,10 +1096,10 @@
 "4377.title" = "740";
 
 /* Class = "NSTextFieldCell"; title = "width >"; ObjectID = "4378"; */
-"4378.title" = "横";
+"4378.title" = "横幅が";
 
 /* Class = "NSTextFieldCell"; title = "px (at 1000 px height)"; ObjectID = "4379"; */
-"4379.title" = "ピクセルを超える場合（縦1000ピクセル換算）";
+"4379.title" = "px を超える場合（縦 1000 px 換算）";
 
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4388"; */
 "4388.title" = "背景：";

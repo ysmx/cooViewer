@@ -80,36 +80,8 @@
 		NSRectFill([self bounds]);
 		
 		pageBarRect = [self pageBarRect];
-		float pbWidth = pageBarRect.size.width;
-		
-		float nowPar = 0.3;
-		float now = nowPar*pbWidth;
-		
-		NSRect innerRect = NSInsetRect(pageBarRect,1,1);
-		NSBezierPath *base = [ViewerAccessoryGeometry pageCapsule:innerRect];
-		[base closePath];
-		if (![pageBarBGColor isEqualTo:[NSColor clearColor]]) {
-			[pageBarBGColor set];
-			[base fill];
-		}
-		if (![pageBarReadedColor isEqualTo:[NSColor clearColor]]) {
-			NSRect slice,remainder;
-			if ([controller readFromLeft]) {
-				NSDivideRect(innerRect, &slice, &remainder, now, NSMinXEdge);
-			} else {
-				NSDivideRect(innerRect, &slice, &remainder, now, NSMaxXEdge);
-			}
-			
-			[NSGraphicsContext saveGraphicsState]; 		
-			[base addClip]; 
-			[pageBarReadedColor set];
-			NSRectFillUsingOperation(slice,NSCompositingOperationSourceOver);
-			[NSGraphicsContext restoreGraphicsState]; 		
-		}
-		if (![pageBarBorderColor isEqualTo:[NSColor clearColor]]) {
-			[pageBarBorderColor set];
-			[base stroke];
-		}
+		[ViewerAccessoryGeometry drawPageBarInRect:pageBarRect background:pageBarBGColor border:pageBarBorderColor
+										readColor:pageBarReadedColor progress:0.3 fromLeft:[controller readFromLeft]];
 		NSImage *resizeIndicator = [NSImage imageNamed:@"NSGrayResizeCorner"];
 		
 		NSRect tempRect = pageBarRect;

@@ -153,6 +153,30 @@ import AppKit
 		return path
 	}
 
+	@objc(drawPageBarInRect:background:border:readColor:progress:fromLeft:)
+	static func drawPageBar(in rect: NSRect, background: NSColor?, border: NSColor?, readColor: NSColor?,
+							progress: CGFloat, fromLeft: Bool) {
+		let inner = rect.insetBy(dx: 1, dy: 1)
+		guard !inner.isEmpty else { return }
+		let capsule = pageCapsule(inner)
+		if colorShouldDraw(background) {
+			background?.setFill()
+			capsule.fill()
+		}
+		if colorShouldDraw(readColor) {
+			let (read, _) = inner.divided(atDistance: rect.width * progress, from: fromLeft ? .minXEdge : .maxXEdge)
+			NSGraphicsContext.saveGraphicsState()
+			capsule.addClip()
+			readColor?.setFill()
+			read.fill(using: .sourceOver)
+			NSGraphicsContext.restoreGraphicsState()
+		}
+		if colorShouldDraw(border) {
+			border?.setStroke()
+			capsule.stroke()
+		}
+	}
+
 	private static func borderOutset(_ border: NSColor?) -> CGFloat {
 		colorShouldDraw(border) ? NSBezierPath.co_capsuleLineWidth / 2 : 0
 	}

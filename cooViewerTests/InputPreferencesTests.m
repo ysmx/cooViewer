@@ -1471,6 +1471,40 @@
 	XCTAssertNil(color);
 }
 
+- (void)testPageBarPreview
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		[self.preferences resetPageBarPositionAndSize:nil];
+		NSImageView *preview = [self.preferences valueForKey:@"pageBarPreview"];
+		XCTAssertEqual(preview.window, tabs.window);
+		for (NSString *key in @[@"pageBarBGColor", @"pageBarBorderColor", @"pageBarReadedColor", @"viewBackGroundColor"]) {
+			NSImage *before = preview.image;
+			COColorPopUpButton *menu = [self.preferences valueForKey:key];
+			menu.currentColor = [key isEqual:@"pageBarReadedColor"] ? NSColor.redColor : NSColor.blackColor;
+			XCTAssertTrue([menu sendAction:menu.action to:menu.target]);
+			XCTAssertNotEqual(before, preview.image);
+		}
+		for (NSInteger direction = 0; direction < 2; direction++) {
+			[tabs selectTabViewItemWithIdentifier:@"reading"];
+			[[self.preferences valueForKey:@"readingDirection"] selectItemAtIndex:direction];
+			[tabs selectTabViewItemWithIdentifier:@"appearance"];
+			NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:preview.image.TIFFRepresentation];
+			NSInteger y = pixels.pixelsHigh / 2;
+			NSInteger dx = pixels.pixelsWide / 5;
+			for (NSInteger side = 0; side < 2; side++) {
+				NSInteger x = pixels.pixelsWide / 2 + (side ? dx : -dx);
+				NSColor *color = [[pixels colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+				XCTAssertEqualWithAccuracy(color.redComponent, side != direction ? 1 : 0, 0.05);
+			}
+		}
+		NSImage *edited = preview.image;
+		[self.preferences resetPageBarAppearance:nil];
+		XCTAssertNotEqual(edited, preview.image);
+	} save:NO];
+}
+
 - (void)testAppearanceLoupeAndSlideshowKeepEditsUntilOK
 {
 	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];

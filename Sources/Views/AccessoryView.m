@@ -485,26 +485,8 @@ static NSDictionary *COAccessoryTextAttributes(NSFont *font, NSColor *color, NSC
 		}
 	}
 	if (!NSIsEmptyRect(pageBarRect)) {
-		NSRect innerRect = NSInsetRect(pageBarRect, 1, 1);
-		NSBezierPath *base = [ViewerAccessoryGeometry pageCapsule:innerRect];
-		if (![pageBarBGColor isEqualTo:[NSColor clearColor]]) {
-			[pageBarBGColor set];
-			[base fill];
-		}
-		if (![pageBarReadedColor isEqualTo:[NSColor clearColor]]) {
-			NSRect slice, remainder;
-			CGFloat now = pageBarRect.size.width * [controller nowPar];
-			NSDivideRect(innerRect, &slice, &remainder, now, [controller readFromLeft] ? NSMinXEdge : NSMaxXEdge);
-			[NSGraphicsContext saveGraphicsState];
-			[base addClip];
-			[pageBarReadedColor set];
-			NSRectFillUsingOperation(slice, NSCompositingOperationSourceOver);
-			[NSGraphicsContext restoreGraphicsState];
-		}
-		if (![pageBarBorderColor isEqualTo:[NSColor clearColor]]) {
-			[pageBarBorderColor set];
-			[base stroke];
-		}
+		[ViewerAccessoryGeometry drawPageBarInRect:pageBarRect background:pageBarBGColor border:pageBarBorderColor
+										readColor:pageBarReadedColor progress:[controller nowPar] fromLeft:[controller readFromLeft]];
 	}
 	
 	if (pageMover && tempPageNum>=0) {

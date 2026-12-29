@@ -34,6 +34,7 @@
 	NSPopUpButton *readingDirection, *sortField, *sortOrder;
 	NSButton *showBookSpreads;
 	BOOL didInstallAppearanceLayout;
+	NSImageView *pageBarPreview;
 	CGFloat fullPaneHeight;
 	NSButton *secondaryDisplayBackgroundSyncCheck;
 	IBOutlet NSTabViewItem *advancedTab;
@@ -602,7 +603,26 @@ static NSArray *COScrollKeys(BOOL horizontal)
 	NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier:key] autorelease];
 	item.label = [tabs tabViewItemAtIndex:index].label;
 	item.bordered = NO;
-	item.image = [NSImage imageWithSystemSymbolName:symbols[key] accessibilityDescription:item.label];
+	NSImage *symbol = [NSImage imageWithSystemSymbolName:symbols[key] accessibilityDescription:nil];
+	NSColor *accent = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+	item.image = [NSImage imageWithSize:NSMakeSize(32, 32) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+		[accent setFill];
+		bounds = NSMakeRect(4, 7, 24, 24);
+		[[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:6 yRadius:6] fill];
+		CGFloat scale = 18 / MAX(symbol.size.width, symbol.size.height);
+		NSSize size = NSMakeSize(round(symbol.size.width * scale), round(symbol.size.height * scale));
+		NSRect target = NSInsetRect(bounds, (24 - size.width) / 2, (24 - size.height) / 2);
+		[NSGraphicsContext saveGraphicsState];
+		CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+		CGContextBeginTransparencyLayer(context, NULL);
+		[symbol drawInRect:target];
+		[NSColor.whiteColor setFill];
+		NSRectFillUsingOperation(target, NSCompositingOperationSourceIn);
+		CGContextEndTransparencyLayer(context);
+		[NSGraphicsContext restoreGraphicsState];
+		return YES;
+	}];
+	item.image.accessibilityDescription = item.label;
 	item.target = self;
 	item.action = @selector(co_selectPane:);
 	return item;
@@ -617,6 +637,7 @@ static NSArray *COScrollKeys(BOOL horizontal)
 - (void)tabView:(NSTabView *)tabs didSelectTabViewItem:(NSTabViewItem *)item
 {
 	if (!preferences.toolbar || !item) return;
+	if ([item.identifier isEqual:@"appearance"]) [self co_updateBarPreview:nil];
 	preferences.title = item.label;
 	preferences.toolbar.selectedItemIdentifier = item.identifier;
 
@@ -665,28 +686,15 @@ static NSArray *COScrollKeys(BOOL horizontal)
 
 - (void)co_installSecondaryDisplayControlsIfNeeded
 {
-	NSView *container;
-	NSRect referenceFrame;
-	NSRect checkFrame;
-
-	if (secondaryDisplayBackgroundSyncCheck != nil || viewBackGroundColor == nil) {
-		return;
-	}
-
-	container = [viewBackGroundColor superview];
-	if (container == nil) {
-		return;
-	}
-
-	referenceFrame = [viewBackGroundColor frame];
-	checkFrame = NSMakeRect(205.0, NSMinY(referenceFrame) + 1.0, 220.0, 18.0);
-
+	if (secondaryDisplayBackgroundSyncCheck || !viewBackGroundColor.superview) return;
+	NSRect checkFrame = viewBackGroundColor.frame;
+	checkFrame.origin.y -= 26;
 	secondaryDisplayBackgroundSyncCheck = [[NSButton alloc] initWithFrame:checkFrame];
 	[secondaryDisplayBackgroundSyncCheck setButtonType:NSButtonTypeSwitch];
 	[secondaryDisplayBackgroundSyncCheck setTitle:NSLocalizedString(@"Sync background with external display", @"Preference checkbox")];
 	[secondaryDisplayBackgroundSyncCheck sizeToFit];
 
-	[container addSubview:secondaryDisplayBackgroundSyncCheck];
+	[viewBackGroundColor.superview addSubview:secondaryDisplayBackgroundSyncCheck];
 }
 
 static NSPopUpButton *COCountMenu(NSString *label, int step, int maximum)
@@ -753,11 +761,36 @@ static NSTextField *COSettingLabel(NSString *title)
 	[self co_installSecondaryDisplayControlsIfNeeded];
 	[self co_installLayoutMenus];
 	[self co_installPreviewCacheControls];
-	if (secondaryDisplayBackgroundSyncCheck) {
-		[self co_centerView:secondaryDisplayBackgroundSyncCheck onReferenceView:viewBackGroundColor];
-		[self co_placeView:secondaryDisplayBackgroundSyncCheck afterView:viewBackGroundColor spacing:12.0];
+	NSRect preview = NSMakeRect(NSMinX(pageBarBorderColor.frame), 1,
+								NSMaxX(pageBarReadedColor.frame) - NSMinX(pageBarBorderColor.frame), 34);
+	pageBarPreview = [[[NSImageView alloc] initWithFrame:preview] autorelease];
+	[pageBarBorderColor.superview addSubview:pageBarPreview];
+	for (COColorPopUpButton *menu in @[viewBackGroundColor, pageBarBorderColor, pageBarReadedColor]) {
+		menu.target = self;
+		menu.action = @selector(co_updateBarPreview:);
 	}
 	didInstallAppearanceLayout = YES;
+}
+
+- (void)co_updateBarPreview:(id)sender
+{
+	if (!pageBarPreview) return;
+	NSColor *canvas = viewBackGroundColor.currentColor;
+	NSColor *background = pageBarBGColor.currentColor;
+	NSColor *border = pageBarBorderColor.currentColor;
+	NSColor *readColor = pageBarReadedColor.currentColor;
+	BOOL fromLeft = readingDirection.indexOfSelectedItem == 1;
+	NSDictionary *size = accessorySettingView.pageBarSize;
+	pageBarPreview.image = [NSImage imageWithSize:pageBarPreview.bounds.size flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+		[canvas setFill];
+		[[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:5 yRadius:5] fill];
+		CGFloat width = MIN([size[@"width"] doubleValue] + 1, NSWidth(bounds) - 16);
+		CGFloat height = MIN([size[@"height"] doubleValue] + 1, NSHeight(bounds) - 4);
+		NSRect bar = NSMakeRect(floor((NSWidth(bounds) - width) / 2), floor((NSHeight(bounds) - height) / 2), width, height);
+		[ViewerAccessoryGeometry drawPageBarInRect:bar background:background border:border
+										readColor:readColor progress:0.3 fromLeft:fromLeft];
+		return YES;
+	}];
 }
 
 /*
@@ -1362,6 +1395,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 	[self co_loadViewSettings];
 	[self co_loadCacheSettings];
 	[self co_loadPageNumberSettings];
+	[self co_updateBarPreview:nil];
 
 	if (window.visible) preferences.level = NSModalPanelWindowLevel;
 	[preferences makeFirstResponder:preferences.contentView];
@@ -1560,6 +1594,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)changePageBarBGColor:(id)sender
 {
 	pageBarFontTextField.backgroundColor = [sender currentColor];
+	[self co_updateBarPreview:nil];
 }
 
 - (void)co_resetTextField:(NSTextField *)textField
@@ -1607,6 +1642,7 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 				 borderColor:[NSColor whiteColor]
 		   borderColorSwatch:pageBarBorderColor];
 	[pageBarReadedColor setCurrentColor:[[NSColor whiteColor] colorWithAlphaComponent:0.5]];
+	[self co_updateBarPreview:nil];
 }
 
 - (NSFontPanelModeMask)validModesForFontPanel:(NSFontPanel *)fontPanel
@@ -1645,11 +1681,13 @@ static NSPopUpButton *COReadingPopup(NSString *label, NSArray<NSString *> *title
 - (IBAction)resetPageBarPositionAndSize:(id)sender
 {
 	[accessorySettingView resetPageBarPositionAndSizeToDefaults];
+	[self co_updateBarPreview:nil];
 }
 
 - (void)windowDidResignKey:(NSNotification *)aNotification
 {
 	//showFontPanelとsetPositionで使ってる
+	if (aNotification.object == accessorySettingPanel) [self co_updateBarPreview:nil];
 	[[aNotification object] orderOut:self];
 }
 
