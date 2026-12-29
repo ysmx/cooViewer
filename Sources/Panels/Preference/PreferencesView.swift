@@ -96,6 +96,10 @@ import SwiftUI
 		sidebar.sizingOptions = []
 		sidebar.translatesAutoresizingMaskIntoConstraints = false
 		content.addSubview(sidebar)
+		let title = NSHostingView(rootView: PreferencesTitle(session: self))
+		title.sizingOptions = []
+		title.translatesAutoresizingMaskIntoConstraints = false
+		content.addSubview(title)
 		let separator = NSBox()
 		separator.boxType = .separator
 		separator.translatesAutoresizingMaskIntoConstraints = false
@@ -107,7 +111,11 @@ import SwiftUI
 			sidebar.bottomAnchor.constraint(equalTo: separator.topAnchor),
 			tabs.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
 			tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-			tabs.topAnchor.constraint(equalTo: content.topAnchor),
+			title.leadingAnchor.constraint(equalTo: tabs.leadingAnchor),
+			title.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+			title.topAnchor.constraint(equalTo: content.topAnchor),
+			title.heightAnchor.constraint(equalToConstant: 40),
+			tabs.topAnchor.constraint(equalTo: title.bottomAnchor),
 			tabs.bottomAnchor.constraint(equalTo: separator.topAnchor),
 			separator.leadingAnchor.constraint(equalTo: content.leadingAnchor),
 			separator.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -118,16 +126,35 @@ import SwiftUI
 }
 
 @available(macOS 13, *)
-enum PreferencesPage: String, CaseIterable {
+enum PreferencesPage: String {
 	case general = "General", reading = "Viewing", folders = "Folders and Navigation"
 	case appearance = "Appearance", numbers = "Appearance.Numbers", navigationBar = "Appearance.Navigation Bar"
 	case input = "Input", advanced = "Advanced"
 
+	static let groups: [[PreferencesPage]] = [
+		[.general, .reading, .folders],
+		[.appearance, .numbers, .navigationBar],
+		[.input, .advanced]
+	]
+
+	var color: Color {
+		switch self {
+		case .general: return .gray
+		case .reading: return .orange
+		case .folders: return .blue
+		case .appearance: return .purple
+		case .numbers: return .indigo
+		case .navigationBar: return .green
+		case .input: return .teal
+		case .advanced: return .brown
+		}
+	}
+
 	var icon: String {
 		switch self {
 		case .general: return "gearshape"
-		case .reading: return "book"
-		case .folders: return "folder"
+		case .reading: return "book.fill"
+		case .folders: return "folder.fill"
 		case .appearance: return "circle.lefthalf.filled"
 		case .numbers: return "number"
 		case .navigationBar: return "slider.horizontal.below.rectangle"
@@ -138,23 +165,48 @@ enum PreferencesPage: String, CaseIterable {
 }
 
 @available(macOS 13, *)
+private struct PreferencesTitle: View {
+	@ObservedObject var session: PreferencesSession
+
+	var body: some View {
+		Text(LocalizedStringKey(session.page.rawValue))
+			.font(.title2.bold())
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(.horizontal, 20)
+			.padding(.top, 8)
+			.accessibilityAddTraits(.isHeader)
+	}
+}
+
+@available(macOS 13, *)
 private struct PreferencesSidebar: View {
 	@ObservedObject var session: PreferencesSession
 
 	var body: some View {
 		HStack(spacing: 0) {
-			List(PreferencesPage.allCases, id: \.self, selection: Binding(
+			List(selection: Binding(
 				get: { session.page },
 				set: { if let page = $0 { session.select(page) } }
-			)) { page in
-				HStack(spacing: 5) {
-					Image(systemName: page.icon)
-						.frame(width: 16)
-						.foregroundStyle(.secondary)
-						.accessibilityHidden(true)
-					Text(LocalizedStringKey(page.rawValue))
+			)) {
+				ForEach(PreferencesPage.groups, id: \.self) { pages in
+					Section {
+						ForEach(pages, id: \.self) { page in
+							HStack(spacing: 5) {
+								Image(systemName: page.icon)
+									.font(.system(size: 12, weight: .medium))
+									.foregroundStyle(.white)
+									.frame(width: 20, height: 20)
+									.background(page.color.gradient, in: RoundedRectangle(cornerRadius: 5))
+									.accessibilityHidden(true)
+								Text(LocalizedStringKey(page.rawValue))
+									.lineLimit(2)
+									.allowsTightening(true)
+							}
+							.listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+							.tag(page)
+						}
+					}
 				}
-				.padding(.vertical, 4)
 			}
 			.listStyle(.sidebar)
 			Divider()
