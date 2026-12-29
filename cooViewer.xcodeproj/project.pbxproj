@@ -193,6 +193,7 @@
 		769762A70D657268009CFDBE /* AccessorySettingView.h in Headers */ = {isa = PBXBuildFile; fileRef = 769762A50D657268009CFDBE /* AccessorySettingView.h */; };
 		769762A80D657268009CFDBE /* AccessorySettingView.m in Sources */ = {isa = PBXBuildFile; fileRef = 769762A60D657268009CFDBE /* AccessorySettingView.m */; };
 		76A3AA6B085716BC0009D02F /* close.tiff in Resources */ = {isa = PBXBuildFile; fileRef = 76A3AA6A085716BC0009D02F /* close.tiff */; };
+		D3425D1E7E234A978D037002 /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D3425D1E7E234A978D037001 /* Colors.xcassets */; };
 		76A68049080A8E6E00440F6B /* icon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 76A68048080A8E6E00440F6B /* icon.icns */; };
 		298D68AFAC4B3D2BB96EB435 /* doc_cbz.icns in Resources */ = {isa = PBXBuildFile; fileRef = 17868FC92424F9551C003830 /* doc_cbz.icns */; };
 		E9356294D07E855837FCCCCA /* doc_cbr.icns in Resources */ = {isa = PBXBuildFile; fileRef = A3E4AAD4831A1305C880B2D7 /* doc_cbr.icns */; };
@@ -417,6 +418,7 @@
 		769762A50D657268009CFDBE /* AccessorySettingView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AccessorySettingView.h; sourceTree = "<group>"; };
 		769762A60D657268009CFDBE /* AccessorySettingView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AccessorySettingView.m; sourceTree = "<group>"; };
 		76A3AA6A085716BC0009D02F /* close.tiff */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = close.tiff; sourceTree = "<group>"; };
+		D3425D1E7E234A978D037001 /* Colors.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Colors.xcassets; sourceTree = "<group>"; };
 		76A68048080A8E6E00440F6B /* icon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = icon.icns; sourceTree = "<group>"; };
 		17868FC92424F9551C003830 /* doc_cbz.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = doc_cbz.icns; sourceTree = "<group>"; };
 		A3E4AAD4831A1305C880B2D7 /* doc_cbr.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = doc_cbr.icns; sourceTree = "<group>"; };
@@ -887,6 +889,7 @@
 				76A3AA6A085716BC0009D02F /* close.tiff */,
 				76F33A16083727A90099A43D /* broken.png */,
 				372911571316C60C0040B910 /* empty.png */,
+				D3425D1E7E234A978D037001 /* Colors.xcassets */,
 				76A68048080A8E6E00440F6B /* icon.icns */,
 				17868FC92424F9551C003830 /* doc_cbz.icns */,
 				A3E4AAD4831A1305C880B2D7 /* doc_cbr.icns */,
@@ -1124,6 +1127,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7621F56808C5719B006A9301 /* InfoPlist.strings in Resources */,
+				D3425D1E7E234A978D037002 /* Colors.xcassets in Resources */,
 				76A68049080A8E6E00440F6B /* icon.icns in Resources */,
 				298D68AFAC4B3D2BB96EB435 /* doc_cbz.icns in Resources */,
 				E9356294D07E855837FCCCCA /* doc_cbr.icns in Resources */,
@@ -1768,6 +1772,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = YES;
@@ -1841,6 +1846,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = YES;
@@ -1916,6 +1922,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;
@@ -1950,6 +1957,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;
@@ -1976,6 +1984,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 			};
@@ -2077,6 +2086,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/cooViewer-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.coo.cooViewer;
 				PRODUCT_NAME = cooViewer;
 				ZERO_LINK = NO;

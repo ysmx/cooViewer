@@ -608,26 +608,7 @@ static NSArray *COScrollKeys(BOOL horizontal)
 	NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier:key] autorelease];
 	item.label = [tabs tabViewItemAtIndex:index].label;
 	item.bordered = NO;
-	NSImage *symbol = [NSImage imageWithSystemSymbolName:symbols[key] accessibilityDescription:nil];
-	NSColor *accent = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-	item.image = [NSImage imageWithSize:NSMakeSize(32, 32) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
-		[accent setFill];
-		bounds = NSMakeRect(4, 7, 24, 24);
-		[[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:6 yRadius:6] fill];
-		CGFloat scale = 18 / MAX(symbol.size.width, symbol.size.height);
-		NSSize size = NSMakeSize(round(symbol.size.width * scale), round(symbol.size.height * scale));
-		NSRect target = NSInsetRect(bounds, (24 - size.width) / 2, (24 - size.height) / 2);
-		[NSGraphicsContext saveGraphicsState];
-		CGContextRef context = NSGraphicsContext.currentContext.CGContext;
-		CGContextBeginTransparencyLayer(context, NULL);
-		[symbol drawInRect:target];
-		[NSColor.whiteColor setFill];
-		NSRectFillUsingOperation(target, NSCompositingOperationSourceIn);
-		CGContextEndTransparencyLayer(context);
-		[NSGraphicsContext restoreGraphicsState];
-		return YES;
-	}];
-	item.image.accessibilityDescription = item.label;
+	item.image = [NSImage imageWithSystemSymbolName:symbols[key] accessibilityDescription:item.label];
 	item.target = self;
 	item.action = @selector(co_selectPane:);
 	return item;
@@ -760,10 +741,35 @@ static NSTextField *COSettingLabel(NSString *title)
 						  @"row": @(thumbnailRowsButton.selectedTag)} forKey:@"Thumbnail"];
 }
 
+- (void)co_centerAppearanceColumns
+{
+	// The XIB reserves room for the longest translation. Center only the occupied columns.
+	NSView *pane = viewBackGroundColor.superview.superview;
+	CGFloat labelEdge = NSMinX(viewBackGroundColor.frame);
+	CGFloat left = labelEdge;
+	CGFloat right = labelEdge;
+	for (NSView *group in pane.subviews) {
+		if ([group isKindOfClass:NSBox.class]) continue;
+		for (NSView *view in group.subviews) {
+			right = MAX(right, NSMaxX(view.frame));
+			if (NSMaxX(view.frame) > labelEdge || ![view isKindOfClass:NSTextField.class]) continue;
+			NSTextField *label = (NSTextField *)view;
+			NSRect text = [label.cell drawingRectForBounds:label.frame];
+			left = MIN(left, NSMaxX(text) - label.attributedStringValue.size.width);
+		}
+	}
+	CGFloat origin = round(NSMidX(pane.bounds) - (left + right) / 2);
+	for (NSView *group in pane.subviews) {
+		if (![group isKindOfClass:NSBox.class])
+			[group setFrameOrigin:NSMakePoint(origin, NSMinY(group.frame))];
+	}
+}
+
 - (void)co_installAppearanceLayoutIfNeeded
 {
 	if (didInstallAppearanceLayout) return;
 	[self co_installSecondaryDisplayControlsIfNeeded];
+	[self co_centerAppearanceColumns];
 	[self co_installLayoutMenus];
 	[self co_installPreviewCacheControls];
 	NSRect preview = NSMakeRect(NSMinX(pageBarBorderColor.frame), 1,

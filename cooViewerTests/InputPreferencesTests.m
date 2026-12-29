@@ -319,6 +319,7 @@
 	NSTabViewItem *previous = tabs.selectedTabViewItem;
 	for (NSToolbarItem *item in toolbar.items) {
 		XCTAssertNotNil(item.image);
+		XCTAssertTrue(item.image.isTemplate);
 		XCTAssertTrue([NSApp sendAction:item.action to:item.target from:item]);
 		XCTAssertEqualObjects(tabs.selectedTabViewItem.identifier, item.itemIdentifier);
 		XCTAssertEqualObjects(toolbar.selectedItemIdentifier, item.itemIdentifier);
@@ -1469,6 +1470,29 @@
 	}
 	XCTAssertNil(popup);
 	XCTAssertNil(color);
+}
+
+- (void)testAppearanceCentersLocalizedLabelsAndControls
+{
+	NSTabView *tabs = [[self.preferences valueForKey:@"inputTab"] tabView];
+	[self modal:^{
+		[tabs selectTabViewItemWithIdentifier:@"appearance"];
+		NSView *pane = tabs.selectedTabViewItem.view;
+		NSView *menu = [self.preferences valueForKey:@"pageBarReadedColor"];
+		CGFloat right = NSWidth(pane.bounds) - NSMaxX([menu convertRect:menu.bounds toView:pane]);
+		CGFloat left = NSWidth(pane.bounds);
+		for (NSView *group in pane.subviews) {
+			for (NSView *view in group.subviews) {
+				if (![view isKindOfClass:NSTextField.class]) continue;
+				NSTextField *label = (NSTextField *)view;
+				if (label.alignment != NSTextAlignmentRight) continue;
+				NSRect text = [label.cell drawingRectForBounds:label.bounds];
+				NSRect rect = [label convertRect:text toView:pane];
+				left = MIN(left, NSMaxX(rect) - label.attributedStringValue.size.width);
+			}
+		}
+		XCTAssertEqualWithAccuracy(left, right, 2);
+	} save:NO];
 }
 
 - (void)testPageBarPreview
