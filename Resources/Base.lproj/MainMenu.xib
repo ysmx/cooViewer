@@ -1516,7 +1516,7 @@
                                                 <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="M2u-2q-BTd">
                                                     <rect key="frame" x="190" y="30" width="350" height="20"/>
                                                     <autoresizingMask key="autoresizingMask"/>
-                                                    <buttonCell key="cell" type="check" title="Use CALayer" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="ym1-NJ-Ohp">
+                                                    <buttonCell key="cell" type="check" title="Use asynchronous drawing" bezelStyle="regularSquare" imagePosition="left" alignment="left" inset="2" id="ym1-NJ-Ohp">
                                                         <behavior key="behavior" changeContents="YES" doesNotDimImage="YES" lightByContents="YES"/>
                                                         <font key="font" metaFont="system"/>
                                                     </buttonCell>
@@ -1524,7 +1524,7 @@
                                                 <textField verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="jzl-Id-7yd">
                                                     <rect key="frame" x="210" y="1" width="349" height="26"/>
                                                     <autoresizingMask key="autoresizingMask"/>
-                                                    <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="GPU rendering is faster but may blur images." id="d2l-3m-4H7">
+                                                    <textFieldCell key="cell" sendsActionOnEndEditing="YES" title="The app may respond more smoothly while drawing images." id="d2l-3m-4H7">
                                                         <font key="font" metaFont="smallSystem"/>
                                                         <color key="textColor" name="secondaryLabelColor" catalog="System" colorSpace="catalog"/>
                                                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>

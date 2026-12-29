@@ -1143,13 +1143,13 @@
 /* Class = "NSTextFieldCell"; title = "Background:"; ObjectID = "4421"; */
 "4421.title" = "背景：";
 
-/* Class = "NSTextFieldCell"; title = "GPU rendering is faster but may blur images."; ObjectID = "d2l-3m-4H7"; */
-"d2l-3m-4H7.title" = "GPUで描画すると高速になりますが、画像がぼやける場合があります。";
+/* Class = "NSTextFieldCell"; title = "The app may respond more smoothly while drawing images."; ObjectID = "d2l-3m-4H7"; */
+"d2l-3m-4H7.title" = "画像の描画中も操作が滑らかになる場合があります。";
 
 /* Class = "NSWindow"; title = "Image Adjustments"; ObjectID = "EcN-5h-84Q"; */
 "EcN-5h-84Q.title" = "画像調整";
 
-/* Class = "NSTextFieldCell"; title = "Use CALayer:"; ObjectID = "tyl-Re-5pI"; */
+/* Class = "NSTextFieldCell"; title = "Rendering:"; ObjectID = "tyl-Re-5pI"; */
 "tyl-Re-5pI.title" = "描画：";
 
 /* Class = "NSTextFieldCell"; title = "“Old” does not work correctly on Retina displays."; ObjectID = "Uaz-oE-D3D"; */
@@ -1240,4 +1240,4 @@
 
 "bar-text-cell.title" = "文字色：";
 
-"ym1-NJ-Ohp.title" = "CALayerを使用";
+"ym1-NJ-Ohp.title" = "非同期描画を使用する";

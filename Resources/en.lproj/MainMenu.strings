@@ -1180,7 +1180,7 @@
 
 "EcN-5h-84Q.title" = "Image Adjustments";
 "Uaz-oE-D3D.title" = "“Old” does not work correctly on Retina displays.";
-"d2l-3m-4H7.title" = "GPU rendering is faster but may blur images.";
+"d2l-3m-4H7.title" = "The app may respond more smoothly while drawing images.";
 "dB2-ab-cel.title" = "Delete";
 "dBk-nm-fnd.title" = "Show in Finder";
 "dBk-nm-itm.title" = "Unregister…";
@@ -1217,4 +1217,4 @@
 
 "bar-text-cell.title" = "Text color:";
 
-"ym1-NJ-Ohp.title" = "Use CALayer";
+"ym1-NJ-Ohp.title" = "Use asynchronous drawing";
