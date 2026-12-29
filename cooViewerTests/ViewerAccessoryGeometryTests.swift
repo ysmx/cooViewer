@@ -26,6 +26,30 @@ final class ViewerAccessoryGeometryTests: XCTestCase {
 		XCTAssertNil(ViewerAccessoryGeometry.hierarchyNotice(names: path, attributes: attributes, width: 4))
 	}
 
+	func testTopPlacementsInsetBothPageNumberAndStandaloneBar() {
+		let frame = NSRect(x: 0, y: 0, width: 528, height: 364)
+		let text = NSAttributedString(string: "#1/42", attributes: [.font: ViewerAccessoryGeometry.defaultPageNumberFont])
+		for position in [ViewerAccessoryGeometry.placementTopLeft, ViewerAccessoryGeometry.placementTopCenter,
+						 ViewerAccessoryGeometry.placementTopRight] {
+			for margin in [NSPoint.zero, NSPoint(x: 3, y: 5)] {
+				let number = ViewerAccessoryGeometry.pageStringLayoutRect(contentFrame: frame, string: text,
+					margin: margin, position: position)
+				let bar = ViewerAccessoryGeometry.pageBarLayoutRect(contentFrame: frame, margin: margin,
+					widthValue: 200, heightValue: 15, position: position)
+				for rect in [number, bar] {
+					XCTAssertEqual(frame.maxY - rect.maxY, 9 + margin.y)
+					if position == ViewerAccessoryGeometry.placementTopLeft {
+						XCTAssertEqual(rect.minX, 9 + margin.x)
+					} else if position == ViewerAccessoryGeometry.placementTopRight {
+						XCTAssertEqual(frame.maxX - rect.maxX, 9 + margin.x)
+					} else {
+						XCTAssertEqual(rect.midX, frame.midX, accuracy: 0.5)
+					}
+				}
+			}
+		}
+	}
+
 	func testPageBarLayoutRectTopCenterIsHorizontallyCentered() {
 		let contentFrame = NSRect(x: 0, y: 0, width: 400, height: 300)
 		let rect = ViewerAccessoryGeometry.pageBarLayoutRect(
@@ -72,7 +96,8 @@ final class ViewerAccessoryGeometryTests: XCTestCase {
 			margin: .zero, position: ViewerAccessoryGeometry.placementTopCenter, bar: .zero))
 		XCTAssertEqual(label.condition?.string, "海 .png")
 		XCTAssertTrue(label.page.string.hasPrefix("#2/8"))
-		XCTAssertLessThanOrEqual(label.rect.width, frame.width)
+		XCTAssertGreaterThanOrEqual(label.rect.minX, 9)
+		XCTAssertLessThanOrEqual(label.rect.maxX, frame.maxX - 9)
 	}
 
 	func testPageStringLayoutRectTopCenterIsHorizontallyCentered() {

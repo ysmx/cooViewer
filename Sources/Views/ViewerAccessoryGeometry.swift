@@ -49,14 +49,8 @@ import AppKit
 		let height = heightValue + 1
 		var rect: NSRect
 		switch position {
-		case placementTopLeft:
-			rect = NSRect(x: contentFrame.origin.x + margin.x + 2,
-						  y: contentFrame.size.height - height - margin.y - 3,
-						  width: width, height: height)
-		case placementTopRight:
-			rect = NSRect(x: contentFrame.origin.x + contentFrame.size.width - width - margin.x - 3,
-						  y: contentFrame.origin.y - height + contentFrame.size.height - margin.y - 3,
-						  width: width, height: height)
+		case placementTopLeft, placementTopCenter, placementTopRight:
+			return pageRect(contentFrame, size: NSSize(width: width, height: height), margin: margin, position: position)
 		case placementBottomLeft:
 			rect = NSRect(x: contentFrame.origin.x + margin.x + 2,
 						  y: contentFrame.origin.y + margin.y + 2,
@@ -64,10 +58,6 @@ import AppKit
 		case placementBottomRight:
 			rect = NSRect(x: contentFrame.origin.x + contentFrame.size.width - width - margin.x - 3,
 						  y: contentFrame.origin.y + margin.y + 2,
-						  width: width, height: height)
-		case placementTopCenter:
-			rect = NSRect(x: contentFrame.origin.x + (contentFrame.size.width - width) / 2,
-						  y: contentFrame.size.height - height - margin.y - 3,
 						  width: width, height: height)
 		case placementBottomCenter:
 			rect = NSRect(x: contentFrame.origin.x + (contentFrame.size.width - width) / 2,
@@ -85,24 +75,27 @@ import AppKit
 		return pageRect(contentFrame, size: size, margin: margin, position: position)
 	}
 
+	// Match the top inset of the filename field in the thumbnail toolbar.
+	private static let topPlacementInset: CGFloat = 9
+
 	private static func pageRect(_ contentFrame: NSRect, size: NSSize, margin: NSPoint, position: Int32) -> NSRect {
 		var rect = NSRect(origin: .zero, size: size)
 		switch position {
-		case placementTopLeft:
-			rect.origin.x = margin.x + 2
-			rect.origin.y = contentFrame.size.height - rect.size.height - margin.y
-		case placementTopRight:
-			rect.origin.x = contentFrame.size.width - rect.size.width - margin.x - 2
-			rect.origin.y = contentFrame.size.height - rect.size.height - margin.y
+		case placementTopLeft, placementTopCenter, placementTopRight:
+			rect.origin.y = contentFrame.maxY - topPlacementInset - margin.y - size.height
+			if placementIsCenter(position) {
+				rect.origin.x = contentFrame.midX - size.width / 2
+			} else if placementIsRight(position) {
+				rect.origin.x = contentFrame.maxX - topPlacementInset - margin.x - size.width
+			} else {
+				rect.origin.x = contentFrame.minX + topPlacementInset + margin.x
+			}
 		case placementBottomLeft:
 			rect.origin.x = margin.x + 2
 			rect.origin.y = 17 + margin.y + 2
 		case placementBottomRight:
 			rect.origin.x = contentFrame.size.width - rect.size.width - margin.x - 2
 			rect.origin.y = 17 + margin.y + 2
-		case placementTopCenter:
-			rect.origin.x = (contentFrame.size.width - rect.size.width) / 2
-			rect.origin.y = contentFrame.size.height - rect.size.height - margin.y
 		case placementBottomCenter:
 			rect.origin.x = (contentFrame.size.width - rect.size.width) / 2
 			rect.origin.y = 17 + margin.y + 2
@@ -263,7 +256,8 @@ extension ViewerAccessoryGeometry {
 		let original = pageStringLayoutRect(contentFrame: frame, string: page, margin: margin, position: position)
 		let mark = min(16, floor(page.size().height))
 		let padding = 2 * floor((original.height - 3) / 2) + 2
-		var limit = frame.width - (placementIsCenter(position) ? 4 : margin.x + 4)
+		let inset = placementIsTop(position) ? topPlacementInset : 2
+		var limit = frame.width - 2 * inset - (placementIsCenter(position) ? 0 : margin.x)
 		// A separately placed bar must stay in its original slot.
 		if !bar.isEmpty, original.minY < bar.maxY, original.maxY > bar.minY {
 			let available = original.midX < bar.midX ? bar.minX - original.minX : original.maxX - bar.maxX
