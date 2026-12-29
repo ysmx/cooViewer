@@ -26,21 +26,23 @@ final class ViewerAccessoryGeometryTests: XCTestCase {
 		XCTAssertNil(ViewerAccessoryGeometry.hierarchyNotice(names: path, attributes: attributes, width: 4))
 	}
 
-	func testTopPlacementsInsetBothPageNumberAndStandaloneBar() {
+	func testAllPlacementsInsetBothPageNumberAndStandaloneBar() {
 		let frame = NSRect(x: 0, y: 0, width: 528, height: 364)
 		let text = NSAttributedString(string: "#1/42", attributes: [.font: ViewerAccessoryGeometry.defaultPageNumberFont])
 		for position in [ViewerAccessoryGeometry.placementTopLeft, ViewerAccessoryGeometry.placementTopCenter,
-						 ViewerAccessoryGeometry.placementTopRight] {
+						 ViewerAccessoryGeometry.placementTopRight, ViewerAccessoryGeometry.placementBottomLeft,
+						 ViewerAccessoryGeometry.placementBottomCenter, ViewerAccessoryGeometry.placementBottomRight] {
 			for margin in [NSPoint.zero, NSPoint(x: 3, y: 5)] {
 				let number = ViewerAccessoryGeometry.pageStringLayoutRect(contentFrame: frame, string: text,
 					margin: margin, position: position)
 				let bar = ViewerAccessoryGeometry.pageBarLayoutRect(contentFrame: frame, margin: margin,
 					widthValue: 200, heightValue: 15, position: position)
 				for rect in [number, bar] {
-					XCTAssertEqual(frame.maxY - rect.maxY, 9 + margin.y)
-					if position == ViewerAccessoryGeometry.placementTopLeft {
+					let verticalInset = ViewerAccessoryGeometry.placementIsTop(position) ? frame.maxY - rect.maxY : rect.minY - frame.minY
+					XCTAssertEqual(verticalInset, 9 + margin.y)
+					if position == ViewerAccessoryGeometry.placementTopLeft || position == ViewerAccessoryGeometry.placementBottomLeft {
 						XCTAssertEqual(rect.minX, 9 + margin.x)
-					} else if position == ViewerAccessoryGeometry.placementTopRight {
+					} else if ViewerAccessoryGeometry.placementIsRight(position) {
 						XCTAssertEqual(frame.maxX - rect.maxX, 9 + margin.x)
 					} else {
 						XCTAssertEqual(rect.midX, frame.midX, accuracy: 0.5)
