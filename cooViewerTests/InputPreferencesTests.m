@@ -350,6 +350,7 @@
 		XCTAssertTrue(slider.hidden);
 		[self select:@"devices" segment:1];
 		XCTAssertFalse(slider.hidden);
+		XCTAssertEqual(slider.controlSize, NSControlSizeRegular);
 		XCTAssertEqual(slider.floatValue, 0);
 		slider.floatValue = 1.5;
 		[previous selectItemAtIndex:1];
@@ -913,7 +914,15 @@
 		[self modal:^{
 			NSButton *restore = [self control:@"restore"];
 			XCTAssertFalse(restore.hidden);
-			XCTAssertFalse(NSIntersectsRect(restore.frame, [[self control:@"reset"] frame]));
+			NSButton *reset = [self control:@"reset"];
+			for (NSButton *button in @[restore, reset]) {
+				XCTAssertEqual(button.controlSize, NSControlSizeRegular);
+				XCTAssertEqualWithAccuracy(button.font.pointSize, NSFont.systemFontSize, 0.01);
+				XCTAssertTrue(NSContainsRect(self.pane.bounds, button.frame));
+				XCTAssertGreaterThanOrEqual(NSWidth(button.frame), button.intrinsicContentSize.width);
+				XCTAssertGreaterThanOrEqual(NSHeight(button.frame), button.intrinsicContentSize.height);
+			}
+			XCTAssertLessThan(NSMaxX(restore.frame), NSMinX(reset.frame));
 			[self select:@"devices" segment:1];
 			XCTAssertTrue(restore.hidden);
 			[self select:@"devices" segment:2];

@@ -51,15 +51,14 @@ import AppKit
 		search.controlSize = .regular
 		search.font = .systemFont(ofSize: NSFont.systemFontSize)
 		reset.identifier = .init("reset")
-		reset.bezelStyle = .rounded
-		reset.controlSize = .small
-		reset.target = self
-		reset.action = #selector(confirmReset(_:))
 		restore.identifier = .init("restore")
-		restore.bezelStyle = .rounded
-		restore.controlSize = .small
-		restore.target = self
-		restore.action = #selector(confirmReset(_:))
+		for button in [restore, reset] {
+			button.bezelStyle = .rounded
+			button.controlSize = .regular
+			button.font = .systemFont(ofSize: NSFont.systemFontSize)
+			button.target = self
+			button.action = #selector(confirmReset(_:))
+		}
 		scroll.hasVerticalScroller = true
 		scroll.borderType = .bezelBorder
 		scroll.documentView = list
@@ -165,15 +164,20 @@ import AppKit
 			modes.frame = NSRect(x: inset, y: top, width: width, height: 25)
 		}
 		let bottom: CGFloat = device == .mouse ? 81 : 10
-		let resetWidth = reset.intrinsicContentSize.width + 4
-		reset.frame = NSRect(x: width + inset - resetWidth, y: bottom, width: resetWidth, height: 25)
-		let restoreWidth = restore.isHidden ? 0 : restore.intrinsicContentSize.width + 8
-		restore.frame = NSRect(x: reset.frame.minX - restoreWidth, y: bottom, width: max(0, restoreWidth - 4), height: 25)
-		let legendWidth = width - resetWidth - restoreWidth - 10
-		let extraLine = !restore.isHidden && legend.intrinsicContentSize.width > legendWidth
-		legend.frame = NSRect(x: inset, y: bottom + (extraLine ? 28 : 4), width: max(0, extraLine ? width : legendWidth), height: 17)
+		let buttonHeight = ceil(reset.intrinsicContentSize.height)
+		var right = inset + width
+		for button in [reset, restore] where !button.isHidden {
+			let buttonWidth = ceil(button.intrinsicContentSize.width) + 4
+			button.frame = NSRect(x: right - buttonWidth, y: bottom, width: buttonWidth, height: buttonHeight)
+			right = button.frame.minX - 8
+		}
+		let legendWidth = max(0, right - inset)
+		let extraLine = !legend.isHidden && legend.intrinsicContentSize.width > legendWidth
+		let legendHeight = ceil(legend.intrinsicContentSize.height)
+		let legendY = extraLine ? reset.frame.maxY + 4 : round(reset.frame.midY - legendHeight / 2)
+		legend.frame = NSRect(x: inset, y: legendY, width: extraLine ? width : legendWidth, height: legendHeight)
 		legend.toolTip = legend.stringValue
-		let listBottom = bottom + (extraLine ? 49 : 31)
+		let listBottom = (extraLine ? legend.frame.maxY : reset.frame.maxY) + 6
 		scroll.frame = NSRect(x: inset, y: listBottom, width: width, height: max(0, top - listBottom - 7))
 		clipResized()
 		guard device == .mouse else { return }
