@@ -1203,6 +1203,8 @@
 
 "placement-cell.title" = "Shared:";
 
+"placement-help-cell.title" = "Move the page number and navigation bar together and set the bar width.";
+
 "numbers-font-cell.title" = "Font:";
 
 "numbers-text-cell.title" = "Text color:";

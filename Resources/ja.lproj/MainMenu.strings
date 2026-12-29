@@ -1226,6 +1226,8 @@
 
 "placement-cell.title" = "共通設定：";
 
+"placement-help-cell.title" = "ページ番号と移動バーを一緒に配置し、バーの幅も調整できます。";
+
 "numbers-font-cell.title" = "フォント：";
 
 "numbers-text-cell.title" = "文字色：";
